@@ -38,6 +38,7 @@ export type Task = {
   occurrenceOverrides?: Record<string, TaskOccurrenceOverride>;
   emergency?: number;
   completedAt?: string | null;
+  done?: boolean;
 
   createdAt: string;
   updatedAt: string;

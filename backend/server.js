@@ -420,21 +420,48 @@ function cleanupTasksForUser(userId) {
 // EFFECT: Keeps task completion state anchored to completedAt instead of the legacy done flag
 function normalizeTaskWritePayload(taskPayload, userId) {
   const { done, ...nextTaskPayload } = taskPayload ?? {};
+  const taskType = nextTaskPayload?.type;
   const isRecurringTask =
-    nextTaskPayload?.recurrence?.frequency
+    taskType === 'RECURRING' || taskType === 'PERMANENT'
+      ? true
+      : taskType === 'ONCE'
+      ? false
+      : nextTaskPayload?.recurrence?.frequency
       ? nextTaskPayload.recurrence.frequency !== 'NONE'
-      : nextTaskPayload?.type === 'RECURRING' || nextTaskPayload?.type === 'PERMANENT';
+      : false;
   const nextCompletedAt = isRecurringTask
     ? null
     : nextTaskPayload.completedAt === ''
     ? null
     : nextTaskPayload.completedAt ?? (done ? nextTaskPayload.updatedAt ?? nextTaskPayload.createdAt ?? new Date().toISOString() : null);
+  const strippedTaskPayload = stripLegacyTaskFieldsForType(nextTaskPayload);
 
   return {
-    ...nextTaskPayload,
+    ...strippedTaskPayload,
     userId,
     completedAt: nextCompletedAt,
   };
+}
+
+function stripLegacyTaskFieldsForType(taskPayload) {
+  const nextTaskPayload = { ...(taskPayload ?? {}) };
+
+  if (nextTaskPayload.type === 'ONCE') {
+    delete nextTaskPayload.beginDate;
+    delete nextTaskPayload.endDate;
+    delete nextTaskPayload.weekday;
+    delete nextTaskPayload.recurrence;
+    delete nextTaskPayload.occurrenceOverrides;
+    delete nextTaskPayload.done;
+  }
+
+  if (nextTaskPayload.type === 'RECURRING' || nextTaskPayload.type === 'PERMANENT') {
+    delete nextTaskPayload.date;
+    delete nextTaskPayload.weekday;
+    delete nextTaskPayload.done;
+  }
+
+  return nextTaskPayload;
 }
 
 // INPUT: userId
@@ -880,7 +907,7 @@ app.post('/logout', (req, res) => {
 app.get('/tasks', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const tasks = await Task.find({ userId: req.user.userId }, { _id: 0, __v: 0, userId: 0 });
+    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null }, { _id: 0, __v: 0, userId: 0 });
     res.status(200).json(tasks);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch" });
@@ -962,11 +989,14 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
 // EFFECT: Removes all tasks belonging to one syllabus import batch for the signed-in user
 app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
   try {
-    const result = await Task.deleteMany({
+    const deletedAt = new Date();
+    const result = await Task.updateMany({
       userId: req.user.userId,
       syllabusImportBatchId: req.params.batchId,
+    }, {
+      $set: { deletedAt },
     });
-    res.status(200).json({ deleted: result.deletedCount });
+    res.status(200).json({ deleted: result.modifiedCount ?? result.matchedCount ?? 0 });
   } catch (err) {
     res.status(500).json({ error: 'Batch delete failed' });
   }
@@ -977,11 +1007,15 @@ app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
 // EFFECT: Deletes one persisted task record for the signed-in user
 app.delete('/tasks/:id', authenticateToken, async (req, res) => {
   try {
-    const deletedTask = await Task.findOneAndDelete({ id: req.params.id, userId: req.user.userId });
+    const deletedTask = await Task.findOneAndUpdate(
+      { id: req.params.id, userId: req.user.userId },
+      { $set: { deletedAt: new Date() } },
+      { new: true }
+    );
 
     if (!deletedTask) return res.status(404).json({ error: "Task not found" });
 
-    res.status(200).json({ message: "Deleted" });
+    res.status(200).json({ task: deletedTask });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete" });
   }

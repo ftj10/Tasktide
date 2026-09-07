@@ -2,7 +2,7 @@
 // OUTPUT: behavior coverage for Stats page empty and analytics states
 // EFFECT: Verifies the analytics page gates rich sections until enough task data exists
 import { screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { StatsPage } from "../src/pages/StatsPage";
@@ -51,8 +51,14 @@ function makeCompletedTasks() {
 
 describe("StatsPage behavior", () => {
   beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-05T12:00:00.000Z"));
     setScreenWidth(1024);
     await i18n.changeLanguage("en");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("renders the empty state when fewer than five tasks are in the current window", () => {

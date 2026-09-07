@@ -34,6 +34,7 @@ const taskSchema = new mongoose.Schema({
     default: {},
   },
   completedAt: { type: Date, default: null },
+  deletedAt: { type: Date, default: null },
   done: { type: Boolean, default: undefined },
   emergency: { type: Number, default: 5 },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -48,6 +49,7 @@ const taskSchema = new mongoose.Schema({
 
 taskSchema.index({ userId: 1, id: 1 }, { unique: true });
 taskSchema.index({ userId: 1, completedAt: 1 });
+taskSchema.index({ userId: 1, deletedAt: 1 });
 taskSchema.index({ userId: 1, syllabusImportBatchId: 1 });
 
 module.exports = mongoose.model('Task', taskSchema);

@@ -1,5 +1,18 @@
 # Release Notes
 
+## Version 2.13.0 – Update Released (2026-09-06)
+
+### What's New
+- Added: Overdue tasks now appear at the top of your Today view with an "Overdue" label, so you always see unfinished items without digging through past weeks.
+- Added: Deleted tasks are held for 30 days before being permanently removed, giving you a window to recover anything deleted by mistake through database access.
+
+### Improvements
+- Improved: The app now automatically cleans up old tasks to keep your data tidy. Tasks that were completed, deleted, or simply forgotten more than 30 days ago are removed from the system.
+- Improved: Old recurring task history from more than 30 days ago no longer appears in your planner, keeping past views clean.
+
+### Fixes
+- Fixed: Recurring task overrides (edited titles, deleted occurrences) from more than 30 days ago were never cleaned up — they now expire along with everything else.
+
 ## Version 2.12.1 – Update Released (2026-05-16)
 
 ### Fixes

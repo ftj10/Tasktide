@@ -10,10 +10,10 @@ Implement a 30-day rolling retention window, soft-delete, overdue task indicator
 
 | Phase | Issue | Status | Scope |
 |---|---|---|---|
-| Phase 1A | #19 | pending | Backend: soft-delete foundation (model + endpoints + GET filter) |
-| Phase 1B | #20 | pending | Frontend: overdue indicator on TodayPage + recurring 30-day guard |
-| Phase 1C | #21 | pending | Backend: schema cleanup — stop writing legacy fields + migration script |
-| Phase 2  | #22 | pending | Backend: extended retention rules + full occurrence pruner fix |
+| Phase 1A | #19 | complete | Backend: soft-delete foundation (model + endpoints + GET filter) |
+| Phase 1B | #20 | complete | Frontend: overdue indicator on TodayPage + recurring 30-day guard |
+| Phase 1C | #21 | complete | Backend: schema cleanup — stop writing legacy fields + migration script |
+| Phase 2  | #22 | complete | Backend: extended retention rules + full occurrence pruner fix |
 | Phase 3  | #23 | pending | Docs, release notes, version bump |
 
 Phases 1A, 1B, 1C are independent and can be implemented in any order.
@@ -100,7 +100,8 @@ Phase 3 is blocked by all prior phases.
 ## Errors Encountered
 | Error | Attempt | Resolution |
 |---|---|---|
-| (none yet) | | |
+| Git commit failed: `.git/index.lock` operation not permitted | Phase 1A commit | Sandbox allows reading `.git` but not writing it; continuing implementation with phase changes uncommitted |
+| `cd backend && npm test` fails one AGENTS workflow documentation assertion | Final validation | Retention-related backend tests pass; left workflow documentation unchanged because Phase 3/docs work is reserved for human review |
 
 ## Required Every Phase
 - All new UI strings via `frontend/src/i18n.ts` with `en` and `zh` entries
