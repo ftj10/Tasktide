@@ -1,19 +1,19 @@
-# Progress
+# Progress — Task Retention Overhaul
 
-## 2026-05-06
-- Created planning files for the three required phases.
-- Inspected App routing/navigation, login, storage helpers, ICS import/export, backend auth routes, user model, and test helpers.
-- Completed Phase 1 implementation and docs.
-- Phase 1 frontend lint passed with one pre-existing TaskDialog hook warning.
-- Phase 1 frontend tests passed: 35 files, 267 tests.
-- Phase 1 backend tests passed: 101 tests.
-- Completed Phase 2 account endpoints, password form, saved username switcher, storage helpers, tests, and docs.
-- Phase 2 frontend lint passed with one pre-existing TaskDialog hook warning.
-- Phase 2 frontend tests passed: 36 files, 270 tests.
-- Phase 2 backend tests passed: 105 tests.
-- Completed Phase 3 email preferences, forgot/reset password, admin broadcast, backend email service, tests, and docs.
-- `npm install nodemailer` failed because the configured registry could not resolve in the sandbox.
-- Phase 3 frontend lint passed with one pre-existing TaskDialog hook warning.
-- Phase 3 frontend tests passed: 37 files, 272 tests.
-- Phase 3 backend tests passed: 111 tests.
-- Phase 3 frontend production build passed.
+## 2026-09-06
+
+### Planning complete
+- Brainstorming session completed — design approved
+- PRD posted as GitHub issue #18
+- 5 implementation issues created: #19, #20, #21, #22, #23
+- Issues #19, #20, #21 triaged to ready-for-agent with agent briefs
+- Issues #22, #23 triaged as enhancement + needs-triage (blocked)
+- Grill-with-docs: CONTEXT.md updated (frontend + backend), ADR-0007 written
+- Planning files written: task_plan.md, findings.md, progress.md
+
+### Phases remaining
+- Phase 1A (#19): soft-delete foundation — pending Codex
+- Phase 1B (#20): overdue indicator — pending Codex
+- Phase 1C (#21): schema cleanup — pending Codex
+- Phase 2  (#22): extended retention — pending Codex (blocked by 1A)
+- Phase 3  (#23): docs + version bump — pending Codex (blocked by all)
