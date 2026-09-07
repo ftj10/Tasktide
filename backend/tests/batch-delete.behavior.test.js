@@ -11,12 +11,12 @@ const { invokeApp } = require('./helpers/http');
 
 const originals = {
   jwtVerify: jwt.verify,
-  taskDeleteMany: Task.deleteMany.bind(Task),
+  taskUpdateMany: Task.updateMany.bind(Task),
 };
 
 function resetStubs() {
   jwt.verify = originals.jwtVerify;
-  Task.deleteMany = originals.taskDeleteMany;
+  Task.updateMany = originals.taskUpdateMany;
 }
 
 test.afterEach(() => {
@@ -36,13 +36,15 @@ test('behavior: tasks/batch/:batchId DELETE - unauthenticated returns 401', asyn
   assert.equal(result.statusCode, 401);
 });
 
-test('behavior: tasks/batch/:batchId DELETE - deletes matching tasks and returns count', async () => {
+test('behavior: tasks/batch/:batchId DELETE - soft-deletes matching tasks and returns count', async () => {
   stubAuth();
 
   let capturedFilter;
-  Task.deleteMany = async (filter) => {
+  let capturedPayload;
+  Task.updateMany = async (filter, payload) => {
     capturedFilter = filter;
-    return { deletedCount: 5 };
+    capturedPayload = payload;
+    return { modifiedCount: 5 };
   };
 
   const result = await invokeApp(app, '/tasks/batch/my-batch-uuid', {
@@ -52,12 +54,16 @@ test('behavior: tasks/batch/:batchId DELETE - deletes matching tasks and returns
 
   assert.equal(result.statusCode, 200);
   assert.deepEqual(result.json, { deleted: 5 });
-  assert.equal(capturedFilter.syllabusImportBatchId, 'my-batch-uuid');
+  assert.deepEqual(capturedFilter, {
+    userId: '507f1f77bcf86cd799439011',
+    syllabusImportBatchId: 'my-batch-uuid',
+  });
+  assert.equal(capturedPayload.$set.deletedAt instanceof Date, true);
 });
 
 test('behavior: tasks/batch/:batchId DELETE - returns 0 deleted when batch id not found', async () => {
   stubAuth();
-  Task.deleteMany = async () => ({ deletedCount: 0 });
+  Task.updateMany = async () => ({ modifiedCount: 0 });
 
   const result = await invokeApp(app, '/tasks/batch/nonexistent-batch', {
     method: 'DELETE',
@@ -70,7 +76,7 @@ test('behavior: tasks/batch/:batchId DELETE - returns 0 deleted when batch id no
 
 test('behavior: tasks/batch/:batchId DELETE - database error returns 500', async () => {
   stubAuth();
-  Task.deleteMany = async () => { throw new Error('DB error'); };
+  Task.updateMany = async () => { throw new Error('DB error'); };
 
   const result = await invokeApp(app, '/tasks/batch/some-batch', {
     method: 'DELETE',

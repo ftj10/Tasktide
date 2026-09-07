@@ -14,6 +14,32 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2026-09-06-task-retention-overhaul",
+    version: "v2.13.0",
+    releasedAt: "2026-09-06",
+    title: { en: "Smarter Task Cleanup", zh: "更智能的任务清理" },
+    summary: {
+      en: "Overdue tasks surface on Today, and the app now automatically removes old tasks to keep your data tidy.",
+      zh: "逾期任务会显示在今日页面，应用现在会自动清理旧任务，让您的数据保持整洁。",
+    },
+    changes: {
+      en: [
+        "Added: Overdue tasks now appear at the top of Today with an Overdue label so you never lose track of unfinished items.",
+        "Added: Deleted tasks are held for 30 days before permanent removal, giving you a recovery window.",
+        "Improved: Tasks completed, deleted, or forgotten more than 30 days ago are automatically removed from the system.",
+        "Improved: Old recurring task history older than 30 days no longer appears in past views.",
+        "Fixed: Recurring task overrides from more than 30 days ago (edited titles, deleted occurrences) now expire correctly.",
+      ],
+      zh: [
+        "新增：逾期任务现在显示在今日页面顶部，带有「已逾期」标签，让您不会错过任何未完成事项。",
+        "新增：已删除的任务将保留 30 天后才永久移除，为您提供恢复窗口。",
+        "改进：完成、删除或遗忘超过 30 天的任务将自动从系统中移除。",
+        "改进：超过 30 天的历史重复任务不再出现在过去的视图中。",
+        "修复：超过 30 天的重复任务覆盖记录（已编辑标题、已删除的单次任务）现在会正确过期清理。",
+      ],
+    },
+  },
+  {
     id: "2026-05-16-sync-conflict-fix",
     version: "v2.12.1",
     releasedAt: "2026-05-16",

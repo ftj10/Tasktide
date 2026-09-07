@@ -41,6 +41,7 @@ const originals = {
     find: Task.find,
     deleteMany: Task.deleteMany,
     updateOne: Task.updateOne,
+    updateMany: Task.updateMany,
     findOneAndUpdate: Task.findOneAndUpdate,
     findOneAndDelete: Task.findOneAndDelete,
   },
@@ -103,6 +104,7 @@ function resetStubs() {
   Task.find = originals.task.find;
   Task.deleteMany = originals.task.deleteMany;
   Task.updateOne = originals.task.updateOne;
+  Task.updateMany = originals.task.updateMany;
   Task.findOneAndUpdate = originals.task.findOneAndUpdate;
   Task.findOneAndDelete = originals.task.findOneAndDelete;
   Reminder.find = originals.reminder.find;
@@ -673,20 +675,25 @@ test('behavior: authenticated task fetch returns the current user tasks', async 
     cleanupFilter = filter;
     return { deletedCount: 1 };
   };
-  Task.find = async () => ([
+  let findFilter;
+  Task.find = async (filter) => {
+    findFilter = filter;
+    return [
     {
       id: 'task-1',
       title: 'Review sprint',
       type: 'TEMPORARY',
       date: '2026-04-21',
     },
-  ]);
+    ];
+  };
 
   const result = await invokeApp(app, '/tasks', {
     headers: { Authorization: 'Bearer token' },
   });
 
   assert.equal(result.statusCode, 200);
+  assert.deepEqual(findFilter, { userId: 'user-1', deletedAt: null });
   assert.deepEqual(cleanupFilter, {
     userId: 'user-1',
     $or: [
@@ -744,7 +751,6 @@ test('behavior: task create stores one task for the authenticated user', async (
       id: 'task-2',
       title: 'Write release notes',
       type: 'ONCE',
-      beginDate: '2026-04-22',
       date: '2026-04-22',
       userId: 'user-1',
       completedAt: null,
@@ -847,23 +853,25 @@ test('behavior: normalizeTaskWritePayload maps legacy done state to completedAt 
   });
 });
 
-test('behavior: normalizeTaskWritePayload keeps one-time multi-day endDate values', () => {
+test('behavior: normalizeTaskWritePayload strips legacy one-time task fields', () => {
   const taskPayload = normalizeTaskWritePayload({
     id: 'task-range',
     title: 'Conference',
     type: 'ONCE',
     beginDate: '2026-05-01',
     endDate: '2026-05-03',
+    weekday: 5,
     createdAt: '2026-05-01T09:00:00.000Z',
     updatedAt: '2026-05-01T09:00:00.000Z',
+    recurrence: { frequency: 'NONE', interval: 1, until: null },
+    occurrenceOverrides: {},
+    done: false,
   }, 'user-1');
 
   assert.deepEqual(taskPayload, {
     id: 'task-range',
     title: 'Conference',
     type: 'ONCE',
-    beginDate: '2026-05-01',
-    endDate: '2026-05-03',
     createdAt: '2026-05-01T09:00:00.000Z',
     updatedAt: '2026-05-01T09:00:00.000Z',
     userId: 'user-1',
@@ -871,13 +879,44 @@ test('behavior: normalizeTaskWritePayload keeps one-time multi-day endDate value
   });
 });
 
-test('behavior: task delete removes one task for the authenticated user', async () => {
+test('behavior: normalizeTaskWritePayload strips legacy recurring task fields', () => {
+  const taskPayload = normalizeTaskWritePayload({
+    id: 'task-recurring',
+    title: 'Class',
+    type: 'RECURRING',
+    beginDate: '2026-05-01',
+    date: '2026-05-01',
+    weekday: 5,
+    done: true,
+    createdAt: '2026-05-01T09:00:00.000Z',
+    updatedAt: '2026-05-01T09:00:00.000Z',
+    recurrence: { frequency: 'WEEKLY', interval: 1, weekdays: [5], until: null },
+  }, 'user-1');
+
+  assert.deepEqual(taskPayload, {
+    id: 'task-recurring',
+    title: 'Class',
+    type: 'RECURRING',
+    beginDate: '2026-05-01',
+    createdAt: '2026-05-01T09:00:00.000Z',
+    updatedAt: '2026-05-01T09:00:00.000Z',
+    recurrence: { frequency: 'WEEKLY', interval: 1, weekdays: [5], until: null },
+    userId: 'user-1',
+    completedAt: null,
+  });
+});
+
+test('behavior: task delete soft-deletes one task for the authenticated user', async () => {
   jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
 
-  let deleteFilter;
-  Task.findOneAndDelete = async (filter) => {
-    deleteFilter = filter;
-    return { id: 'task-2' };
+  let updateFilter;
+  let updatePayload;
+  let updateOptions;
+  Task.findOneAndUpdate = async (filter, payload, options) => {
+    updateFilter = filter;
+    updatePayload = payload;
+    updateOptions = options;
+    return { id: 'task-2', deletedAt: payload.$set.deletedAt.toISOString() };
   };
 
   const result = await invokeApp(app, '/tasks/task-2', {
@@ -886,8 +925,53 @@ test('behavior: task delete removes one task for the authenticated user', async 
   });
 
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Deleted' });
-  assert.deepEqual(deleteFilter, { id: 'task-2', userId: 'user-1' });
+  assert.equal(result.json.task.id, 'task-2');
+  assert.notEqual(result.json.task.deletedAt, null);
+  assert.deepEqual(updateFilter, { id: 'task-2', userId: 'user-1' });
+  assert.deepEqual(updatePayload, { $set: { deletedAt: updatePayload.$set.deletedAt } });
+  assert.equal(updatePayload.$set.deletedAt instanceof Date, true);
+  assert.deepEqual(updateOptions, { new: true });
+});
+
+test('behavior: task fetch excludes soft-deleted tasks for the authenticated user', async () => {
+  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
+  Task.deleteMany = async () => ({ deletedCount: 0 });
+
+  const taskRows = [
+    { id: 'task-deleted', title: 'Archived task', type: 'ONCE', date: '2026-04-20', userId: 'user-1', deletedAt: '2026-04-21T10:00:00.000Z' },
+    { id: 'task-active', title: 'Active task', type: 'ONCE', date: '2026-04-21', userId: 'user-1', deletedAt: null },
+    { id: 'other-user-task', title: 'Other task', type: 'ONCE', date: '2026-04-21', userId: 'user-2', deletedAt: null },
+  ];
+
+  Task.find = async (filter) => taskRows
+    .filter((task) => task.userId === filter.userId && task.deletedAt === filter.deletedAt)
+    .map(({ userId, ...task }) => task);
+
+  const result = await invokeApp(app, '/tasks', {
+    headers: { Authorization: 'Bearer token' },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.json, [
+    { id: 'task-active', title: 'Active task', type: 'ONCE', date: '2026-04-21', deletedAt: null },
+  ]);
+});
+
+test('behavior: task fetch still returns non-deleted tasks for the authenticated user', async () => {
+  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
+  Task.deleteMany = async () => ({ deletedCount: 0 });
+  Task.find = async (filter) => [
+    { id: 'task-active', title: 'Active task', type: 'ONCE', date: '2026-04-21', deletedAt: filter.deletedAt },
+  ];
+
+  const result = await invokeApp(app, '/tasks', {
+    headers: { Authorization: 'Bearer token' },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.json, [
+    { id: 'task-active', title: 'Active task', type: 'ONCE', date: '2026-04-21', deletedAt: null },
+  ]);
 });
 
 test('behavior: authenticated reminder fetch returns the current user reminders', async () => {

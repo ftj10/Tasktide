@@ -2,7 +2,7 @@
 // OUTPUT: behavior coverage for repeat expansion, legacy-task compatibility, and occurrence overrides
 // EFFECT: Verifies the planner keeps rendering old datasets while supporting new repeat options and single-day edits
 import dayjs from "dayjs";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Task } from "../src/types";
 import {
@@ -23,6 +23,15 @@ import {
 } from "../src/app/tasks";
 
 describe("task logic behavior", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-05T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("renders a legacy weekly task on its stored weekday", () => {
     const legacyTask: Task = {
       id: "legacy-weekly",

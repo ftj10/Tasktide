@@ -44,6 +44,7 @@ import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { ConfirmAllDoneDialog } from "../components/ConfirmAllDoneDialog";
 import {
   completeTaskInCollection,
+  getOverdueTasks,
   getRepeatFrequency,
   getTaskOccurrence,
   isOneTimeTask,
@@ -90,9 +91,17 @@ export function TodayPage(props: {
   }, [currentLanguage, selectedDay]);
 
   const isTodayView = selectedDay === ymd(dayjs());
+  const todayYmd = ymd(dayjs());
+  const overdueTasks = useMemo(
+    () => isTodayView
+      ? getOverdueTasks(tasks.map(normalizeTask), todayYmd).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5))
+      : [],
+    [isTodayView, tasks, todayYmd]
+  );
+  const overdueTaskIds = useMemo(() => new Set(overdueTasks.map((task) => task.id)), [overdueTasks]);
 
   const { allDayTasks, timedTasks } = useMemo(() => {
-    const raw = tasksForDate(tasks, selectedDay);
+    const raw = tasksForDate(tasks, selectedDay).filter((task) => !overdueTaskIds.has(task.id));
     const allDay = raw
       .filter((t) => !t.startTime)
       .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
@@ -101,14 +110,14 @@ export function TodayPage(props: {
       .sort((a, b) => a.startTime!.localeCompare(b.startTime!));
 
     return { allDayTasks: allDay, timedTasks: timed };
-  }, [tasks, selectedDay]);
+  }, [tasks, selectedDay, overdueTaskIds]);
 
   const completedTaskCount = useMemo(
     () => productivityStatsForDate(tasks, selectedDay).completedCount,
     [tasks, selectedDay]
   );
 
-  const totalTasks = allDayTasks.length + timedTasks.length;
+  const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>();
   const [editingSourceTask, setEditingSourceTask] = useState<Task | undefined>();
@@ -193,7 +202,9 @@ export function TodayPage(props: {
 
   function markAllDone() {
     const completionAt = new Date().toISOString();
-    const raw = tasksForDate(tasks, selectedDay);
+    const raw = isTodayView
+      ? [...overdueTasks, ...tasksForDate(tasks, selectedDay).filter((task) => !overdueTaskIds.has(task.id))]
+      : tasksForDate(tasks, selectedDay);
     let nextTasks = tasks;
 
     for (const task of raw) {
@@ -314,7 +325,7 @@ export function TodayPage(props: {
     }
   }
 
-  const renderTaskCard = (task: Task) => {
+  const renderTaskCard = (task: Task, options: { overdue?: boolean } = {}) => {
     const color = getPriorityAccent(task.emergency ?? 5);
     const isToday = selectedDay === ymd(dayjs());
     const isTomorrow = selectedDay === ymd(dayjs().add(1, "day"));
@@ -374,6 +385,18 @@ export function TodayPage(props: {
                     fontSize: "0.7rem",
                   }}
                 />
+                {options.overdue && (
+                  <Chip
+                    label={t("today.overdue")}
+                    size="small"
+                    color="warning"
+                    sx={{
+                      height: 22,
+                      fontWeight: 800,
+                      fontSize: "0.7rem",
+                    }}
+                  />
+                )}
                 <Chip
                   label={`P${task.emergency ?? 5}`}
                   size="small"
@@ -647,7 +670,7 @@ export function TodayPage(props: {
         />
       </Stack>
 
-      {allDayTasks.length === 0 && timedTasks.length === 0 ? (
+      {overdueTasks.length === 0 && allDayTasks.length === 0 && timedTasks.length === 0 ? (
         <Paper
           id="today-empty-state"
           data-onboarding="task-list"
@@ -696,6 +719,32 @@ export function TodayPage(props: {
             </Button>
           </Box>
 
+          {overdueTasks.length > 0 && (
+            <Box sx={{ mb: 3 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+                <Box sx={{ width: 3, height: 14, borderRadius: 1.5, bgcolor: "warning.main", flexShrink: 0 }} />
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: 1.2,
+                    color: "text.secondary",
+                    flexShrink: 0,
+                    fontSize: { xs: "0.75rem", sm: "0.8rem" },
+                  }}
+                >
+                  {t("today.overdue")}
+                </Typography>
+                <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
+                <Typography variant="caption" sx={{ color: "text.secondary", opacity: 0.6, fontWeight: 700 }}>
+                  {overdueTasks.length}
+                </Typography>
+              </Box>
+              {overdueTasks.map((task) => renderTaskCard(task, { overdue: true }))}
+            </Box>
+          )}
+
           {allDayTasks.length > 0 && (
             <Box sx={{ mb: 3 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
@@ -718,7 +767,7 @@ export function TodayPage(props: {
                   {allDayTasks.length}
                 </Typography>
               </Box>
-              {allDayTasks.map(renderTaskCard)}
+              {allDayTasks.map((task) => renderTaskCard(task))}
             </Box>
           )}
 
@@ -744,7 +793,7 @@ export function TodayPage(props: {
                   {timedTasks.length}
                 </Typography>
               </Box>
-              {timedTasks.map(renderTaskCard)}
+              {timedTasks.map((task) => renderTaskCard(task))}
             </Box>
           )}
         </Box>
