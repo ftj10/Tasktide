@@ -9,11 +9,11 @@ A user-created item with a title, optional schedule, recurrence, location, and d
 _Avoid_: Todo, item, event
 
 **Recurring Task**:
-A Task whose `recurrence.frequency` is not `NONE`. Rendered on every matching date within its `beginDate`–`recurrence.until` window.
+A Task with `type === "RECURRING"` in the database. Has a `recurrence` object describing its frequency, interval, weekdays, and optional end date. Rendered on every matching date within its `beginDate`–`recurrence.until` window. `recurrence.frequency` is always a non-`NONE` value on these documents.
 _Avoid_: Repeating task, series
 
 **One-Time Task**:
-A Task whose `recurrence.frequency` is `NONE`. Appears on a single date.
+A Task with `type === "ONCE"` in the database. Appears on a single date stored in `date`. Has no `recurrence` field — the normalize layer infers `recurrence.frequency === "NONE"` via fallback when this field is absent.
 _Avoid_: Single task, non-recurring task
 
 **Occurrence**:
@@ -85,6 +85,22 @@ _Avoid_: Consent checkbox, privacy notice, terms screen
 **Manual Copy-Paste Generation**:
 A first-class generation method. TaskTide generates a structured prompt containing the extracted text and required JSON schema. The user copies it into their own AI tool, pastes the JSON result back, and TaskTide validates it. Available as a user choice from the start of the wizard — not only as an error fallback.
 _Avoid_: Manual fallback, manual mode
+
+**Overdue Task**:
+A One-Time Task whose `date` is before today and whose `completedAt` is null. Pinned to TodayPage with a visual indicator. Does not appear on WeekPage or MonthPage under its original past date.
+_Avoid_: Late task, missed task
+
+**Forgotten Task**:
+A One-Time Task that was neither completed nor explicitly deleted, and whose `date` (or `createdAt` if undated) is more than 30 days in the past. Automatically hard-deleted by the retention scheduler. Distinct from an Overdue Task — a Forgotten Task is past the retention window; an Overdue Task is still within it.
+_Avoid_: Abandoned task, stale task
+
+**Soft-Deleted Task**:
+A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed by the retention scheduler 30 days after `deletedAt`. The 30-day window exists solely for manual database recovery — there is no UI recovery flow.
+_Avoid_: Trashed task, archived task
+
+**Task Retention Window**:
+The 30-day period during which a completed, soft-deleted, or forgotten task remains in the database before permanent removal. All retention rules share this same window. The scheduler runs every 6 hours.
+_Avoid_: Grace period, cleanup window
 
 ## Relationships
 
