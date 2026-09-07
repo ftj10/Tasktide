@@ -195,6 +195,7 @@ const resources = {
       today: {
         allDay: "All-Day Tasks",
         scheduled: "Scheduled Tasks",
+        overdue: "Overdue",
         noTasks: "No tasks scheduled for this date.",
         addTask: "Add Task",
         goToToday: "Go to Today",
@@ -538,6 +539,14 @@ const resources = {
           q27: {
             question: "How do I add or change my profile photo?",
             answer: "Go to Settings → Account. Tap the camera icon on your avatar circle to upload a photo. Tap Remove Photo to revert to your initials. Your photo appears next to your name throughout the app."
+          },
+          q28: {
+            question: "What are overdue tasks and where do they appear?",
+            answer: "An overdue task is a one-time task whose due date has passed and that hasn't been completed. Overdue tasks are pinned to the top of your Today view with an Overdue label so you always see them, no matter how long ago they were due. They don't appear on past week or month views — they stay on Today until you complete or delete them."
+          },
+          q29: {
+            question: "Does TaskTide automatically delete old tasks?",
+            answer: "Yes. TaskTide cleans up old tasks automatically every 6 hours so your data stays tidy. Here is when tasks are permanently removed:\n\n• Completed tasks: 30 days after you mark them done\n• Deleted tasks: 30 days after you delete them (the task stays in the database during this window, so an admin can recover it manually if needed)\n• Overdue tasks that were never completed or deleted: 30 days after the due date\n• Tasks with no due date that were never acted on: 30 days after they were created\n\nRecurring tasks themselves are never auto-deleted. But per-occurrence records older than 30 days — like individual completion marks or single deleted occurrences — are cleaned up."
           }
         },
         ask: {
@@ -987,6 +996,7 @@ const resources = {
       today: {
         allDay: "全天任务",
         scheduled: "日程安排",
+        overdue: "已逾期",
         noTasks: "当日没有安排任务。",
         addTask: "添加任务",
         goToToday: "回到今天",
@@ -1330,6 +1340,14 @@ const resources = {
           q27: {
             question: "如何添加或更换头像？",
             answer: "进入「设置」→「账号」，点击头像圆圈上的相机图标即可上传图片。点击「移除头像」可恢复显示首字母。头像将在整个应用中显示在您的名字旁边。"
+          },
+          q28: {
+            question: "逾期任务是什么？它们显示在哪里？",
+            answer: "逾期任务是指截止日期已过但尚未完成的一次性任务。逾期任务会固定显示在今日页面顶部，带有「已逾期」标签，无论逾期多久都能一眼看到。它们不会显示在过去的周视图或月视图中——直到您完成或删除它们，它们都会留在今日页面。"
+          },
+          q29: {
+            question: "TaskTide 会自动删除旧任务吗？",
+            answer: "是的。TaskTide 每 6 小时自动清理一次旧任务，让您的数据保持整洁。以下是任务被永久删除的时机：\n\n• 已完成任务：标记完成后 30 天\n• 已删除任务：删除后 30 天（此期间任务仍保留在数据库中，管理员可手动恢复）\n• 从未完成或删除的逾期任务：截止日期后 30 天\n• 没有截止日期且从未操作的任务：创建后 30 天\n\n重复任务本身永远不会被自动删除。但超过 30 天的单次记录——例如单次完成标记或单次删除的任务——会被清理。"
           }
         },
         ask: {

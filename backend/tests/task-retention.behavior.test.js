@@ -9,9 +9,41 @@ const {
   TASK_RETENTION_DAYS,
   cleanupTaskRetention,
   getTaskRetentionCutoff,
-  pruneExpiredOccurrenceCompletions,
+  pruneExpiredOccurrenceOverrides,
   startTaskRetentionScheduler,
 } = require('../taskRetention');
+
+function matchesDeleteFilter(task, filter) {
+  return filter.$or.some((condition) => {
+    if (condition.completedAt?.$lt) {
+      return task.completedAt instanceof Date && task.completedAt < condition.completedAt.$lt;
+    }
+
+    if (condition.deletedAt?.$lt) {
+      return task.deletedAt instanceof Date && task.deletedAt < condition.deletedAt.$lt;
+    }
+
+    if (condition.date?.$lt) {
+      return task.date < condition.date.$lt && task.completedAt === null && task.deletedAt === null;
+    }
+
+    if (condition.date?.$exists === false) {
+      return task.date === undefined && task.createdAt < condition.createdAt.$lt && task.completedAt === null && task.deletedAt === null;
+    }
+
+    return false;
+  });
+}
+
+function createRetentionTaskModel(tasks, overrides = []) {
+  return {
+    deleteMany: async (filter) => ({
+      deletedCount: tasks.filter((task) => matchesDeleteFilter(task, filter)).length,
+    }),
+    find: async () => overrides,
+    updateOne: async () => ({ matchedCount: 1 }),
+  };
+}
 
 test('behavior: getTaskRetentionCutoff returns a 30-day retention threshold', () => {
   const cutoffDate = getTaskRetentionCutoff(new Date('2026-04-27T12:00:00.000Z'));
@@ -20,12 +52,12 @@ test('behavior: getTaskRetentionCutoff returns a 30-day retention threshold', ()
   assert.equal(cutoffDate.toISOString(), '2026-03-28T12:00:00.000Z');
 });
 
-test('behavior: pruneExpiredOccurrenceCompletions removes only expired completion markers', () => {
+test('behavior: pruneExpiredOccurrenceOverrides removes entire expired override entries', () => {
   const cutoffDate = new Date('2026-03-28T12:00:00.000Z');
 
-  const result = pruneExpiredOccurrenceCompletions({
+  const result = pruneExpiredOccurrenceOverrides({
     '2026-03-01': {
-      completedAt: '2026-03-01T09:00:00.000Z',
+      deleted: true,
     },
     '2026-03-05': {
       title: 'Edited title',
@@ -38,11 +70,31 @@ test('behavior: pruneExpiredOccurrenceCompletions removes only expired completio
 
   assert.equal(result.changed, true);
   assert.deepEqual(result.occurrenceOverrides, {
-    '2026-03-05': {
-      title: 'Edited title',
-    },
     '2026-04-20': {
       completedAt: '2026-04-20T09:00:00.000Z',
+    },
+  });
+});
+
+test('behavior: pruneExpiredOccurrenceOverrides keeps override entries inside the retention window', () => {
+  const cutoffDate = new Date('2026-03-28T12:00:00.000Z');
+
+  const result = pruneExpiredOccurrenceOverrides({
+    '2026-03-28': {
+      deleted: true,
+    },
+    '2026-04-20': {
+      title: 'Edited title',
+    },
+  }, cutoffDate);
+
+  assert.equal(result.changed, false);
+  assert.deepEqual(result.occurrenceOverrides, {
+    '2026-03-28': {
+      deleted: true,
+    },
+    '2026-04-20': {
+      title: 'Edited title',
     },
   });
 });
@@ -95,15 +147,17 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
   });
 
   assert.deepEqual(deleteFilter, {
-    completedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') },
+    $or: [
+      { completedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
+      { deletedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
+      { date: { $lt: '2026-03-28' }, completedAt: null, deletedAt: null },
+      { date: { $exists: false }, createdAt: { $lt: new Date('2026-03-28T12:00:00.000Z') }, completedAt: null, deletedAt: null },
+    ],
   });
   assert.deepEqual(updateFilter, { _id: 'task-1' });
   assert.deepEqual(updatePayload, {
     $set: {
       occurrenceOverrides: {
-        '2026-03-05': {
-          title: 'Edited title',
-        },
         '2026-04-20': {
           completedAt: '2026-04-20T09:00:00.000Z',
         },
@@ -115,6 +169,82 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
     deletedTaskCount: 2,
     updatedTaskCount: 1,
   });
+});
+
+test('behavior: cleanupTaskRetention hard-deletes soft-deleted tasks older than cutoff', async () => {
+  const result = await cleanupTaskRetention({
+    taskModel: createRetentionTaskModel([
+      {
+        id: 'soft-deleted',
+        deletedAt: new Date('2026-03-20T12:00:00.000Z'),
+      },
+    ]),
+    now: new Date('2026-04-27T12:00:00.000Z'),
+  });
+
+  assert.equal(result.deletedTaskCount, 1);
+});
+
+test('behavior: cleanupTaskRetention hard-deletes forgotten tasks with past due dates', async () => {
+  const result = await cleanupTaskRetention({
+    taskModel: createRetentionTaskModel([
+      {
+        id: 'forgotten-dated',
+        date: '2026-03-20',
+        completedAt: null,
+        deletedAt: null,
+      },
+    ]),
+    now: new Date('2026-04-27T12:00:00.000Z'),
+  });
+
+  assert.equal(result.deletedTaskCount, 1);
+});
+
+test('behavior: cleanupTaskRetention hard-deletes forgotten undated tasks older than cutoff', async () => {
+  const result = await cleanupTaskRetention({
+    taskModel: createRetentionTaskModel([
+      {
+        id: 'forgotten-undated',
+        createdAt: new Date('2026-03-20T12:00:00.000Z'),
+        completedAt: null,
+        deletedAt: null,
+      },
+    ]),
+    now: new Date('2026-04-27T12:00:00.000Z'),
+  });
+
+  assert.equal(result.deletedTaskCount, 1);
+});
+
+test('behavior: cleanupTaskRetention keeps tasks inside the retention window', async () => {
+  const result = await cleanupTaskRetention({
+    taskModel: createRetentionTaskModel([
+      {
+        id: 'completed-recently',
+        completedAt: new Date('2026-04-20T12:00:00.000Z'),
+      },
+      {
+        id: 'deleted-recently',
+        deletedAt: new Date('2026-04-20T12:00:00.000Z'),
+      },
+      {
+        id: 'forgotten-dated-recently',
+        date: '2026-04-20',
+        completedAt: null,
+        deletedAt: null,
+      },
+      {
+        id: 'forgotten-undated-recently',
+        createdAt: new Date('2026-04-20T12:00:00.000Z'),
+        completedAt: null,
+        deletedAt: null,
+      },
+    ]),
+    now: new Date('2026-04-27T12:00:00.000Z'),
+  });
+
+  assert.equal(result.deletedTaskCount, 0);
 });
 
 test('behavior: startTaskRetentionScheduler runs immediately and clears its interval on stop', async () => {

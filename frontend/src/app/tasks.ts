@@ -57,6 +57,12 @@ export function normalizeTasks(tasks: Task[]): Task[] {
   return tasks.map(normalizeTask);
 }
 
+export function getOverdueTasks(tasks: Task[], today: string): Task[] {
+  return tasks.filter(
+    (t) => t.type === "ONCE" && t.date != null && t.date < today && t.completedAt == null
+  );
+}
+
 export function isRecurringTask(task: Task) {
   return normalizeTask(task).recurrence?.frequency !== "NONE";
 }
@@ -130,6 +136,7 @@ export function listRecurringOccurrenceDatesForNormalizedTask(
 
   const safeRangeStart = rangeStart.startOf("day");
   const safeRangeEnd = rangeEnd.startOf("day");
+  const todayYmd = ymd(dayjs());
   if (!safeRangeStart.isBefore(safeRangeEnd, "day")) return [];
 
   const cacheKey = [
@@ -140,6 +147,7 @@ export function listRecurringOccurrenceDatesForNormalizedTask(
     recurrence.until ?? "",
     (recurrence.weekdays ?? []).join(","),
     (recurrence.monthDays ?? []).join(","),
+    todayYmd,
     ymd(safeRangeStart),
     ymd(safeRangeEnd),
   ].join("|");
@@ -546,7 +554,13 @@ function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, range
 
   const start = dayjs(beginDate).startOf("day");
   const until = recurrence.until ? dayjs(recurrence.until).startOf("day") : null;
+  const retentionStart = dayjs().startOf("day").subtract(30, "day");
   const results: string[] = [];
+
+  const addCandidate = (candidate: dayjs.Dayjs) => {
+    if (candidate.isBefore(retentionStart, "day")) return;
+    results.push(ymd(candidate));
+  };
 
   if (recurrence.frequency === "DAILY") {
     const interval = recurrence.interval ?? 1;
@@ -557,7 +571,7 @@ function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, range
 
     while (cursor.isBefore(rangeEnd, "day")) {
       if (until && cursor.isAfter(until, "day")) break;
-      results.push(ymd(cursor));
+      addCandidate(cursor);
       cursor = cursor.add(interval, "day");
     }
 
@@ -583,7 +597,7 @@ function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, range
         if (!candidate.isBefore(rangeEnd, "day")) break;
         if (until && candidate.isAfter(until, "day")) return results;
         if (weekdays.has(weekdayISO(candidate))) {
-          results.push(ymd(candidate));
+          addCandidate(candidate);
         }
       }
     }
@@ -612,7 +626,7 @@ function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, range
         if (candidate.isBefore(rangeStart, "day")) continue;
         if (!candidate.isBefore(rangeEnd, "day")) continue;
         if (until && candidate.isAfter(until, "day")) return results;
-        results.push(ymd(candidate));
+        addCandidate(candidate);
       }
     }
 
@@ -631,7 +645,7 @@ function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, range
       if (candidate && !candidate.isBefore(rangeEnd, "day")) break;
       if (candidate && until && candidate.isAfter(until, "day")) break;
       if (candidate && !candidate.isBefore(rangeStart, "day") && !candidate.isBefore(start, "day")) {
-        results.push(ymd(candidate));
+        addCandidate(candidate);
       }
       yearDiff += interval;
     }

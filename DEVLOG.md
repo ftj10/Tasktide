@@ -1,5 +1,51 @@
 # Development Log
 
+## Version 2.13.0
+Update Date: 2026-09-06
+
+### Changes
+
+**`backend/models/Task.js`**
+- Added `deletedAt: { type: Date, default: null }` field to the Task schema.
+- Added compound index `{ userId: 1, deletedAt: 1 }` matching the existing `completedAt` index pattern.
+
+**`backend/server.js`**
+- `DELETE /tasks/:id`: changed from `findOneAndDelete` to `findOneAndUpdate({ $set: { deletedAt: now } })`. Returns HTTP 200 with the updated task document instead of 204.
+- `DELETE /tasks/batch/:batchId`: changed from `deleteMany` to `updateMany({ $set: { deletedAt: now } })`. Syllabus import batch delete is now a soft-delete.
+- `GET /tasks`: added `deletedAt: null` to all user task query filters. MongoDB treats a missing field and explicit null as equivalent in equality queries — no document backfill needed.
+- `POST /tasks` and `PUT /tasks/:id`: added type-specific payload stripping before writes. ONCE tasks no longer receive `beginDate`, `endDate`, `weekday`, `recurrence`, `occurrenceOverrides`, or `done`. RECURRING/PERMANENT tasks no longer receive `date`, `weekday`, or `done`.
+
+**`backend/taskRetention.js`**
+- `cleanupTaskRetention`: extended the hard-delete query from a single `completedAt` condition to a `$or` covering four cases: completed (`completedAt < cutoff`), soft-deleted (`deletedAt < cutoff`), forgotten with due date (`date < cutoffYmd`, no completion, no deletion), and forgotten undated (`date` absent, `createdAt < cutoff`, no completion, no deletion). `cutoffYmd` is the cutoff date formatted as YYYY-MM-DD for string comparison against the `date` field.
+- `pruneExpiredOccurrenceCompletions` renamed to `pruneExpiredOccurrenceOverrides`. Logic changed from stripping only `completedAt` from entries older than 30 days to removing the entire override entry when the date key (YYYY-MM-DD) is older than the cutoff. This covers completed, deleted, and custom-edited occurrences.
+
+**`backend/migrations/strip-legacy-task-fields.js`** (new)
+- Standalone migration script run once manually with `node`. Strips legacy fields from existing documents: ONCE tasks lose `beginDate`, `endDate`, `weekday`, `recurrence`, `done`, and `occurrenceOverrides` (only if empty — safety guard). RECURRING/PERMANENT tasks lose `date`, `weekday`, `done`.
+
+**`frontend/src/app/tasks.ts`**
+- Added exported pure function `getOverdueTasks(tasks, today)`: returns ONCE tasks where `date < today` and `completedAt` is null.
+- Added 30-day lower bound guard to the recurring occurrence generator: occurrences with a date more than 30 days before today are skipped.
+
+**`frontend/src/pages/TodayPage.tsx`**
+- Added Overdue section above the normal task list. Consumes `getOverdueTasks`, renders overdue tasks with a distinct badge. Overdue tasks are excluded from the main today list to avoid double-rendering.
+
+**`frontend/src/i18n.ts`**
+- Added bilingual overdue section label under `today.overdue`.
+- Added FAQ entries q28 (overdue tasks explanation) and q29 (auto-cleanup explanation) in both English and Chinese.
+
+**`frontend/src/types.ts`**
+- Marked `done` field as optional on the `Task` type. Other removed fields were already optional.
+
+### Design decisions
+- Soft-delete via `deletedAt` on the Task document was chosen over instant hard-delete to give a 30-day manual DB recovery window. A tombstone collection was rejected because it would require a separate endpoint and query path. The offline sync queue sends `DELETE /tasks/:id` unchanged — the backend handler change is transparent (ADR-0007).
+- `DELETE /tasks/:id` response changed from 204 to 200 with a body. Callers that ignore the response body are unaffected.
+- The occurrence override pruner now removes entire entries rather than just `completedAt` to prevent `deleted: true` and custom-field overrides from accumulating indefinitely.
+- Migration runs manually, not on server start, to give the operator control over when existing documents are migrated.
+
+### Known limitations
+- The `strip-legacy-task-fields.js` migration requires `MONGODB_URI` to be available in the environment at run time.
+- There is no UI recovery flow for soft-deleted tasks — recovery is manual via direct database access only.
+
 ## Version 2.12.1
 Update Date: 2026-05-16
 

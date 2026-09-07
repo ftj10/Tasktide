@@ -1,6 +1,6 @@
 # TaskTide Application
 
-Current version: `v2.15.0`
+Current version: `v2.13.0`
 
 TaskTide is a full-stack planner for daily tasks, weekly routines, reminders, shared help questions, calendar-based scheduling, and mobile-first weekly organization.
 
@@ -159,7 +159,7 @@ npm --prefix frontend run build
 - `ADMIN_USERNAMES` lets you promote accounts to admin by username, including older accounts that still show `role: USER` in the dataset.
 - Older user records that do not yet have a `role` field are backfilled on the next successful login.
 - Older datasets that still use `TEMPORARY` and `PERMANENT` task records remain readable; the frontend normalizes them into the new recurrence model when it loads.
-- Completed one-time tasks and completed recurring occurrences stay in retained history for 30 days before the backend cleanup scheduler removes them.
+- Tasks are retained for 30 days after completion, deletion, or the due date passing (whichever applies), then permanently removed by the background retention scheduler. Deleted tasks use soft-delete (`deletedAt`) so they remain in the database during the 30-day window for manual recovery. Recurring task series are never auto-deleted; only per-occurrence records older than 30 days are pruned. Overdue one-time tasks are pinned to the Today view with an Overdue label until completed or deleted.
 - Web Push requires `https` in production or `http://127.0.0.1` / `http://localhost` during local development.
 - On iPhone and iPad, Task Notifications require installing the web app to the home screen before enabling notifications from Help.
 - On smaller screens, the app uses bottom navigation, a swipe-through Week view with single-step settled paging and default Time Grid focus, press-held time-range task creation in Week, a refreshed Month task grid with direct vertical swipe navigation plus a quick jump-to-current-month action, and full-screen editing dialogs to keep controls touch-friendly. When a task dialog opens, the mobile bottom navigation hides until that task window closes.

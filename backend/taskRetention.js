@@ -33,23 +33,18 @@ function hasOverrideFields(override) {
 
 // INPUT: occurrence override map plus retention cutoff
 // OUTPUT: pruned occurrence override map plus change flag
-// EFFECT: Removes expired recurring-task completion markers while preserving non-completion overrides
-function pruneExpiredOccurrenceCompletions(occurrenceOverrides, cutoffDate) {
+// EFFECT: Removes expired recurring-task occurrence override entries
+function pruneExpiredOccurrenceOverrides(occurrenceOverrides, cutoffDate) {
   const sourceOverrides = normalizeOccurrenceOverrides(occurrenceOverrides);
   const nextOverrides = {};
+  const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
 
   for (const [dateYmd, overrideValue] of Object.entries(sourceOverrides)) {
     const override = overrideValue && typeof overrideValue === 'object'
       ? { ...overrideValue }
       : {};
 
-    if (override.completedAt) {
-      const completedAtDate = new Date(override.completedAt);
-      if (!Number.isNaN(completedAtDate.getTime()) && completedAtDate < cutoffDate) {
-        delete override.completedAt;
-      }
-    }
-
+    if (dateYmd < cutoffYmd) continue;
     if (hasOverrideFields(override)) {
       nextOverrides[dateYmd] = override;
     }
@@ -70,8 +65,14 @@ async function cleanupTaskRetention({
 } = {}) {
   const executionDate = new Date(now);
   const cutoffDate = getTaskRetentionCutoff(executionDate);
+  const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
   const deleteResult = await taskModel.deleteMany({
-    completedAt: { $lt: cutoffDate },
+    $or: [
+      { completedAt: { $lt: cutoffDate } },
+      { deletedAt: { $lt: cutoffDate } },
+      { date: { $lt: cutoffYmd }, completedAt: null, deletedAt: null },
+      { date: { $exists: false }, createdAt: { $lt: cutoffDate }, completedAt: null, deletedAt: null },
+    ],
   });
 
   const recurringTasks = await taskModel.find({
@@ -81,7 +82,7 @@ async function cleanupTaskRetention({
   let updatedTaskCount = 0;
 
   for (const task of recurringTasks) {
-    const { occurrenceOverrides, changed } = pruneExpiredOccurrenceCompletions(
+    const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
       task.occurrenceOverrides,
       cutoffDate
     );
@@ -139,6 +140,6 @@ module.exports = {
   TASK_RETENTION_DAYS,
   cleanupTaskRetention,
   getTaskRetentionCutoff,
-  pruneExpiredOccurrenceCompletions,
+  pruneExpiredOccurrenceOverrides,
   startTaskRetentionScheduler,
 };
