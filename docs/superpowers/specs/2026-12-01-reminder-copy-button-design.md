@@ -19,7 +19,7 @@ Let users copy a reminder's title and note to the clipboard with one click from 
 
 - A `ContentCopyRounded` icon button in the reminder card's control row, placed **to the left of** the Modify button.
 - Visibly smaller than Modify and Done: MUI `IconButton size="small"`, about 28px hit area, icon `fontSize` about 16px.
-- Shown on every reminder card, whether done or not.
+- Shown on every reminder card the page displays. The page only lists active reminders (completed ones stay filtered out). This feature does not change that.
 - Tooltip and `aria-label`: en "Copy title and note", zh "复制标题和备注".
 - `data-testid="reminder-copy-button"`.
 
@@ -61,7 +61,7 @@ Let users copy a reminder's title and note to the clipboard with one click from 
   - a note with only spaces or newlines gives just the title
   - a note with markers (`**a**`, `:red[b]`) is copied exactly
 - `frontend/src/pages/ReminderPage.behavior.test.tsx` (new or extended):
-  - each reminder card shows the copy button, including done reminders
+  - each displayed reminder card shows the copy button
   - clicking it calls `navigator.clipboard.writeText` with the formatted text
   - the icon switches to the ✓ state after the click
 - Existing syllabus import tests still pass after the helper moves.
