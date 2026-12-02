@@ -1,5 +1,11 @@
 # Release Notes
 
+## Version 2.14.0 – Update Released (2026-12-01)
+
+### What's New
+
+- Added: Copy a reminder’s title and note in one click.
+
 ## Version 2.13.0 – Update Released (2026-09-06)
 
 ### What's New

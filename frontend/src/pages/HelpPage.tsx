@@ -95,6 +95,7 @@ export function HelpPage() {
     () => [
       { question: t("help.faq.q1.question"), answer: t("help.faq.q1.answer"), audience: "all" },
       { question: t("help.faq.q2.question"), answer: t("help.faq.q2.answer"), audience: "all" },
+      { question: t("help.faq.copyReminder.question"), answer: t("help.faq.copyReminder.answer"), audience: "all" },
       { question: t("help.faq.q3.question"), answer: t("help.faq.q3.answer"), audience: "all" },
       { question: t("help.faq.q4.question"), answer: t("help.faq.q4.answer"), audience: "all" },
       { question: t("help.faq.q5.question"), answer: t("help.faq.q5.answer"), audience: "all" },
