@@ -10,6 +10,8 @@ Let users style task and reminder notes and titles with lightweight markers, and
 
 ## Terms
 
+Glossary terms **Note** and **Note Markup** are defined in `frontend/CONTEXT.md` and `backend/CONTEXT.md`.
+
 - **Note:** `Task.description` or `Reminder.content`. Stored as a plain string. The storage format does not change. Markers live inside the string.
 - **Title:** `Task.title` or `Reminder.title`.
 - **Source:** the raw stored string, markers included.
@@ -40,10 +42,19 @@ Let users style task and reminder notes and titles with lightweight markers, and
 | Reminder cards | styled | styled + in-place edit + checkboxes |
 | Week calendar blocks (`WeekPage.tsx` event content) | styled (title mode) | not shown |
 | Month calendar blocks (`MonthPage.tsx`) | styled (title mode) | not shown |
-| Confirm dialogs (done/delete), ICS export, push notifications, emails, document `title`/tooltips | plain text (markers removed) | plain text where shown |
+| Confirm dialogs (done/delete), task push notifications, document `title`/tooltips | plain text (markers removed) | plain text where shown |
+| ICS export (`app/ics.ts`) | **raw source, markers kept** | **raw source, markers kept** |
 
 - Titles are still edited only in the Modify window. Double-click editing is for notes only.
 - The Track B copy button keeps copying the **raw source**.
+- ICS export writes the raw source to `SUMMARY` and `DESCRIPTION` (user decision), so re-importing into TaskTide keeps the styling. External calendars will show the markers as text. ICS import needs no change.
+
+### Syllabus import prompts (user decision)
+- Both generation methods tell the AI it **may** use a limited subset of Note Markup in a Draft's `description`: `- ` bullets, links (`[label](https://…)` or bare URLs) and `**bold**` for key facts (for example exam weight). Colors, italics, strikethrough and checkboxes are **not** offered.
+- Surfaces:
+  - `frontend/src/app/syllabusPrompt.ts`: currently `"description":"one concise sentence"`. Change it to allow a short Note of a few lines using the subset above.
+  - `backend/syllabusAnalysis.js`: the tool schema `description` field gets the same guidance as its `description` text.
+- Existing syllabus prompt and schema tests are updated. No validation change: `description` stays a string.
 
 ## 3. In-place editing
 
@@ -68,7 +79,10 @@ Let users style task and reminder notes and titles with lightweight markers, and
 | Ctrl/Cmd+Enter | Save |
 | Esc | Cancel: throw away changes, show the rendered note |
 - Saving with unchanged text does nothing (no network call, no scope dialog).
-- If the card's item disappears or changes underneath during an edit (sync from another device, marked done), the edit is dropped without saving.
+- **The item changes during an edit** (user decision):
+  - If it was **updated** elsewhere (for example a sync from another device), the editor stays open with the user's text. Saving uses the normal save path, so the existing offline-sync conflict check applies as for any other edit.
+  - If it was **deleted or marked done** elsewhere, the editor closes and a toast appears: "This item was changed on another device. Your edit wasn't saved." (zh "此项目已在其他设备上更改，你的编辑未保存。"), with a **Copy my text** action that copies the unsaved editor text. Nothing is lost silently.
+- While a card is in edit mode, its hover lift (`translateY`) is turned off, so the card stays exactly in place.
 
 ### Saving
 - Saves go through the **same code paths as the Modify window**:
@@ -76,7 +90,7 @@ Let users style task and reminder notes and titles with lightweight markers, and
   - reminders: `ReminderPage` `upsert`
 
   Offline queueing and conflict handling therefore work unchanged.
-- **Recurring tasks:** before saving, show the existing "This occurrence / Whole series" choice. Move that dialog out of `components/TaskDialog.tsx` into a reusable component (for example `components/RecurringScopeDialog.tsx`) used by both `TaskDialog` and the card. Canceling the dialog keeps the editor open with the text still in it.
+- **Recurring tasks:** before saving, show the existing "This day only / Entire series" (existing `TaskDialog` labels and strings) choice. Move that dialog out of `components/TaskDialog.tsx` into a reusable component (for example `components/RecurringScopeDialog.tsx`) used by both `TaskDialog` and the card. Canceling the dialog keeps the editor open with the text still in it.
 - One-time tasks and reminders save directly.
 
 ## 4. Checkbox lists
@@ -84,19 +98,19 @@ Let users style task and reminder notes and titles with lightweight markers, and
 - `- [ ] item` renders as a clickable checkbox with the item text (styled inline). This works on **all devices**, because it is a single tap and not editing.
 - Ticking a checkbox **removes that whole line from the note source** (including its line break) and saves immediately.
 - **Undo:** a toast "Item removed · Undo" (zh "已移除 · 撤销") shows for about 5 s, reusing the app's existing Snackbar. Undo restores the exact previous source and saves again.
-- **Recurring tasks:** the first tick on a card asks "This occurrence / Whole series". The answer is reused for further ticks on **that card until the page is left or reloaded**. Undo uses the same scope.
+- **Recurring tasks:** the first tick on a card asks "This day only / Entire series" (existing `TaskDialog` labels and strings). The answer is reused for further ticks on **that card until the page is left or reloaded**. Undo uses the same scope.
 - `- [x] item` (already checked, for example from pasted text) renders as plain text, exactly as typed.
 
 ## 5. Architecture
 
 | Unit | Location | Responsibility |
 |---|---|---|
-| `noteMarkup.ts` | `frontend/src/app/noteMarkup.ts` | Pure helpers: `toPlainText(src)`, `removeChecklistLine(src, sourceOffset)`, `wrapSelection(src, start, end, marker)`, `NOTE_COLORS` map |
+| `noteMarkup.ts` | `frontend/src/app/noteMarkup.ts` | Pure helpers: `toPlainText(src)` (used for dialogs, tooltips and the calendar fallback, **not** ICS), `removeChecklistLine(src, sourceOffset)`, `wrapSelection(src, start, end, marker)`, `NOTE_COLORS` map |
 | `NoteMarkup` | `frontend/src/components/NoteMarkup.tsx` | Renders source in `mode="note"` or `mode="title"`. Uses `react-markdown` + `remark-gfm` + `remark-directive` + `remark-breaks`, with all unsupported constructs disabled so they render as plain text. Exposes source positions on rendered text for cursor mapping. |
 | `InlineNoteEditor` | `frontend/src/components/InlineNoteEditor.tsx` | Grow-to-fit textarea, initial cursor offset, keyboard shortcuts, hint line, save/cancel callbacks |
 | `EditableNote` | `frontend/src/components/EditableNote.tsx` | Switches between render and edit on a card. Handles double-click → offset, checkbox tick → remove + undo, desktop-only check |
 | `RecurringScopeDialog` | `frontend/src/components/RecurringScopeDialog.tsx` | Extracted from `TaskDialog`. Reused by the card editor and checkbox ticks. |
-| Backend strip | `backend/` (helper used by `notificationScheduler.js` and the email sender) | Strips markers from titles and notes before building push or email text |
+| Backend strip | `backend/` helper used by `notificationScheduler.js` `buildTaskNotificationPayload` | Strips Note Markup from the task title in the "Task Starting Soon" push. Emails and the daily reminder push contain no titles or Notes, so they are unaffected. |
 
 New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `remark-breaks`. Expect roughly 40–50 KB gzipped added to the eagerly loaded Today page. It may go into its own Vite chunk if that's easy, but this is not required.
 
@@ -107,6 +121,7 @@ New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `
 - An empty or whitespace-only note in edit mode saves as an empty string. The rendered card then shows no note area, as today.
 - Ctrl/Cmd+Enter while the recurring dialog is open does nothing extra.
 - A failed save follows the existing upsert/offline-queue behavior. No new error UI.
+- The item is deleted or marked done mid-edit: a toast with **Copy my text** (see §3).
 
 ## 7. Testing
 
@@ -129,6 +144,7 @@ New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `
   - controls don't trigger edit mode
   - non-desktop shows no editor
   - checkbox tick removes the line, and Undo restores it
+  - the item updated mid-edit keeps the editor open, and the item removed mid-edit shows the toast with Copy my text
 - `RecurringScopeDialog`:
   - `TaskDialog` still behaves the same (existing tests pass)
   - the card editor asks the scope for recurring tasks, and for the first checkbox tick only
@@ -141,9 +157,10 @@ New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `
 - Help Center:
   - "How To Use": mention styling and double-click editing.
   - Quick Walkthroughs: "Style a note" and "Edit a note in place" (GIFs recorded later by the user).
-  - Q&A: "How do I make text bold or colored?", "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"
+  - **Note Markup reference (required):** a complete, beginner-friendly list of the text rules in en and zh, as a Q&A entry "What text styles can I use in notes and titles?". It covers every supported marker with an example (`**bold**`, `*italic*`, `~~strike~~`, `:red[text]` and all six color names, links, `- ` bullets, `- [ ]` checkboxes), which ones work in titles versus Notes only, that anything else shows exactly as typed, the Ctrl/Cmd+B and Ctrl/Cmd+I shortcuts, and that ticking a checkbox removes the line (with Undo).
+  - Other Q&A: "How do I make text bold or colored?" (short answer pointing to the reference), "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"
 - `README.md` feature summary, `DEVLOG.md` technical entry.
-- Proposed ADR `docs/adr/0008-note-markup-format.md`: markers stored inside plain-string notes, restricted Markdown + directives, no raw HTML.
+- ADR `docs/adr/0008-note-markup-format.md` exists with `status: proposed`. Switch it to `accepted` when this feature ships.
 
 ## Out of scope
 
