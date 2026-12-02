@@ -1,18 +1,22 @@
 // INPUT: reminder collection and reminder save callback
 // OUTPUT: reminder list page with create, edit, and complete actions
 // EFFECT: Runs the persistent reminder feature outside the date-based task flows
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
   Card,
   CardContent,
   Chip,
+  IconButton,
   Paper,
+  Tooltip,
   Stack,
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
+import CheckRounded from "@mui/icons-material/CheckRounded";
+import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded";
 import EditIcon from "@mui/icons-material/Edit";
 import CheckIcon from "@mui/icons-material/Check";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
@@ -21,7 +25,47 @@ import { useTranslation } from "react-i18next";
 
 import type { Reminder } from "../types";
 import { ReminderDialog } from "../components/ReminderDialog";
+import { copyToClipboard, formatReminderForCopy } from "../app/clipboard";
 import { getPriorityAccent } from "../app/priorities";
+
+function ReminderCopyButton({ reminder }: { reminder: Reminder }) {
+  const { t } = useTranslation();
+
+  const [copies, setCopies] = useState(0);
+
+  useEffect(() => {
+    if (!copies) return;
+    const timer = window.setTimeout(() => setCopies(0), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copies]);
+
+  async function handleCopy() {
+    try {
+      await copyToClipboard(formatReminderForCopy(reminder));
+      setCopies(count => count + 1);
+    } catch {
+      setCopies(0);
+    }
+  }
+
+  return (
+    <Tooltip title={t(copies ? "reminder.copied" : "reminder.copy")}>
+      <IconButton
+        size="small"
+        sx={{ width: 28, height: 28 }}
+        aria-label={t("reminder.copy")}
+        data-testid="reminder-copy-button"
+        onClick={handleCopy}
+      >
+        {copies ? (
+          <CheckRounded color="success" sx={{ fontSize: 16 }} />
+        ) : (
+          <ContentCopyRounded sx={{ fontSize: 16 }} />
+        )}
+      </IconButton>
+    </Tooltip>
+  );
+}
 
 export function ReminderPage(props: {
   reminders: Reminder[];
@@ -235,6 +279,7 @@ export function ReminderPage(props: {
                     </Box>
 
                     <Stack direction="row" spacing={1} alignItems="flex-start" flexShrink={0}>
+                      <ReminderCopyButton reminder={reminder} />
                       <Button
                         size="small"
                         variant="outlined"

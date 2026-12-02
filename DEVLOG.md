@@ -1,5 +1,14 @@
 # Development Log
 
+## Version 2.14.0
+Update Date: 2026-12-01
+
+- `frontend/src/app/clipboard.ts` extracts the clipboard writer from `frontend/src/pages/SyllabusImportDialog.tsx`. The fallback selects a temporary textarea, rejects if the copy command fails, and removes the textarea on either outcome. Both callers handle rejection.
+- Reminder list filtering in `frontend/src/pages/ReminderPage.tsx` is unchanged: only active reminders appear. Each copy button has independent, resettable 1500 ms feedback. Raw copying preserves whitespace and style marks so pasted notes match the stored text. Blank notes copy as title only.
+- `frontend/src/app/clipboard.behavior.test.ts` and `frontend/src/pages/ReminderPage.behavior.test.tsx` cover formatting, fallback failures, button placement, and feedback timing. `frontend/tests/help-center.behavior.test.ts` verifies the walkthrough audience and media path.
+- `frontend/src/i18n.ts`, `frontend/src/app/helpCenter.ts`, and `frontend/src/pages/HelpPage.tsx` add bilingual guidance, a desktop walkthrough, and a clickable FAQ. **pending asset: walkthrough GIF** at `/help-walkthroughs/how to copy a reminder title and note.gif`.
+- `README.md`, `RELEASENOTES.md`, and `frontend/src/app/releaseNotes.ts` describe reminder copying. `frontend/package.json` and `backend/package.json` declare 2.14.0.
+
 ## Version 2.13.0
 Update Date: 2026-09-06
 
