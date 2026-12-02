@@ -14,6 +14,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2026-12-01-reminder-copy",
+    version: "v2.14.0",
+    releasedAt: "2026-12-01",
+    title: { en: "Copy a reminder", zh: "复制提醒" },
+    summary: {
+      en: "Paste a reminder’s title and note into a message or list.",
+      zh: "将提醒的标题和备注一起粘贴到消息或清单中。",
+    },
+    changes: {
+      en: ["Added: Copy a reminder’s title and note in one click."],
+      zh: ["新增：一键复制提醒的标题和备注。"],
+    },
+  },
+  {
     id: "2026-09-06-task-retention-overhaul",
     version: "v2.13.0",
     releasedAt: "2026-09-06",

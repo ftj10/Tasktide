@@ -112,6 +112,19 @@ export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
       ],
     },
     {
+      id: "copy-reminder",
+      audience: "desktop",
+      question: t("help.walkthroughs.copyReminder.question"),
+      steps: [
+        {
+          mediaSrc: "/help-walkthroughs/how to copy a reminder title and note.gif",
+          mediaAlt: t("help.walkthroughs.copyReminder.title"),
+          title: t("help.walkthroughs.copyReminder.title"),
+          text: t("help.walkthroughs.copyReminder.text"),
+        },
+      ],
+    },
+    {
       id: "mobile-bottom-navigation",
       audience: "mobile",
       question: t("help.walkthroughs.mobileBottomNavigation.question"),
