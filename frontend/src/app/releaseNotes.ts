@@ -14,6 +14,25 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2026-12-02-note-markup",
+    version: "v2.15.0",
+    releasedAt: "2026-12-02",
+    title: { en: "Styled notes and checklists", zh: "备注样式与清单" },
+    summary: { en: "Highlight deadlines and check off preparation steps right on your cards.", zh: "在卡片上突出截止日期，并逐项勾选准备事项。" },
+    changes: {
+      en: [
+        "Added: Highlight key details in titles and notes, and add links, bullets or checkboxes to notes.",
+        "Added: Double-click a Today or Reminders card on desktop to edit its note. Tick a checklist item on any device and choose Undo to bring it back.",
+        "Improved: Imported syllabus notes can highlight exam weights, list preparation steps and link to course materials.",
+      ],
+      zh: [
+        "新增：在标题和备注中突出重点，并在备注中添加链接、项目符号或复选框。",
+        "新增：在电脑上双击今日或提醒卡片即可编辑备注。在任何设备上都能勾选清单项，也能点「撤销」恢复。",
+        "改进：导入的课程大纲备注可以突出考试占比、列出准备步骤并链接到课程资料。",
+      ],
+    },
+  },
+  {
     id: "2026-12-01-reminder-copy",
     version: "v2.14.0",
     releasedAt: "2026-12-01",

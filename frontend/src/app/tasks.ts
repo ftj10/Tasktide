@@ -204,11 +204,26 @@ export function saveTaskCollection(
   options: {
     editingSourceTask?: Task;
     scope?: TaskSaveScope;
+    noteEdit?: { occurrenceDescription: string | undefined };
     occurrenceDateYmd?: string;
   } = {}
 ) {
   const editingSourceTaskId = options.editingSourceTask?.id;
   const occurrenceDateYmd = options.occurrenceDateYmd;
+
+  if (options.noteEdit && options.editingSourceTask && occurrenceDateYmd && isRecurringTask(options.editingSourceTask)) {
+    const source = options.editingSourceTask;
+    const series = options.scope === "single" ? source : applySeriesEdit(source, savedTask);
+    const overrides = { ...series.occurrenceOverrides };
+    const override = stripEmptyOverride({
+      ...overrides[occurrenceDateYmd],
+      description: options.noteEdit.occurrenceDescription,
+    });
+    if (override) overrides[occurrenceDateYmd] = override;
+    else delete overrides[occurrenceDateYmd];
+    return allTasks.map(task => task.id === source.id
+      ? { ...series, occurrenceOverrides: overrides, updatedAt: savedTask.updatedAt } : task);
+  }
 
   if (
     options.editingSourceTask &&

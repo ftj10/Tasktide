@@ -1,6 +1,7 @@
 // INPUT: task collection plus task-editing actions
 // OUTPUT: weekly calendar page with navigation and task editing actions
 // EFFECT: Turns planner tasks into week-view events and connects week interactions back to task dialogs and day routing
+import { NoteMarkup } from "../components/NoteMarkup";
 import {
   Box,
   Button,
@@ -22,6 +23,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import { toPlainText } from "../app/noteMarkup";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 
@@ -127,7 +129,7 @@ export function WeekPage(props: {
 
         return {
           ...ev,
-          title: displayTask?.title ?? ev.title,
+          title: toPlainText(displayTask?.title ?? ev.title),
           start: startAt.format("YYYY-MM-DDTHH:mm:ss"),
           end: endAt.format("YYYY-MM-DDTHH:mm:ss"),
           allDay: false,
@@ -140,7 +142,7 @@ export function WeekPage(props: {
 
       return {
         ...ev,
-        title: displayTask?.title ?? ev.title,
+        title: toPlainText(displayTask?.title ?? ev.title),
         allDay: true,
         backgroundColor: colors.bg,
         borderColor: colors.border,
@@ -440,7 +442,7 @@ export function WeekPage(props: {
                   WebkitLineClamp: isTimed ? 2 : 1,
                 }}
               >
-                {eventInfo.event.title}
+                <NoteMarkup source={eventInfo.event.extendedProps.task?.title ?? eventInfo.event.title} mode="title" />
               </Typography>
             </Box>
           );

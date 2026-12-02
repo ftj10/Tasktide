@@ -27,6 +27,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, Task, TaskRecurrence } from "../types";
 import { weekdayISO } from "../app/date";
 import { getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
@@ -567,26 +568,12 @@ export function TaskDialog(props: {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={scopeDialogOpen} onClose={() => setScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
-        <DialogTitle>{t("dialog.editSeriesTitle")}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <Typography>{t("dialog.editSeriesMessage")}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {t("dialog.editSeriesHint")}
-            </Typography>
-            <FormControlLabel
-              control={<Checkbox checked disabled />}
-              label={props.occurrenceDateYmd ? t("dialog.editingOccurrence", { date: props.occurrenceDateYmd }) : t("dialog.editEntireSeries")}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 2 } }}>
-          <Button fullWidth={isMobile} onClick={() => setScopeDialogOpen(false)}>{t("common.cancel")}</Button>
-          <Button fullWidth={isMobile} onClick={() => saveWithScope("single")}>{t("dialog.thisDayOnly")}</Button>
-          <Button fullWidth={isMobile} variant="contained" onClick={() => saveWithScope("series")}>{t("dialog.entireSeries")}</Button>
-        </DialogActions>
-      </Dialog>
+      <RecurringScopeDialog
+        open={scopeDialogOpen}
+        onChoose={saveWithScope}
+        onCancel={() => setScopeDialogOpen(false)}
+        occurrenceDateYmd={props.occurrenceDateYmd}
+      />
 
       <Dialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
         <DialogTitle>{t("dialog.deleteSeriesTitle")}</DialogTitle>

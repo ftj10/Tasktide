@@ -1,7 +1,7 @@
 // INPUT: app shell with mocked storage and release-note state
 // OUTPUT: behavior coverage for shell-level interactions
 // EFFECT: Verifies top-level planner features such as localization continue to work after shell updates
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,135 @@ describe("App behavior", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("shows checklist Undo and clears the action for the next normal toast", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    storageMocks.loadReminders.mockResolvedValue([{
+      id: "packing", title: "Pack", content: "- [ ] ID", emergency: 2, done: false,
+      createdAt: "2026-12-02", updatedAt: "2026-12-02",
+    }]);
+    renderWithProviders(<App />, "/reminders");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByText("Pack"));
+    const input = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(input, { target: { value: "Finished" } });
+    act(() => input.blur());
+    expect(screen.getByText("Reminder updated")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("keeps Undo available for five seconds and ordinary updates for three", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    storageMocks.loadReminders.mockResolvedValue([{
+      id: "pack", title: "Packing", content: "- [ ] Ticket", emergency: 2, done: false,
+      createdAt: "2026-12-02", updatedAt: "2026-12-02",
+    }]);
+    renderWithProviders(<App />, "/reminders");
+    const box = await screen.findByRole("checkbox", { name: "Ticket" });
+    vi.useFakeTimers();
+    fireEvent.click(box);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    fireEvent.click(document.body);
+    await act(() => vi.advanceTimersByTimeAsync(4989));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    fireEvent.doubleClick(screen.getByText("Packing"));
+    const field = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(field, { target: { value: "Packed" } });
+    act(() => field.blur());
+    await act(() => vi.advanceTimersByTimeAsync(2999));
+    expect(screen.getByText("Reminder updated")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.queryByText("Reminder updated")).toBeNull();
+  });
+
+  it("keeps the full draft available for manual copying if both clipboard methods fail", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const reminder = { id: "packing", title: "Pack", content: "- [ ] ID", emergency: 2,
+      done: false, createdAt: "2026-12-02", updatedAt: "2026-12-02" };
+    storageMocks.loadReminders.mockResolvedValueOnce([reminder]).mockResolvedValue([{ ...reminder, id: "second", title: "Travel" }]);
+    let conflict!: () => void;
+    storageMocks.updateReminder.mockImplementation(() => new Promise((_, reject) => {
+      conflict = () => reject(new Error("Sync conflict"));
+    }));
+    renderWithProviders(<App />, "/reminders");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+    fireEvent.doubleClick(screen.getByText("Pack"));
+    const text = "带证件\n**Bring ID**";
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: text } });
+    await waitFor(() => expect(storageMocks.updateReminder).toHaveBeenCalled());
+    vi.useFakeTimers();
+    await act(async () => conflict());
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    fireEvent.click(document.body);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    vi.useRealTimers();
+    expect(await screen.findByRole("button", { name: "Copy my text" })).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox", { name: "ID" }));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+    const copy = screen.getByRole("button", { name: "Copy my text" });
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const fallback = Object.getOwnPropertyDescriptor(document, "execCommand");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("Denied")) } });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: () => false });
+    try {
+      fireEvent.click(copy);
+      const recovery = await screen.findByRole("textbox", { name: "Unsaved note" });
+      expect(recovery).toHaveValue(text);
+      expect(recovery).toHaveAttribute("readonly");
+      expect(screen.getByText("Copy failed. Select your text and copy it manually.")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(recovery).not.toBeInTheDocument());
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      if (fallback) Object.defineProperty(document, "execCommand", fallback);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
+  });
+
+  it("can close Undo and dismiss one interrupted draft without losing the next draft", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const items = ["First", "Second"].map(title => ({
+      id: title, title, content: "- [ ] " + title, emergency: 2, done: false,
+      createdAt: "2026-12-02", updatedAt: "2026-12-02",
+    }));
+    storageMocks.loadReminders.mockResolvedValueOnce(items).mockResolvedValueOnce(items.slice(1)).mockResolvedValue([]);
+    const conflicts: Array<() => void> = [];
+    storageMocks.updateReminder.mockImplementation(() => new Promise((_, reject) => {
+      conflicts.push(() => reject(new Error("Sync conflict")));
+    }));
+    renderWithProviders(<App />, "/reminders");
+    for (const [index, item] of items.entries()) {
+      fireEvent.click(await screen.findByRole("checkbox", { name: item.title }));
+      const undoAlert = screen.getByRole("button", { name: "Undo" }).closest('[role="alert"]') as HTMLElement;
+      fireEvent.click(within(undoAlert).getByRole("button", { name: "Close" }));
+      fireEvent.doubleClick(screen.getByRole("heading", { name: item.title }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: item.title + " draft" } });
+      await waitFor(() => expect(conflicts).toHaveLength(index + 1));
+      await act(async () => conflicts[index]());
+    }
+    const draftAlert = screen.getByRole("button", { name: "Copy my text" }).closest('[role="alert"]') as HTMLElement;
+    fireEvent.click(within(draftAlert).getByRole("button", { name: "Close" }));
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Copy my text" }));
+      expect(writeText).toHaveBeenCalledWith("Second draft");
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Copy my text" })).toBeNull());
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("switches navigation labels when the language toggle is used", async () => {
@@ -321,7 +450,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([
       {
         id: "task-1",
-        title: "Standup",
+        title: "**Standup** :blue[Friday]",
         type: "ONCE",
         date: "2026-04-26",
         startTime: "14:15",
@@ -347,6 +476,7 @@ describe("App behavior", () => {
     });
 
     expect(notificationMock).toHaveBeenCalledTimes(1);
+    expect(notificationMock).toHaveBeenCalledWith("Task Starting Soon: Standup Friday", expect.anything());
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:task-1:2026-04-26");
   });
 });

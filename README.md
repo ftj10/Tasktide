@@ -48,6 +48,8 @@ Deployed Web: TaskTide
 - Mobile Week view opens in Time Grid by default, keeps a horizontal swipe flow that shows 4 days first and then the remaining 3 days, and creates tasks from a press-held time range instead of a global add button.
 - Month view now uses the refreshed card-based calendar UI, keeps desktop previous and next arrow controls, keeps mobile vertical swipe navigation between months, and includes a `Jump to Current Month` button.
 - Month view now opens on the month that matches the selected `?date=` route, so clicking a visible day always follows the active planner date context.
+- Task and reminder cards display single-line Note Markup for emphasis and color. Notes also support safe links, bullet lists and removable checklist items with Undo. Desktop users can double-click a card to edit its note, including individual recurring task occurrences.
+- The note parser loads on demand. Plain notes render immediately, and marked text stays readable if the parser is unavailable offline. The Help Center includes written walkthroughs for styling and in-place editing while their two demonstration GIFs await recording.
 - Reminder tracking with priority ordering, completion flow, and one-click copying of the title and note.
 - Role-based help center with FAQ content, append-only user questions, admin-wide review access, and admin-only question deletion.
 - Help Center now includes `Quick Walkthroughs`: short question-driven modal guides with GIF-ready media slots for adding tasks, opening Week, finding saved tasks, drag-to-add, and Task Notifications setup.

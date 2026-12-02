@@ -2,6 +2,7 @@
 // OUTPUT: single-task completion confirmation dialog
 // EFFECT: Guards task completion in the Today planning feature
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { toPlainText } from "../app/noteMarkup";
 import { useTranslation } from "react-i18next";
 
 // INPUT: dialog props for task completion
@@ -21,7 +22,7 @@ export function ConfirmDoneDialog(props: {
     <Dialog open={props.open} onClose={props.onCancel} fullScreen={isMobile} fullWidth maxWidth="sm">
       <DialogTitle>{t("common.confirm")}</DialogTitle>
       <DialogContent>
-        <Typography>{t("dialog.doneMessage", { title: props.title })}</Typography>
+        <Typography>{t("dialog.doneMessage", { title: toPlainText(props.title) })}</Typography>
       </DialogContent>
       <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 2 } }}>
         <Button fullWidth={isMobile} onClick={props.onCancel}>{t("common.cancel")}</Button>
