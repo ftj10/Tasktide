@@ -51,10 +51,9 @@ describe("buildSyllabusPrompt", () => {
     expect(prompt).toContain("low");
   });
 
-  it("requires a concise description shape for every extracted task", () => {
+  it("offers bullets, links and bold in short Notes", () => {
     const prompt = buildSyllabusPrompt("test");
-    expect(prompt).toContain('"description":"one concise sentence"');
-    expect(prompt).toMatch(/one concise sentence/i);
+    for (const example of ["- ", "[label](https://", "bare URLs", "**bold**"]) expect(prompt).toContain(example);
   });
 
   it("documents weekday range for recurring tasks", () => {

@@ -1,15 +1,19 @@
 // INPUT: reminder page and reminder fixtures
 // OUTPUT: behavior coverage for reminder completion
 // EFFECT: Verifies the reminder feature updates reminder state when users mark an item done
+import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
+import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import type { Reminder } from "../src/types";
 import { ReminderPage } from "../src/pages/ReminderPage";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
+
+beforeAll(async () => { await loadNoteMarkupParser(); });
 
 describe("ReminderPage behavior", () => {
   beforeEach(async () => {
@@ -56,4 +60,15 @@ describe("ReminderPage behavior", () => {
 
     expect(screen.getByRole("dialog")).toHaveClass("MuiDialog-paperFullScreen");
   });
+});
+
+it("renders the title and note on a reminder card", () => {
+  const reminder: Reminder = {
+    id: "exam", title: "**Exam** :red[Friday]", content: "Bring *pencils*",
+    emergency: 2, done: false, createdAt: "2026-04-20", updatedAt: "2026-04-20",
+  };
+  renderWithProviders(<ReminderPage reminders={[reminder]} setReminders={vi.fn()} />);
+  expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
+  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("pencils").closest("em")).toBeInTheDocument();
 });

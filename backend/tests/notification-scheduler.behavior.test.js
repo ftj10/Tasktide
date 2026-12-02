@@ -186,3 +186,18 @@ test('behavior: dispatchDueNotifications removes expired subscriptions after a g
     },
   });
 });
+
+test('uses the plain task title in both the push notification and its tag', () => {
+  const notifications = collectDueNotificationsForSubscription({
+    subscription: { timezone: 'UTC', locale: 'en', notificationHistory: [] },
+    tasks: [{
+      id: 'exam', type: 'ONCE', title: ':red[**Exam**] today',
+      date: '2026-04-28', beginDate: '2026-04-28', startTime: '10:15',
+    }],
+    previousRunAt: new Date('2026-04-28T09:59:20Z'),
+    now: new Date('2026-04-28T10:00:20Z'),
+  });
+  const { payload } = notifications.find(({ id }) => id.startsWith('task:'));
+  assert.equal(payload.title, 'Task Starting Soon: Exam today');
+  assert.equal(payload.tag, 'task-Exam today-10:15');
+});

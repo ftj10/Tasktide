@@ -1,7 +1,12 @@
 // INPUT: reminder collection and reminder save callback
 // OUTPUT: reminder list page with create, edit, and complete actions
 // EFFECT: Runs the persistent reminder feature outside the date-based task flows
-import { useEffect, useState } from "react";
+import type { ShowToast } from "../app/toast";
+import { removeChecklistLine } from "../app/noteMarkup";
+import { useNoteEditor } from "../components/useNoteEditor";
+import { EditableNote } from "../components/EditableNote";
+import { NoteMarkup } from "../components/NoteMarkup";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -69,23 +74,38 @@ function ReminderCopyButton({ reminder }: { reminder: Reminder }) {
 
 export function ReminderPage(props: {
   reminders: Reminder[];
+  getReminders?: () => Reminder[];
   setReminders: (next: Reminder[]) => void;
-  showToast?: (message: string, severity?: "success" | "error" | "info" | "warning") => void;
+  showToast?: ShowToast;
 }) {
   const { t } = useTranslation();
   const { showToast } = props;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | undefined>();
 
+  const latestReminders = useRef(props.reminders);
+  useLayoutEffect(() => { latestReminders.current = props.reminders; }, [props.reminders]);
+  const getReminders = props.getReminders ?? (() => latestReminders.current);
+  const editor = useNoteEditor(id => !props.reminders.some(item => item.id === id && !item.done), showToast);
   const sortedReminders = [...props.reminders]
     .filter((r) => !r.done)
     .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
 
-  function upsert(reminder: Reminder) {
-    const isEditing = !!editing;
-    props.setReminders([...props.reminders.filter((r) => r.id !== reminder.id), reminder]);
+  function upsert(reminder: Reminder, isEditing = !!editing) {
+    props.setReminders([...getReminders().filter((r) => r.id !== reminder.id), reminder]);
     setDialogOpen(false);
     showToast?.(isEditing ? t("toast.reminderUpdated") : t("toast.reminderCreated"));
+  }
+
+  function toggleCheckbox(reminder: Reminder, offset: number) {
+    function save(content: string) {
+      props.setReminders(getReminders().map(item => item.id === reminder.id
+        ? { ...item, content, updatedAt: new Date().toISOString() } : item));
+    }
+    save(removeChecklistLine(reminder.content, offset));
+    showToast?.(t("note.itemRemoved"), "info", {
+      actionLabel: t("note.undo"), onAction: () => save(reminder.content), durationMs: 5000,
+    });
   }
 
   function doMarkDone(reminder: Reminder) {
@@ -210,6 +230,7 @@ export function ReminderPage(props: {
             return (
               <Card
                 key={reminder.id}
+                onDoubleClick={event => editor.open(event, reminder.id, reminder.content)}
                 sx={{
                   mb: 1.5,
                   position: "relative",
@@ -218,7 +239,7 @@ export function ReminderPage(props: {
                   borderRadius: 2,
                   transition: "transform 180ms ease, box-shadow 180ms ease",
                   "&:hover": {
-                    transform: "translateY(-2px)",
+                    transform: editor.edit?.id === reminder.id ? "none" : "translateY(-2px)",
                     boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
                   },
                   "&::before": {
@@ -249,7 +270,7 @@ export function ReminderPage(props: {
                             fontSize: { xs: "1rem", sm: "1.2rem" },
                           }}
                         >
-                          {reminder.title}
+                          <NoteMarkup source={reminder.title} mode="title" />
                         </Typography>
                         <Chip
                           label={`P${reminder.emergency}`}
@@ -263,8 +284,8 @@ export function ReminderPage(props: {
                           }}
                         />
                       </Stack>
-                      {reminder.content && (
-                        <Typography
+                      {(reminder.content || editor.edit?.id === reminder.id) && (
+                        <Typography component="div"
                           variant="body1"
                           sx={{
                             mt: 1,
@@ -273,7 +294,18 @@ export function ReminderPage(props: {
                             fontSize: { xs: "0.9rem", sm: "0.95rem" },
                           }}
                         >
-                          {reminder.content}
+                          <EditableNote
+                            id={reminder.id}
+                            source={reminder.content}
+                            editor={editor}
+                            onToggleCheckbox={offset => toggleCheckbox(reminder, offset)}
+                            onSave={content => {
+                              const current = getReminders().find(item => item.id === reminder.id && !item.done);
+                              if (!current) return;
+                              editor.setEdit(undefined);
+                              upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
+                            }}
+                          />
                         </Typography>
                       )}
                     </Box>
