@@ -271,6 +271,8 @@ const resources = {
         }
       },
       reminder: {
+        copy: "Copy title and note",
+        copied: "Copied!",
         title: "Active Reminders",
         addReminder: "Add Reminder",
         empty: "You have no active reminders!",
@@ -329,6 +331,11 @@ const resources = {
             question: "Quick-add a task in Week on desktop",
             title: "how to quickly add task in weekpage browser.gif",
             text: "1. Open Week from the left sidebar.\n2. Click any empty time slot on the day you want.\n3. Enter the task name in the form that appears.\n4. Adjust the time or date if needed.\n5. Click Save."
+          },
+          copyReminder: {
+            question: "How do I copy a reminder?",
+            title: "Copy a reminder’s title and note",
+            text: "What it does:\nCopies the title and note together.\n\nHow to use:\n1. Open Reminders.\n2. Click the copy icon beside Modify. A green check confirms the copy.\n3. Paste into your message or list."
           },
           mobileBottomNavigation: {
             question: "Move around TaskTide on mobile",
@@ -422,7 +429,7 @@ const resources = {
           step1: "If you want to plan today, start on Today. Add tasks and use the list as your daily work plan. To import calendar events, open Settings and use Import ICS.",
           step2: "When you need to organize the whole week, open Week. Place tasks into time slots, compare busy days, and adjust your plan before the work happens.",
           step3: "Use Month when you want to scan a larger schedule, choose a future date, or jump back into Today for a specific day.",
-          step4: "Use Reminders for notes that are not tied to one schedule slot but should stay easy to find until you complete them. When you mark a reminder done, TaskTide confirms that it was completed.",
+          step4: "Use Reminders for notes that are not tied to one schedule slot but should stay easy to find until you complete them. When you mark a reminder done, TaskTide confirms that it was completed. Use the copy button beside Modify to paste the title and note into a message.",
           step5Desktop: "On desktop, use the left sidebar to move between Reminders, Today, Week, Month, Stats, Help, and Settings.",
           step5Mobile: "On mobile, use the bottom navigation to move between Reminders, Today, Week, Month, Stats, and Help. The tabs stay visible at the bottom of the screen, fit across the phone width, and leave room for the device safe area.",
           step6Desktop: "Open Settings when you want to switch language, install TaskTide, import or export tasks, change your password, switch accounts, or add an email for optional notifications. If you want browser task alerts, open Help and choose Enable Task Notifications.",
@@ -439,6 +446,10 @@ const resources = {
           q2: {
             question: "How do reminders differ from tasks?",
             answer: "Tasks are planned by date. Reminders are simple notes that stay visible until you mark them done. Completing a reminder removes it from the active list and shows a completion message."
+          },
+          copyReminder: {
+            question: "What does the copy button on a reminder copy?",
+            answer: "It copies the title, a blank line, then the note exactly as written, including any style marks. If the note is blank, it copies only the title."
           },
           q3: {
             question: "Why does a task need a valid end time?",
@@ -1072,6 +1083,8 @@ const resources = {
         }
       },
       reminder: {
+        copy: "复制标题和备注",
+        copied: "已复制！",
         title: "进行中的提醒",
         addReminder: "添加提醒",
         empty: "目前没有进行中的提醒！",
@@ -1130,6 +1143,11 @@ const resources = {
             question: "在桌面端的 Week 快速添加任务",
             title: "how to quickly add task in weekpage browser.gif",
             text: "1. 从左侧边栏打开 Week。\n2. 点击想要日期下方的任意空白时间格。\n3. 在弹出的表单中输入任务名称。\n4. 按需调整时间或日期。\n5. 点击 Save。"
+          },
+          copyReminder: {
+            question: "如何复制提醒？",
+            title: "复制提醒的标题和备注",
+            text: "功能说明：\n一起复制标题和备注。\n\n使用方法：\n1. 打开「提醒」。\n2. 点击「修改」左侧的复制图标。绿色对勾表示复制成功。\n3. 粘贴到消息或清单中。"
           },
           mobileBottomNavigation: {
             question: "在手机端切换 TaskTide 页面",
@@ -1223,7 +1241,7 @@ const resources = {
           step1: "如果要规划今天，就从 Today 开始。添加任务，并把列表当作当天的执行计划。如需导入日历事件，请打开 Settings 并使用 Import ICS。",
           step2: "需要整理整周安排时，打开 Week。把任务放进时间段，比较哪些天更忙，并在开始前调整计划。",
           step3: "想查看更大范围、选择未来日期，或进入某一天的 Today 时，使用 Month。",
-          step4: "Reminders 适合记录不绑定具体时间段、但需要一直容易找到直到完成的事项。标记提醒完成后，TaskTide 会确认它已完成。",
+          step4: "Reminders 适合记录不绑定具体时间段、但需要一直容易找到直到完成的事项。标记提醒完成后，TaskTide 会确认它已完成。点击「修改」左侧的复制按钮，即可将标题和备注粘贴到消息中。",
           step5Desktop: "桌面端可以用左侧边栏切换 Reminders、Today、Week、Month、Stats、Help 和 Settings。",
           step5Mobile: "手机端可以用底部导航切换 Reminders、Today、Week、Month、Stats 和 Help。标签会固定在屏幕底部，横向适配手机宽度，并为设备安全区域预留空间。",
           step6Desktop: "需要切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮件通知邮箱时，请打开 Settings。如果需要浏览器任务提醒，请打开 Help 并选择 Enable Task Notifications。",
@@ -1240,6 +1258,10 @@ const resources = {
           q2: {
             question: "提醒和任务有什么不同？",
             answer: "任务按日期安排。提醒更像会一直显示的简短备忘。完成提醒后，它会从进行中列表移除，并显示完成提示。"
+          },
+          copyReminder: {
+            question: "提醒上的复制按钮会复制什么？",
+            answer: "先复制标题，空一行后按原样复制备注，包括所有样式标记。如果备注为空或只有空白字符，就只复制标题。"
           },
           q3: {
             question: "为什么结束时间必须有效？",

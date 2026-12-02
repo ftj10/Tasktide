@@ -34,10 +34,14 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns fourteen help-center items with required fields", () => {
+  it("returns fifteen help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(15);
+    expect(items.find((item) => item.id === "copy-reminder")).toMatchObject({
+      audience: "desktop",
+      steps: [{ mediaSrc: "/help-walkthroughs/how to copy a reminder title and note.gif" }],
+    });
     for (const item of items) {
       expect(item.id).toEqual(expect.any(String));
       expect(["all", "desktop", "mobile"]).toContain(item.audience);
