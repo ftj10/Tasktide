@@ -34,10 +34,16 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns fifteen help-center items with required fields", () => {
+  it("returns seventeen help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(17);
+    expect(items.find(item => item.id === "style-note")).toMatchObject({
+      audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
+    });
+    expect(items.find(item => item.id === "edit-note-in-place")).toMatchObject({
+      audience: "desktop", steps: [{ mediaSrc: "/help-walkthroughs/how to edit a note in place.gif" }],
+    });
     expect(items.find((item) => item.id === "copy-reminder")).toMatchObject({
       audience: "desktop",
       steps: [{ mediaSrc: "/help-walkthroughs/how to copy a reminder title and note.gif" }],

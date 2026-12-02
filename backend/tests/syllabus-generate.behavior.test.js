@@ -158,7 +158,7 @@ test('behavior: syllabus/generate-drafts - omitting studyPreferences passes empt
   assert.equal(capturedPreferences, '');
 });
 
-test('behavior: generateDrafts - prompt requests one-sentence descriptions', async () => {
+test('behavior: generateDrafts - prompt offers bold for key facts', async () => {
   let capturedPrompt;
   const mockClient = makeStreamClient((params) => {
     capturedPrompt = params.messages[0].content;
@@ -167,7 +167,7 @@ test('behavior: generateDrafts - prompt requests one-sentence descriptions', asy
 
   await syllabusAnalysis.generateDrafts('CSCI 101 syllabus', 'study before exams', mockClient);
 
-  assert.match(capturedPrompt, /Include a one-sentence description per item/i);
+  assert.match(capturedPrompt, /\*\*bold\*\*/);
 });
 
 test('behavior: generateDrafts - prompt asks for broad academic planning items', async () => {

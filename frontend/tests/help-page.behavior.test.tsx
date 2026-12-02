@@ -92,6 +92,25 @@ describe("HelpPage behavior", () => {
     expect(storageMocks.loadHelpQuestions).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["en", "What text styles can I use in notes and titles?", "a style must start and end on the same line"],
+    ["zh", "备注和标题支持哪些文字样式？", "每种样式必须在同一行开始并结束"],
+  ])("opens the full note style reference in %s", async (language, question, rule) => {
+    await i18n.changeLanguage(language);
+    renderWithProviders(<HelpPage />);
+    const related = language === "en"
+      ? ["How do I make text bold or colored?", "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"]
+      : ["怎样让文字加粗或变色？", "为什么手机上不能双击编辑备注？", "我勾选的清单项去哪了？"];
+    for (const name of related) expect(screen.getByRole("button", { name })).toBeVisible();
+    expect(screen.getByText(language === "en" ? /double-click a Today or Reminders card/ : /双击今日或提醒卡片编辑备注/)).toBeVisible();
+    const button = screen.getByRole("button", { name: question });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const answer = screen.getByText(text => text.includes(rule));
+    for (const example of ["**", "~~", ":red[", "orange", "green", "blue", "purple", "gray",
+      "](https://", "- [ ]", "Ctrl+B", "Cmd+I"]) expect(answer).toHaveTextContent(example);
+  });
+
   it("opens a walkthrough modal when a help question is selected", async () => {
     const user = userEvent.setup();
 

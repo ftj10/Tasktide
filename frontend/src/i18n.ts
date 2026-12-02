@@ -284,6 +284,15 @@ const resources = {
         notesOptional: "Notes (Optional)",
         emergencyField: "Emergency (1=Highest, 5=Lowest)"
       },
+      note: {
+        label: "Note",
+        changedElsewhere: "This item was changed on another device. Your edit wasn't saved.",
+        copyDraft: "Copy my text",
+        copyFailed: "Copy failed. Select your text and copy it manually.",
+        unsaved: "Unsaved note",
+        itemRemoved: "Item removed", undo: "Undo",
+        hint: "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox · red, orange, green, blue, purple, gray",
+      },
       toast: {
         taskCreated: "Task created",
         taskUpdated: "Task updated",
@@ -318,6 +327,16 @@ const resources = {
         submitSuccess: "Your question has been saved.",
         submitError: "We couldn't post your question. Your draft is still here.",
         walkthroughs: {
+          styleNote: {
+            question: "Style a note",
+            title: "Style a note",
+            text: "What it does:\nMake key details stand out on a card.\n\nHow to use:\n1. Open Modify on a task or reminder.\n2. Type **Bring ID** in the note and start a new line with - [ ] Pack a pencil.\n3. Save to see the bold text and checkbox.",
+          },
+          editNoteInPlace: {
+            question: "Edit a note in place",
+            title: "Edit a note in place",
+            text: "What it does:\nChange a note while reviewing your day.\n\nHow to use:\n1. Double-click the note on a Today or Reminders card.\n2. Edit the text, including any style markers.\n3. Click elsewhere on the page to save or press Esc to cancel. Switching windows keeps your draft open. For a repeating task, choose This day only or Entire series.",
+          },
           title: "Quick Walkthroughs",
           open: "Open",
           mediaPlaceholderTitle: "GIF placeholder",
@@ -426,7 +445,7 @@ const resources = {
         guides: {
           title: "How To Use This Website",
           step0: "TaskTide is for planning a week of work from start to finish. Create a clean account, add what you need to do, arrange it by day or time, then mark work complete as your week moves forward.",
-          step1: "If you want to plan today, start on Today. Add tasks and use the list as your daily work plan. To import calendar events, open Settings and use Import ICS.",
+          step1: "If you want to plan today, start on Today. Add tasks and use the list as your daily work plan. Style key details in notes and titles, and double-click a Today or Reminders card on desktop to edit its note. To import calendar events, open Settings and use Import ICS.",
           step2: "When you need to organize the whole week, open Week. Place tasks into time slots, compare busy days, and adjust your plan before the work happens.",
           step3: "Use Month when you want to scan a larger schedule, choose a future date, or jump back into Today for a specific day.",
           step4: "Use Reminders for notes that are not tied to one schedule slot but should stay easy to find until you complete them. When you mark a reminder done, TaskTide confirms that it was completed. Use the copy button beside Modify to paste the title and note into a message.",
@@ -438,6 +457,22 @@ const resources = {
           step7Mobile: "If your connection drops, keep editing tasks normally. TaskTide will merge repeated offline edits and sync them when the server is available again. If a page has not loaded on this device yet, TaskTide shows a clear offline message instead of a blank screen. Heavier areas such as Week, Month, Help, and Updates load when you open them, so the first screen can start sooner. Use Updates to see what changed recently, and use Help when you need the full workflow explained again."
         },
         faq: {
+          noteStyles: {
+            question: "What text styles can I use in notes and titles?",
+            answer: "In titles and notes, try **bold**, *italic*, ~~strike~~ or :red[text]. Replace red with orange, green, blue, purple or gray. Keep both markers together on one line: a style must start and end on the same line.\nIn notes only, use [course site](https://example.org) or a bare https://example.org link. Start a line with - Read or * Read for a bullet, or - [ ] Pack ID for a checkbox. Ticking it removes the line. Choose Undo within five seconds to bring it back.\nIn the desktop card editor, select text and press Ctrl+B or Cmd+B for bold, Ctrl+I or Cmd+I for italic. Other formatting appears exactly as typed.",
+          },
+          noteBoldColor: {
+            question: "How do I make text bold or colored?",
+            answer: "Type **exam** or :blue[exam], then save. See “What text styles can I use in notes and titles?” for every marker.",
+          },
+          notePhone: {
+            question: "Why can't I double-click to edit on my phone?",
+            answer: "Tap Modify to edit a note on a touchscreen. Double-click editing is available with a desktop mouse or trackpad.",
+          },
+          noteRemoved: {
+            question: "Where did my checklist item go?",
+            answer: "Click the box itself, or focus it and press Space, to remove that line. On desktop, double-click the item text to edit it. Choose Undo in the message within five seconds to restore it.",
+          },
           title: "Common Q&A",
           q1: {
             question: "How does repeat work for tasks?",
@@ -1096,6 +1131,15 @@ const resources = {
         notesOptional: "备注（可选）",
         emergencyField: "紧急程度（1=最高，5=最低）"
       },
+      note: {
+        label: "备注",
+        changedElsewhere: "此项目已在其他设备上更改，你的编辑未保存。",
+        copyDraft: "复制我的文字",
+        copyFailed: "复制失败。请选择下方文字并手动复制。",
+        unsaved: "未保存的备注",
+        itemRemoved: "已移除", undo: "撤销",
+        hint: "**粗体**  *斜体*  ~~删除线~~  :red[颜色]  - 列表  - [ ] 复选框 · red、orange、green、blue、purple、gray",
+      },
       toast: {
         taskCreated: "任务已创建",
         taskUpdated: "任务已更新",
@@ -1130,6 +1174,16 @@ const resources = {
         submitSuccess: "你的问题已保存。",
         submitError: "问题发布失败，草稿会保留在输入框中。",
         walkthroughs: {
+          styleNote: {
+            question: "设置备注样式",
+            title: "设置备注样式",
+            text: "功能说明：\n在卡片上突出备注中的重点。\n\n使用方法：\n1. 在任务或提醒上点「修改」。\n2. 在备注中输入 **带证件**，另起一行输入 - [ ] 带铅笔。\n3. 保存即可看到粗体文字和复选框。",
+          },
+          editNoteInPlace: {
+            question: "在卡片上编辑备注",
+            title: "在卡片上编辑备注",
+            text: "功能说明：\n查看当天安排时可直接修改备注。\n\n使用方法：\n1. 在今日或提醒卡片上双击备注。\n2. 修改文字和样式标记。\n3. 点击页面上的其他位置保存，或按 Esc 取消。切换窗口会保留正在编辑的内容。重复任务可选择「只改这一天」或「整个系列」。",
+          },
           title: "快捷演示",
           open: "打开",
           mediaPlaceholderTitle: "GIF 占位区域",
@@ -1238,7 +1292,7 @@ const resources = {
         guides: {
           title: "网站使用说明",
           step0: "TaskTide 用来从开始到完成规划一周的工作。先创建清晰账号，再添加要做的事，按日期或时间安排，然后随着一周推进把事项标记为完成。",
-          step1: "如果要规划今天，就从 Today 开始。添加任务，并把列表当作当天的执行计划。如需导入日历事件，请打开 Settings 并使用 Import ICS。",
+          step1: "如果要规划今天，就从 Today 开始。添加任务，并把列表当作当天的执行计划。你可以为备注和标题中的重点设置样式，也可以在电脑上双击今日或提醒卡片编辑备注。如需导入日历事件，请打开 Settings 并使用 Import ICS。",
           step2: "需要整理整周安排时，打开 Week。把任务放进时间段，比较哪些天更忙，并在开始前调整计划。",
           step3: "想查看更大范围、选择未来日期，或进入某一天的 Today 时，使用 Month。",
           step4: "Reminders 适合记录不绑定具体时间段、但需要一直容易找到直到完成的事项。标记提醒完成后，TaskTide 会确认它已完成。点击「修改」左侧的复制按钮，即可将标题和备注粘贴到消息中。",
@@ -1250,6 +1304,22 @@ const resources = {
           step7Mobile: "如果连接中断，可以继续正常编辑任务。TaskTide 会合并重复的离线修改，并在服务器恢复后同步。如果某个页面还没有在这台设备上加载过，TaskTide 会显示清晰的离线提示，而不是空白页面。Week、Month、Help 和 Updates 等较重区域会在打开时加载，让首次进入更快。使用 Updates 查看最近变化，需要重新理解完整流程时可以回到 Help。"
         },
         faq: {
+          noteStyles: {
+            question: "备注和标题支持哪些文字样式？",
+            answer: "标题和备注均支持 **粗体**、*斜体*、~~删除线~~ 和 :red[文字]。颜色名可用 red、orange、green、blue、purple、gray。每种样式必须在同一行开始并结束。\n仅备注支持 [课程网站](https://example.org) 或直接输入 https://example.org。行首输入 - 阅读 或 * 阅读 可创建项目符号，输入 - [ ] 带证件 可创建复选框。勾选后会移除整行，五秒内可点「撤销」恢复。\n在电脑卡片编辑器中选中文字，按 Ctrl+B 或 Cmd+B 加粗，按 Ctrl+I 或 Cmd+I 设为斜体。其他格式按原样显示。",
+          },
+          noteBoldColor: {
+            question: "怎样让文字加粗或变色？",
+            answer: "输入 **考试** 或 :blue[考试]，然后保存。全部标记见「备注和标题支持哪些文字样式？」。",
+          },
+          notePhone: {
+            question: "为什么手机上不能双击编辑备注？",
+            answer: "在触屏上点「修改」即可编辑备注。使用电脑鼠标或触控板时可以双击卡片编辑。",
+          },
+          noteRemoved: {
+            question: "我勾选的清单项去哪了？",
+            answer: "点击方框，或在方框获得焦点时按空格键，即可移除整行。在电脑上双击该项文字可编辑备注。五秒内点击提示中的「撤销」即可恢复。",
+          },
           title: "常见问答",
           q1: {
             question: "任务的重复设置怎么用？",

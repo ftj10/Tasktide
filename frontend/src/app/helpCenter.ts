@@ -112,6 +112,28 @@ export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
       ],
     },
     {
+      id: "style-note",
+      audience: "all",
+      question: t("help.walkthroughs.styleNote.question"),
+      steps: [{
+        mediaSrc: "/help-walkthroughs/how to style a note.gif",
+        mediaAlt: t("help.walkthroughs.styleNote.title"),
+        title: t("help.walkthroughs.styleNote.title"),
+        text: t("help.walkthroughs.styleNote.text"),
+      }],
+    },
+    {
+      id: "edit-note-in-place",
+      audience: "desktop",
+      question: t("help.walkthroughs.editNoteInPlace.question"),
+      steps: [{
+        mediaSrc: "/help-walkthroughs/how to edit a note in place.gif",
+        mediaAlt: t("help.walkthroughs.editNoteInPlace.title"),
+        title: t("help.walkthroughs.editNoteInPlace.title"),
+        text: t("help.walkthroughs.editNoteInPlace.text"),
+      }],
+    },
+    {
       id: "copy-reminder",
       audience: "desktop",
       question: t("help.walkthroughs.copyReminder.question"),
