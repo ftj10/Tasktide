@@ -13,8 +13,12 @@ An authenticated account. Tasks, Reminders, and HelpQuestions all belong to a Us
 _Avoid_: Account, member, student
 
 **Reminder**:
-A standalone sticky-note-style item with urgency. Not date-scheduled, not recurring.
-_Avoid_: Notification, alert, note
+A standalone sticky-note-style item with urgency. Not date-scheduled, not recurring. Has a title and a **Note** (`content`).
+_Avoid_: Notification, alert, note (a Reminder *has* a Note; it is not one)
+
+**Note**:
+The free-text body of a Task (`description`) or a Reminder (`content`). Stored as a plain string that may contain Note Markup; the backend never renders it, and strips markers wherever it builds user-facing text (push notification payloads).
+_Avoid_: Description (outside code), content, details
 
 **Syllabus AI Endpoint**:
 `POST /syllabus/generate-drafts` — receives extracted syllabus text and study preferences, calls the configured AI provider, and returns a `SyllabusTaskDraft[]`. The raw file never reaches this endpoint.
