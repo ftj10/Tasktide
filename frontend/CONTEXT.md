@@ -24,6 +24,14 @@ _Avoid_: Instance, copy
 A per-date patch stored in `occurrenceOverrides` that modifies or deletes a single Occurrence without affecting the rest of the series.
 _Avoid_: Exception, edit
 
+**Note**:
+The free-text body of a Task (`description`) or a Reminder (`content`). Stored as a plain string and may contain Note Markup. A Reminder *has* a Note; it is not one.
+_Avoid_: Description (outside code), content, details, memo
+
+**Note Markup**:
+The restricted marker syntax allowed inside a Note or a title: `**bold**`, `*italic*`, `~~strike~~`, `:red[color]` (six fixed colors), plus links, bullet lists and `- [ ]` checkbox lists in Notes only. Anything else renders exactly as typed.
+_Avoid_: Markdown, rich text, formatting
+
 **Draft**:
 A `SyllabusTaskDraft` item produced by AI output during the syllabus import wizard. Lives in localStorage during the wizard session. Becomes a Task only after the user confirms import.
 _Avoid_: Preview task, pending task, AI task
@@ -112,6 +120,7 @@ _Avoid_: Grace period, cleanup window
 - A **Prep Task** is a **SyllabusTaskDraft** with `sourceType: "prep"` derived from another Draft + a Study Preference
 - A **Consent Gate** is shown before automatic generation only — manual generation uses inline disclosure instead
 - A **Recurring Task** has zero or more **Occurrence Overrides**, keyed by date
+- A **Task** and a **Reminder** each have exactly one **Note** (possibly empty); editing a Note on a single **Occurrence** is stored as an **Occurrence Override**
 - An **Occurrence** is rendered from a **Recurring Task** + a specific date; it is not stored
 
 ## Flagged ambiguities
@@ -120,3 +129,4 @@ _Avoid_: Grace period, cleanup window
 - "Term summary" was proposed as an AI-generated artifact — resolved: no term summary exists. Course-level info (professor, TA, syllabus link) lives in the `description` of the relevant recurring lecture/lab/tutorial Draft.
 - "Study preferences" could mean user profile settings — resolved: Study Preferences are wizard-session scoped only. No backend storage, no User model field.
 - "Manual mode" was initially scoped as an API-failure fallback only — resolved: Manual Copy-Paste Generation is a first-class user choice from the start of the wizard. It remains available as a recovery path if automatic generation fails, but is not exclusively a fallback.
+- "Note" could be read as a Reminder (sticky note) — resolved: a **Note** is the body text of a Task or Reminder; the Reminder itself is never called a note.
