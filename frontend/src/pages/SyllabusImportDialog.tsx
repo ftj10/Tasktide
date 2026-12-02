@@ -30,6 +30,7 @@ import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 
+import { copyToClipboard } from "../app/clipboard";
 import type { Task } from "../types";
 import type { SyllabusTaskDraft } from "../app/syllabusSchema";
 import { transformDraft } from "../app/syllabusSchema";
@@ -89,19 +90,6 @@ function saveDraft(draft: SavedDraft) {
 
 function clearDraft() {
   localStorage.removeItem(STORAGE_KEY);
-}
-
-async function copyToClipboard(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const el = document.createElement("textarea");
-    el.value = text;
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand("copy");
-    document.body.removeChild(el);
-  }
 }
 
 async function callGenerateDrafts(
@@ -331,7 +319,12 @@ export function SyllabusImportDialog(props: {
   }
 
   async function handleCopyPrompt() {
-    await copyToClipboard(generatedPrompt);
+    try {
+      await copyToClipboard(generatedPrompt);
+    } catch {
+      setPromptCopied(false);
+      return;
+    }
     setPromptCopied(true);
     setTimeout(() => setPromptCopied(false), 2000);
   }
