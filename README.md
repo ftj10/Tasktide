@@ -48,7 +48,7 @@ Deployed Web: TaskTide
 - Mobile Week view opens in Time Grid by default, keeps a horizontal swipe flow that shows 4 days first and then the remaining 3 days, and creates tasks from a press-held time range instead of a global add button.
 - Month view now uses the refreshed card-based calendar UI, keeps desktop previous and next arrow controls, keeps mobile vertical swipe navigation between months, and includes a `Jump to Current Month` button.
 - Month view now opens on the month that matches the selected `?date=` route, so clicking a visible day always follows the active planner date context.
-- Reminder tracking with priority ordering and completion flow.
+- Reminder tracking with priority ordering, completion flow, and one-click copying of the title and note.
 - Role-based help center with FAQ content, append-only user questions, admin-wide review access, and admin-only question deletion.
 - Help Center now includes `Quick Walkthroughs`: short question-driven modal guides with GIF-ready media slots for adding tasks, opening Week, finding saved tasks, drag-to-add, and Task Notifications setup.
 - Help Center includes a start-to-finish website guide, focused walkthroughs, and clickable Q&A entries, including offline page guidance.
