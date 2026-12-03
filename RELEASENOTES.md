@@ -1,5 +1,16 @@
 # Release Notes
 
+## Version 2.15.0 – Update Released (2026-12-02)
+
+### What’s New
+
+- Added: Highlight key details in titles and notes, and add links, bullets or checkboxes to notes.
+- Added: Double-click a Today or Reminders card on desktop to edit its note. Tick a checklist item on any device and choose Undo to bring it back.
+
+### Improvements
+
+- Improved: Imported syllabus notes can highlight exam weights, list preparation steps and link to course materials.
+
 ## Version 2.14.0 – Update Released (2026-12-01)
 
 ### What's New

@@ -1,6 +1,7 @@
 // INPUT: push-enabled users, saved tasks, and scheduler timestamps
 // OUTPUT: due-notification dispatch helpers and scheduler controls
 // EFFECT: Sends daily and timed-task push notifications from the backend so alerts work on desktop browsers and supported mobile installs
+const { stripNoteMarkup } = require('./noteMarkup');
 const Task = require('./models/Task');
 const User = require('./models/User');
 const { sendWebPushNotification } = require('./pushNotifications');
@@ -499,7 +500,8 @@ function buildDailyNotificationPayload(locale, dateYmd) {
   };
 }
 
-function buildTaskNotificationPayload(locale, title, startTime) {
+function buildTaskNotificationPayload(locale, sourceTitle, startTime) {
+  const title = stripNoteMarkup(sourceTitle);
   const timeLabel = formatTimeLabel(startTime, locale);
   return {
     title:

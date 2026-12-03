@@ -1,5 +1,13 @@
 # Development Log
 
+## Version 2.15.0
+Update Date: 2026-12-02
+
+- `NoteMarkup.tsx` handles line boundaries, lists and UTF-16 source offsets. `NoteMarkupParser.tsx` contains the Markdown plugins and restricted inline handlers. `loadNoteMarkupParser.ts` shares the dynamic import and clears a failed attempt. Marked segments show literal text until ready. A style must start and end on the same line. Existing strings need no migration. The production main entry is 119.00 kB gzip (113.20 before Note Markup, 171.93 with the eager parser). The on-demand parser is 57.67 kB gzip.
+- Today and Reminders use `EditableNote`, `useNoteEditor` and `InlineNoteEditor` for desktop editing, source-position mapping, IME-aware shortcuts and blur handling. Today uses `saveTaskCollection` with the source task and occurrence date. Series edits preserve unrelated overrides. Switching windows keeps the textarea open while it retains document focus. Checklist text participates in source-position editing. The separate native checkbox accepts keyboard activation and ignores repeated clicks within a double-click. Checklist Undo reads the current collection and uses the scope selected for that card.
+- `App.tsx` accepts optional toast actions and durations. Action toasts ignore clickaway and include an explicit close button. Undo expires after five seconds. Interrupted drafts have a separate in-memory queue and keep their copy action until copied or dismissed. If the clipboard API and selection fallback both fail, the app shell opens a read-only multiline dialog containing the full draft for manual copying. Task push notification titles and calendar display titles omit markers. Reminder copying and ICS serialization retain the source.
+- `syllabusPrompt.ts` and `syllabusAnalysis.js` limit suggested formatting to bullets, links and bold. Both language resources include a complete markup reference. The two user-recorded walkthrough GIFs are pending at `/help-walkthroughs/how to style a note.gif` and `/help-walkthroughs/how to edit a note in place.gif`.
+
 ## Version 2.14.0
 Update Date: 2026-12-01
 

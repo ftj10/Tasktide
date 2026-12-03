@@ -23,7 +23,49 @@ When the user triggers a specific step:
 - **HARD STOP after it completes**
 - Report what was done, then wait for the user to trigger the next step
 
-When implementation or tests are needed, generate the Codex handoff prompt and route to Codex via `/codex:rescue --background`. This is mandatory — do not implement code yourself.
+When implementation or tests are needed, generate the Codex handoff prompt and route to Codex via `/codex:rescue --background --model <model> --effort <effort>` using the **Model routing** table below. This is mandatory — do not implement code yourself.
+
+Before each step, tell the user which Claude Code model the step is best run on (from the table). The user switches it with `/model`; Claude never switches it itself. If the current model differs, say so in one line and continue — do not block.
+
+## Model routing
+
+The user controls Claude Code's model manually with `/model`. Codex's model can only be controlled through the command Claude sends, so **every Codex call must pass `--model` and `--effort` explicitly** — never rely on Codex's default (`~/.codex/config.toml`: `gpt-6.2-astra`, `medium`).
+
+### Claude Code steps (user switches with `/model`)
+
+| Step | Recommended CC model | Why |
+|---|---|---|
+| Phase 1 classification | Sonnet | Short, rule-based |
+| `/brainstorming`, `/grill-with-docs`, `/to-prd`, `/diagnose` | Opus | Judgment, trade-offs, catching design mistakes |
+| `/to-issues`, `/triage` | Sonnet | Structured transformation of an agreed PRD |
+| `/planning-with-files:plan` | Opus for Medium/Large/Architecture, Sonnet for Small | Plan quality drives Codex quality |
+| Writing Codex handoff / fix prompts | Opus | Must be precise and self-contained |
+| Claude diff review | Opus | Catches scope creep and spec errors |
+| `/codex:status`, `/codex:result`, commit messages, quick questions | Haiku or Sonnet | Mechanical |
+
+### Codex calls (Claude sets `--model` / `--effort` in the command)
+
+| Codex job | `--model` | `--effort` |
+|---|---|---|
+| Large feature / Architecture change — TDD implementation | `gpt-6.2-astra` | `high` |
+| Medium feature — TDD implementation (each run) | `gpt-6.2-astra` | `medium` |
+| Small bug — reproduce, test, fix | `gpt-6.2-astra` | `medium` (`high` if `/diagnose` found no clear root cause) |
+| Small docs/copy/UI — implementation | `gpt-6.2-sol` | `low` |
+| Scoped fix prompt after Claude review | `gpt-6.2-sol` | `medium` (`gpt-6.2-astra` / `medium` if the fix touches several modules or logic) |
+| Mechanical follow-ups (rename, move test file, text-only doc edits) | `gpt-6-luna` | `low` |
+| `/codex:review` | `gpt-6.2-astra` | `medium` |
+| `/codex:adversarial-review` | `gpt-6.2-astra` | `high` |
+
+Rules:
+- `--effort` accepts only `none | minimal | low | medium | high | xhigh` through the plugin; use `xhigh` only when the user asks.
+- Resuming an existing Codex thread (`--resume`) keeps the same model unless the table says otherwise for the new job.
+- If a model is rejected as unavailable, retry once with `gpt-6.2-sol` at the same effort and tell the user.
+- If the user names a model or effort, theirs wins.
+- Record the model/effort used for every Codex run in `.planning/{feature-slug}/progress.md`.
+
+### Codex sandbox has no network
+
+Codex runs cannot install packages (`npm install` fails with `ENOTFOUND`). Before any handoff whose plan adds dependencies, Claude installs them on the host first (`cd frontend && npm install <pkgs>` / `cd backend && npm install <pkgs>`), records the versions in `findings.md`, and tells Codex the dependencies are already installed.
 
 ## Classification
 
@@ -91,11 +133,20 @@ When a Claude command such as `/tdd` is selected, Claude must produce a Codex-re
 If `openai/codex-plugin-cc` is installed in Claude Code, use it to send implementation work directly to Codex:
 
 ```
-/codex:rescue --background <Codex handoff prompt>
+/codex:rescue --background --model <model> --effort <effort> <Codex handoff prompt>
+```
+
+Pick `<model>` and `<effort>` from **Model routing**. For long prompts, save the prompt to `.planning/{feature-slug}/codex-*.md` and run the companion directly with the same flags:
+
+```bash
+R=~/.claude/plugins/cache/openai-codex/codex/<version>
+CLAUDE_PLUGIN_ROOT=$R node $R/scripts/codex-companion.mjs task --background --write \
+  --model <model> --effort <effort> [--resume-last] \
+  --prompt-file .planning/{feature-slug}/codex-<name>.md
 ```
 
 Use:
-- `/codex:rescue` for implementation, bug investigation, test-first fixes, or continuing prior Codex work
+- `/codex:rescue` for implementation, bug investigation, test-first fixes, or continuing prior Codex work (always with `--model` and `--effort`)
 - `/codex:status` to check background work
 - `/codex:result` to retrieve Codex output and session details
 - `/codex:review` or `/codex:adversarial-review` for read-only review after Codex changes
@@ -106,8 +157,9 @@ Use `/codex:rescue --background` for every task that needs implementation, bug i
 ## Output format (Phase 1 only)
 1. **Chosen workflow path** — with reason
 2. **Command sequence** — numbered list, each step labeled (e.g. "Step 1: /brainstorming")
-3. **Files to read** — before starting
-4. **Files to update** — after implementation
-5. _(no "next action" — wait for user to trigger each step explicitly)_
+3. **Model plan** — for each step: the recommended Claude Code model (user switches with `/model`), and for Codex steps the `--model` / `--effort` Claude will send
+4. **Files to read** — before starting
+5. **Files to update** — after implementation
+6. _(no "next action" — wait for user to trigger each step explicitly)_
 
 See [REFERENCE.md](REFERENCE.md) for full workflow details, templates, and TaskTide-specific rules.

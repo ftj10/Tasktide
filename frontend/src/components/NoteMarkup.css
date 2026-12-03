@@ -1,0 +1,11 @@
+.note-checklist-box {
+  margin-inline-end: 0.4em;
+  vertical-align: middle;
+}
+
+@media (pointer: coarse) {
+  .note-checklist-box {
+    width: 44px;
+    height: 44px;
+  }
+}

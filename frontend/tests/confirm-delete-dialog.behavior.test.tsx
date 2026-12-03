@@ -67,3 +67,9 @@ describe("ConfirmDeleteDialog behavior", () => {
     expect(screen.queryByRole("button", { name: /delete all \d+ syllabus tasks/i })).not.toBeInTheDocument();
   });
 });
+
+it("shows a plain title in the confirmation message", async () => {
+  await i18n.changeLanguage("en");
+  renderWithProviders(<ConfirmDeleteDialog open title="**Exam** :red[Friday]" onCancel={vi.fn()} onConfirm={vi.fn()} />);
+  expect(screen.getByText('Delete "Exam Friday"?')).toBeInTheDocument();
+});

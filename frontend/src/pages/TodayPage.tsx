@@ -1,8 +1,14 @@
 // INPUT: task collection, retained completion history, and selected date route state
 // OUTPUT: Today view with grouped tasks and task action dialogs
 // EFFECT: Drives the daily planning feature, including completion, rescheduling, map launch, and task CRUD flows
+import type { ShowToast } from "../app/toast";
+import { removeChecklistLine } from "../app/noteMarkup";
+import { useNoteEditor } from "../components/useNoteEditor";
+import { EditableNote } from "../components/EditableNote";
+import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
+import { NoteMarkup } from "../components/NoteMarkup";
 import dayjs from "dayjs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -61,9 +67,10 @@ import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 export function TodayPage(props: {
   tasks: Task[];
+  getTasks?: () => Task[];
   setTasks: (next: Task[]) => void;
   onTaskDialogVisibilityChange?: (open: boolean) => void;
-  showToast?: (message: string, severity?: "success" | "error" | "info" | "warning") => void;
+  showToast?: ShowToast;
   reloadTasks?: () => Promise<void>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
@@ -116,6 +123,60 @@ export function TodayPage(props: {
     () => productivityStatsForDate(tasks, selectedDay).completedCount,
     [tasks, selectedDay]
   );
+
+  const latestTasks = useRef(props.tasks);
+  useLayoutEffect(() => { latestTasks.current = props.tasks; }, [props.tasks]);
+  const getTasks = props.getTasks ?? (() => latestTasks.current);
+  const [scopeRequest, setScopeRequest] = useState<{ choose: (scope: TaskSaveScope) => void }>();
+
+  const editor = useNoteEditor(id => {
+    const task = tasks.find(item => item.id === id);
+    const override = task?.occurrenceOverrides?.[selectedDay];
+    return !task || !!(task.completedAt || override?.completedAt || override?.deleted);
+  }, showToast, () => setScopeRequest(undefined));
+
+  function saveNote(id: string, text: string, scope: TaskSaveScope, noteEdit = { occurrenceDescription: scope === "single" ? text : undefined }) {
+    const current = getTasks();
+    const source = current.find(item => item.id === id);
+    if (!source || source.completedAt) return;
+    const dayOverride = source.occurrenceOverrides?.[selectedDay];
+    if (dayOverride?.deleted || dayOverride?.completedAt) return;
+    const task = scope === "single" ? getTaskOccurrence(source, selectedDay) : source;
+    if (!task) return;
+    setTasks(saveTaskCollection(current, { ...task, description: text, updatedAt: new Date().toISOString() }, {
+      editingSourceTask: source, scope, noteEdit, occurrenceDateYmd: selectedDay,
+    }));
+  }
+
+  const checkboxScopes = useRef(new Map<string, TaskSaveScope>());
+
+  function toggleCheckbox(task: Task, offset: number) {
+    const before = task.description ?? "";
+    function choose(scope: TaskSaveScope) {
+      if (isRecurringTask(task)) checkboxScopes.current.set(task.id, scope);
+      const original = getTasks().find(item => item.id === task.id);
+      if (!original) return;
+      const previous = scope === "series" ? original.description ?? "" : before;
+      const dayDescription = original.occurrenceOverrides?.[selectedDay]?.description;
+      saveNote(task.id, removeChecklistLine(before, offset), scope);
+      showToast?.(t("note.itemRemoved"), "info", {
+        actionLabel: t("note.undo"), durationMs: 5000, onAction: () => saveNote(task.id, previous, scope, { occurrenceDescription: dayDescription }),
+      });
+    }
+    const remembered = checkboxScopes.current.get(task.id);
+    if (isRecurringTask(task) && !remembered) setScopeRequest({ choose });
+    else choose(remembered ?? "series");
+  }
+
+  function submitNote(task: Task, text: string) {
+    function choose(scope: TaskSaveScope) {
+      saveNote(task.id, text, scope);
+      editor.setEdit(undefined);
+      showToast?.(t("toast.taskUpdated"));
+    }
+    if (isRecurringTask(task)) setScopeRequest({ choose });
+    else choose("series");
+  }
 
   const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -333,6 +394,7 @@ export function TodayPage(props: {
     return (
       <Card
         key={task.id}
+        onDoubleClick={event => { if (!scopeRequest) editor.open(event, task.id, task.description ?? ""); }}
         sx={{
           mb: 1.25,
           position: "relative",
@@ -340,7 +402,7 @@ export function TodayPage(props: {
           borderRadius: 2,
           transition: "transform 180ms ease, box-shadow 180ms ease",
           "&:hover": {
-            transform: "translateY(-2px)",
+            transform: editor.edit?.id === task.id ? "none" : "translateY(-2px)",
             boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
           },
           "&::before": {
@@ -372,7 +434,7 @@ export function TodayPage(props: {
                     fontWeight: 700,
                   }}
                 >
-                  {task.title}
+                  <NoteMarkup source={task.title} mode="title" />
                 </Typography>
                 <Chip
                   label={getTaskTypeLabel(task)}
@@ -424,8 +486,8 @@ export function TodayPage(props: {
                 </Stack>
               )}
 
-              {task.description && (
-                <Typography
+              {(task.description || editor.edit?.id === task.id) && (
+                <Typography component="div"
                   variant="body2"
                   color="text.secondary"
                   sx={{
@@ -434,7 +496,14 @@ export function TodayPage(props: {
                     fontSize: { xs: "0.82rem", sm: "0.88rem" },
                   }}
                 >
-                  {task.description}
+                  <EditableNote
+                    id={task.id}
+                    source={task.description ?? ""}
+                    editor={editor}
+                    paused={!!scopeRequest}
+                    onToggleCheckbox={offset => toggleCheckbox(task, offset)}
+                    onSave={text => submitNote(task, text)}
+                  />
                 </Typography>
               )}
 
@@ -799,6 +868,11 @@ export function TodayPage(props: {
         </Box>
       )}
 
+      <RecurringScopeDialog open={!!scopeRequest} occurrenceDateYmd={selectedDay}
+        onCancel={() => setScopeRequest(undefined)} onChoose={scope => {
+          scopeRequest?.choose(scope);
+          setScopeRequest(undefined);
+        }} />
       <TaskDialog
         open={dialogOpen}
         mode={editing ? "edit" : "create"}

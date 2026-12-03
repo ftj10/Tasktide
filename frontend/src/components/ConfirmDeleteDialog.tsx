@@ -2,6 +2,7 @@
 // OUTPUT: deletion confirmation dialog
 // EFFECT: Guards destructive task actions across planner views; optionally offers batch syllabus delete
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { toPlainText } from "../app/noteMarkup";
 import { useTranslation } from "react-i18next";
 
 export function ConfirmDeleteDialog(props: {
@@ -20,7 +21,7 @@ export function ConfirmDeleteDialog(props: {
     <Dialog open={props.open} onClose={props.onCancel} fullScreen={isMobile} fullWidth maxWidth="sm">
       <DialogTitle>{t("common.confirm")}</DialogTitle>
       <DialogContent>
-        <Typography>{t("dialog.deleteMessage", { title: props.title })}</Typography>
+        <Typography>{t("dialog.deleteMessage", { title: toPlainText(props.title) })}</Typography>
         {props.onDeleteSyllabus && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             {t("dialog.deleteSyllabusHint")}

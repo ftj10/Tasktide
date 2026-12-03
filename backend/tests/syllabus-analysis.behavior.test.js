@@ -190,9 +190,10 @@ test('behavior: analyzeSyllabus - returns empty array when no tool_use block in 
   assert.deepEqual(result, []);
 });
 
-test('behavior: analyzeSyllabus - prompt requires concise descriptions', async () => {
-  let capturedPrompt;
+test('behavior: analyzeSyllabus - prompt and schema offer limited Note Markup', async () => {
+  let capturedPrompt, field;
   const mockClient = makeStreamClient((params) => {
+    field = params.tools[0].input_schema.properties.tasks.items.properties.description;
     capturedPrompt = params.messages[0].content;
     return { content: [{ type: 'tool_use', input: { tasks: [] } }] };
   });
@@ -200,7 +201,9 @@ test('behavior: analyzeSyllabus - prompt requires concise descriptions', async (
   await syllabusAnalysis.analyzeSyllabus('Midterm Oct 15', mockClient);
 
   assert.match(capturedPrompt, /Include a description for every event/i);
-  assert.match(capturedPrompt, /one concise sentence/i);
+  for (const text of [capturedPrompt, field.description]) {
+    for (const token of ['- ', '[label](https://', 'bare URLs', '**bold**']) assert.ok(text.includes(token));
+  }
 });
 
 test('behavior: analyzeSyllabus - prompt asks for broad academic planning items', async () => {

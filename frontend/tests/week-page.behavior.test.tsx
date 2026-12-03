@@ -1,11 +1,13 @@
 // INPUT: week page, mocked calendar interactions, and task fixtures
 // OUTPUT: behavior coverage for weekly planning actions
 // EFFECT: Verifies week-view navigation, delete confirmation, and prefilled date flows
+import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
+import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
 import { weekdayISO, weekStartMonday } from "../src/app/date";
@@ -14,10 +16,13 @@ import { WeekPage } from "../src/pages/WeekPage";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
+beforeAll(async () => { await loadNoteMarkupParser(); });
+
 const navigateMock = vi.fn();
 
 type MockCalendarProps = {
   events: PlannerCalendarEvent[];
+  eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
   initialView?: string;
   visibleRange?: {
     start: string;
@@ -117,7 +122,7 @@ vi.mock("@fullcalendar/react", () => ({
               })
             }
           >
-            {event.title}
+            {props.eventContent?.({ event, timeText: "" }) ?? event.title}
           </button>
         ))}
       </div>
@@ -420,4 +425,28 @@ describe("WeekPage behavior", () => {
     expect(event.start).toBe(`${occurrenceDate}T14:30:00`);
     expect(event.end).toBe(`${occurrenceDate}T15:15:00`);
   });
+});
+
+it("provides a plain fallback calendar title and keeps the raw occurrence title", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const title = "**Exam** :red[Friday]";
+  const task: Task = {
+    id: "exam", title, type: "ONCE", date, beginDate: date,
+    createdAt: date, updatedAt: date,
+  };
+  setScreenWidth(1024);
+  renderWithProviders(<WeekPage tasks={[task]} setTasks={vi.fn()} />);
+  const [event] = calendarRenderProps.at(-1)!.events;
+  expect(event.title).toBe("Exam Friday");
+  expect(event.extendedProps.task?.title).toBe(title);
+});
+
+it("renders title markup inside the week calendar event", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  renderWithProviders(<WeekPage tasks={[{
+    id: "exam", title: "**Exam** :red[Friday]", type: "ONCE", date, beginDate: date,
+    createdAt: date, updatedAt: date,
+  }]} setTasks={vi.fn()} />);
+  expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
+  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
 });

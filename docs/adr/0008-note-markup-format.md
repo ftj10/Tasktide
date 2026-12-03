@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Note Markup is stored as restricted Markdown + directives inside plain-string Notes
 
-Notes (`Task.description`, `Reminder.content`) and titles stay plain strings. Styling is written as visible markers inside the string and rendered on the client with `react-markdown` + `remark-gfm` + `remark-directive` + `remark-breaks`. Only a fixed subset is enabled: `**bold**`, `*italic*`, `~~strike~~`, `:red[text]` with six named colors, plus links, `- ` bullets and `- [ ]` checkboxes in Notes. Everything else, raw HTML included, renders exactly as typed. We chose this because it needs no schema migration, leaves existing notes visually unchanged, keeps the source human-readable for Jupyter-style in-place editing (markers visible while editing), and can't inject markup.
+Notes (`Task.description`, `Reminder.content`) and titles stay plain strings. Styling is written as visible markers inside the string and rendered on the client with `react-markdown` + `remark-gfm` + `remark-directive`, one line at a time. Only a fixed subset is enabled: `**bold**`, `*italic*`, `~~strike~~`, `:red[text]` with six named colors, plus links, `- ` bullets and `- [ ]` checkboxes in Notes. Everything else, raw HTML included, renders exactly as typed. We chose this because it needs no schema migration, leaves existing notes visually unchanged, keeps the source human-readable for Jupyter-style in-place editing (markers visible while editing), and can't inject markup.
 
 ## Considered Options
 

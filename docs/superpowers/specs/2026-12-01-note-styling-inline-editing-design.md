@@ -32,6 +32,7 @@ Glossary terms **Note** and **Note Markup** are defined in `frontend/CONTEXT.md`
 - **Color names:** `red`, `orange`, `green`, `blue`, `purple`, `gray`. Each maps to one fixed color that is readable on the white card background. Any other directive name (for example `:pink[x]`), and anything that only looks like a directive (`Note:abc`, `10:30`, `a:b`), renders **exactly as typed**.
 - **Everything else renders as plain text, exactly as typed**: headings (`# x`), numbered lists (`1. x`), block quotes, code blocks, inline code, tables, images, horizontal rules and raw HTML. Line breaks are kept as they display today (`white-space: pre-wrap` behavior, single newlines kept).
 - **Must not change:** an existing note with no markers looks the same as it does today.
+- **Single line:** a style must start and end on the same line. `**a` on one line and `b**` on the next stay literal.
 - **Links:** only the `http:`, `https:` and `mailto:` schemes. They open with `target="_blank" rel="noopener noreferrer"`, and any other scheme renders as plain text. Raw HTML is never interpreted.
 
 ## 2. Where it applies
@@ -106,13 +107,13 @@ Glossary terms **Note** and **Note Markup** are defined in `frontend/CONTEXT.md`
 | Unit | Location | Responsibility |
 |---|---|---|
 | `noteMarkup.ts` | `frontend/src/app/noteMarkup.ts` | Pure helpers: `toPlainText(src)` (used for dialogs, tooltips and the calendar fallback, **not** ICS), `removeChecklistLine(src, sourceOffset)`, `wrapSelection(src, start, end, marker)`, `NOTE_COLORS` map |
-| `NoteMarkup` | `frontend/src/components/NoteMarkup.tsx` | Renders source in `mode="note"` or `mode="title"`. Uses `react-markdown` + `remark-gfm` + `remark-directive` + `remark-breaks`, with all unsupported constructs disabled so they render as plain text. Exposes source positions on rendered text for cursor mapping. |
+| `NoteMarkup` | `frontend/src/components/NoteMarkup.tsx` | Renders source in `mode="note"` or `mode="title"`. Splits lines itself and uses `react-markdown` + `remark-gfm` + `remark-directive` for inline styles, with all unsupported constructs disabled so they render as plain text. Exposes source positions on rendered text for cursor mapping. |
 | `InlineNoteEditor` | `frontend/src/components/InlineNoteEditor.tsx` | Grow-to-fit textarea, initial cursor offset, keyboard shortcuts, hint line, save/cancel callbacks |
 | `EditableNote` | `frontend/src/components/EditableNote.tsx` | Switches between render and edit on a card. Handles double-click → offset, checkbox tick → remove + undo, desktop-only check |
 | `RecurringScopeDialog` | `frontend/src/components/RecurringScopeDialog.tsx` | Extracted from `TaskDialog`. Reused by the card editor and checkbox ticks. |
 | Backend strip | `backend/` helper used by `notificationScheduler.js` `buildTaskNotificationPayload` | Strips Note Markup from the task title in the "Task Starting Soon" push. Emails and the daily reminder push contain no titles or Notes, so they are unaffected. |
 
-New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `remark-breaks`. Expect roughly 40–50 KB gzipped added to the eagerly loaded Today page. It may go into its own Vite chunk if that's easy, but this is not required.
+New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`. They cost about 59 KB gzipped, so the parser is loaded on demand the first time a line contains markers (user decision). Until it loads, or if loading fails, the literal source text is shown.
 
 ## 6. Error handling and edge cases
 
@@ -160,7 +161,7 @@ New frontend dependencies: `react-markdown`, `remark-gfm`, `remark-directive`, `
   - **Note Markup reference (required):** a complete, beginner-friendly list of the text rules in en and zh, as a Q&A entry "What text styles can I use in notes and titles?". It covers every supported marker with an example (`**bold**`, `*italic*`, `~~strike~~`, `:red[text]` and all six color names, links, `- ` bullets, `- [ ]` checkboxes), which ones work in titles versus Notes only, that anything else shows exactly as typed, the Ctrl/Cmd+B and Ctrl/Cmd+I shortcuts, and that ticking a checkbox removes the line (with Undo).
   - Other Q&A: "How do I make text bold or colored?" (short answer pointing to the reference), "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"
 - `README.md` feature summary, `DEVLOG.md` technical entry.
-- ADR `docs/adr/0008-note-markup-format.md` exists with `status: proposed`. Switch it to `accepted` when this feature ships.
+- ADR `docs/adr/0008-note-markup-format.md` is `accepted`.
 
 ## Out of scope
 
