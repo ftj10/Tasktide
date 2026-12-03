@@ -50,3 +50,9 @@ describe("ConfirmDoneDialog behavior", () => {
     expect(screen.getByRole("dialog")).toHaveClass("MuiDialog-paperFullScreen");
   });
 });
+
+it("shows a plain title in the confirmation message", async () => {
+  await i18n.changeLanguage("en");
+  renderWithProviders(<ConfirmDoneDialog open title="**Exam** :red[Friday]" onCancel={vi.fn()} onConfirm={vi.fn()} />);
+  expect(screen.getByText('Mark "Exam Friday" as done?')).toBeInTheDocument();
+});

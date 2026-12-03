@@ -6,6 +6,8 @@ const Anthropic = AnthropicModule.default ?? AnthropicModule;
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
+const DESCRIPTION_REQUIREMENT = 'Include a description for every event. Write a short note of a few lines with details from the syllabus, such as the deliverable, grading weight or preparation. You may use only bullets starting with "- ", [label](https://example.org) links or bare URLs, and **bold** for key facts.';
+
 const SUBMIT_TOOL = {
   name: 'submit_syllabus_tasks',
   description: 'Submit the list of schedule events extracted from a course syllabus.',
@@ -40,7 +42,7 @@ const SUBMIT_TOOL = {
             startTime: { type: 'string', description: 'HH:MM' },
             endTime: { type: 'string', description: 'HH:MM' },
             location: { type: 'string' },
-            description: { type: 'string' },
+            description: { type: 'string', description: DESCRIPTION_REQUIREMENT },
             excludedDates: {
               type: 'array',
               items: { type: 'string', description: 'YYYY-MM-DD' },
@@ -56,7 +58,7 @@ const SUBMIT_TOOL = {
 };
 
 const REQUIRED_FIELDS = ['title', 'sourceType', 'type', 'confidence', 'sourceText'];
-const DESCRIPTION_REQUIREMENT = 'Include a description for every event: one concise sentence with useful details from the syllabus, such as topic, deliverable, grading weight, required preparation, location context, or AI-suggested study context when confident.';
+
 
 function getAnthropicApiKey() {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -146,7 +148,7 @@ async function generateDrafts(extractedText, studyPreferences, overrideClient) {
       messages: [
         {
           role: 'user',
-          content: `Extract all academic planning items from this syllabus (exams, assignments, labs, lectures, office hours, readings, recurring sessions, prep tasks for high-priority items). For each, determine once vs recurring. Include a one-sentence description per item.${prefNote}\n\nSyllabus:\n${extractedText}`,
+          content: `Extract all academic planning items from this syllabus (exams, assignments, labs, lectures, office hours, readings, recurring sessions, prep tasks for high-priority items). For each, determine once vs recurring. ${DESCRIPTION_REQUIREMENT}${prefNote}\n\nSyllabus:\n${extractedText}`,
         },
       ],
     });
