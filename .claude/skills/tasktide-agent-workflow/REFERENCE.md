@@ -39,8 +39,10 @@ Generate prompt (see template below). Codex owns the implementation, including t
 If Claude Code has `openai/codex-plugin-cc` installed, delegate the prompt with:
 
 ```
-/codex:rescue --background <Codex handoff prompt>
+/codex:rescue --background --model <model> --effort <effort> <Codex handoff prompt>
 ```
+
+Choose `--model` / `--effort` from the **Model routing** table in SKILL.md — never omit them. Install any new dependencies on the host before the handoff (the Codex sandbox has no network).
 
 Use `/codex:status` to monitor background jobs and `/codex:result` to retrieve the final output. Use `/codex:review` for a standard read-only review and `/codex:adversarial-review` when Claude wants Codex to challenge design choices, risks, or assumptions. If the plugin is unavailable, output the handoff prompt as plain text and make running that prompt in Codex the required next action.
 
@@ -61,6 +63,9 @@ For larger milestones, optionally run `/improve-codebase-architecture` — find 
 
 ```
 Implement this requirement using the documented plan. Codex owns all tests and implementation work.
+
+Run settings (set by Claude in the command, not in this text): --model <model> --effort <effort>
+Dependencies: <already installed on host: pkg@version, ... | none>. Do not run npm install — the sandbox has no network.
 
 Read these files first:
 - AGENTS.md
@@ -102,13 +107,13 @@ EFFECT:
 
 After implementation:
 - Run tests, build, lint.
-- Update .planning/{feature-slug}/progress.md with: files changed, tests run, build result, lint result, version updated, docs updated, known issues.
+- Update .planning/{feature-slug}/progress.md with: Codex model/effort used, files changed, tests run, build result, lint result, version updated, docs updated, known issues.
 ```
 
 ## Claude Code plugin command template
 
 ```
-/codex:rescue --background Implement this requirement using the documented plan. Codex owns all tests and implementation work.
+/codex:rescue --background --model gpt-6.2-astra --effort medium Implement this requirement using the documented plan. Codex owns all tests and implementation work.
 
 Read these files first:
 - AGENTS.md
@@ -165,6 +170,8 @@ Do not implement fixes unless explicitly asked.
 
 ```
 Address the review findings below. Codex owns all tests and implementation changes.
+
+Run settings (set by Claude in the command): --model gpt-6.2-sol --effort medium (use gpt-6.2-astra if the fix spans several modules).
 
 Read these files first:
 - AGENTS.md

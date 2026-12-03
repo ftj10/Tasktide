@@ -1,6 +1,7 @@
 // INPUT: task collection and navigation state
 // OUTPUT: month grid page with per-day task previews
 // EFFECT: Supports monthly schedule scanning and day-level navigation into the Today feature
+import { NoteMarkup } from "../components/NoteMarkup";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, IconButton, Paper, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
@@ -330,7 +331,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                           fontWeight: 700,
                         }}
                       >
-                        {task.title}
+                        <NoteMarkup source={task.title} mode="title" />
                       </Typography>
                     );
                   })}

@@ -1,6 +1,8 @@
 // INPUT: authenticated session state plus persisted tasks and reminders
 // OUTPUT: Routed planner shell with navigation, release notes, and page-level task/reminder flows
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
+import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
+import { toPlainText } from "./app/noteMarkup";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import {
   Alert,
@@ -11,6 +13,12 @@ import {
   Box,
   Button,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  TextField,
+  IconButton,
   Paper,
   Snackbar,
   Stack,
@@ -21,6 +29,7 @@ import { alpha } from "@mui/material/styles";
 import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
+import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
 import ViewWeekOutlinedIcon from "@mui/icons-material/ViewWeekOutlined";
@@ -132,6 +141,14 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+type ToastNotice = {
+  open: boolean;
+  message: string;
+  severity: ToastSeverity;
+  options?: ToastOptions;
+  id: number;
+};
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -152,18 +169,15 @@ export default function App() {
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const mobileNavZIndex = 1700;
   const [onboardingForceSignal, setOnboardingForceSignal] = useState<string | null>(null);
-  const [toast, setToast] = useState<{
-    open: boolean;
-    message: string;
-    severity: "success" | "error" | "info" | "warning";
-  }>({ open: false, message: "", severity: "success" });
-
-  const showToast = useCallback(
-    (message: string, severity: "success" | "error" | "info" | "warning" = "success") => {
-      setToast({ open: true, message, severity });
-    },
-    [setToast]
-  );
+  const [copyFallback, setCopyFallback] = useState<string>();
+  const toastId = useRef(0);
+  const [toast, setToast] = useState<ToastNotice>();
+  const [draftNotices, setDraftNotices] = useState<ToastNotice[]>([]);
+  const showToast = useCallback<ShowToast>((message, severity = "success", options) => {
+    const notice = { id: ++toastId.current, open: true, message, severity, options };
+    if (options?.copyFallbackText !== undefined) setDraftNotices(current => [...current, notice]);
+    else setToast(notice);
+  }, [setDraftNotices, setToast]);
   const canUseBackgroundPush = supportsPushNotifications();
   const onboardingSteps = getOnboardingSteps(t);
   const shouldSuppressReleaseNotes = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
@@ -446,7 +460,7 @@ export default function App() {
 
         if (reminderTime > windowStart && reminderTime <= nowTime) {
           maybeShowNotification(
-            t("notifications.taskStartingSoonTitle", { title: task.title }),
+            t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
             t("notifications.taskStartingSoonBody", {
               time: new Intl.DateTimeFormat(currentLanguage, {
                 hour: "numeric",
@@ -741,13 +755,14 @@ export default function App() {
                     <Route
                       path="/reminders"
                       element={
-                        <ReminderPage reminders={reminders} setReminders={handleSetReminders} showToast={showToast} />
+                        <ReminderPage getReminders={() => remindersRef.current} reminders={reminders} setReminders={handleSetReminders} showToast={showToast} />
                       }
                     />
                     <Route
                       path="/"
                       element={
                         <TodayPage
+                          getTasks={() => tasksRef.current}
                           tasks={tasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
@@ -867,21 +882,52 @@ export default function App() {
         </BottomNavigation>
       </Paper>
       <OnboardingTooltip steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal} />
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3000}
-        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        sx={{ mb: { xs: 9, md: 2 } }}
-      >
-        <Alert
-          severity={toast.severity}
-          onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-          sx={{ width: "100%", borderRadius: 2.5, boxShadow: "0 2px 8px rgba(15,23,42,0.08)" }}
+      {[toast, draftNotices[0]].map(notice => {
+        if (!notice) return null;
+        const { options } = notice;
+        const draft = options?.copyFallbackText !== undefined;
+        const close = () => {
+          if (draft) setDraftNotices(current => current.filter(item => item !== notice));
+          else setToast(current => current === notice ? { ...notice, open: false } : current);
+        };
+        return <Snackbar
+          key={notice.id}
+          open={notice.open}
+          autoHideDuration={draft ? null : options?.durationMs ?? 3000}
+          onClose={(_, reason) => {
+            if (!draft && (reason !== "clickaway" || !options)) close();
+          }}
+          anchorOrigin={{ vertical: draft ? "top" : "bottom", horizontal: "center" }}
+          sx={{ mb: { xs: 9, md: 2 } }}
         >
-          {toast.message}
-        </Alert>
-      </Snackbar>
+          <Alert severity={notice.severity} onClose={close}
+            action={options && <><Button color="inherit" size="small" onClick={async () => {
+              try {
+                await options.onAction();
+              } catch {
+                setCopyFallback(options.copyFallbackText);
+              }
+              close();
+            }}>{options.actionLabel}</Button>
+              <IconButton size="small" color="inherit" aria-label={t("common.close")} onClick={close}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </>}
+            sx={{ width: "100%", borderRadius: 2.5, boxShadow: "0 2px 8px rgba(15,23,42,0.08)" }}
+          >{notice.message}</Alert>
+        </Snackbar>;
+      })}
+      <Dialog open={copyFallback !== undefined} aria-labelledby="note-copy-failed" fullWidth maxWidth="sm">
+        <DialogTitle id="note-copy-failed">{t("note.copyFailed")}</DialogTitle>
+        <DialogContent>
+          <TextField fullWidth multiline autoFocus margin="dense" label={t("note.unsaved")}
+            value={copyFallback ?? ""} slotProps={{ input: { readOnly: true } }}
+            onFocus={event => event.target.select()} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCopyFallback(undefined)}>{t("common.close")}</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

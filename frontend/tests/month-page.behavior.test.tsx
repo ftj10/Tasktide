@@ -1,15 +1,19 @@
 // INPUT: month page and mocked navigation
 // OUTPUT: behavior coverage for month-grid navigation
 // EFFECT: Verifies the reduced month view keeps the task grid, date navigation, and grid swipe behavior
+import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
+import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import { MonthPage } from "../src/pages/MonthPage";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
+
+beforeAll(async () => { await loadNoteMarkupParser(); });
 
 const navigateMock = vi.fn();
 
@@ -122,4 +126,14 @@ describe("MonthPage behavior", () => {
 
     expect(screen.queryByText(/1 tasks?/i)).not.toBeInTheDocument();
   });
+});
+
+it("renders title markup in a month calendar cell", () => {
+  const date = "2026-04-22";
+  renderWithProviders(<MonthPage tasks={[{
+    id: "exam", title: "**Exam** :red[Friday]", type: "ONCE", date, beginDate: date,
+    createdAt: date, updatedAt: date,
+  }]} />, "/?date=2026-04-22");
+  expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
+  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
 });
