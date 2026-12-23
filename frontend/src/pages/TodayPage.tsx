@@ -138,7 +138,11 @@ export function TodayPage(props: {
   function saveNote(id: string, text: string, scope: TaskSaveScope, noteEdit = { occurrenceDescription: scope === "single" ? text : undefined }) {
     const current = getTasks();
     const source = current.find(item => item.id === id);
-    if (!source || source.completedAt) return;
+    if (!source) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      return false;
+    }
+    if (source.completedAt) return false;
     const dayOverride = source.occurrenceOverrides?.[selectedDay];
     if (dayOverride?.deleted || dayOverride?.completedAt) return;
     const task = scope === "single" ? getTaskOccurrence(source, selectedDay) : source;
@@ -146,6 +150,7 @@ export function TodayPage(props: {
     setTasks(saveTaskCollection(current, { ...task, description: text, updatedAt: new Date().toISOString() }, {
       editingSourceTask: source, scope, noteEdit, occurrenceDateYmd: selectedDay,
     }));
+    return true;
   }
 
   const checkboxScopes = useRef(new Map<string, TaskSaveScope>());
@@ -155,12 +160,15 @@ export function TodayPage(props: {
     function choose(scope: TaskSaveScope) {
       if (isRecurringTask(task)) checkboxScopes.current.set(task.id, scope);
       const original = getTasks().find(item => item.id === task.id);
-      if (!original) return;
+      if (!original) {
+        showToast?.(t("toast.taskAlreadyDeleted"), "info");
+        return;
+      }
       const previous = scope === "series" ? original.description ?? "" : before;
       const dayDescription = original.occurrenceOverrides?.[selectedDay]?.description;
       saveNote(task.id, removeChecklistLine(before, offset), scope);
       showToast?.(t("note.itemRemoved"), "info", {
-        actionLabel: t("note.undo"), durationMs: 5000, onAction: () => saveNote(task.id, previous, scope, { occurrenceDescription: dayDescription }),
+        actionLabel: t("note.undo"), durationMs: 5000, onAction: () => void saveNote(task.id, previous, scope, { occurrenceDescription: dayDescription }),
       });
     }
     const remembered = checkboxScopes.current.get(task.id);
@@ -170,9 +178,9 @@ export function TodayPage(props: {
 
   function submitNote(task: Task, text: string) {
     function choose(scope: TaskSaveScope) {
-      saveNote(task.id, text, scope);
+      const saved = saveNote(task.id, text, scope);
       editor.setEdit(undefined);
-      showToast?.(t("toast.taskUpdated"));
+      if (saved) showToast?.(t("toast.taskUpdated"));
     }
     if (isRecurringTask(task)) setScopeRequest({ choose });
     else choose("series");
@@ -206,19 +214,24 @@ export function TodayPage(props: {
   }
 
   function upsert(task: Task, scope: TaskSaveScope = "series") {
-    setTasks(
-      saveTaskCollection(tasks, task, {
+    const current = getTasks();
+    const next = saveTaskCollection(current, task, {
         editingSourceTask,
         scope: editingSourceTask && isRecurringTask(editingSourceTask) ? scope : "series",
         occurrenceDateYmd: selectedDay,
-      })
-    );
+      });
+    if (next === current) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      closeTaskEditor();
+      return false;
+    }
+    setTasks(next);
     closeTaskEditor();
   }
 
   function handleTaskSave(task: Task, scope: TaskSaveScope = "series") {
     const isEditing = !!editing;
-    upsert(task, scope);
+    if (upsert(task, scope) === false) return;
     showToast?.(isEditing ? t("toast.taskUpdated") : t("toast.taskCreated"));
   }
 

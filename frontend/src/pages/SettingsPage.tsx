@@ -45,7 +45,9 @@ import {
   getUsername,
   isAdminUser,
   removeSavedAccount,
-  setAuth,
+  pauseTaskSync,
+  resumeTaskSync,
+  saveSwitchedProfile,
 } from "../app/storage";
 import { importTasksFromIcs } from "../app/ics";
 import { ExportIcsDialog } from "../components/ExportIcsDialog";
@@ -210,6 +212,7 @@ export function SettingsPage({
     setSwitchingAccount(username);
 
     const switchToken = getSwitchToken(username) ?? "";
+    pauseTaskSync();
 
     try {
       const response = await fetch(`${API_URL}/account-switch`, {
@@ -221,15 +224,17 @@ export function SettingsPage({
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        resumeTaskSync();
         setSwitchError(t("settings.account.sessionExpired", { username }));
         setFailedAccount(username);
         setSwitchingAccount(null);
         return;
       }
 
-      setAuth(data.username, data.role);
+      saveSwitchedProfile(data.username, data.role);
       window.location.reload();
     } catch {
+      resumeTaskSync();
       setSwitchError(t("settings.account.switchFailed"));
       setSwitchingAccount(null);
     }

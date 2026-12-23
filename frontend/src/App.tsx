@@ -28,6 +28,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
 import dayjs from "dayjs";
+import translations from "./i18n";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
@@ -51,6 +52,7 @@ import {
   loadReminders,
   loadTasks,
   logoutUser,
+  onAccountChangedElsewhere,
   rolloverIfNeeded,
   saveCachedTasks,
   updateReminder,
@@ -164,6 +166,10 @@ export default function App() {
   const tasksRef = useRef<Task[]>([]);
   const remindersRef = useRef<Reminder[]>([]);
   const taskSyncQueue = useRef(Promise.resolve());
+  const taskReadVersion = useRef(0);
+  const hasRefusedChanges = useRef(false);
+  const sessionGeneration = useRef(0);
+  const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderSyncQueue = useRef(Promise.resolve());
   const lastNotificationCheckRef = useRef<number | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
@@ -218,14 +224,40 @@ export default function App() {
     };
   }, []);
 
-  async function reloadTasksFromServer() {
-    const serverTasks = rolloverIfNeeded(await loadTasks());
-    tasksRef.current = serverTasks;
-    setTasks(serverTasks);
-  }
+  const reloadTasksFromServer = useCallback(() => {
+    const generation = sessionGeneration.current;
+    async function refresh() {
+      for (;;) {
+        const writes = taskSyncQueue.current;
+        await writes;
+        if (generation !== sessionGeneration.current) return;
+        const version = taskReadVersion.current;
+        const isCurrent = () => generation === sessionGeneration.current && writes === taskSyncQueue.current && version === taskReadVersion.current;
+        if (!isCurrent()) continue;
+        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent));
+        if (!isCurrent()) continue;
+        tasksRef.current = serverTasks;
+        setTasks(serverTasks);
+        if (hasRefusedChanges.current) {
+          hasRefusedChanges.current = false;
+          showToast(translations.t("app.taskChangesRefused"), "warning");
+        }
+        return;
+      }
+    }
+    taskReload.current ??= refresh().finally(() => { if (generation === sessionGeneration.current) taskReload.current = undefined; });
+    return taskReload.current;
+  }, [showToast]);
+
+  const reloadChangedTasks = useCallback(() => {
+    taskReadVersion.current++;
+    return reloadTasksFromServer();
+  }, [reloadTasksFromServer]);
 
   async function reloadRemindersFromServer() {
+    const generation = sessionGeneration.current;
     const serverReminders = await loadReminders();
+    if (generation !== sessionGeneration.current) return;
     remindersRef.current = serverReminders;
     setReminders(serverReminders);
   }
@@ -240,24 +272,6 @@ export default function App() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
-
-    async function fetchInitialData() {
-      try {
-        const [serverTasks, serverReminders] = await Promise.all([
-          loadTasks(),
-          loadReminders(),
-        ]);
-        const nextTasks = rolloverIfNeeded(serverTasks);
-        tasksRef.current = nextTasks;
-        remindersRef.current = serverReminders;
-        setTasks(nextTasks);
-        setReminders(serverReminders);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setIsLoaded(true);
-      }
-    }
 
     async function fetchUserProfile() {
       try {
@@ -284,10 +298,14 @@ export default function App() {
       }
     }
 
-    fetchInitialData();
+    const generation = sessionGeneration.current;
+    void reloadTasksFromServer().catch(console.error).finally(() => {
+      if (generation === sessionGeneration.current) setIsLoaded(true);
+    });
+    void reloadRemindersFromServer().catch(console.error);
     void fetchUserProfile();
     void fetchAccountConnections();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, reloadTasksFromServer]);
 
   function queueTaskSync(prevTasks: Task[], nextTasks: Task[]) {
     const prevById = new Map(prevTasks.map((task) => [task.id, task]));
@@ -302,13 +320,19 @@ export default function App() {
       .filter((task) => !nextById.has(task.id))
       .map((task) => task.id);
 
-    taskSyncQueue.current = taskSyncQueue.current
-      .then(async () => {
-        await Promise.all([
-          ...createdTasks.map((task) => createTask(task)),
-          ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
-          ...deletedTaskIds.map((taskId) => deleteTask(taskId, prevById.get(taskId))),
-        ]);
+    const generation = sessionGeneration.current;
+    const saving = Promise.all([
+      ...createdTasks.map((task) => createTask(task)),
+      ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
+      ...deletedTaskIds.map((taskId) => deleteTask(taskId, prevById.get(taskId))),
+    ]);
+    taskSyncQueue.current = Promise.all([saving, taskSyncQueue.current])
+      .then(([results]) => {
+        if (generation !== sessionGeneration.current) return;
+        if (results.some(result => result !== undefined)) {
+          if (results.some(Boolean)) hasRefusedChanges.current = true;
+          void reloadTasksFromServer().catch(console.error);
+        }
       })
       .catch((error) => {
         console.error(error);
@@ -331,8 +355,10 @@ export default function App() {
       .filter((reminder) => !nextById.has(reminder.id))
       .map((reminder) => reminder.id);
 
+    const generation = sessionGeneration.current;
     reminderSyncQueue.current = reminderSyncQueue.current
       .then(async () => {
+        if (generation !== sessionGeneration.current) return;
         await Promise.all([
           ...createdReminders.map((reminder) => createReminder(reminder)),
           ...updatedReminders.map((reminder) => updateReminder(reminder)),
@@ -371,12 +397,22 @@ export default function App() {
       });
     }
 
+    function onVisible() {
+      if (document.visibilityState === "visible") syncOfflineTaskChanges();
+    }
+
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", syncOfflineTaskChanges);
     window.addEventListener("online", syncOfflineTaskChanges);
+    const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload());
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", syncOfflineTaskChanges);
       window.removeEventListener("online", syncOfflineTaskChanges);
+      stopWatchingAccount();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, reloadTasksFromServer]);
 
   useEffect(() => {
     if (!isAuthenticated || !canUseBackgroundPush || Notification.permission !== "granted") {
@@ -485,6 +521,11 @@ export default function App() {
     void disablePushNotifications().catch((error) => {
       console.error(error);
     });
+    sessionGeneration.current++;
+    taskReload.current = undefined;
+    taskSyncQueue.current = Promise.resolve();
+    hasRefusedChanges.current = false;
+    reminderSyncQueue.current = Promise.resolve();
     void logoutUser();
     setIsAuthenticated(false);
     setTasks([]);
@@ -767,7 +808,7 @@ export default function App() {
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
                           showToast={showToast}
-                          reloadTasks={reloadTasksFromServer}
+                          reloadTasks={reloadChangedTasks}
                         />
                       }
                     />
@@ -779,7 +820,7 @@ export default function App() {
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
                           showToast={showToast}
-                          reloadTasks={reloadTasksFromServer}
+                          reloadTasks={reloadChangedTasks}
                         />
                       }
                     />
@@ -795,7 +836,7 @@ export default function App() {
                       element={
                         <SettingsPage
                           tasks={tasks}
-                          onImportSuccess={() => void reloadTasksFromServer()}
+                          onImportSuccess={() => void reloadChangedTasks()}
                           showToast={showToast}
                           installPrompt={installPrompt}
                           onInstallPromptConsumed={() => setInstallPrompt(null)}

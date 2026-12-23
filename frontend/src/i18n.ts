@@ -10,6 +10,7 @@ const resources = {
     translation: {
       app: {
         loading: "Loading your data...",
+        taskChangesRefused: "Some task changes could not be saved.",
         offlinePageUnavailable: "This page isn't available offline. Go back online to load it."
       },
       common: {
@@ -295,6 +296,7 @@ const resources = {
       },
       toast: {
         taskCreated: "Task created",
+        taskAlreadyDeleted: "This task was deleted.",
         taskUpdated: "Task updated",
         taskDeleted: "Task deleted",
         taskDone: "Task marked as done",
@@ -857,6 +859,7 @@ const resources = {
     translation: {
       app: {
         loading: "正在加载数据...",
+        taskChangesRefused: "部分任务更改未能保存。",
         offlinePageUnavailable: "此页面在离线状态下无法访问，请联网后重试。"
       },
       common: {
@@ -1142,6 +1145,7 @@ const resources = {
       },
       toast: {
         taskCreated: "任务已创建",
+        taskAlreadyDeleted: "这项任务已被删除。",
         taskUpdated: "任务已更新",
         taskDeleted: "任务已删除",
         taskDone: "任务已完成",

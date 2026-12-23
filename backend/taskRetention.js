@@ -40,8 +40,9 @@ function pruneExpiredOccurrenceOverrides(occurrenceOverrides, cutoffDate) {
   const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
 
   for (const [dateYmd, overrideValue] of Object.entries(sourceOverrides)) {
-    const override = overrideValue && typeof overrideValue === 'object'
-      ? { ...overrideValue }
+    const value = overrideValue?.toObject?.() ?? overrideValue;
+    const override = value && typeof value === 'object'
+      ? { ...value }
       : {};
 
     if (dateYmd < cutoffYmd) continue;
@@ -93,9 +94,9 @@ async function cleanupTaskRetention({
       {
         $set: {
           occurrenceOverrides,
-          updatedAt: executionDate,
         },
-      }
+      },
+      { timestamps: false }
     );
     updatedTaskCount += 1;
   }
