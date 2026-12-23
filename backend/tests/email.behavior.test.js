@@ -12,9 +12,6 @@ const { app } = require('../server');
 const { invokeApp } = require('./helpers/http');
 
 const originals = {
-  env: {
-    emailHost: process.env.EMAIL_HOST,
-  },
   jwt: {
     verify: jwt.verify,
   },
@@ -39,11 +36,6 @@ function authHeaders(role = 'USER') {
 }
 
 function resetStubs() {
-  if (typeof originals.env.emailHost === 'string') {
-    process.env.EMAIL_HOST = originals.env.emailHost;
-  } else {
-    delete process.env.EMAIL_HOST;
-  }
   jwt.verify = originals.jwt.verify;
   User.updateOne = originals.user.updateOne;
   User.findOne = originals.user.findOne;
@@ -103,7 +95,7 @@ test('behavior: PUT /user/email with empty string sets email to null', async () 
 });
 
 test('behavior: POST /auth/forgot-password always returns 200 when user is not found', async () => {
-  process.env.EMAIL_HOST = 'smtp.example.com';
+  emailService.isEmailConfigured = () => true;
   User.findOne = async () => null;
 
   const result = await invokeApp(app, '/auth/forgot-password', {
