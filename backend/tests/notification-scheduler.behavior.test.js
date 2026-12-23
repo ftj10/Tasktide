@@ -1,6 +1,7 @@
 // INPUT: notification scheduler helpers plus mocked users and tasks
 // OUTPUT: behavior coverage for push notification scheduling and cleanup
 // EFFECT: Verifies backend push delivery reaches due desktop and mobile subscriptions without duplicating or retaining expired endpoints
+const sift = require('sift');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -52,6 +53,50 @@ test('behavior: collectDueNotificationsForSubscription returns daily and task no
       },
     },
   ]);
+});
+
+test('behavior: a multi-day task sends one start push and a daily task sends one per occurrence', () => {
+  const tasks = [
+    { id: 'conference', title: 'Conference', type: 'ONCE', date: '2026-12-22', endDate: '2026-12-24', startTime: '09:00' },
+    { id: 'daily', title: 'Standup', type: 'RECURRING', beginDate: '2026-12-22', recurrence: { frequency: 'DAILY' }, startTime: '09:00' },
+  ];
+  const notifications = ['2026-12-22', '2026-12-23', '2026-12-24'].map(date =>
+    collectDueNotificationsForSubscription({
+      tasks,
+      subscription: { timezone: 'UTC', locale: 'en' },
+      previousRunAt: new Date(date + 'T08:44:59Z'),
+      now: new Date(date + 'T08:45:00Z'),
+    }).map(notification => notification.id)
+  );
+  assert.deepEqual(notifications, [
+    ['task:conference:2026-12-22', 'task:daily:2026-12-22'],
+    ['task:daily:2026-12-23'],
+    ['task:daily:2026-12-24'],
+  ]);
+});
+
+test('behavior: dispatch excludes soft-deleted tasks due for a start notification', async () => {
+  const task = {
+    id: 'deleted', userId: 'user-1', title: 'Meeting', type: 'ONCE',
+    date: '2026-04-28', startTime: '11:15', deletedAt: new Date('2026-04-27'),
+  };
+  let query;
+  const pushes = [];
+  await dispatchDueNotifications({
+    previousRunAt: new Date('2026-04-28T10:59:20Z'),
+    now: new Date('2026-04-28T11:00:20Z'),
+    userModel: {
+      find: async () => [{ _id: 'user-1', pushSubscriptions: [{ timezone: 'UTC', notificationHistory: [] }] }],
+      updateOne: async () => ({}),
+    },
+    taskModel: { find: async filter => {
+      query = filter;
+      return [task].filter(sift(filter));
+    } },
+    sendNotification: async (_, payload) => pushes.push(payload),
+  });
+  assert.deepEqual(pushes, []);
+  assert.deepEqual(query, { userId: 'user-1', deletedAt: null });
 });
 
 test('behavior: dispatchDueNotifications records sent history after pruning stale entries', async () => {

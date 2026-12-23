@@ -588,11 +588,11 @@ const resources = {
           },
           q28: {
             question: "What are overdue tasks and where do they appear?",
-            answer: "An overdue task is a one-time task whose due date has passed and that hasn't been completed. Overdue tasks are pinned to the top of your Today view with an Overdue label so you always see them, no matter how long ago they were due. They don't appear on past week or month views — they stay on Today until you complete or delete them."
+            answer: "An unfinished one-time task becomes overdue the day after its last scheduled day. For example, a task scheduled Monday through Wednesday becomes overdue on Thursday. It appears at the top of Today with an Overdue label until you complete or delete it."
           },
           q29: {
             question: "Does TaskTide automatically delete old tasks?",
-            answer: "Yes. TaskTide cleans up old tasks automatically every 6 hours so your data stays tidy. Here is when tasks are permanently removed:\n\n• Completed tasks: 30 days after you mark them done\n• Deleted tasks: 30 days after you delete them (the task stays in the database during this window, so an admin can recover it manually if needed)\n• Overdue tasks that were never completed or deleted: 30 days after the due date\n• Tasks with no due date that were never acted on: 30 days after they were created\n\nRecurring tasks themselves are never auto-deleted. But per-occurrence records older than 30 days — like individual completion marks or single deleted occurrences — are cleaned up."
+            answer: "Only completed and deleted tasks are permanently removed, 30 days after you complete or delete them. Unfinished tasks stay in your planner whether or not they have a date, however long they are overdue. Recurring tasks stay until you delete them. After 30 days, TaskTide clears only the records for individual dates, such as completion marks, skipped dates you deleted and edits to a single date."
           }
         },
         ask: {
@@ -1435,11 +1435,11 @@ const resources = {
           },
           q28: {
             question: "逾期任务是什么？它们显示在哪里？",
-            answer: "逾期任务是指截止日期已过但尚未完成的一次性任务。逾期任务会固定显示在今日页面顶部，带有「已逾期」标签，无论逾期多久都能一眼看到。它们不会显示在过去的周视图或月视图中——直到您完成或删除它们，它们都会留在今日页面。"
+            answer: "未完成的一次性任务从最后一个计划日期的次日开始算作逾期。例如，从周一持续到周三的任务会在周四逾期。它会显示在「今日」顶部并带有「已逾期」标签，直到您完成或删除它。"
           },
           q29: {
             question: "TaskTide 会自动删除旧任务吗？",
-            answer: "是的。TaskTide 每 6 小时自动清理一次旧任务，让您的数据保持整洁。以下是任务被永久删除的时机：\n\n• 已完成任务：标记完成后 30 天\n• 已删除任务：删除后 30 天（此期间任务仍保留在数据库中，管理员可手动恢复）\n• 从未完成或删除的逾期任务：截止日期后 30 天\n• 没有截止日期且从未操作的任务：创建后 30 天\n\n重复任务本身永远不会被自动删除。但超过 30 天的单次记录——例如单次完成标记或单次删除的任务——会被清理。"
+            answer: "只有已完成或已删除的任务会在完成或删除 30 天后被永久移除。未完成的任务无论是否有日期、逾期多久，都会保留。重复任务会一直保留，直到您将其删除。系统只会清理超过 30 天的单日记录，例如某一天的完成标记、单独删除的日期或仅对某一天所做的修改。"
           }
         },
         ask: {

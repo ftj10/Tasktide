@@ -419,6 +419,10 @@ function cleanupTasksForUser(userId) {
 // OUTPUT: normalized task persistence payload
 // EFFECT: Keeps task completion state anchored to completedAt instead of the legacy done flag
 function normalizeTaskWritePayload(taskPayload, userId) {
+  return buildTaskUpdate(taskPayload, userId).$set;
+}
+
+function buildTaskUpdate(taskPayload, userId) {
   const { done, ...nextTaskPayload } = taskPayload ?? {};
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
@@ -434,34 +438,21 @@ function normalizeTaskWritePayload(taskPayload, userId) {
     : nextTaskPayload.completedAt === ''
     ? null
     : nextTaskPayload.completedAt ?? (done ? nextTaskPayload.updatedAt ?? nextTaskPayload.createdAt ?? new Date().toISOString() : null);
-  const strippedTaskPayload = stripLegacyTaskFieldsForType(nextTaskPayload);
+  const unset = { done: 1 };
+  if (taskType === 'ONCE') {
+    Object.assign(unset, { beginDate: 1, weekday: 1, recurrence: 1, occurrenceOverrides: 1 });
+    const start = nextTaskPayload.date ?? nextTaskPayload.beginDate;
+    if (!start || !(nextTaskPayload.endDate > start)) unset.endDate = 1;
+  } else if (taskType === 'RECURRING' || taskType === 'PERMANENT') {
+    Object.assign(unset, { date: 1, weekday: 1 });
+    if (taskType === 'RECURRING') unset.endDate = 1;
+  }
+  for (const field of Object.keys(unset)) delete nextTaskPayload[field];
 
   return {
-    ...strippedTaskPayload,
-    userId,
-    completedAt: nextCompletedAt,
+    $set: { ...nextTaskPayload, userId, completedAt: nextCompletedAt },
+    $unset: unset,
   };
-}
-
-function stripLegacyTaskFieldsForType(taskPayload) {
-  const nextTaskPayload = { ...(taskPayload ?? {}) };
-
-  if (nextTaskPayload.type === 'ONCE') {
-    delete nextTaskPayload.beginDate;
-    delete nextTaskPayload.endDate;
-    delete nextTaskPayload.weekday;
-    delete nextTaskPayload.recurrence;
-    delete nextTaskPayload.occurrenceOverrides;
-    delete nextTaskPayload.done;
-  }
-
-  if (nextTaskPayload.type === 'RECURRING' || nextTaskPayload.type === 'PERMANENT') {
-    delete nextTaskPayload.date;
-    delete nextTaskPayload.weekday;
-    delete nextTaskPayload.done;
-  }
-
-  return nextTaskPayload;
 }
 
 // INPUT: userId
@@ -920,13 +911,10 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
+    const update = buildTaskUpdate(req.body, req.user.userId);
     const result = await Task.updateOne(
-      { id: taskPayload.id, userId: req.user.userId },
-      {
-        $set: taskPayload,
-        $unset: { done: 1 },
-      },
+      { id: update.$set.id, userId: req.user.userId },
+      update,
       { upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
 
@@ -949,10 +937,10 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     await cleanupTasksForUser(req.user.userId);
     await Promise.all(
       tasks.map((task) => {
-        const taskPayload = normalizeTaskWritePayload(task, req.user.userId);
+        const update = buildTaskUpdate(task, req.user.userId);
         return Task.updateOne(
-          { id: taskPayload.id, userId: req.user.userId },
-          { $set: taskPayload, $unset: { done: 1 } },
+          { id: update.$set.id, userId: req.user.userId },
+          update,
           { upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );
       })
@@ -969,11 +957,11 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
+    const update = buildTaskUpdate(req.body, req.user.userId);
     const updatedTask = await Task.findOneAndUpdate(
       { id: req.params.id, userId: req.user.userId },
-      taskPayload,
-      { overwrite: true, returnDocument: 'after', runValidators: true }
+      update,
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!updatedTask) return res.status(404).json({ error: "Task not found" });

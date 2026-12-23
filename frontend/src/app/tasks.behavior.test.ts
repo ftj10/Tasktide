@@ -26,6 +26,13 @@ describe("getOverdueTasks", () => {
     expect(getOverdueTasks([overdue], "2026-04-21")).toEqual([overdue]);
   });
 
+  it("counts a three-day task as overdue only after its last day", () => {
+    const conference = task({ date: "2026-04-20", endDate: "2026-04-22" });
+    expect(getOverdueTasks([conference], "2026-04-21")).toEqual([]);
+    expect(getOverdueTasks([conference], "2026-04-22")).toEqual([]);
+    expect(getOverdueTasks([conference], "2026-04-23")).toEqual([conference]);
+  });
+
   it("does not return completed tasks before today", () => {
     const completed = task({
       id: "completed",

@@ -27,7 +27,6 @@ async function run() {
     {
       $unset: {
         beginDate: 1,
-        endDate: 1,
         weekday: 1,
         recurrence: 1,
         done: 1,

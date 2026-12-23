@@ -59,7 +59,7 @@ export function normalizeTasks(tasks: Task[]): Task[] {
 
 export function getOverdueTasks(tasks: Task[], today: string): Task[] {
   return tasks.filter(
-    (t) => t.type === "ONCE" && t.date != null && t.date < today && t.completedAt == null
+    (t) => t.type === "ONCE" && t.date != null && (t.endDate ?? t.date) < today && t.completedAt == null
   );
 }
 

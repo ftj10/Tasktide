@@ -238,7 +238,9 @@ export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays
     completedCount += dayStats.completedCount;
     totalCount += dayStats.totalCount;
     if (dateYmd < today) {
-      overdueCount += tasksForDate(all, dateYmd).length;
+      overdueCount += tasksForDate(all, dateYmd).filter(
+        task => task.type !== "ONCE" || task.endDate === dateYmd
+      ).length;
     }
   }
 

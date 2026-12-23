@@ -1,6 +1,7 @@
 // INPUT: task-retention helpers plus mocked task-model methods
 // OUTPUT: behavior coverage for soft-delete retention cleanup
 // EFFECT: Verifies completed tasks expire after 30 days and recurring completion markers are pruned in the background
+const sift = require('sift');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -13,32 +14,10 @@ const {
   startTaskRetentionScheduler,
 } = require('../taskRetention');
 
-function matchesDeleteFilter(task, filter) {
-  return filter.$or.some((condition) => {
-    if (condition.completedAt?.$lt) {
-      return task.completedAt instanceof Date && task.completedAt < condition.completedAt.$lt;
-    }
-
-    if (condition.deletedAt?.$lt) {
-      return task.deletedAt instanceof Date && task.deletedAt < condition.deletedAt.$lt;
-    }
-
-    if (condition.date?.$lt) {
-      return task.date < condition.date.$lt && task.completedAt === null && task.deletedAt === null;
-    }
-
-    if (condition.date?.$exists === false) {
-      return task.date === undefined && task.createdAt < condition.createdAt.$lt && task.completedAt === null && task.deletedAt === null;
-    }
-
-    return false;
-  });
-}
-
 function createRetentionTaskModel(tasks, overrides = []) {
   return {
     deleteMany: async (filter) => ({
-      deletedCount: tasks.filter((task) => matchesDeleteFilter(task, filter)).length,
+      deletedCount: tasks.filter(sift(filter)).length,
     }),
     find: async () => overrides,
     updateOne: async () => ({ matchedCount: 1 }),
@@ -150,8 +129,6 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
     $or: [
       { completedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
       { deletedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
-      { date: { $lt: '2026-03-28' }, completedAt: null, deletedAt: null },
-      { date: { $exists: false }, createdAt: { $lt: new Date('2026-03-28T12:00:00.000Z') }, completedAt: null, deletedAt: null },
     ],
   });
   assert.deepEqual(updateFilter, { _id: 'task-1' });
@@ -185,36 +162,29 @@ test('behavior: cleanupTaskRetention hard-deletes soft-deleted tasks older than 
   assert.equal(result.deletedTaskCount, 1);
 });
 
-test('behavior: cleanupTaskRetention hard-deletes forgotten tasks with past due dates', async () => {
-  const result = await cleanupTaskRetention({
-    taskModel: createRetentionTaskModel([
-      {
-        id: 'forgotten-dated',
-        date: '2026-03-20',
-        completedAt: null,
-        deletedAt: null,
+test('behavior: cleanup keeps unfinished tasks and removes expired completed and deleted tasks', async () => {
+  const now = new Date('2026-04-27T12:00:00Z');
+  const createdAt = new Date('2026-02-26T12:00:00Z');
+  const expired = new Date('2026-03-27T12:00:00Z');
+  const tasks = [
+    { id: 'weekly', type: 'RECURRING', beginDate: '2026-02-26', recurrence: { frequency: 'WEEKLY' } },
+    { id: 'undated', type: 'ONCE' },
+    { id: 'overdue', type: 'ONCE', date: '2026-02-26' },
+    { id: 'completed', type: 'ONCE', completedAt: expired },
+    { id: 'deleted', type: 'ONCE', deletedAt: expired },
+  ].map(task => ({ createdAt, completedAt: null, deletedAt: null, ...task }));
+  let removed;
+  await cleanupTaskRetention({
+    now,
+    taskModel: {
+      find: async () => [],
+      deleteMany: async filter => {
+        removed = tasks.filter(sift(filter)).map(task => task.id);
+        return { deletedCount: removed.length };
       },
-    ]),
-    now: new Date('2026-04-27T12:00:00.000Z'),
+    },
   });
-
-  assert.equal(result.deletedTaskCount, 1);
-});
-
-test('behavior: cleanupTaskRetention hard-deletes forgotten undated tasks older than cutoff', async () => {
-  const result = await cleanupTaskRetention({
-    taskModel: createRetentionTaskModel([
-      {
-        id: 'forgotten-undated',
-        createdAt: new Date('2026-03-20T12:00:00.000Z'),
-        completedAt: null,
-        deletedAt: null,
-      },
-    ]),
-    now: new Date('2026-04-27T12:00:00.000Z'),
-  });
-
-  assert.equal(result.deletedTaskCount, 1);
+  assert.deepEqual(removed, ['completed', 'deleted']);
 });
 
 test('behavior: cleanupTaskRetention keeps tasks inside the retention window', async () => {

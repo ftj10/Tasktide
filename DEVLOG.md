@@ -1,5 +1,14 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Task cleanup and scheduling fixes
+Update Date: 2026-12-22
+
+- `backend/taskRetention.js` deletes only documents with expired completion or deletion timestamps. Occurrence override pruning still runs every six hours. `backend/notificationScheduler.js` adds `deletedAt: null` to the per-user task query, including older documents without that field.
+- `backend/server.js` builds disjoint `$set` and `$unset` updates for PUT, POST and batch saves. PUT no longer relies on the ignored overwrite option and still returns 404 for an unknown ID. Stripped schedule fields and legacy `done` are cleared on write. One-time tasks retain an end date later than their start. `backend/migrations/strip-legacy-task-fields.js` preserves one-time end dates. No migration is required. Previously purged tasks and previously lost end dates cannot be reconstructed by this patch.
+- `frontend/src/app/tasks.ts` compares the last scheduled day with today. `HelpPage.tsx` exposes the overdue and retention FAQs on mobile and desktop. `i18n.ts` explains both rules in English and Chinese.
+- `collectDueNotificationsForSubscription` checks a one-time task’s start date before sending its timed push. `periodStatsForWindow` counts an unfinished one-time task on its normalized end date once that date is past. Recurring tasks still send a push and contribute to the overdue count per eligible occurrence. The scheduler and Stats behavior tests cover three-day tasks and recurring controls, including reporting windows that exclude the last day.
+- Behavior tests in `task-retention.behavior.test.js` and `notification-scheduler.behavior.test.js` evaluate the actual queries with sift. `server.behavior.test.js` checks write operators and existing-ID saves. `tasks.behavior.test.ts` covers overdue boundaries and `help-page.behavior.test.tsx` opens the retention FAQ in both languages.
+
 ## Maintenance (no version change)
 Update Date: 2026-12-22
 

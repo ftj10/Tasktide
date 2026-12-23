@@ -62,10 +62,12 @@ Do not add explanation comments. Do not include meta-comments such as "here is t
 
 ## Versioning
 
-Increment the project version on every modification:
+Do not give every change its own version. Collect fixes and features in the repository, then release them together as one new version when a meaningful batch is ready.
 
-- **Patch** (`x.y.Z`) for bug fixes
-- **Minor** (`x.Y.0`) for new features
+- **Patch** (`x.y.Z`) for a release that contains a batch of bug fixes
+- **Minor** (`x.Y.0`) for a release that contains new features
+- A small fix, refactor, or copy or docs change alone never gets a version
+- Until the release, record the work in `DEVLOG.md` under "Unreleased". Add the entries in `RELEASENOTES.md` and `releaseNotes.ts` and change the version only at release
 
 ## Required Updates Per Change
 

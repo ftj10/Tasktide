@@ -46,26 +46,14 @@ No other comment style is allowed unless absolutely required for framework synta
 
 # Versioning Rules
 
-For every modification, including:
-
-* bug fixes
-* refactors
-* optimizations
-* UI changes
-* documentation changes
-* features
-
-increment the project version automatically.
+Do not give every change its own version. Collect fixes and features in the repository, then release them together as one new version when a meaningful batch is ready.
 
 Version policy:
 
-* Patch version for bug fixes and non-user-facing adjustments
-* Minor version for new features or workflow improvements
-
-Examples:
-
-* 1.18.1 → 1.18.2 for bug fix
-* 1.18.2 → 1.19.0 for feature
+* Patch version for a release that contains a batch of bug fixes
+* Minor version for a release that contains new features
+* A small fix, refactor, or copy or documentation change alone never gets a version
+* Until the release, record the work in `DEVLOG.md` under "Unreleased". Add the release notes entries and change the version only at release
 
 ---
 

@@ -93,6 +93,21 @@ describe("HelpPage behavior", () => {
   });
 
   it.each([
+    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "Only completed and deleted tasks"],
+    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "只有已完成或已删除的任务"],
+  ])("opens the task retention FAQ in %s", async (language, overdue, retention, answer) => {
+    await i18n.changeLanguage(language);
+    renderWithProviders(<HelpPage />);
+
+    expect(screen.getByRole("button", { name: overdue })).toBeVisible();
+    const question = screen.getByRole("button", { name: retention });
+    expect(question).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(question);
+    expect(question).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(text => text.startsWith(answer))).toBeVisible();
+  });
+
+  it.each([
     ["en", "What text styles can I use in notes and titles?", "a style must start and end on the same line"],
     ["zh", "备注和标题支持哪些文字样式？", "每种样式必须在同一行开始并结束"],
   ])("opens the full note style reference in %s", async (language, question, rule) => {
