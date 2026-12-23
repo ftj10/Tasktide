@@ -146,6 +146,10 @@ describe("task logic behavior", () => {
       updatedAt: "2026-04-22T10:00:00.000Z",
     };
 
+    const empty: typeof sourceTask[] = [];
+    for (const scope of ["single", "series"] as const) {
+      expect(saveTaskCollection(empty, savedTask, { editingSourceTask: sourceTask, scope, occurrenceDateYmd: "2026-04-22" })).toBe(empty);
+    }
     const nextTasks = saveTaskCollection([sourceTask], savedTask, {
       editingSourceTask: sourceTask,
       scope: "single",

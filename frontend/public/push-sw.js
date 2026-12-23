@@ -1,7 +1,7 @@
 // INPUT: app shell requests, push payloads, and notification clicks from the browser service worker
 // OUTPUT: cached offline shell, displayed system notifications, and window focus behavior
 // EFFECT: Delivers offline app startup and backend Web Push alerts for desktop browsers and installed mobile web apps
-const CACHE_NAME = "tasktide-app-shell-v1.19.0";
+const CACHE_NAME = "tasktide-app-shell-v2";
 const APP_SHELL_URLS = [
   "/",
   "/index.html",
@@ -11,7 +11,18 @@ const APP_SHELL_URLS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_URLS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(APP_SHELL_URLS);
+      const index = await cache.match("/index.html");
+      const html = await index.text();
+      const assets = new Set();
+      for (const [tag, kind] of html.matchAll(/<(script|link)\b[^>]*>/gi)) {
+        if (kind.toLowerCase() === "link" && !/\srel=["'](?:modulepreload|stylesheet)["']/i.test(tag)) continue;
+        const url = tag.match(/\s(?:src|href)=["']([^"']+)["']/i)?.[1];
+        if (url) assets.add(url);
+      }
+      await Promise.allSettled([...assets].map(url => cache.add(url)));
+    })
   );
   self.skipWaiting();
 });

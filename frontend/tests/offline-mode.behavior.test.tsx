@@ -1,13 +1,14 @@
 // INPUT: offline browser state and network failures
 // OUTPUT: behavior coverage for stable offline mode
 // EFFECT: Verifies the planner survives network absence without logging out, crashing pages, or showing blank screens
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { setAuth, saveCachedTasks } from "../src/app/storage";
+import { loadCachedTasks, setAuth, saveCachedTasks } from "../src/app/storage";
+import type { Task } from "../src/types";
 import App from "../src/App";
 import { HelpPage } from "../src/pages/HelpPage";
 import { ChunkErrorBoundary } from "../src/components/ChunkErrorBoundary";
@@ -151,18 +152,105 @@ describe("offline mode behavior", () => {
       },
     ]);
 
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     vi.stubGlobal("navigator", { ...navigator, onLine: false });
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadSession.mockImplementation(actual.loadSession);
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadReminders.mockImplementation(actual.loadReminders);
+
+    renderWithProviders(<App />, "/?date=2026-05-03");
+    expect(await screen.findByText("Offline cached task")).toBeVisible();
+    expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Another offline task" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Another offline task")).toBeVisible();
+    expect(loadCachedTasks().map(task => task.title).sort()).toEqual(["Another offline task", "Offline cached task"]);
+    const added = screen.getByText("Another offline task");
+    const card = added.closest<HTMLElement>(".MuiCard-root")!;
+    const done = await within(card).findByRole("button", { name: "Done" });
+    fireEvent.click(done);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(loadCachedTasks().find(task => task.title === "Another offline task")?.completedAt).toBeTruthy());
+    const old = loadCachedTasks().find(task => task.id === "cached-1")!;
+    const server = [old];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) => {
+      if (options?.method === "POST") server.push(JSON.parse(String(options.body)));
+      return Response.json(server);
+    }));
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull());
+    expect(server).toMatchObject([{ id: old.id }, { title: "Another offline task", completedAt: expect.any(String) }]);
+  });
+
+  it("restores a refused edit and saves both valid edits during a slow reconnect", async () => {
+    setupBaseAuth();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadSession.mockImplementation(actual.loadSession);
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadReminders.mockImplementation(actual.loadReminders);
+    const server: Task[] = ["first", "second", "third"].map(id => ({
+      id, title: id, description: "- [ ] " + id, type: "ONCE", date: "2026-05-03",
+      createdAt: "2026-05-01", updatedAt: "2026-05-01",
+    }));
+    saveCachedTasks(server);
+    let online = false;
+    let finishSecond!: () => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (!online) throw new TypeError("offline");
+      if (url === "/api/tasks") return Response.json(server);
+      if (options?.method !== "PUT") return Response.json([]);
+      const task: Task = JSON.parse(String(options.body));
+      if (task.id === "first") return Response.json({ error: "Invalid task" }, { status: 400 });
+      if (task.id === "second") await new Promise<void>(resolve => { finishSecond = resolve; });
+      Object.assign(server.find(row => row.id === task.id)!, task);
+      return new Response();
+    }));
+    renderWithProviders(<App />, "/?date=2026-05-03");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "first" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "second" }));
+    const queueKey = "tasktide_tasks_sync_queue_v1:tom";
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(queueKey) ?? "[]")).toHaveLength(2));
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(finishSecond).toBeDefined());
+    fireEvent.click(screen.getByRole("checkbox", { name: "third" }));
+    await act(async () => finishSecond());
+    await waitFor(() => expect(server[2].description).toBe(""));
+    expect(await screen.findAllByText("Some task changes could not be saved.")).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: "first" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "second" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "third" })).toBeNull();
+    expect(server.map(row => row.description)).toEqual(["- [ ] first", "", ""]);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it("shows the newer server task when editing again starts the queued sync", async () => {
+    setupBaseAuth();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
     storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
-    storageMocks.loadTasks.mockRejectedValue(new TypeError("Failed to fetch"));
-    storageMocks.loadReminders.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    await act(async () => {
-      renderWithProviders(<App />);
-    });
-
-    await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
-    });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    const task: Task = { id: "task", title: "Cached title", description: "- [ ] One\n- [ ] Two",
+      type: "ONCE", date: "2026-05-03", createdAt: "2026-05-01", updatedAt: "2026-05-01" };
+    saveCachedTasks([task]);
+    let online = false;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (!online) throw new TypeError("offline");
+      return Response.json([{ ...task, title: "Remote title", updatedAt: "2100-01-01" }]);
+    }));
+    renderWithProviders(<App />, "/?date=2026-05-03");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "One" }));
+    await waitFor(() => expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain(task.id));
+    online = true;
+    fireEvent.click(screen.getByRole("checkbox", { name: "Two" }));
+    expect(await screen.findByText("Remote title")).toBeVisible();
+    expect(screen.queryByText("Some task changes could not be saved.")).toBeNull();
   });
 
   // Cycle 1: network TypeError must not clear auth (i.e. not trigger logout)

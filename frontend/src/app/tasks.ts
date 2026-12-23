@@ -209,6 +209,7 @@ export function saveTaskCollection(
   } = {}
 ) {
   const editingSourceTaskId = options.editingSourceTask?.id;
+  if (editingSourceTaskId && !allTasks.some(task => task.id === editingSourceTaskId)) return allTasks;
   const occurrenceDateYmd = options.occurrenceDateYmd;
 
   if (options.noteEdit && options.editingSourceTask && occurrenceDateYmd && isRecurringTask(options.editingSourceTask)) {

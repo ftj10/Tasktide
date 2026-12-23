@@ -1,5 +1,35 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Offline saving
+Update Date: 2026-12-23
+
+**Which edit is the latest**
+- `backend/server.js` stores the time the user made the edit in `updatedAt` for POST, PUT and batch writes (`keepEditTime`, `timestamps: { updatedAt: false }`). Before, Mongoose replaced it with the time the server received the write, so a device's own earlier save could look newer than its next edit. A missing, invalid or future time falls back to the server time. No migration.
+- A queued edit is skipped only if the saved task has a later `updatedAt`. Known limit: a device clock that is wrong can still change the order.
+- `backend/taskRetention.js` compares plain values and writes with `timestamps: false`. Before, every recurring task with saved days got a new `updatedAt` on each cleanup.
+
+**Saving (`frontend/src/app/storage.ts`)**
+- Every task change is written to the account's stored queue first and sent from there, one at a time. A change therefore survives logout, an account switch, an expired login or closing the page. A change made online is sent at once without reading the task list. After a failure or a restart, the list is read once per flush for the comparison.
+- Entries stay in the queue until the server answers. An API 400, a 413 (task over the 100 kB request limit), or the API's 404 "Task not found" on an update, removes the entry and is reported once. A delete answered with that 404 is done. After a 500 the entry stays queued and the entries behind it are still sent, so one bad task cannot block the rest. Any other failure stops the flush and keeps everything queued.
+- A task has at most one waiting entry besides the one being sent. A newer change always replaces the waiting one, also after the send failed or was refused. A corrected version of a refused new task is sent as a new task.
+- Only a change that can be sent at once skips the comparison with the server. An edit made after the login expired is compared.
+- Deleting a task whose creation is still queued sends a delete, because the creation may have reached the server. A delete made while the creation is being sent follows it directly, without the comparison, so the task does not come back.
+- Trade-off: a request that hangs holds back later changes until it fails.
+
+**Accounts**
+- The cache and queue are stored per account (`<key>:<username>`). Each window remembers the account it loaded (`activeAccount`). If the saved username no longer matches, nothing is sent and changes stay queued for the window's own account. The other window reloads.
+- `pauseTaskSync` stops all requests while an account switch is running. After the switch, `saveSwitchedProfile` changes only the saved profile, so an edit made before the page reloads still goes to the old account's queue. `loadSession` asks again if another window changed the saved profile while it waited.
+- Known limit: the server does not check which account a request was meant for. If it switched but the reply was lost or has not arrived yet, a page can still send as the old account.
+- Data from older versions is stored without an owner. At the first start, its task list is copied for the saved profile, so an offline start still shows tasks. Before anything is sent, `claimLegacyChanges` compares the old list with the server's list. If they share a task, the old unsent changes to tasks in that list, and old deletions, join the account's queue. Anything else stays stored and unused. Imported events (`ics-…`) can have the same id in two accounts, so they also need the same creation time.
+- Known limits for this old data: An old deletion names only an id, so in a browser shared by two accounts it can be sent for the wrong one. It then has no effect, except when both accounts imported the same calendar event and the old list does not contain it: that event is deleted. Changes of an account that has no saved task yet cannot be proven. New tasks that the old version could not send and had already dropped from its list are not recovered. If the update arrives during an account switch and the first load fails, the previous account's list can be shown until the next load, as before.
+- `loadTasks` answers with the account's cached list when the login has expired, also on the first load.
+- Waiting reminder changes are dropped at logout. Reminders have no queue.
+
+**App and pages**
+- `frontend/src/App.tsx` loads tasks and reminders independently. Focus, visibility and reconnect share one reload that waits for pending saves. A write, an import, a batch delete or a logout during a read makes it read again or discards the result.
+- `saveTaskCollection` returns the same list when the edited task is gone. Today and Week then show `toast.taskAlreadyDeleted`. PUT matches only active tasks, and `deletedAt` in a task write body is ignored.
+- `frontend/public/push-sw.js` also caches the scripts and styles named in `index.html` on install, so one online visit is enough to start offline.
+
 ## Unreleased (planned for 2.16.0): Task cleanup and scheduling fixes
 Update Date: 2026-12-22
 

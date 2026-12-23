@@ -1,0 +1,182 @@
+// INPUT: unsent changes, two accounts, one browser
+// OUTPUT: behavior coverage for changing the signed-in account
+// EFFECT: Verifies one account's changes are never sent, stored or shown under another account
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import dayjs from "dayjs";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import App from "../src/App";
+import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
+import { addSavedAccount, logoutUser, resumeTaskSync, setAuth } from "../src/app/storage";
+import i18n from "../src/i18n";
+import type { Reminder, Task } from "../src/types";
+import { renderWithProviders } from "./test-utils";
+import { setScreenWidth } from "./setup";
+
+const QUEUE = "tasktide_tasks_sync_queue_v1";
+const CACHE = "tasktide_tasks_cache_v1";
+const now = new Date().toISOString();
+const buildTask = (title: string): Task => ({ id: title, title, type: "ONCE", date: dayjs().format("YYYY-MM-DD"), createdAt: now, updatedAt: now });
+const buildReminder = (title: string) => ({ id: title, title, content: "", done: false, createdAt: now, updatedAt: now }) as unknown as Reminder;
+
+let week: { tasks: Task[]; setTasks: (tasks: Task[]) => void; reloadTasks?: () => Promise<void> };
+let reminderPage: { setReminders: (reminders: Reminder[]) => void };
+let cookie = "ann";
+let switchStatus = 200;
+let stored: Task[] = [];
+let sent: string[] = [];
+let finishFirst: (() => void) | undefined;
+let holdSwitch: Promise<void> | undefined;
+
+vi.mock("../src/pages/WeekPage", () => ({ WeekPage: (props: typeof week) => { week = props; return <p>Week page</p>; } }));
+vi.mock("../src/pages/ReminderPage", () => ({ ReminderPage: (props: typeof reminderPage) => { reminderPage = props; return <p>Reminder page</p>; } }));
+
+beforeEach(async () => {
+  await logoutUser().catch(() => {});
+  localStorage.clear();
+  resumeTaskSync();
+  localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+  for (const name of ["ann", "bob"]) localStorage.setItem("release-notes-seen:" + name, LATEST_RELEASE_ID);
+  setScreenWidth(1024);
+  await i18n.changeLanguage("en");
+  cookie = "ann";
+  switchStatus = 200;
+  stored = [buildTask("Saved")];
+  sent = [];
+  finishFirst = undefined;
+  holdSwitch = undefined;
+  setAuth("ann");
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (url.endsWith("/session")) return Response.json({ username: cookie, role: "USER" });
+    if (url.endsWith("/account-switch")) {
+      if (switchStatus !== 200) return Response.json({}, { status: switchStatus });
+      cookie = "bob";
+      await holdSwitch;
+      return Response.json({ username: "bob", role: "USER" });
+    }
+    if (options.method === "POST" && /\/(tasks|reminders)$/.test(url)) {
+      sent.push(cookie + ":" + JSON.parse(String(options.body)).title);
+      if (sent.length === 1) await new Promise<void>(resolve => { finishFirst = resolve; });
+      return Response.json({});
+    }
+    if (url.endsWith("/tasks")) return Response.json(cookie === "ann" ? stored : []);
+    return Response.json(url.endsWith("/reminders") ? [] : {});
+  }));
+});
+
+const settle = () => act(async () => { finishFirst?.(); await new Promise(resolve => setTimeout(resolve, 50)); });
+
+async function openWeekWithTwoWaitingTasks() {
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await waitFor(() => expect(week.tasks).toHaveLength(1));
+  act(() => week.setTasks([...week.tasks, buildTask("First")]));
+  await waitFor(() => expect(finishFirst).toBeDefined());
+  act(() => week.setTasks([...week.tasks, buildTask("Second")]));
+}
+
+async function switchToBob() {
+  addSavedAccount("bob", "token");
+  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Switch Account" }, { timeout: 4000 }));
+  fireEvent.click(await screen.findByRole("button", { name: "bob" }));
+}
+
+it("keeps a waiting task for its account when switching accounts", async () => {
+  await openWeekWithTwoWaitingTasks();
+  await switchToBob();
+  await waitFor(() => expect(cookie).toBe("bob"));
+  await settle();
+  expect(sent).toEqual(["ann:First"]);
+  expect(localStorage.getItem(QUEUE + ":ann")).toContain("Second");
+  expect(localStorage.getItem(QUEUE + ":bob")).toBeNull();
+});
+
+it("sends nothing while an account switch is waiting for its answer", async () => {
+  let answerSwitch!: () => void;
+  holdSwitch = new Promise(resolve => { answerSwitch = resolve; });
+  await openWeekWithTwoWaitingTasks();
+  await switchToBob();
+  await waitFor(() => expect(cookie).toBe("bob"));
+  await settle();
+  expect(sent).toEqual(["ann:First"]);
+  await act(async () => answerSwitch());
+});
+
+it("stores an edit made between the switch and the page reload under the old account", async () => {
+  await openWeekWithTwoWaitingTasks();
+  const setTasks = week.setTasks;
+  await switchToBob();
+  await waitFor(() => expect(localStorage.getItem("tasktide_username")).toBe("bob"));
+  await act(async () => setTasks([buildTask("Saved"), buildTask("Last moment")]));
+  await settle();
+  expect(sent).toEqual(["ann:First"]);
+  expect(localStorage.getItem(QUEUE + ":ann")).toContain("Last moment");
+  expect(localStorage.getItem(QUEUE + ":bob")).toBeNull();
+  expect(localStorage.getItem(CACHE + ":bob")).toBeNull();
+});
+
+it("shows the saved tasks when the login turns out to be expired while starting", async () => {
+  localStorage.setItem(CACHE + ":ann", JSON.stringify([buildTask("Saved")]));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("/session")) throw new TypeError("offline");
+    return Response.json({}, { status: 401 });
+  }));
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await waitFor(() => expect(week.tasks.map(task => task.title)).toEqual(["Saved"]));
+});
+
+it("sends the waiting task when the account switch is refused", async () => {
+  switchStatus = 401;
+  await openWeekWithTwoWaitingTasks();
+  await switchToBob();
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/account-switch"), expect.anything()));
+  await settle();
+  await waitFor(() => expect(sent).toEqual(["ann:First", "ann:Second"]));
+});
+
+it("does not use another account that signed in from a second window", async () => {
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await waitFor(() => expect(week.tasks).toHaveLength(1));
+  cookie = "bob";
+  localStorage.setItem("tasktide_username", "bob");
+  act(() => week.setTasks([...week.tasks, buildTask("Late edit")]));
+  await settle();
+  expect(sent).toEqual([]);
+  expect(localStorage.getItem(QUEUE + ":ann")).toContain("Late edit");
+  expect(localStorage.getItem(CACHE + ":bob")).toBeNull();
+});
+
+it("does not send a waiting reminder as the next account", async () => {
+  renderWithProviders(<App />, "/reminders");
+  await screen.findByText("Reminder page");
+  act(() => reminderPage.setReminders([buildReminder("One")]));
+  await waitFor(() => expect(finishFirst).toBeDefined());
+  act(() => reminderPage.setReminders([buildReminder("One"), buildReminder("Two")]));
+  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  cookie = "bob";
+  setAuth("bob");
+  await settle();
+  expect(sent).toEqual(["ann:One"]);
+});
+
+it("reads the tasks again when they changed during a reload", async () => {
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await waitFor(() => expect(week.tasks).toHaveLength(1));
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let finishRead: (() => void) | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    const response = await answer(url, options);
+    if (url.endsWith("/tasks") && !finishRead) await new Promise<void>(resolve => { finishRead = resolve; });
+    return response;
+  }));
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(finishRead).toBeDefined());
+  stored = [...stored, buildTask("Imported")];
+  await act(async () => { const reloading = week.reloadTasks!(); finishRead!(); await reloading; });
+  expect(week.tasks.map(task => task.title)).toContain("Imported");
+});

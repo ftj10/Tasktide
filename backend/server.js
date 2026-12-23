@@ -423,7 +423,7 @@ function normalizeTaskWritePayload(taskPayload, userId) {
 }
 
 function buildTaskUpdate(taskPayload, userId) {
-  const { done, ...nextTaskPayload } = taskPayload ?? {};
+  const { done, deletedAt, ...nextTaskPayload } = taskPayload ?? {};
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
     taskType === 'RECURRING' || taskType === 'PERMANENT'
@@ -448,11 +448,20 @@ function buildTaskUpdate(taskPayload, userId) {
     if (taskType === 'RECURRING') unset.endDate = 1;
   }
   for (const field of Object.keys(unset)) delete nextTaskPayload[field];
+  const editTime = Date.parse(nextTaskPayload.updatedAt);
+  if (!(editTime <= Date.now())) delete nextTaskPayload.updatedAt;
 
   return {
     $set: { ...nextTaskPayload, userId, completedAt: nextCompletedAt },
     $unset: unset,
   };
+}
+
+// INPUT: task update
+// OUTPUT: extra Mongoose write options
+// EFFECT: Stores the time the user made the edit, so devices can tell which edit is the latest
+function keepEditTime(update) {
+  return update.$set.updatedAt ? { timestamps: { updatedAt: false } } : {};
 }
 
 // INPUT: userId
@@ -915,7 +924,7 @@ app.post('/tasks', authenticateToken, async (req, res) => {
     const result = await Task.updateOne(
       { id: update.$set.id, userId: req.user.userId },
       update,
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
+      { upsert: true, runValidators: true, setDefaultsOnInsert: true, ...keepEditTime(update) }
     );
 
     res.status(result.upsertedCount > 0 ? 201 : 200).json({ message: result.upsertedCount > 0 ? "Created" : "Already saved" });
@@ -941,7 +950,7 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
         return Task.updateOne(
           { id: update.$set.id, userId: req.user.userId },
           update,
-          { upsert: true, runValidators: true, setDefaultsOnInsert: true }
+          { upsert: true, runValidators: true, setDefaultsOnInsert: true, ...keepEditTime(update) }
         );
       })
     );
@@ -959,9 +968,9 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
     const updatedTask = await Task.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
+      { id: req.params.id, userId: req.user.userId, deletedAt: null },
       update,
-      { returnDocument: 'after', runValidators: true }
+      { returnDocument: 'after', runValidators: true, ...keepEditTime(update) }
     );
 
     if (!updatedTask) return res.status(404).json({ error: "Task not found" });

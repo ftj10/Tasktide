@@ -811,7 +811,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
       for (const field of Object.keys(update.$unset ?? {})) delete saved[field];
       return method === 'PUT' ? saved : { upsertedCount: 0 };
     };
-    const payload = { id: identity.id, title: 'Meeting', ...incoming };
+    const payload = { id: identity.id, title: 'Meeting', deletedAt: method === 'PUT' ? '2026-12-23' : null, ...incoming };
     const result = await invokeApp(app, path, {
       method,
       headers: { Authorization: 'Bearer token' },
@@ -819,7 +819,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
     });
     const expected = { ...identity, title: 'Meeting', ...schedule, completedAt: null };
     assert.equal(result.statusCode, path === '/tasks/batch' ? 201 : 200);
-    assert.deepEqual(write.filter, identity);
+    assert.deepEqual(write.filter, method === 'PUT' ? { ...identity, deletedAt: null } : identity);
     assert.deepEqual(write.update, { $set: expected, $unset: unset });
     assert.ok(Object.keys(unset).every(field => !Object.hasOwn(write.update.$set, field)));
     assert.deepEqual(saved, expected);
@@ -828,6 +828,49 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
       : { upsert: true, runValidators: true, setDefaultsOnInsert: true });
   });
 }
+
+for (const [name, updatedAt, kept] of [
+  ['keeps the time of the edit', '2026-04-22T10:00:00.000Z', true],
+  ['uses the server time for a missing edit time', undefined, false],
+  ['uses the server time for an invalid edit time', 'yesterday', false],
+  ['does not store an edit time in the future', '2999-01-01T00:00:00.000Z', false],
+]) {
+  for (const [method, path] of [['POST', '/tasks'], ['PUT', '/tasks/task-2'], ['POST', '/tasks/batch']]) {
+    test(`behavior: ${method} ${path} ${name}`, async () => {
+      jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
+      Task.deleteMany = async () => ({ deletedCount: 0 });
+      let write;
+      Task[method === 'PUT' ? 'findOneAndUpdate' : 'updateOne'] = async (_filter, update, options) => {
+        write = { update, options };
+        return { upsertedCount: 0 };
+      };
+      const payload = { id: 'task-2', title: 'Meeting', ...onceSchedule, updatedAt };
+      await invokeApp(app, path, {
+        method,
+        headers: { Authorization: 'Bearer token' },
+        body: path === '/tasks/batch' ? { tasks: [payload] } : payload,
+      });
+      assert.equal(write.update.$set.updatedAt, kept ? updatedAt : undefined);
+      assert.deepEqual(write.options.timestamps, kept ? { updatedAt: false } : undefined);
+    });
+  }
+}
+
+test('behavior: PUT leaves a soft-deleted task deleted', async () => {
+  jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
+  Task.deleteMany = async () => ({ deletedCount: 0 });
+  const saved = { id: 'deleted', userId: 'user-1', deletedAt: '2026-12-22' };
+  Task.findOneAndUpdate = async (filter, update) =>
+    Object.entries(filter).every(([key, value]) => saved[key] === value)
+      ? Object.assign(saved, update.$set) : null;
+  const result = await invokeApp(app, '/tasks/deleted', {
+    method: 'PUT', headers: { Authorization: 'Bearer token' },
+    body: { id: 'deleted', ...onceSchedule, deletedAt: null },
+  });
+  assert.equal(result.statusCode, 404);
+  assert.deepEqual(result.json, { error: 'Task not found' });
+  assert.equal(saved.deletedAt, '2026-12-22');
+});
 
 test('behavior: PUT for an unknown task returns 404 without upserting', async () => {
   jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
@@ -844,7 +887,7 @@ test('behavior: PUT for an unknown task returns 404 without upserting', async ()
   });
   assert.equal(result.statusCode, 404);
   assert.deepEqual(result.json, { error: 'Task not found' });
-  assert.deepEqual(write.filter, { id: 'missing', userId: 'user-1' });
+  assert.deepEqual(write.filter, { id: 'missing', userId: 'user-1', deletedAt: null });
   assert.ok(!write.options.upsert);
 });
 

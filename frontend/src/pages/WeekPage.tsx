@@ -158,13 +158,18 @@ export function WeekPage(props: {
   );
 
   function upsert(task: Task, scope: TaskSaveScope = "series") {
-    setTasks(
-      saveTaskCollection(tasks, task, {
+    const current = tasks;
+    const next = saveTaskCollection(current, task, {
         editingSourceTask,
         scope,
         occurrenceDateYmd: defaultDate,
-      })
-    );
+      });
+    if (next === current) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      closeTaskEditor();
+      return false;
+    }
+    setTasks(next);
     closeTaskEditor();
   }
 

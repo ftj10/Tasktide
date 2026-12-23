@@ -14,16 +14,13 @@ const ROLE_KEY = "tasktide_user_role";
 const SAVED_ACCOUNTS_KEY = "savedAccounts";
 const TASK_CACHE_KEY = "tasktide_tasks_cache_v1";
 const TASK_SYNC_QUEUE_KEY = "tasktide_tasks_sync_queue_v1";
+const LEGACY_SEEN_KEY = "tasktide_tasks_legacy_seen";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 type PendingTaskSync =
-  | { type: "create" | "update"; task: Task; baseUpdatedAt?: string | null }
-  | { type: "delete"; taskId: string; baseUpdatedAt?: string | null };
-
-function hasSavedProfile() {
-  return Boolean(getUsername());
-}
+  | { type: "create" | "update"; task: Task }
+  | { type: "delete"; taskId: string; deletedAt?: string };
 
 function getSavedSessionProfile(): SessionProfile | null {
   const username = getUsername();
@@ -72,20 +69,104 @@ function migrateSavedAccounts(raw: unknown): SavedAccount[] {
     .filter((entry): entry is SavedAccount => entry !== null);
 }
 
-function getPendingTaskSyncQueue() {
-  return readJsonStorage<PendingTaskSync[]>(TASK_SYNC_QUEUE_KEY, []);
+let activeAccount = "";
+let syncPaused = false;
+let legacyCheckedFor = "";
+
+function normalizeAccount(username: string | null) {
+  return username?.trim().toLowerCase() ?? "";
 }
 
-function setPendingTaskSyncQueue(queue: PendingTaskSync[]) {
-  writeJsonStorage(TASK_SYNC_QUEUE_KEY, queue);
+function account() {
+  return activeAccount || normalizeAccount(getUsername());
 }
 
-function enqueueTaskSync(entry: PendingTaskSync) {
-  setPendingTaskSyncQueue(mergePendingTaskSync(getPendingTaskSyncQueue(), entry));
+function canSend() {
+  return !syncPaused && Boolean(account()) && normalizeAccount(getUsername()) === account();
 }
 
-function clearPendingTaskSyncQueue() {
-  localStorage.removeItem(TASK_SYNC_QUEUE_KEY);
+function accountKey(key: string, owner: string) {
+  return key + ":" + owner;
+}
+
+function showLegacyCache(owner: string) {
+  const cache = localStorage.getItem(TASK_CACHE_KEY);
+  if (cache === null || localStorage.getItem(LEGACY_SEEN_KEY) !== null) return;
+  localStorage.setItem(LEGACY_SEEN_KEY, "1");
+  const key = accountKey(TASK_CACHE_KEY, owner);
+  if (owner && localStorage.getItem(key) === null) localStorage.setItem(key, cache);
+}
+
+function needsLegacyCheck(owner: string) {
+  return localStorage.getItem(TASK_CACHE_KEY) !== null && legacyCheckedFor !== owner;
+}
+
+function isSharedId(id: string) {
+  return id.startsWith("ics-");
+}
+
+async function claimLegacyChanges(owner: string) {
+  const serverTasks = await requestJson<Task[]>("/tasks");
+  if (account() !== owner) return;
+  legacyCheckedFor = owner;
+  const cache = readJsonStorage<Task[]>(TASK_CACHE_KEY, []);
+  const has = (createdById: Map<string, number>, task: Task) => createdById.has(task.id)
+    && (!isSharedId(task.id) || createdById.get(task.id) === Date.parse(task.createdAt));
+  const savedById = new Map(serverTasks.map(task => [task.id, Date.parse(task.createdAt)]));
+  if (!cache.some(task => has(savedById, task))) return;
+  const cachedById = new Map(cache.map(task => [task.id, Date.parse(task.createdAt)]));
+  const queue = readJsonStorage<PendingTaskSync[]>(TASK_SYNC_QUEUE_KEY, []);
+  const isOwn = (entry: PendingTaskSync) => entry.type === "delete"
+    ? !isSharedId(entry.taskId) || !cachedById.has(entry.taskId) : has(cachedById, entry.task);
+  setPendingTaskSyncQueue([...queue.filter(isOwn), ...getPendingTaskSyncQueue(owner)], owner);
+  const unproven = queue.filter(entry => !isOwn(entry));
+  if (unproven.length) writeJsonStorage(TASK_SYNC_QUEUE_KEY, unproven);
+  else localStorage.removeItem(TASK_SYNC_QUEUE_KEY);
+  localStorage.removeItem(TASK_CACHE_KEY);
+}
+
+function getPendingTaskSyncQueue(owner = account()) {
+  return readJsonStorage<PendingTaskSync[]>(accountKey(TASK_SYNC_QUEUE_KEY, owner), []);
+}
+
+function setPendingTaskSyncQueue(queue: PendingTaskSync[], owner: string) {
+  const key = accountKey(TASK_SYNC_QUEUE_KEY, owner);
+  if (queue.length) writeJsonStorage(key, queue);
+  else localStorage.removeItem(key);
+}
+
+function enqueueTaskSync(entry: PendingTaskSync, owner: string) {
+  const queue = getPendingTaskSyncQueue(owner);
+  const active = sending.get(owner);
+  const isActive = (item: PendingTaskSync) => active !== undefined && sameEntry(item, active);
+  const waiting = mergePendingTaskSyncQueue(queue.filter(item => !isActive(item)));
+  setPendingTaskSyncQueue([...queue.filter(isActive), ...mergePendingTaskSync(waiting, entry)], owner);
+}
+
+// INPUT: none
+// OUTPUT: none
+// EFFECT: Stops task saving and all planner requests while the signed-in account is being switched
+export function pauseTaskSync() {
+  syncPaused = true;
+}
+
+// INPUT: none
+// OUTPUT: none
+// EFFECT: Restarts task saving after an account switch did not happen
+export function resumeTaskSync() {
+  syncPaused = false;
+  void flushPendingTaskSync();
+}
+
+// INPUT: change callback
+// OUTPUT: unsubscribe function
+// EFFECT: Reports when another window signs in to a different account
+export function onAccountChangedElsewhere(onChange: () => void) {
+  function handleStorage(event: StorageEvent) {
+    if (event.key === USERNAME_KEY && event.newValue && normalizeAccount(event.newValue) !== account()) onChange();
+  }
+  window.addEventListener("storage", handleStorage);
+  return () => window.removeEventListener("storage", handleStorage);
 }
 
 function getPendingTaskId(entry: PendingTaskSync) {
@@ -112,54 +193,9 @@ function mergePendingTaskSync(queue: PendingTaskSync[], nextEntry: PendingTaskSy
     return [...queue, normalizedEntry];
   }
 
-  const existingEntry = queue[existingIndex];
   const mergedQueue = [...queue];
-
-  if (existingEntry.type === "create") {
-    if (normalizedEntry.type === "delete") {
-      mergedQueue.splice(existingIndex, 1);
-      return mergedQueue;
-    }
-
-    mergedQueue[existingIndex] = {
-      type: "create",
-      task: normalizedEntry.task,
-    };
-    return mergedQueue;
-  }
-
-  if (existingEntry.type === "update") {
-    if (normalizedEntry.type === "delete") {
-      mergedQueue[existingIndex] = {
-        type: "delete",
-        taskId,
-        baseUpdatedAt: existingEntry.baseUpdatedAt ?? normalizedEntry.baseUpdatedAt ?? null,
-      };
-      return mergedQueue;
-    }
-
-    mergedQueue[existingIndex] = {
-      type: "update",
-      task: normalizedEntry.task,
-      baseUpdatedAt: existingEntry.baseUpdatedAt ?? normalizedEntry.baseUpdatedAt ?? null,
-    };
-    return mergedQueue;
-  }
-
-  if (normalizedEntry.type === "delete") {
-    mergedQueue[existingIndex] = {
-      type: "delete",
-      taskId,
-      baseUpdatedAt: existingEntry.baseUpdatedAt ?? normalizedEntry.baseUpdatedAt ?? null,
-    };
-    return mergedQueue;
-  }
-
-  mergedQueue[existingIndex] = {
-    type: "update",
-    task: normalizedEntry.task,
-    baseUpdatedAt: existingEntry.baseUpdatedAt ?? normalizedEntry.baseUpdatedAt ?? null,
-  };
+  mergedQueue[existingIndex] = queue[existingIndex].type === "create" && normalizedEntry.type === "update"
+    ? { ...normalizedEntry, type: "create" } : normalizedEntry;
   return mergedQueue;
 }
 
@@ -170,98 +206,124 @@ function mergePendingTaskSyncQueue(queue: PendingTaskSync[]) {
   );
 }
 
-function needsTaskConflictSnapshot(queue: PendingTaskSync[]) {
-  return queue.some((entry) => entry.type !== "create" && Boolean(entry.baseUpdatedAt));
+async function isOutdated(entry: PendingTaskSync, readServerTasks: () => Promise<Map<string, Task>>) {
+  const time = Date.parse((entry.type === "delete" ? entry.deletedAt : entry.task.updatedAt) ?? "");
+  if (!Number.isFinite(time)) return false;
+  const serverTask = (await readServerTasks()).get(getPendingTaskId(entry));
+  return serverTask ? Date.parse(serverTask.updatedAt) > time : entry.type === "delete";
 }
 
-async function loadTaskConflictSnapshot(queue: PendingTaskSync[]) {
-  if (!needsTaskConflictSnapshot(queue)) {
-    return null;
-  }
-
-  const response = await authorizedRequest('/tasks');
-  if (!response) throw new Error("Authorized request unavailable");
-  if (!response.ok) throw new Error(await readErrorMessage(response, "Failed to load task conflict snapshot"));
-
-  const serverTasks = normalizeTasks((await response.json()) as Task[]);
-  return new Map(serverTasks.map((task) => [task.id, task]));
+function sameEntry(first: PendingTaskSync | undefined, second: PendingTaskSync) {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
-function assertPendingTaskSyncHasNoConflict(entry: PendingTaskSync, serverTasksById: Map<string, Task> | null) {
-  if (!serverTasksById || entry.type === "create" || !entry.baseUpdatedAt) {
-    return;
-  }
+const freshChanges = new Set<string>();
+const sending = new Map<string, PendingTaskSync>();
+const flushing = new Map<string, Promise<QueueResult>>();
 
-  const serverTask = serverTasksById.get(getPendingTaskId(entry));
-  if (serverTask && serverTask.updatedAt !== entry.baseUpdatedAt) {
-    throw new Error("Task sync conflict");
-  }
-}
+type QueueResult = { refused: number; skipped: number };
 
 // INPUT: task list
 // OUTPUT: persisted browser task cache
 // EFFECT: Keeps the most recent planner tasks available when the app is opened without a network connection
 export function saveCachedTasks(tasks: Task[]) {
-  writeJsonStorage(TASK_CACHE_KEY, normalizeTasks(tasks));
+  const owner = account();
+  if (owner) writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
 }
 
 // INPUT: none
 // OUTPUT: cached task list
 // EFFECT: Restores planner tasks from browser storage when the backend cannot be reached
 export function loadCachedTasks(): Task[] {
-  return normalizeTasks(readJsonStorage<Task[]>(TASK_CACHE_KEY, []));
+  return normalizeTasks(readJsonStorage<Task[]>(accountKey(TASK_CACHE_KEY, account()), []));
 }
 
 // INPUT: pending task mutations
 // OUTPUT: backend sync completion
 // EFFECT: Replays offline task changes when the browser regains API access
-export async function flushPendingTaskSync() {
-  const queue = mergePendingTaskSyncQueue(getPendingTaskSyncQueue());
-  if (!queue.length) return;
+export async function flushPendingTaskSync(): Promise<number> {
+  return (await sendTaskQueue()).refused;
+}
 
-  const remainingQueue = [...queue];
-  setPendingTaskSyncQueue(remainingQueue);
-  const serverTasksById = await loadTaskConflictSnapshot(remainingQueue);
+function sendTaskQueue(): Promise<QueueResult> {
+  const owner = account();
+  if (!canSend()) return Promise.resolve({ refused: 0, skipped: 0 });
+  const active = flushing.get(owner);
+  if (active) return active;
+  if (!getPendingTaskSyncQueue(owner).length && !needsLegacyCheck(owner)) return Promise.resolve({ refused: 0, skipped: 0 });
+  const run = drainTaskQueue(owner);
+  flushing.set(owner, run);
+  return run;
+}
 
-  while (remainingQueue.length) {
-    const entry = remainingQueue[0];
-    if (serverTasksById) {
-      try {
-        assertPendingTaskSyncHasNoConflict(entry, serverTasksById);
-      } catch {
-        remainingQueue.shift();
-        setPendingTaskSyncQueue(remainingQueue);
-        continue;
-      }
+async function drainTaskQueue(owner: string) {
+  const result: QueueResult = { refused: 0, skipped: 0 };
+  if (needsLegacyCheck(owner)) {
+    try {
+      await claimLegacyChanges(owner);
+    } catch (error) {
+      console.error("Failed to check older saved changes", error);
+      freshChanges.clear();
+      flushing.delete(owner);
+      return result;
     }
-
-    if (entry.type === "create") {
-      await requestOk('/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry.task),
-      });
-    } else if (entry.type === "update") {
-      await requestOk(`/tasks/${entry.task.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry.task),
-      });
-    } else if (entry.type === "delete") {
-      if (serverTasksById && !serverTasksById.has(entry.taskId)) {
-        remainingQueue.shift();
-        setPendingTaskSyncQueue(remainingQueue);
-        continue;
-      }
-      await requestOk(`/tasks/${entry.taskId}`, {
-        method: 'DELETE',
-      });
-    }
-    remainingQueue.shift();
-    setPendingTaskSyncQueue(remainingQueue);
   }
+  let serverTasks: Promise<Map<string, Task>> | undefined;
+  const readServerTasks = () => serverTasks ??= requestJson<Task[]>("/tasks").then(tasks => new Map(tasks.map(task => [task.id, task])));
+  const isStillOwner = () => canSend() && account() === owner;
+  const failed: PendingTaskSync[] = [];
+  const nextEntry = () => getPendingTaskSyncQueue(owner).find(item => !failed.some(entry => sameEntry(item, entry)));
+  setPendingTaskSyncQueue(mergePendingTaskSyncQueue(getPendingTaskSyncQueue(owner)), owner);
+  for (let entry = nextEntry(); entry && isStillOwner(); entry = nextEntry()) {
+    const id = getPendingTaskId(entry);
+    try {
+      if (!freshChanges.has(id) && await isOutdated(entry, readServerTasks)) {
+        result.skipped++;
+      } else {
+        if (!isStillOwner()) break;
+        if (!sameEntry(nextEntry(), entry)) continue;
+        sending.set(owner, entry);
+        await sendTaskWrite(entry);
+        freshChanges.add(id);
+      }
+    } catch (error) {
+      const refused = refusedTaskWrite(entry.type, error);
+      if (!refused) console.error("Failed to save task change", error);
+      if (!refused && !(error instanceof RequestError && error.status === 500)) break;
+      const queue = getPendingTaskSyncQueue(owner);
+      if (queue.filter(item => getPendingTaskId(item) === id).length > 1) {
+        setPendingTaskSyncQueue(mergePendingTaskSyncQueue(queue), owner);
+        continue;
+      }
+      if (!refused) {
+        failed.push(entry);
+        continue;
+      }
+      result.refused++;
+    } finally {
+      sending.delete(owner);
+    }
+    setPendingTaskSyncQueue(getPendingTaskSyncQueue(owner).filter(item => !sameEntry(item, entry)), owner);
+  }
+  freshChanges.clear();
+  flushing.delete(owner);
+  return result;
+}
 
-  clearPendingTaskSyncQueue();
+async function sendTaskWrite(entry: PendingTaskSync) {
+  if (entry.type === "delete") {
+    try {
+      await requestOk(`/tasks/${entry.taskId}`, { method: "DELETE" });
+    } catch (error) {
+      if (!(error instanceof RequestError && error.status === 404 && error.apiError === "Task not found")) throw error;
+    }
+    return;
+  }
+  return requestOk(entry.type === "create" ? "/tasks" : `/tasks/${entry.task.id}`, {
+    method: entry.type === "create" ? "POST" : "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entry.task),
+  });
 }
 
 export type SessionProfile = {
@@ -270,6 +332,8 @@ export type SessionProfile = {
 };
 
 async function authorizedRequest(path: string, options: RequestInit = {}): Promise<Response | null> {
+  if (activeAccount && !canSend()) return null;
+  const owner = account();
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     credentials: "include",
@@ -279,7 +343,7 @@ async function authorizedRequest(path: string, options: RequestInit = {}): Promi
   });
 
   if (response.status === 401 || response.status === 403) {
-    clearAuth();
+    if (account() === owner) clearAuth();
     return null;
   }
 
@@ -306,10 +370,27 @@ async function requestJson<T>(path: string, options: RequestInit = {}, fallbackM
   return response.json() as Promise<T>;
 }
 
+class RequestError extends Error {
+  readonly status: number;
+  readonly apiError: string;
+
+  constructor(status: number, apiError: string, fallback: string) {
+    super(apiError || fallback);
+    this.status = status;
+    this.apiError = apiError;
+  }
+}
+
+function refusedTaskWrite(type: PendingTaskSync["type"], error: unknown) {
+  if (!(error instanceof RequestError) || type === "delete") return false;
+  return error.status === 413 || (error.status === 400 && Boolean(error.apiError))
+    || (type === "update" && error.status === 404 && error.apiError === "Task not found");
+}
+
 async function requestOk(path: string, options: RequestInit = {}, fallbackMessage = "Network response was not ok") {
   const response = await authorizedRequest(path, options);
   if (!response) throw new Error("Authorized request unavailable");
-  if (!response.ok) throw new Error(await readErrorMessage(response, fallbackMessage));
+  if (!response.ok) throw new RequestError(response.status, await readErrorMessage(response, ""), fallbackMessage);
 }
 
 // INPUT: none
@@ -333,6 +414,15 @@ export function isAdminUser() { return getUserRole() === "ADMIN"; }
 // OUTPUT: persisted session profile
 // EFFECT: Stores the signed-in browser profile alongside the server-managed session cookie
 export function setAuth(username: string, role: AuthRole = "USER") {
+  activeAccount = normalizeAccount(username);
+  legacyCheckedFor = "";
+  saveSwitchedProfile(username, role);
+}
+
+// INPUT: profile of the account that was switched to
+// OUTPUT: persisted session profile
+// EFFECT: Signs in the next page load while changes made on the current page still belong to the previous account
+export function saveSwitchedProfile(username: string, role: AuthRole = "USER") {
   localStorage.setItem(USERNAME_KEY, username);
   localStorage.setItem(ROLE_KEY, role);
 }
@@ -388,13 +478,18 @@ export function clearAuth() {
 // OUTPUT: current session profile or null
 // EFFECT: Restores the current browser session from the HttpOnly auth cookie
 export async function loadSession(): Promise<SessionProfile | null> {
+  activeAccount = normalizeAccount(getUsername());
+  showLegacyCache(activeAccount);
+  const hasSwitchedElsewhere = () => normalizeAccount(getUsername()) !== activeAccount;
   try {
     const response = await fetch(`${API_URL}/session`, {
       credentials: "include",
     });
+    if (hasSwitchedElsewhere()) return loadSession();
 
     if (response.status === 401 || response.status === 403) {
       clearAuth();
+      activeAccount = "";
       return null;
     }
 
@@ -403,9 +498,11 @@ export async function loadSession(): Promise<SessionProfile | null> {
     }
 
     const session = (await response.json()) as SessionProfile;
+    if (hasSwitchedElsewhere()) return loadSession();
     setAuth(session.username, session.role);
     return session;
   } catch (error) {
+    if (hasSwitchedElsewhere()) return loadSession();
     const savedProfile = getSavedSessionProfile();
     if (savedProfile) {
       return savedProfile;
@@ -420,6 +517,8 @@ export async function loadSession(): Promise<SessionProfile | null> {
 // OUTPUT: cleared browser session
 // EFFECT: Ends the browser session on the server and clears the local profile used by protected API features
 export async function logoutUser() {
+  clearAuth();
+  activeAccount = "";
   try {
     await fetch(`${API_URL}/logout`, {
       method: "POST",
@@ -427,28 +526,31 @@ export async function logoutUser() {
     });
   } catch (error) {
     console.error("Failed to log out", error);
-  } finally {
-    clearAuth();
   }
 }
 
 // INPUT: none
 // OUTPUT: task list from the backend
 // EFFECT: Hydrates the signed-in planner with the user's saved tasks
-export async function loadTasks(): Promise<Task[]> {
-  try {
-    await flushPendingTaskSync();
-  } catch (error) {
-    console.error("Failed to flush pending task sync", error);
-  }
-
+export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true): Promise<Task[]> {
+  const owner = account();
+  const refused = await flushPendingTaskSync();
+  if (account() !== owner) throw new Error("Account changed");
+  if (refused) onRefused?.(refused);
   try {
     const serverTasks = normalizeTasks(await requestJson<Task[]>('/tasks'));
-    saveCachedTasks(serverTasks);
-    return serverTasks;
+    if (account() !== owner) throw new Error("Account changed");
+    const byId = new Map(serverTasks.map(task => [task.id, task]));
+    for (const entry of getPendingTaskSyncQueue()) {
+      if (entry.type === "delete") byId.delete(entry.taskId);
+      else byId.set(entry.task.id, entry.task);
+    }
+    const tasks = [...byId.values()];
+    if (shouldCache()) saveCachedTasks(tasks);
+    return tasks;
   } catch (error) {
     const cachedTasks = loadCachedTasks();
-    if (hasSavedProfile() && cachedTasks.length) {
+    if (account() === owner && cachedTasks.length) {
       return cachedTasks;
     }
     console.error("Failed to load from server", error);
@@ -459,38 +561,24 @@ export async function loadTasks(): Promise<Task[]> {
 // INPUT: one task
 // OUTPUT: persisted task record
 // EFFECT: Creates a task via the task CRUD API
-export async function createTask(task: Task): Promise<void> {
-  try {
-    await requestOk('/tasks', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(task),
-    });
-  } catch (error) {
-    enqueueTaskSync({ type: "create", task: normalizeTasks([task])[0] });
-    console.error("Failed to create task", error);
-  }
+export function createTask(task: Task) {
+  return persistTaskWrite({ type: "create", task });
+}
+
+async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> {
+  const owner = account();
+  const id = getPendingTaskId(entry);
+  if (canSend() && !getPendingTaskSyncQueue(owner).some(item => getPendingTaskId(item) === id)) freshChanges.add(id);
+  enqueueTaskSync(entry, owner);
+  const { refused, skipped } = await sendTaskQueue();
+  if (refused || skipped) return refused;
 }
 
 // INPUT: one task
 // OUTPUT: updated task record
 // EFFECT: Updates a task via the task CRUD API
-export async function updateTask(task: Task, previousTask?: Task): Promise<void> {
-  try {
-    await requestOk(`/tasks/${task.id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(task),
-    });
-  } catch (error) {
-    enqueueTaskSync({ type: "update", task: normalizeTasks([task])[0], baseUpdatedAt: previousTask?.updatedAt ?? null });
-    console.error("Failed to update task", error);
-  }
-}
+export const updateTask: (task: Task, previousTask?: Task) => Promise<number | void> =
+  task => persistTaskWrite({ type: "update", task });
 
 // INPUT: syllabus import batch id
 // OUTPUT: delete completion
@@ -502,16 +590,8 @@ export async function deleteSyllabusBatch(batchId: string): Promise<void> {
 // INPUT: task id
 // OUTPUT: delete completion
 // EFFECT: Deletes a task via the task CRUD API
-export async function deleteTask(taskId: string, previousTask?: Task): Promise<void> {
-  try {
-    await requestOk(`/tasks/${taskId}`, {
-      method: 'DELETE',
-    });
-  } catch (error) {
-    enqueueTaskSync({ type: "delete", taskId, baseUpdatedAt: previousTask?.updatedAt ?? null });
-    console.error("Failed to delete task", error);
-  }
-}
+export const deleteTask: (taskId: string, previousTask?: Task) => Promise<number | void> =
+  taskId => persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString() });
 
 // INPUT: none
 // OUTPUT: reminder list from the backend

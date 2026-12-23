@@ -139,7 +139,6 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
           completedAt: '2026-04-20T09:00:00.000Z',
         },
       },
-      updatedAt: new Date('2026-04-27T12:00:00.000Z'),
     },
   });
   assert.deepEqual(result, {
@@ -246,4 +245,21 @@ test('behavior: startTaskRetentionScheduler runs immediately and clears its inte
   scheduler.stop();
 
   assert.equal(clearedTimerId, 'timer-1');
+});
+
+test('hydrated recent overrides remain intact without changing the task edit time', async () => {
+  const Task = require('../models/Task');
+  const recent = { title: 'Recent', description: 'Note', emergency: 2, completedAt: null };
+  const now = new Date('2026-05-01');
+  const hydrate = days => Task.hydrate({ occurrenceOverrides: days });
+  const model = createRetentionTaskModel([], [
+    hydrate({ '2026-04-29': recent }),
+    hydrate({ '2026-03-01': recent, '2026-04-29': recent }),
+  ]);
+  const writes = [];
+  model.updateOne = async (...args) => writes.push(args);
+  await cleanupTaskRetention({ taskModel: model, now });
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0][1], { $set: { occurrenceOverrides: { '2026-04-29': recent } } });
+  assert.deepEqual(writes[0][2], { timestamps: false });
 });
