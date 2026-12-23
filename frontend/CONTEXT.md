@@ -13,7 +13,7 @@ A Task with `type === "RECURRING"` in the database. Has a `recurrence` object de
 _Avoid_: Repeating task, series
 
 **One-Time Task**:
-A Task with `type === "ONCE"` in the database. Appears on a single date stored in `date`. Has no `recurrence` field — the normalize layer infers `recurrence.frequency === "NONE"` via fallback when this field is absent.
+A Task with `type === "ONCE"` in the database. Can be undated or scheduled on `date`, with an optional later `endDate` for a multi-day task. Has no `recurrence` field — the normalize layer infers `recurrence.frequency === "NONE"` via fallback when this field is absent.
 _Avoid_: Single task, non-recurring task
 
 **Occurrence**:
@@ -94,20 +94,36 @@ _Avoid_: Consent checkbox, privacy notice, terms screen
 A first-class generation method. TaskTide generates a structured prompt containing the extracted text and required JSON schema. The user copies it into their own AI tool, pastes the JSON result back, and TaskTide validates it. Available as a user choice from the start of the wizard — not only as an error fallback.
 _Avoid_: Manual fallback, manual mode
 
-**Overdue Task**:
-A One-Time Task whose `date` is before today and whose `completedAt` is null. Pinned to TodayPage with a visual indicator. Does not appear on WeekPage or MonthPage under its original past date.
-_Avoid_: Late task, missed task
+**Plan**:
+The home view: one checklist of the user's Tasks in three Horizons. A way of looking at Tasks, not a separate record. In UI text, a Task shown on Plan may be called an "item".
+_Avoid_: Plan item (as a record), agenda, backlog
 
-**Forgotten Task**:
-A One-Time Task that was neither completed nor explicitly deleted, and whose `date` (or `createdAt` if undated) is more than 30 days in the past. Automatically hard-deleted by the retention scheduler. Distinct from an Overdue Task — a Forgotten Task is past the retention window; an Overdue Task is still within it.
-_Avoid_: Abandoned task, stale task
+**Horizon**:
+One of the three time ranges of Plan: Up Next (up to 6 days away, or past), On the Horizon (7 to 90 days) and Long-Term Direction (more than 90 days). Computed from the Task's date; stored in `horizon` only for a Task without one.
+_Avoid_: Section, bucket, priority
+
+**Schedule-Only Task**:
+A Task the user does not need to tick, such as a lecture. Shown in the calendar views without a checkbox, never overdue and not counted in Stats. Planned for Phase 2 of the Plan redesign.
+_Avoid_: Routine, event, no-tick task
+
+**Carried-Over Occurrence**:
+The most recent missed Occurrence of a Recurring Task that needs ticking, shown once in Overdue under its original date. Planned for Phase 2 of the Plan redesign.
+_Avoid_: Overdue recurring task, missed task
+
+**Parent Item**:
+A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 assignments" is the Parent Item of "Assignment 1". Planned for Phase 3 of the Plan redesign.
+_Avoid_: Goal (as a record), project, course, category
+
+**Overdue Task**:
+An unfinished One-Time Task whose last scheduled day (`endDate ?? date`) is before today. It is pinned to TodayPage and remains visible on its scheduled dates in Week and Month views.
+_Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
 A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed by the retention scheduler 30 days after `deletedAt`. The 30-day window exists solely for manual database recovery — there is no UI recovery flow.
 _Avoid_: Trashed task, archived task
 
 **Task Retention Window**:
-The 30-day period during which a completed, soft-deleted, or forgotten task remains in the database before permanent removal. All retention rules share this same window. The scheduler runs every 6 hours.
+The 30 days after completion or soft-deletion during which a Task is retained before permanent removal. Unfinished Tasks have no age limit. The scheduler runs every 6 hours and also prunes Occurrence Overrides older than 30 days.
 _Avoid_: Grace period, cleanup window
 
 ## Relationships

@@ -65,13 +65,10 @@ async function cleanupTaskRetention({
 } = {}) {
   const executionDate = new Date(now);
   const cutoffDate = getTaskRetentionCutoff(executionDate);
-  const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
   const deleteResult = await taskModel.deleteMany({
     $or: [
       { completedAt: { $lt: cutoffDate } },
       { deletedAt: { $lt: cutoffDate } },
-      { date: { $lt: cutoffYmd }, completedAt: null, deletedAt: null },
-      { date: { $exists: false }, createdAt: { $lt: cutoffDate }, completedAt: null, deletedAt: null },
     ],
   });
 

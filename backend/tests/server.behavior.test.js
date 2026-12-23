@@ -755,7 +755,7 @@ test('behavior: task create stores one task for the authenticated user', async (
       userId: 'user-1',
       completedAt: null,
     },
-    $unset: { done: 1 },
+    $unset: { ...unsetOnce, endDate: 1 },
   });
   assert.deepEqual(updateOptions, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
 });
@@ -781,55 +781,71 @@ test('behavior: repeated task create keeps one saved task for the authenticated 
   assert.deepEqual(result.json, { message: 'Already saved' });
 });
 
-test('behavior: task update rewrites one task for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
+const onceSchedule = { type: 'ONCE', date: '2026-05-01', endDate: '2026-05-03' };
+const weeklySchedule = {
+  type: 'RECURRING',
+  beginDate: '2026-05-01',
+  recurrence: { frequency: 'WEEKLY', weekdays: [5] },
+  occurrenceOverrides: { '2026-05-08': { deleted: true } },
+};
+const unsetOnce = { done: 1, beginDate: 1, weekday: 1, recurrence: 1, occurrenceOverrides: 1 };
+
+for (const [name, method, path, stored, incoming, schedule, unset] of [
+  ['POST updates an existing weekly task', 'POST', '/tasks', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
+  ['batch updates an existing weekly task', 'POST', '/tasks/batch', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
+  ['PUT changes weekly to multi-day', 'PUT', '/tasks/task-2', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
+  ['PUT changes multi-day to weekly', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, ...weeklySchedule },
+    weeklySchedule, { date: 1, endDate: 1, done: 1, weekday: 1 }],
+  ['PUT shortens multi-day to one day', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, endDate: onceSchedule.date },
+    { type: 'ONCE', date: onceSchedule.date }, { ...unsetOnce, endDate: 1 }],
+]) {
+  test('behavior: ' + name, async () => {
+    jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
+    Task.deleteMany = async () => ({ deletedCount: 0 });
+    const identity = { id: 'task-2', userId: 'user-1' };
+    const saved = { ...identity, ...stored, weekday: 5, done: false };
+    let write;
+    Task[method === 'PUT' ? 'findOneAndUpdate' : 'updateOne'] = async (filter, update, options) => {
+      write = { filter, update, options };
+      Object.assign(saved, update.$set);
+      for (const field of Object.keys(update.$unset ?? {})) delete saved[field];
+      return method === 'PUT' ? saved : { upsertedCount: 0 };
+    };
+    const payload = { id: identity.id, title: 'Meeting', ...incoming };
+    const result = await invokeApp(app, path, {
+      method,
+      headers: { Authorization: 'Bearer token' },
+      body: path === '/tasks/batch' ? { tasks: [payload] } : payload,
+    });
+    const expected = { ...identity, title: 'Meeting', ...schedule, completedAt: null };
+    assert.equal(result.statusCode, path === '/tasks/batch' ? 201 : 200);
+    assert.deepEqual(write.filter, identity);
+    assert.deepEqual(write.update, { $set: expected, $unset: unset });
+    assert.ok(Object.keys(unset).every(field => !Object.hasOwn(write.update.$set, field)));
+    assert.deepEqual(saved, expected);
+    assert.deepEqual(write.options, method === 'PUT'
+      ? { returnDocument: 'after', runValidators: true }
+      : { upsert: true, runValidators: true, setDefaultsOnInsert: true });
+  });
+}
+
+test('behavior: PUT for an unknown task returns 404 without upserting', async () => {
+  jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
   Task.deleteMany = async () => ({ deletedCount: 0 });
-
-  let updateFilter;
-  let updatePayload;
-  let updateOptions;
-  Task.findOneAndUpdate = async (filter, payload, options) => {
-    updateFilter = filter;
-    updatePayload = payload;
-    updateOptions = options;
-    return { ...payload };
+  let write;
+  Task.findOneAndUpdate = async (filter, update, options) => {
+    write = { filter, options };
+    return null;
   };
-
-  const result = await invokeApp(app, '/tasks/task-2', {
+  const result = await invokeApp(app, '/tasks/missing', {
     method: 'PUT',
     headers: { Authorization: 'Bearer token' },
-    body: {
-      id: 'task-2',
-      title: 'Write more release notes',
-      type: 'RECURRING',
-      beginDate: '2026-04-22',
-      recurrence: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        weekdays: [3],
-        until: null,
-      },
-    },
+    body: { id: 'missing', title: 'Meeting', ...onceSchedule },
   });
-
-  assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Updated' });
-  assert.deepEqual(updateFilter, { id: 'task-2', userId: 'user-1' });
-  assert.deepEqual(updatePayload, {
-    id: 'task-2',
-    title: 'Write more release notes',
-    type: 'RECURRING',
-    beginDate: '2026-04-22',
-    recurrence: {
-      frequency: 'WEEKLY',
-      interval: 1,
-      weekdays: [3],
-      until: null,
-    },
-    userId: 'user-1',
-    completedAt: null,
-  });
-  assert.deepEqual(updateOptions, { overwrite: true, returnDocument: 'after', runValidators: true });
+  assert.equal(result.statusCode, 404);
+  assert.deepEqual(result.json, { error: 'Task not found' });
+  assert.deepEqual(write.filter, { id: 'missing', userId: 'user-1' });
+  assert.ok(!write.options.upsert);
 });
 
 test('behavior: normalizeTaskWritePayload maps legacy done state to completedAt for one-time tasks', () => {
@@ -872,11 +888,19 @@ test('behavior: normalizeTaskWritePayload strips legacy one-time task fields', (
     id: 'task-range',
     title: 'Conference',
     type: 'ONCE',
+    endDate: '2026-05-03',
     createdAt: '2026-05-01T09:00:00.000Z',
     updatedAt: '2026-05-01T09:00:00.000Z',
     userId: 'user-1',
     completedAt: null,
   });
+
+  for (const endDate of ['2026-05-01', '2026-05-02', undefined]) {
+    const normalized = normalizeTaskWritePayload({
+      type: 'ONCE', date: '2026-05-02', beginDate: '2026-04-29', endDate,
+    }, 'user-1');
+    assert.equal(Object.hasOwn(normalized, 'endDate'), false);
+  }
 });
 
 test('behavior: normalizeTaskWritePayload strips legacy recurring task fields', () => {

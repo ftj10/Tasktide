@@ -36,12 +36,8 @@ _Avoid_: Logical delete, mark-as-deleted
 The user explicitly marking a One-Time Task as done, recorded as `completedAt`. Distinct from deletion — a completed task was intentionally finished; a soft-deleted task was intentionally removed. Both trigger the same 30-day retention countdown before permanent removal.
 _Avoid_: Done, finished, closed
 
-**Forgotten Task**:
-A One-Time Task with no `completedAt` and no `deletedAt` whose `date` (or `createdAt` if undated) is more than 30 days in the past. Hard-deleted by the retention scheduler. These tasks were never explicitly resolved by the user.
-_Avoid_: Abandoned task, stale task
-
 **Task Retention Scheduler**:
-A background process running every 6 hours that permanently hard-deletes tasks past the 30-day retention window. Covers four cases: completed tasks (`completedAt < cutoff`), soft-deleted tasks (`deletedAt < cutoff`), forgotten tasks with a due date (`date < cutoff`, no completion, no deletion), and forgotten undated tasks (`createdAt < cutoff`, no completion, no deletion).
+A background process that runs every 6 hours. It permanently removes Tasks whose `completedAt` or `deletedAt` is more than 30 days old and prunes per-date occurrence records older than 30 days. Unfinished Tasks are kept regardless of age or due date.
 _Avoid_: Cleanup job, pruner (use "pruner" only for the occurrence override sub-routine)
 
 ## Flagged ambiguities

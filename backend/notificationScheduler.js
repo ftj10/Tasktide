@@ -164,6 +164,7 @@ function collectDueNotificationsForSubscription({ subscription, tasks, previousR
   for (const dateYmd of checkedDates) {
     for (const task of tasksForDate(tasks, dateYmd)) {
       if (!task.startTime) continue;
+      if (task.type === 'ONCE' && task.beginDate !== dateYmd) continue;
 
       const [startHour, startMinute] = String(task.startTime)
         .split(':')
@@ -207,7 +208,7 @@ async function dispatchDueNotifications({
   let removedSubscriptionCount = 0;
 
   for (const user of users) {
-    const taskQuery = taskModel.find({ userId: user._id }, { _id: 0, __v: 0, userId: 0 });
+    const taskQuery = taskModel.find({ userId: user._id, deletedAt: null }, { _id: 0, __v: 0, userId: 0 });
     const tasks =
       typeof taskQuery.lean === 'function'
         ? await taskQuery.lean()

@@ -2,7 +2,7 @@
 // OUTPUT: behavior coverage for period stats, comparison logic, weekday productivity, and empty-state threshold
 // EFFECT: Verifies Stats page data functions produce correct aggregates and edge-case results
 import dayjs from "dayjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Task } from "../src/types";
 import {
@@ -21,6 +21,39 @@ function makeTask(overrides: Partial<Task> & Pick<Task, "id">): Task {
 }
 
 describe("periodStatsForWindow", () => {
+  it.each([
+    ["2026-12-22", "2026-12-22", 7, 0],
+    ["2026-12-23", "2026-12-23", 7, 0],
+    ["2026-12-24", "2026-12-24", 7, 1],
+    ["2026-12-24", "2026-12-22", 1, 0],
+    ["2026-12-24", "2026-12-23", 1, 1],
+  ] as const)("on %s counts a multi-day task in the window ending %s (%i days)", (today, end, days, count) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(today + "T12:00:00"));
+      const task = makeTask({ id: "conference", date: "2026-12-21", endDate: "2026-12-23" });
+      expect(periodStatsForWindow([task], end, days).overdueCount).toBe(count);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a single-day task once and a recurring task on each overdue date", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-24T12:00:00"));
+      const single = makeTask({ id: "single", date: "2026-12-21" });
+      const daily = makeTask({
+        id: "daily", type: "RECURRING", beginDate: "2026-12-21",
+        recurrence: { frequency: "DAILY", interval: 1, until: null },
+      });
+      expect(periodStatsForWindow([single], "2026-12-24", 4).overdueCount).toBe(1);
+      expect(periodStatsForWindow([daily], "2026-12-24", 4).overdueCount).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns zeros for an empty task list", () => {
     const stats = periodStatsForWindow([], "2026-04-30", 30);
     expect(stats.completedCount).toBe(0);
