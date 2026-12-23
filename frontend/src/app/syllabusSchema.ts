@@ -1,6 +1,8 @@
+import dayjs from "dayjs";
 import { z } from "zod";
 
 import type { Task, TaskRecurrence } from "../types";
+import { toYmd, ymd } from "./date";
 
 export const SourceTypeSchema = z.enum([
   "final",
@@ -67,15 +69,16 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
       : undefined;
 
   if (draft.type === "once") {
+    const date = toYmd(draft.date);
     return {
       id,
       title: draft.title,
       type: "ONCE",
-      date: draft.date,
-      beginDate: draft.date,
+      date,
+      beginDate: date ?? undefined,
       emergency,
-      startTime: draft.startTime,
-      endTime: draft.endTime,
+      startTime: date ? draft.startTime : undefined,
+      endTime: date ? draft.endTime : undefined,
       location: draft.location,
       description: draft.description,
       occurrenceOverrides,
@@ -85,19 +88,20 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
     };
   }
 
+  const termEnd = toYmd(draft.termEnd) ?? undefined;
   const recurrence: TaskRecurrence = {
     frequency: draft.weekdays?.length ? "WEEKLY" : "DAILY",
     interval: draft.interval ?? 1,
     weekdays: draft.weekdays,
-    until: draft.termEnd ?? null,
+    until: termEnd ?? null,
   };
 
   return {
     id,
     title: draft.title,
     type: "RECURRING",
-    beginDate: draft.termStart,
-    endDate: draft.termEnd,
+    beginDate: toYmd(draft.termStart) ?? ymd(dayjs()),
+    endDate: termEnd,
     recurrence,
     emergency,
     startTime: draft.startTime,

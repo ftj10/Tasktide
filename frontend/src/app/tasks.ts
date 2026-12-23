@@ -4,7 +4,7 @@
 import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
-import { weekdayISO, ymd } from "./date";
+import { toYmd, weekdayISO, ymd } from "./date";
 
 export type TaskSaveScope = "series" | "single";
 
@@ -32,18 +32,22 @@ function normalizeOccurrenceOverrides(overrides?: Record<string, TaskOccurrenceO
 }
 
 export function normalizeTask(task: Task): Task {
-  const beginDate = task.beginDate ?? task.date ?? normalizeLegacyPermanentBeginDate(task);
-  const recurrence = normalizeRecurrence(task, beginDate);
+  const startDate = task.beginDate ?? task.date ?? normalizeLegacyPermanentBeginDate(task);
+  const recurrence = normalizeRecurrence(task, startDate);
   const type = recurrence.frequency === "NONE" ? "ONCE" : "RECURRING";
-  const endDate = type === "ONCE" ? normalizeTaskEndDate(task, beginDate) : undefined;
+  const undated = type === "ONCE" && (task.date === null || task.date === "" || !startDate);
+  const beginDate = undated ? undefined : startDate;
+  const endDate = type === "ONCE" && !undated ? normalizeTaskEndDate(task, beginDate) : undefined;
 
   return {
     ...task,
+    ...(undated ? { startTime: "", endTime: "" } : {}),
+    done: undefined,
     type,
     beginDate,
     endDate,
     recurrence,
-    date: type === "ONCE" ? beginDate : undefined,
+    date: undated ? null : type === "ONCE" ? beginDate : undefined,
     weekday:
       recurrence.frequency === "WEEKLY" && recurrence.weekdays && recurrence.weekdays.length === 1
         ? recurrence.weekdays[0]
@@ -54,7 +58,16 @@ export function normalizeTask(task: Task): Task {
 }
 
 export function normalizeTasks(tasks: Task[]): Task[] {
-  return tasks.map(normalizeTask);
+  return tasks.map(task => normalizeTask(repairTaskDates(task)));
+}
+
+function repairTaskDates(task: Task): Task {
+  return {
+    ...task,
+    date: task.date ? toYmd(task.date) ?? undefined : task.date,
+    beginDate: task.beginDate ? toYmd(task.beginDate) ?? undefined : task.beginDate,
+    endDate: task.endDate ? toYmd(task.endDate) ?? undefined : task.endDate,
+  };
 }
 
 export function getOverdueTasks(tasks: Task[], today: string): Task[] {
@@ -386,6 +399,7 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     source.weekday === target.weekday &&
     source.date === target.date &&
     source.beginDate === target.beginDate &&
+    (source.horizon ?? null) === (target.horizon ?? null) &&
     (source.endDate ?? source.beginDate ?? "") === (target.endDate ?? target.beginDate ?? "") &&
     source.emergency === target.emergency &&
     (source.completedAt ?? null) === (target.completedAt ?? null) &&
@@ -682,6 +696,7 @@ function pickEditableFields(task: Task) {
   return {
     title: task.title,
     emergency: task.emergency,
+    horizon: task.horizon ?? null,
     endDate: task.endDate ?? task.beginDate,
     location: task.location ?? "",
     mapProvider: task.mapProvider ?? "google",

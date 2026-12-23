@@ -422,8 +422,33 @@ function normalizeTaskWritePayload(taskPayload, userId) {
   return buildTaskUpdate(taskPayload, userId).$set;
 }
 
+const TASK_HORIZONS = ['NEXT', 'HORIZON', 'DIRECTION'];
+const TASK_DATE_FIELDS = ['date', 'endDate', 'beginDate'];
+
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+// INPUT: raw task payloads
+// OUTPUT: message for the first invalid task, or null
+// EFFECT: Lets the write routes refuse invalid tasks before anything is saved
+function findTaskError(tasks) {
+  for (const task of tasks) {
+    if (task?.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
+    const badDate = TASK_DATE_FIELDS.find(field => task?.[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
+    if (badDate) return `Invalid ${badDate}`;
+    if (task?.type === 'RECURRING' && !(task.beginDate || task.date)) return 'Recurring tasks need a start date';
+  }
+  return null;
+}
+
 function buildTaskUpdate(taskPayload, userId) {
   const { done, deletedAt, ...nextTaskPayload } = taskPayload ?? {};
+  for (const field of TASK_DATE_FIELDS) {
+    if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
+  }
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
     taskType === 'RECURRING' || taskType === 'PERMANENT'
@@ -441,11 +466,14 @@ function buildTaskUpdate(taskPayload, userId) {
   const unset = { done: 1 };
   if (taskType === 'ONCE') {
     Object.assign(unset, { beginDate: 1, weekday: 1, recurrence: 1, occurrenceOverrides: 1 });
-    const start = nextTaskPayload.date ?? nextTaskPayload.beginDate;
+    const start = nextTaskPayload.date === null ? null : nextTaskPayload.date ?? nextTaskPayload.beginDate;
     if (!start || !(nextTaskPayload.endDate > start)) unset.endDate = 1;
   } else if (taskType === 'RECURRING' || taskType === 'PERMANENT') {
     Object.assign(unset, { date: 1, weekday: 1 });
-    if (taskType === 'RECURRING') unset.endDate = 1;
+    if (taskType === 'RECURRING') {
+      unset.endDate = 1;
+      nextTaskPayload.beginDate ??= nextTaskPayload.date;
+    }
   }
   for (const field of Object.keys(unset)) delete nextTaskPayload[field];
   const editTime = Date.parse(nextTaskPayload.updatedAt);
@@ -919,6 +947,8 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 // EFFECT: Persists one task record for the signed-in user
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
+    const taskError = findTaskError([req.body]);
+    if (taskError) return res.status(400).json({ error: taskError });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
     const result = await Task.updateOne(
@@ -943,6 +973,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
+    const taskError = findTaskError(tasks);
+    if (taskError) return res.status(400).json({ error: taskError });
     await cleanupTasksForUser(req.user.userId);
     await Promise.all(
       tasks.map((task) => {
@@ -965,6 +997,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 // EFFECT: Updates one persisted task record for the signed-in user
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
+    const taskError = findTaskError([req.body]);
+    if (taskError) return res.status(400).json({ error: taskError });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
     const updatedTask = await Task.findOneAndUpdate(

@@ -1,5 +1,21 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Tasks without a date, data only
+Update Date: 2026-12-23
+
+The editor cannot create an undated task yet, and no screen shows one until the Plan page exists. A syllabus import can create one.
+
+- `Task.js` has an optional `horizon` (`NEXT`, `HORIZON`, `DIRECTION`). `date` may be `null`. No migration.
+- `backend/server.js`: `findTaskError` checks every task of a POST, PUT or batch before anything is written or cleaned up. It answers 400 for an unknown `horizon`, a `date`, `endDate` or `beginDate` that is not a real `YYYY-MM-DD` day, and a `RECURRING` task without a start. An empty date counts as `null`. Older `PERMANENT` and `TEMPORARY` tasks may still have no start. A cleared date wins over a leftover `beginDate`. A recurring task that has its start only in `date` keeps it as `beginDate`.
+- `normalizeTask`: a one-time task is undated when `date` is `null` or empty, or when it has no start at all. It then has `date: null`, no begin or end date, and empty times. The scheduler and the cleanup needed no change; tests cover `date: null`.
+- `normalizeTask` drops the old `done` flag once it is turned into `completedAt`. Before, a reopened old task completed itself again on the next load.
+- `completedTasksForDate` counts an undated completed task on the local day of `completedAt`, so Stats and streaks include it. Undated tasks never appear in Day, Week, Month, the overdue list or the calendar export.
+- The server used to accept any text as a date, and syllabus imports did not check it. dayjs reads `2026-5-1` or `2026-05-01T23:59`, so such tasks were shown normally. With the new check, ticking one would be refused, and one odd date would refuse a whole import. `toYmd` therefore turns a readable date into `YYYY-MM-DD`: `normalizeTasks` for saved tasks, the cache and the offline queue, `transformDraft` for syllabus items, and `parseIcsDate` for calendar files.
+- A date that cannot be read: a one-time task or syllabus item becomes undated (before, a one-time task dated `TBD` was shown on every day), a repeating syllabus item starts today, an unreadable end is dropped, and a calendar event without a readable start, or a changed day of a series without a readable `RECURRENCE-ID`, is skipped and counted. `toYmd` matches a fixed list of formats instead of letting dayjs guess: year first, month first (`5/1/26`), eight digits, and month names. Text without a day, such as `Fall 2026`, or with other words, such as `Week 5, May 2026`, is unreadable. A date with a time keeps the written day, without converting the time zone. The syllabus review does not point out a dropped date.
+- `TaskDialog` does not save a date the server would refuse, such as a five-digit year. It no longer checks the hidden end date of a repeating task, so its start can be moved to a later day. The end time is always compared with the start time for a repeating task.
+- Known limit: an old app version that is still open cannot save a task with a loosely written date until it is reloaded.
+- Known limit: other values the database cannot store, such as an unreadable `completedAt`, still answer 500, and the change then stays in the queue.
+
 ## Unreleased (planned for 2.16.0): Offline saving
 Update Date: 2026-12-23
 

@@ -3,6 +3,7 @@
 // EFFECT: Converts raw planner data into the day and week views used across the scheduling features
 import dayjs from "dayjs";
 import type { Task } from "../types";
+import { ymd } from "./date";
 import {
   getTaskOccurrenceCompletedAt,
   getTaskOccurrenceFromNormalizedTask,
@@ -64,6 +65,9 @@ export function completedTasksForDate(all: Task[], dateYmd: string): Task[] {
   return all
     .map(normalizeTask)
     .flatMap((task) => {
+      if (task.date === null) {
+        return task.completedAt && ymd(dayjs(task.completedAt)) === dateYmd ? [task] : [];
+      }
       const occurrence = getTaskOccurrenceSnapshotFromNormalizedTask(task, dateYmd);
       if (!occurrence) return [];
       const completedAt = getTaskOccurrenceCompletedAt(task, dateYmd);

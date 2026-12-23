@@ -168,6 +168,8 @@ test('behavior: cleanup keeps unfinished tasks and removes expired completed and
   const tasks = [
     { id: 'weekly', type: 'RECURRING', beginDate: '2026-02-26', recurrence: { frequency: 'WEEKLY' } },
     { id: 'undated', type: 'ONCE' },
+    { id: 'cleared-date', type: 'ONCE', date: null, horizon: 'DIRECTION' },
+    { id: 'undated-completed', type: 'ONCE', date: null, completedAt: expired },
     { id: 'overdue', type: 'ONCE', date: '2026-02-26' },
     { id: 'completed', type: 'ONCE', completedAt: expired },
     { id: 'deleted', type: 'ONCE', deletedAt: expired },
@@ -183,7 +185,7 @@ test('behavior: cleanup keeps unfinished tasks and removes expired completed and
       },
     },
   });
-  assert.deepEqual(removed, ['completed', 'deleted']);
+  assert.deepEqual(removed, ['undated-completed', 'completed', 'deleted']);
 });
 
 test('behavior: cleanupTaskRetention keeps tasks inside the retention window', async () => {

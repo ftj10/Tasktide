@@ -4,6 +4,7 @@
 import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
+import { isYmd, toYmd } from "./date";
 import { normalizeTask } from "./tasks";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
@@ -22,6 +23,7 @@ type ParsedIcsEvent = {
   start?: ParsedIcsDate;
   end?: ParsedIcsDate;
   recurrenceId?: ParsedIcsDate;
+  hasUnreadableRecurrenceId?: boolean;
   recurrence?: TaskRecurrence;
   exceptionDates: ParsedIcsDate[];
   emergency?: number;
@@ -282,7 +284,7 @@ export function parseIcsTasks(source: string): IcsImportResult {
   let skippedCount = 0;
 
   for (const event of events) {
-    if (!event.start) {
+    if (!event.start || event.hasUnreadableRecurrenceId) {
       skippedCount += 1;
       continue;
     }
@@ -500,6 +502,7 @@ function parseIcsEvents(source: string) {
 
     if (property.name === "RECURRENCE-ID") {
       currentEvent.recurrenceId = parseIcsDate(property.value, property.params);
+      currentEvent.hasUnreadableRecurrenceId = !currentEvent.recurrenceId;
       continue;
     }
 
@@ -576,23 +579,22 @@ function parseIcsDate(value: string, params: Record<string, string>) {
 
   const isAllDay = params.VALUE === "DATE" || /^\d{8}$/.test(trimmedValue);
   if (isAllDay) {
-    const year = Number(trimmedValue.slice(0, 4));
-    const month = Number(trimmedValue.slice(4, 6)) - 1;
-    const day = Number(trimmedValue.slice(6, 8));
-    const date = new Date(year, month, day);
+    const dateYmd = toYmd(trimmedValue.replace(/^(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"));
+    if (!dateYmd) return undefined;
 
     return {
-      dateYmd: dayjs(date).format("YYYY-MM-DD"),
+      dateYmd,
       time: "",
       isAllDay: true,
     };
   }
 
   const parsedDate = parseIcsDateTime(trimmedValue);
-  if (!parsedDate) return undefined;
+  const dateYmd = dayjs(parsedDate).format("YYYY-MM-DD");
+  if (!parsedDate || !isYmd(dateYmd)) return undefined;
 
   return {
-    dateYmd: dayjs(parsedDate).format("YYYY-MM-DD"),
+    dateYmd,
     time: dayjs(parsedDate).format("HH:mm"),
     isAllDay: false,
   };

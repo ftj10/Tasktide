@@ -89,6 +89,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [ ] Server stability fix, planned separately
 - [x] **Lost offline edits on one device (fixed in Phase 1, step 1):** add or edit a task online, lose the connection without reloading, then edit it again. That second edit is dropped on reconnect, because the server saves its own `updatedAt` and the sync check reads the difference as a change from another device. Reproduced 2026-12-22.
 - [x] **Deleted tasks can come back (fixed in Phase 1, step 1):** editing an old copy of a task that was deleted on another device restores it. Reproduced 2026-12-22. Included in the offline fix plan
+- [ ] **Syllabus import:** an excluded date written with dots fails its item while the others are saved, so importing again creates duplicates
 - [ ] **Calendar import:** an imported event that was deleted, then imported again, disappears after a reload
 
 ## Decisions made after the spec was approved
