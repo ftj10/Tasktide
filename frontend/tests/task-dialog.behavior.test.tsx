@@ -1,7 +1,7 @@
 // INPUT: task dialog and invalid time input
 // OUTPUT: behavior coverage for task validation
 // EFFECT: Verifies the task editor blocks invalid timed-task saves
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 
@@ -60,6 +60,35 @@ describe("TaskDialog behavior", () => {
     expect(screen.getByText("End date must be the same as or later than begin date.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a one-time task", "End date", { type: "ONCE" as const, date: "2026-04-20" }],
+    ["a repeating task", "Begin date", { type: "RECURRING" as const, beginDate: "2026-04-20", recurrence: { frequency: "DAILY" as const } }],
+  ])("blocks saving %s when the %s has a year the planner cannot store", (_name, label, schedule) => {
+    renderWithProviders(
+      <TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} task={{
+        id: "trip", title: "Trip", createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z", ...schedule,
+      }} />
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "20260-04-20" } });
+    expect(save).toBeDisabled();
+  });
+
+  it("can move the start of a repeating task to a later day", () => {
+    renderWithProviders(
+      <TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} task={{
+        id: "class", title: "Class", type: "RECURRING", beginDate: "2026-04-20", recurrence: { frequency: "DAILY" },
+        createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z",
+      }} />
+    );
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "2026-04-27" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Start Time (Optional)"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("End Time (Optional)"), { target: { value: "08:00" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("uses a full-screen dialog layout on mobile screens", () => {

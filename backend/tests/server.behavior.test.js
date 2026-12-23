@@ -856,6 +856,85 @@ for (const [name, updatedAt, kept] of [
   }
 }
 
+const writeRoutes = [['POST', '/tasks'], ['PUT', '/tasks/task-2'], ['POST', '/tasks/batch']];
+
+function stubTaskWrites() {
+  const writes = [];
+  const record = result => async (_filter, update) => {
+    writes.push(update);
+    return result;
+  };
+  jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
+  Task.deleteMany = async () => {
+    writes.push('cleanup');
+    return { deletedCount: 0 };
+  };
+  Task.updateOne = record({ upsertedCount: 1 });
+  Task.findOneAndUpdate = record({ id: 'task-2' });
+  return writes;
+}
+
+function writeTask(method, path, task) {
+  const payload = { id: 'task-2', title: 'Meeting', ...task };
+  const valid = { id: 'task-1', title: 'Valid', ...onceSchedule };
+  return invokeApp(app, path, {
+    method,
+    headers: { Authorization: 'Bearer token' },
+    body: path === '/tasks/batch' ? { tasks: [valid, payload] } : payload,
+  });
+}
+
+for (const [name, task, error] of [
+  ['an unknown horizon', { type: 'ONCE', date: null, horizon: 'SOON' }, 'Invalid horizon'],
+  ['an empty horizon', { type: 'ONCE', date: null, horizon: '' }, 'Invalid horizon'],
+  ['a horizon that is not text', { type: 'ONCE', date: null, horizon: ['NEXT'] }, 'Invalid horizon'],
+  ['a date that does not exist', { type: 'ONCE', date: '2026-02-30' }, 'Invalid date'],
+  ['a month that does not exist', { type: 'ONCE', date: '2026-13-01' }, 'Invalid date'],
+  ['a date with a time', { type: 'ONCE', date: '2026-05-01T00:00:00.000Z' }, 'Invalid date'],
+  ['a date that is not text', { type: 'ONCE', date: 20260501 }, 'Invalid date'],
+  ['a malformed end date', { type: 'ONCE', date: '2026-05-01', endDate: 'Friday' }, 'Invalid endDate'],
+  ['a malformed begin date', { ...weeklySchedule, beginDate: '2026-5-1' }, 'Invalid beginDate'],
+  ['a recurring task without a start', { ...weeklySchedule, beginDate: undefined }, 'Recurring tasks need a start date'],
+  ['a recurring task with an empty start', { ...weeklySchedule, beginDate: '', date: null }, 'Recurring tasks need a start date'],
+]) {
+  for (const [method, path] of writeRoutes) {
+    test(`behavior: ${method} ${path} refuses ${name} and changes nothing`, async () => {
+      const writes = stubTaskWrites();
+      const result = await writeTask(method, path, task);
+      assert.equal(result.statusCode, 400);
+      assert.deepEqual(result.json, { error });
+      assert.deepEqual(writes, []);
+    });
+  }
+}
+
+for (const [name, task, set] of [
+  ['an undated task with a horizon', { type: 'ONCE', date: null, horizon: 'DIRECTION' }, { date: null, horizon: 'DIRECTION' }],
+  ['an empty date as no date', { type: 'ONCE', date: '', beginDate: '2026-05-01', endDate: '2026-05-03' }, { date: null }],
+  ['a cleared horizon', { type: 'ONCE', date: '2026-05-01', horizon: null }, { date: '2026-05-01', horizon: null }],
+  ['a recurring task that has its start in date', { ...weeklySchedule, beginDate: undefined, date: '2026-05-01' }, { beginDate: '2026-05-01' }],
+  ['a legacy permanent task without a start', { type: 'PERMANENT', weekday: 3 }, { type: 'PERMANENT' }],
+  ['a legacy temporary task without a start', { type: 'TEMPORARY' }, { type: 'TEMPORARY' }],
+]) {
+  for (const [method, path] of writeRoutes) {
+    test(`behavior: ${method} ${path} saves ${name}`, async () => {
+      const writes = stubTaskWrites();
+      const result = await writeTask(method, path, task);
+      assert.ok(result.statusCode < 300);
+      const { $set, $unset } = writes.at(-1);
+      for (const [field, value] of Object.entries(set)) assert.equal($set[field], value);
+      if (set.date === null) assert.deepEqual([$set.beginDate, $set.endDate, $unset.beginDate, $unset.endDate], [undefined, undefined, 1, 1]);
+    });
+  }
+}
+
+test('behavior: the task model keeps a horizon and a cleared date', () => {
+  const task = new Task({ id: 'task-2', title: 'Learn to sail', type: 'ONCE', date: null, horizon: 'DIRECTION' });
+  assert.equal(task.horizon, 'DIRECTION');
+  assert.equal(task.date, null);
+  assert.equal(new Task({ id: 'task-3', title: 'Old task' }).horizon, undefined);
+});
+
 test('behavior: PUT leaves a soft-deleted task deleted', async () => {
   jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
   Task.deleteMany = async () => ({ deletedCount: 0 });

@@ -3,11 +3,47 @@
 // EFFECT: Keeps date math consistent across temporary and permanent task features
 import dayjs from "dayjs";
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = "(?<name>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+const WEEKDAY = "^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?[\\s,]+)?";
+const DAY = "(?<day>\\d{1,2})(?:st|nd|rd|th)?";
+const GAP = "[\\s,-]+";
+const DATE_FORMATS = [
+  /^(?<year>\d{4})([-/.])(?<month>\d{1,2})\2(?<day>\d{1,2})(?!\d)/,
+  /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})(?!\d)/,
+  /^(?<month>\d{1,2})([-/.])(?<day>\d{1,2})\2(?<year>\d{4}|\d{2})(?!\d)/,
+  new RegExp(`${WEEKDAY}${MONTH}${GAP}${DAY}${GAP}(?<year>\\d{4})(?!\\d)`, "i"),
+  new RegExp(`${WEEKDAY}${DAY}${GAP}${MONTH}${GAP}(?<year>\\d{4})(?!\\d)`, "i"),
+  new RegExp(`^(?<year>\\d{4})${GAP}${MONTH}${GAP}${DAY}(?!\\d)`, "i"),
+  new RegExp(`^(?<day>\\d{1,2})-${MONTH}-(?<year>\\d{2})(?!\\d)`, "i"),
+];
+
 // INPUT: Day.js date
 // OUTPUT: YYYY-MM-DD string
 // EFFECT: Normalizes planner dates for storage, routing, and comparisons
 export function ymd(d: dayjs.Dayjs) {
   return d.format("YYYY-MM-DD");
+}
+
+// INPUT: possible date text
+// OUTPUT: whether it is a real YYYY-MM-DD date
+// EFFECT: Applies the server's date rule before a task is saved
+export function isYmd(value?: string | null): value is string {
+  return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && ymd(dayjs(value)) === value);
+}
+
+// INPUT: possible date text, such as 2026-5-1 or 2026-05-01T23:59
+// OUTPUT: YYYY-MM-DD string, or null when no date can be read
+// EFFECT: Keeps loosely written dates from imports and older tasks usable
+export function toYmd(value?: string | null) {
+  const parts = DATE_FORMATS.map(format => format.exec(value?.trim() ?? "")?.groups).find(Boolean);
+  if (!parts) return null;
+  const year = Number(parts.year.length === 2 ? "20" + parts.year : parts.year);
+  const month = parts.name ? MONTHS.indexOf(parts.name.slice(0, 3).toLowerCase()) + 1 : Number(parts.month);
+  const day = Number(parts.day);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = ymd(dayjs(new Date(year, month - 1, day)));
+  return isYmd(date) ? date : null;
 }
 
 // INPUT: Day.js date

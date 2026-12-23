@@ -75,6 +75,20 @@ test('behavior: a multi-day task sends one start push and a daily task sends one
   ]);
 });
 
+test('behavior: an undated task never sends a start push', () => {
+  const day = '2026-12-22';
+  const results = collectDueNotificationsForSubscription({
+    tasks: [
+      { id: 'undated', title: 'Learn to sail', type: 'ONCE', date: null, horizon: 'DIRECTION', startTime: '09:00' },
+      { id: 'dated', title: 'Standup', type: 'ONCE', date: day, startTime: '09:00' },
+    ],
+    subscription: { timezone: 'UTC', locale: 'en' },
+    previousRunAt: new Date(day + 'T08:44:59Z'),
+    now: new Date(day + 'T08:45:00Z'),
+  });
+  assert.deepEqual(results.map(notification => notification.id), ['task:dated:' + day]);
+});
+
 test('behavior: dispatch excludes soft-deleted tasks due for a start notification', async () => {
   const task = {
     id: 'deleted', userId: 'user-1', title: 'Meeting', type: 'ONCE',

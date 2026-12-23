@@ -29,7 +29,7 @@ import { useTranslation } from "react-i18next";
 
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, Task, TaskRecurrence } from "../types";
-import { weekdayISO } from "../app/date";
+import { isYmd, weekdayISO } from "../app/date";
 import { getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
@@ -104,11 +104,11 @@ export function TaskDialog(props: {
   const [repeatMonthDays, setRepeatMonthDays] = useState<number[]>(base.recurrence?.monthDays ?? [dayjs(base.beginDate).date()]);
   const [repeatUntilMode, setRepeatUntilMode] = useState<"forever" | "until">(base.recurrence?.until ? "until" : "forever");
   const [repeatUntilDate, setRepeatUntilDate] = useState<string>(base.recurrence?.until ?? "");
-  const hasInvalidDateRange = Boolean(endDate && beginDate && dayjs(endDate).isBefore(dayjs(beginDate), "day"));
+  const hasInvalidDateRange = Boolean(repeatFrequency === "NONE" && endDate && beginDate && dayjs(endDate).isBefore(dayjs(beginDate), "day"));
   const hasInvalidEndTime = Boolean(
     startTime &&
     endTime &&
-    endDate === beginDate &&
+    (repeatFrequency !== "NONE" || endDate === beginDate) &&
     endTime < startTime
   );
   const isRecurringEdit = props.mode === "edit" && repeatFrequency !== "NONE";
@@ -164,8 +164,8 @@ export function TaskDialog(props: {
 
   const canSave =
     title.trim().length > 0 &&
-    Boolean(beginDate) &&
-    Boolean(endDate) &&
+    isYmd(beginDate) &&
+    (repeatFrequency !== "NONE" || isYmd(endDate)) &&
     !hasInvalidDateRange &&
     !hasInvalidEndTime;
   const repeatSummary = t(getRepeatLabelKey(buildPreviewTask()));
