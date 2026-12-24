@@ -122,7 +122,7 @@ it.each(["reload", "midnight", "ticked elsewhere"])("offers the disappearing not
   const view = mount([daily({ description: "Original" })]);
   fireEvent.click(screen.getByRole("button", { name: "Details for Class" }));
   fireEvent.doubleClick(screen.getByText("Original"));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Keep draft" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Keep draft" } });
   if (reason === "reload") view.replace([]);
   if (reason === "ticked elsewhere") view.replace([daily({ description: "Original", occurrenceOverrides: { [date]: { completedAt: date + "T11:00" } } })]);
   if (reason === "midnight") {
@@ -226,7 +226,7 @@ it("keeps the note of a finished item read-only", () => {
   fireEvent.click(screen.getByRole("button", { name: "Done today (1)" }));
   fireEvent.click(screen.getByRole("button", { name: "Details for Read" }));
   fireEvent.doubleClick(screen.getByText("Plain"));
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
   const step = screen.queryByRole("checkbox", { name: "Chapter 1" });
   if (step) fireEvent.click(step);
   expect(view.toast).not.toHaveBeenCalled();
@@ -257,7 +257,7 @@ it.each(["row", "section"])("closes an untouched note with its %s and saves a ty
   expect(view.toast).not.toHaveBeenCalled();
   if (place === "section") await close();
   edit();
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Typed" } });
   await close();
   expect(view.toast.mock.calls.map(call => call[0])).toEqual(["Task updated"]);
   expect(view.current()[0].description).toBe("Typed");
@@ -324,7 +324,7 @@ it("adds a first note by double-clicking the open row", () => {
   const view = mount([task("Read")]);
   fireEvent.doubleClick(screen.getByText("Read"));
   fireEvent.click(screen.getByRole("button", { name: "Details for Read" }));
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
   expect(view.toast).not.toHaveBeenCalled();
   fireEvent.doubleClick(screen.getByText("Read"));
   const field = screen.getByRole("textbox", { name: "Note" });
@@ -431,4 +431,418 @@ it("ticks another row at once when only spaces were typed into an empty repeatin
   fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: " " } });
   await userEvent.setup().click(screen.getByRole("checkbox", { name: "B" }));
   expect(view.current().find(item => item.id === "B")?.completedAt).toBeTruthy();
+});
+
+it.each([["en","Quick capture","Tomorrow"],["zh","快速添加","明天"]])("captures a composed title after midnight in %s", async (lang, label, tomorrow) => {
+  await i18n.changeLanguage(lang);
+  const view = mount([]);
+  const field = screen.getByRole("textbox", { name: label });
+  fireEvent.click(screen.getByRole("button", { name: tomorrow }));
+  fireEvent.change(field, { target: { value: "  明天  开会  " } });
+  for (const options of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) fireEvent.keyDown(field, { key: "Enter", ...options });
+  expect(view.current()).toHaveLength(0);
+  view.replace([task("remote")]);
+  vi.setSystemTime(new Date("2026-05-05T00:01"));
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()).toHaveLength(2);
+  expect(view.current()[1]).toMatchObject({ title: "明天  开会", date: "2026-05-06", horizon: null });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("");
+  expect(screen.getByRole("button", { name: tomorrow })).toHaveAttribute("aria-pressed","true");
+});
+
+function clickButton(name: string) { fireEvent.click(screen.getByRole("button", { name })); }
+function chooseMove(title: string, target: string) {
+  clickButton("Details for " + title);
+  clickButton("Move to");
+  fireEvent.click(screen.getByRole("menuitem", { name: target }));
+}
+
+it("moves a span, restores its scheduling fields on the latest task and handles a missing task", () => {
+  const view = mount([task("A", { endDate: "2026-05-06", startTime: "08:00", endTime: "10:00" }), task("B")]);
+  chooseMove("A", "Tomorrow");
+  expect(view.current()[0]).toMatchObject({ date: "2026-05-05", endDate: "2026-05-07", startTime: "08:00" });
+  expect(screen.getByRole("checkbox", { name: "B" })).toHaveFocus();
+  chooseMove("A", "Long-Term Direction");
+  expect(view.current()[0]).toMatchObject({ date: null, horizon: "DIRECTION", startTime: "", endTime: "" });
+  const undo = view.toast.mock.calls.at(-1)?.[2];
+  expect(undo?.durationMs).toBe(5000);
+  view.replace(view.current().map(item => ({ ...item, description: "later edit" })));
+  act(() => { void undo?.onAction(); });
+  expect(view.current()[0]).toMatchObject({ date: "2026-05-05", endDate: "2026-05-07", startTime: "08:00", endTime: "10:00", description: "later edit" });
+  view.storeWithoutRender([]);
+  act(() => { void undo?.onAction(); });
+  expect(view.current()).toEqual([]);
+  expect(view.toast).toHaveBeenLastCalledWith(i18n.t("toast.taskAlreadyDeleted"), "info");
+});
+
+it("skips only the shown occurrence and restores its exact override after a series edit", () => {
+  const original = { title: "Lab", description: "Bring notes", startTime: "11:00", endTime: "12:00" };
+  const view = mount([daily({ occurrenceOverrides: { [date]: original } })]);
+  clickButton("Details for Lab");
+  clickButton("Skip this one");
+  expect(view.current()[0].occurrenceOverrides?.[date]?.deleted).toBe(true);
+  expect(screen.queryByText("Lab")).toBeNull();
+  view.replace([{ ...view.current()[0], title: "Series edit", occurrenceOverrides: { ...view.current()[0].occurrenceOverrides, "2026-05-05": { title: "Other" } } }]);
+  act(() => { void view.toast.mock.calls.at(-1)?.[2]?.onAction(); });
+  expect(view.current()[0]).toMatchObject({ title: "Series edit", occurrenceOverrides: { [date]: original, "2026-05-05": { title: "Other" } } });
+  expect(screen.getByText("Lab")).toBeVisible();
+});
+
+it("clears only listed items still old at confirmation and reports the actual count", () => {
+  const old = (id: string) => task(id, { date: "2026-04-03", syllabusImportBatchId: "class" });
+  const month = { ...old("30"), date: "2026-04-04" };
+  const view = mount([old("31"), old("tick"), old("move"), old("gone"), month]);
+  clickButton("Old unfinished (4)");
+  clickButton("Clear all");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Delete 4 old unfinished items?");
+  clickButton("Cancel");
+  expect(view.current()).toHaveLength(5);
+  clickButton("Clear all");
+  view.replace([old("31"), { ...old("tick"), completedAt: date }, { ...old("move"), date }, month, old("arrived")]);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  expect(view.current().map(item => item.id)).toEqual(["tick","move","30","arrived"]);
+  expect(view.current().filter(item => item.completedAt)).toHaveLength(1);
+  expect(view.toast).toHaveBeenLastCalledWith("Deleted 1 item.", "info");
+});
+
+it("validates the picked date, flattens pasted lines and reports hidden destinations", async () => {
+  const view = mount([]);
+  const user = userEvent.setup();
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  await user.click(field);
+  await user.paste("  Buy\r\n milk tomorrow  ");
+  expect(field).toHaveValue("  Buy  milk tomorrow  ");
+  clickButton("Pick a date");
+  clickButton("Add");
+  const picker = screen.getByLabelText("Pick a date", { selector: "input" });
+  expect(picker).toHaveFocus();
+  expect(view.current()).toEqual([]);
+  fireEvent.change(picker, { target: { value: "2027-01-01" } });
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(view.current()[0]).toMatchObject({ title: "Buy  milk tomorrow", date: "2027-01-01", emergency: 5, recurrence: { frequency: "NONE" } });
+  expect(field).toHaveFocus();
+  expect(view.toast).toHaveBeenLastCalledWith("Added to Long-Term Direction.", "info");
+  clickButton("Pick a date");
+  act(() => {
+    for (const title of ["one", "two"]) {
+      fireEvent.change(field, { target: { value: title } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    }
+  });
+  expect(view.current().slice(1).map(item => [item.title,item.date,item.horizon])).toEqual([["one",null,"NEXT"],["two",null,"NEXT"]]);
+  expect(view.toast).toHaveBeenCalledTimes(1);
+});
+
+it("keeps separate section drafts and returns focus to the plus button on Escape", async () => {
+  const view = mount([]);
+  const user = userEvent.setup();
+  const horizon = "Add to On the Horizon", next = "Add to Up Next";
+  await user.click(screen.getByRole("button", { name: horizon }));
+  const first = screen.getByRole("textbox", { name: horizon });
+  expect(first).toHaveFocus();
+  await user.type(first, "Reading");
+  await user.click(screen.getByRole("button", { name: next }));
+  expect(screen.queryByRole("textbox", { name: horizon })).toBeNull();
+  await user.tab();
+  expect(screen.queryByRole("textbox", { name: next })).toBeNull();
+  await user.click(screen.getByRole("button", { name: horizon }));
+  const field = screen.getByRole("textbox", { name: horizon });
+  expect(field).toHaveValue("Reading");
+  await user.keyboard("{Enter}");
+  expect(view.current()[0]).toMatchObject({ title: "Reading", date: null, horizon: "HORIZON" });
+  expect(field).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("button", { name: horizon })).toHaveFocus();
+  expect(view.toast).not.toHaveBeenCalled();
+});
+
+it.each(["Quick capture", "Pick a date", "Tomorrow", "Move to", "Clear all"])("saves a note on the first click of %s", async name => {
+  const view = mount([task("A", { description: "Old" }), task("Late", { date: "2026-01-01" })]);
+  const user = userEvent.setup();
+  clickButton("Old unfinished (1)");
+  clickButton("Pick a date");
+  clickButton("Details for A");
+  await user.dblClick(screen.getByText("Old"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Saved" } });
+  const field = name === "Quick capture" || name === "Pick a date";
+  const control = field ? screen.getByLabelText(name, { selector: "input" }) : screen.getByRole("button", { name });
+  await user.click(control);
+  expect(view.current().find(task => task.id === "A")?.description).toBe("Saved");
+  if (field) expect(control).toHaveFocus();
+  if (name === "Tomorrow") expect(control).toHaveAttribute("aria-pressed", "true");
+  if (name === "Move to") expect(screen.getByRole("menu", { name })).toBeVisible();
+  if (name === "Clear all") expect(screen.getByRole("dialog")).toBeVisible();
+});
+
+it("saves an occurrence note before skipping and restores it on Undo", async () => {
+  const view = mount([daily({ description: "Old" })]);
+  const user = userEvent.setup();
+  clickButton("Details for Class");
+  await user.dblClick(screen.getByText("Old"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Keep" } });
+  await user.click(screen.getByRole("button", { name: "Skip this one" }));
+  await user.click(screen.getByRole("button", { name: "This day only" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Skip this one" }));
+  act(() => { void view.toast.mock.calls.at(-1)?.[2]?.onAction(); });
+  expect(view.current()[0].occurrenceOverrides?.[date]).toMatchObject({ description: "Keep" });
+});
+
+it("operates the Chinese move menu and date dialog with a keyboard", async () => {
+  await i18n.changeLanguage("zh");
+  const view = mount([task("A")]);
+  const user = userEvent.setup();
+  clickButton("A的详情");
+  const trigger = screen.getByRole("button", { name: "移到" });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("menu", { name: "移到" })).toBeVisible();
+  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+  const dialog = screen.getByRole("dialog", { name: "选择日期" });
+  const field = within(dialog).getByLabelText("选择日期");
+  expect(field).toHaveValue(date);
+  fireEvent.change(field, { target: { value: "" } });
+  expect(within(dialog).getByRole("button", { name: "移动" })).toBeDisabled();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  expect(view.current()[0].date).toBe(date);
+});
+
+it.each(["deleted", "finished", "repeating", "same day"])("rechecks a move menu choice when the item is %s", state => {
+  const view = mount([task("A")]);
+  clickButton("Details for A");
+  clickButton("Move to");
+  const latest = state === "deleted" ? [] : state === "finished" ? [task("A", { completedAt: date })]
+    : state === "repeating" ? [{ ...daily(), id: "A" }] : [task("A")];
+  view.storeWithoutRender(latest);
+  fireEvent.click(screen.getByRole("menuitem", { name: state === "same day" ? "Today" : "Tomorrow" }));
+  expect(view.current()).toBe(latest);
+  if (state === "deleted") expect(view.toast).toHaveBeenLastCalledWith(i18n.t("toast.taskAlreadyDeleted"), "info");
+  else expect(view.toast).not.toHaveBeenCalled();
+});
+
+it("delivers the checkbox click before closing an empty section field", async () => {
+  const view = mount([task("A")]);
+  const user = userEvent.setup();
+  clickButton("Add to Up Next");
+  const field = screen.getByRole("textbox", { name: "Add to Up Next" });
+  const box = screen.getByRole("checkbox", { name: "A" });
+  await user.pointer({ target: box, keys: "[MouseLeft>]" });
+  expect(field).toBeVisible();
+  await user.pointer({ target: box, keys: "[/MouseLeft]" });
+  expect(view.current()[0].completedAt).toBeTruthy();
+  expect(field).not.toBeInTheDocument();
+});
+
+it("deletes flattened paste without the draft returning", async () => {
+  mount([]);
+  const user = userEvent.setup();
+  const field = screen.getByRole("textbox", { name: "Quick capture" }) as HTMLInputElement;
+  await user.click(field);
+  await user.paste("ab\ncd");
+  expect(field.selectionStart).toBe(5);
+  await user.keyboard("{Control>}a{/Control}{Backspace}");
+  clickButton("Tomorrow");
+  expect(field).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+});
+
+it.each([["en","Quick capture","Add a task","Tomorrow","Add to Up Next"],["zh","快速添加","添加任务","明天","添加到接下来"]])("shows the capture placeholder, pills and section icon in %s", async (lang, name, placeholder, tomorrow, plus) => {
+  await i18n.changeLanguage(lang);
+  mount([]);
+  expect(screen.getByRole("textbox", { name })).toHaveAttribute("placeholder", placeholder);
+  const chip = screen.getByRole("button", { name: tomorrow });
+  expect(getComputedStyle(chip).borderTopStyle).toBe("solid");
+  expect(within(screen.getByRole("button", { name: plus })).getByTestId("AddIcon")).toBeVisible();
+});
+
+it("layers move choices above the snackbar and formats the destination with the row date", () => {
+  const view = mount([task("A")]);
+  clickButton("Details for A");
+  clickButton("Move to");
+  expect(Number(getComputedStyle(screen.getByRole("menu").closest(".MuiModal-root")!).zIndex)).toBeGreaterThan(1400);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Tomorrow" }));
+  expect(view.toast.mock.lastCall?.[0]).toBe("Moved to Up Next · May 5.");
+});
+
+it("names today when skipping today's occurrence", () => {
+  const view = mount([daily()]);
+  clickButton("Details for Class");
+  clickButton("Skip this one");
+  expect(view.toast.mock.lastCall?.[0]).toBe("Skipped for today.");
+});
+
+it("consumes a title once for two Enter events in one render, keeping live tasks and the preferred map", () => {
+  localStorage.setItem("defaultMapProvider", "baidu");
+  const view = mount([]);
+  view.storeWithoutRender([task("Remote")]);
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  fireEvent.change(field, { target: { value: "Local" } });
+  act(() => {
+    for (let i = 0; i < 2; i++) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(view.current().map(task => task.title)).toEqual(["Remote", "Local"]);
+  expect(view.current()[1].mapProvider).toBe("baidu");
+});
+
+it("keeps a nonempty section draft on blur and keeps focus during Add mouse down", async () => {
+  mount([]);
+  const user = userEvent.setup();
+  clickButton("Add to Up Next");
+  const field = screen.getByRole("textbox", { name: "Add to Up Next" });
+  await user.type(field, "Draft");
+  await user.click(screen.getByRole("textbox", { name: "Quick capture" }));
+  expect(field).toBeVisible();
+  expect(field).toHaveValue("Draft");
+  await user.click(field);
+  await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("button", { name: "Add" }) });
+  expect(field).toHaveFocus();
+});
+
+it.each(["HORIZON",undefined] as const)("restores the stored horizon %s on Undo", horizon => {
+  const view = mount([task("A", { date: horizon ? null : date, horizon })]);
+  if (horizon) clickButton("On the Horizon (1)");
+  chooseMove("A", horizon ? "Tomorrow" : "On the Horizon");
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(JSON.parse(JSON.stringify(view.current()[0]))).toMatchObject({ horizon: horizon ?? null, date: horizon ? null : date });
+});
+
+it("uses the item's day in the picker and hides phone navigation for both Plan dialogs", () => {
+  setScreenWidth(390);
+  const view = mount([task("A", { date: "2026-04-02" })]);
+  clickButton("Old unfinished (1)");
+  chooseMove("A", "Pick a date");
+  expect(view.visibility).toHaveBeenLastCalledWith(true);
+  expect(within(screen.getByRole("dialog")).getByLabelText("Pick a date")).toHaveValue("2026-04-02");
+  clickButton("Cancel");
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+  clickButton("Clear all");
+  expect(view.visibility).toHaveBeenLastCalledWith(true);
+  clickButton("Cancel");
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+});
+
+it("focuses the next direction row's details after moving", () => {
+  mount(["A","B"].map(id => task(id, { date: null, horizon: "DIRECTION" })));
+  clickButton("Long-Term Direction (2)");
+  chooseMove("A", "Today");
+  expect(screen.getByRole("button", { name: "Details for B" })).toHaveFocus();
+});
+
+it("keeps details closed on skip Undo and reports a missing series", () => {
+  const view = mount([daily()]);
+  clickButton("Details for Class");
+  clickButton("Skip this one");
+  expect(screen.queryByRole("button", { name: "Details for Class" })).toBeNull();
+  const undo = view.toast.mock.lastCall?.[2];
+  act(() => { void undo?.onAction(); });
+  expect(screen.getByRole("button", { name: "Details for Class" })).toHaveAttribute("aria-expanded", "false");
+  view.storeWithoutRender([]);
+  act(() => { void undo?.onAction(); });
+  expect(view.toast).toHaveBeenLastCalledWith(i18n.t("toast.taskAlreadyDeleted"), "info");
+  expect(view.current()).toEqual([]);
+});
+
+it("protects unlisted and rescheduled old tasks across unrendered changes", () => {
+  const a = task("A", { date: "2026-01-01" });
+  const b = { ...a, id: "B" };
+  const c = { ...a, id: "C" };
+  const view = mount([a, b, { ...c, date }]);
+  clickButton("Old unfinished (2)");
+  view.storeWithoutRender([a,b,c]);
+  clickButton("Clear all");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Delete 2 old unfinished items?");
+  const moved = { ...b, date: "2026-01-02" };
+  view.storeWithoutRender([a,moved,c]);
+  clickButton("Delete");
+  expect(view.current()).toEqual([moved,c]);
+});
+
+it("announces another open section and the folded current section only", () => {
+  const view = mount([]);
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  const add = () => {
+    fireEvent.change(field, { target: { value: "Task" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  };
+  add();
+  expect(view.toast).not.toHaveBeenCalled();
+  clickButton("Up Next");
+  add();
+  expect(view.toast).toHaveBeenLastCalledWith("Added to Up Next.", "info");
+  view.toast.mockClear();
+  clickButton("On the Horizon (0)");
+  clickButton("Next week");
+  add();
+  expect(view.toast).toHaveBeenLastCalledWith("Added to On the Horizon.", "info");
+});
+
+it("opens another section field on the first click after an empty one", async () => {
+  mount([]);
+  const user = userEvent.setup();
+  clickButton("Add to Up Next");
+  await user.click(screen.getByRole("button", { name: "Add to On the Horizon" }));
+  expect(screen.getByRole("textbox", { name: "Add to On the Horizon" })).toHaveFocus();
+});
+
+it.each(["Details for A", "Edit", "background", "outside release"])("closes empty capture after interaction with %s", async target => {
+  const view = mount([task("A")]);
+  const user = userEvent.setup();
+  if (target === "Edit") clickButton("Details for A");
+  clickButton("Add to Up Next");
+  const field = screen.getByRole("textbox", { name: "Add to Up Next" });
+  const control = target === "background" || target === "outside release"
+    ? screen.getByRole("heading", { name: "Plan" }) : screen.getByRole("button", { name: target });
+  await user.pointer({ target: control, keys: "[MouseLeft>]" });
+  expect(field).toBeVisible();
+  if (target === "outside release") fireEvent.mouseUp(window);
+  else await user.pointer({ target: control, keys: "[/MouseLeft]" });
+  await vi.waitFor(() => expect(field).not.toBeInTheDocument());
+  if (target === "Details for A") expect(control).toHaveAttribute("aria-expanded","true");
+  if (target === "Edit") expect(view.visibility).toHaveBeenLastCalledWith(true);
+});
+
+it.each([["en","Details for Class","Skip this one","Skipped this occurrence."],["zh","Class的详情","跳过这一次","已跳过这一次。"]])("uses a neutral skip message across midnight in %s", async (lang, details, skip, message) => {
+  await i18n.changeLanguage(lang);
+  const view = mount([daily()]);
+  clickButton(details);
+  vi.setSystemTime(new Date("2026-05-05T00:01"));
+  clickButton(skip);
+  expect(view.toast.mock.lastCall?.[0]).toBe(message);
+});
+
+it("closes after mouseup even when a capture handler stops the click", async () => {
+  const view = mount([task("A")]);
+  clickButton("Add to Up Next");
+  const field = screen.getByRole("textbox", { name: "Add to Up Next" });
+  const checkbox = screen.getByRole("checkbox", { name: "A" });
+  view.container.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true, once: true });
+  await userEvent.setup().click(checkbox);
+  await vi.waitFor(() => expect(field).not.toBeInTheDocument());
+  expect(view.current()[0].completedAt).toBeFalsy();
+});
+
+it.each(["plus", "padding"])("keeps the empty section input focused after clicking its %s", async target => {
+  mount([]);
+  const user = userEvent.setup();
+  const plus = screen.getByRole("button", { name: "Add to Up Next" });
+  await user.click(plus);
+  const field = screen.getByRole("textbox", { name: "Add to Up Next" });
+  await user.click(target === "plus" ? plus : field.parentElement!);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(field).toHaveFocus();
+});
+
+it("places the caret after a multiline paste in the middle of a title", async () => {
+  mount([]);
+  const user = userEvent.setup();
+  const field = screen.getByRole("textbox", { name: "Quick capture" }) as HTMLInputElement;
+  await user.type(field, "abcXYZ");
+  field.setSelectionRange(3, 3);
+  await user.paste("1\n2\r\n3");
+  expect(field).toHaveValue("abc1 2 3XYZ");
+  expect([field.selectionStart, field.selectionEnd]).toEqual([8, 8]);
 });
