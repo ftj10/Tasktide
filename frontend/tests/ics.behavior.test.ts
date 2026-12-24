@@ -216,3 +216,31 @@ describe("ICS export behavior", () => {
     expect(ics).toContain("DESCRIPTION:Line one\\nLine two");
   });
 });
+
+it("merges calendar content with current decisions and completion history", async () => {
+  const { mergeImportedTasks } = await import("../src/app/ics");
+  const source = ["BEGIN:VCALENDAR", ...["class", "new", "undecided", "once"].flatMap(uid => [
+    "BEGIN:VEVENT", "UID:" + uid, "SUMMARY:New title", "DTSTART:20260420T090000",
+    ...(uid === "once" ? [] : ["RRULE:FREQ=DAILY", "EXDATE:20260422T090000"]), "END:VEVENT",
+  ]), "END:VCALENDAR"].join("\r\n");
+  const parsed = parseIcsTasks(source).tasks;
+  const tick = "2026-04-20T10:00:00Z";
+  const current = [
+    { ...parsed[0], title: "Old", trackCompletion: true, occurrenceOverrides: {
+      "2026-04-21": { completedAt: tick, description: "Old note" }, "2026-04-22": { completedAt: tick },
+    } },
+    { ...parsed[2], trackCompletion: undefined }, { ...parsed[3], completedAt: tick },
+  ];
+  const merged = mergeImportedTasks([...parsed, parsed[0]], current);
+  expect(merged).toHaveLength(4);
+  expect(merged[0]).toMatchObject({ title: "New title", trackCompletion: true });
+  expect(merged[0].occurrenceOverrides?.["2026-04-21"]).toEqual({ completedAt: tick });
+  expect(merged[0].occurrenceOverrides?.["2026-04-22"]).toMatchObject({ deleted: true, completedAt: tick });
+  expect(merged[1].trackCompletion).toBe(false);
+  expect(JSON.parse(JSON.stringify(merged[2]))).not.toHaveProperty("trackCompletion");
+  expect(merged[3]).toMatchObject({ trackCompletion: true, completedAt: tick });
+  expect(mergeImportedTasks(parsed, [])).toEqual(parsed);
+  for (const [from, to] of [[current[0], parsed[3]], [current[2], parsed[0]]]) {
+    expect(mergeImportedTasks([to], [{ ...from, id: to.id }])).toEqual([to]);
+  }
+});

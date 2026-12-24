@@ -172,6 +172,23 @@ describe("SyllabusImportDialog behavior", () => {
     );
   });
 
+  it("keeps a lecture off the to-tick list when its draft is edited for this day only", async () => {
+    const user = userEvent.setup();
+    const answers = [{ questions: [] }, [{ title: "Lecture", sourceType: "lecture", type: "recurring", confidence: "medium", sourceText: "Mon 10am" }], {}];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(answers.shift()));
+    renderSyllabusImportDialog();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "CSCI 101 syllabus");
+    await analyzeWithConsent(user);
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Task name"), { target: { value: "Lecture A" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(await screen.findByRole("button", { name: "This day only" }));
+    await user.click(await screen.findByRole("button", { name: "Add 1 to Planner" }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/tasks/batch", expect.anything()));
+    const body = fetchSpy.mock.calls.find(call => call[0] === "/api/tasks/batch")![1]!.body;
+    expect(JSON.parse(String(body)).tasks[0]).toMatchObject({ title: "Lecture A", trackCompletion: false });
+  });
+
   it("shows error message when auto API call fails", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch")

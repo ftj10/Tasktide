@@ -54,6 +54,7 @@ import {
   getTaskOccurrence,
   isOneTimeTask,
   isRecurringTask,
+  isScheduleOnly,
   normalizeTask,
   removeTaskFromCollection,
   saveTaskCollection,
@@ -61,7 +62,7 @@ import {
 } from "../app/tasks";
 import { deleteSyllabusBatch } from "../app/storage";
 import { getPriorityAccent } from "../app/priorities";
-import { parseIcsTasks } from "../app/ics";
+import { mergeImportedTasks, parseIcsTasks } from "../app/ics";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 export function TodayPage(props: {
@@ -71,6 +72,7 @@ export function TodayPage(props: {
   onTaskDialogVisibilityChange?: (open: boolean) => void;
   showToast?: ShowToast;
   reloadTasks?: () => Promise<void>;
+  ensureTasksLoaded?: () => Promise<boolean>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
   const { t, i18n } = useTranslation();
@@ -129,7 +131,7 @@ export function TodayPage(props: {
   const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
     const task = tasks.find(item => item.id === id);
     const override = task?.occurrenceOverrides?.[selectedDay];
-    return !task || !!(task.completedAt || override?.completedAt || override?.deleted);
+    return !task || !!override?.deleted || (!isScheduleOnly(task) && !!(task.completedAt || override?.completedAt));
   }, showToast);
 
   const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
@@ -286,14 +288,6 @@ export function TodayPage(props: {
     setDialogOpen(true);
   }
 
-  function mergeImportedTasks(importedTasks: Task[]) {
-    const importedById = new Map(importedTasks.map((task) => [task.id, task]));
-    return [
-      ...getTasks().filter((task) => !importedById.has(task.id)),
-      ...importedTasks,
-    ];
-  }
-
   async function importIcsFile(file: File | null) {
     if (!file) return;
 
@@ -304,7 +298,15 @@ export function TodayPage(props: {
         return;
       }
 
-      setTasks(mergeImportedTasks(importedTasks));
+      if (props.ensureTasksLoaded && !await props.ensureTasksLoaded()) {
+        showToast?.(t("today.importNotLoaded"), "error");
+        return;
+      }
+
+      const current = getTasks();
+      const merged = mergeImportedTasks(importedTasks, current);
+      const importedIds = new Set(merged.map(task => task.id));
+      setTasks([...current.filter(task => !importedIds.has(task.id)), ...merged]);
       showToast?.(
         skippedCount > 0
           ? t("today.importSuccessWithSkipped", {

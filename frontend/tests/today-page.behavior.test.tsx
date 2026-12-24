@@ -613,3 +613,86 @@ it("does not move a task that became a series or already has the new date", () =
   }
   expect(day.store.saves).toBe(0);
 });
+
+it("saves the setting for the series and the edited title for this day only", async () => {
+  const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(box("I need to tick this off"));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest lecture" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  const reloaded: Task = JSON.parse(JSON.stringify(day.find("series")));
+  expect(reloaded.trackCompletion).toBe(false);
+  expect(reloaded.title).toBe(noteSeries.title);
+  expect(reloaded.occurrenceOverrides?.[noteDay]).toEqual({ title: "Guest lecture" });
+  day.arrive([reloaded]);
+  expect(await screen.findByRole("checkbox", { name: "Guest lecture" })).toBeEnabled();
+  expect(screen.getByText("Guest lecture")).toBeVisible();
+});
+
+it("changes only the series setting when a single-day edit leaves the fields untouched", () => {
+  localStorage.setItem("defaultMapProvider", "apple");
+  try {
+    const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    fireEvent.click(box("I need to tick this off"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    expect(day.find("series").trackCompletion).toBe(false);
+    expect(day.find("series").occurrenceOverrides).toEqual({});
+  } finally {
+    localStorage.removeItem("defaultMapProvider");
+  }
+});
+
+it("edits a note on a ticked Schedule-Only day", () => {
+  const day = renderDay([{ ...noteSeries, trackCompletion: false, occurrenceOverrides: {
+    [noteDay]: { completedAt: noteDay + "T09:00:00" },
+  } }]);
+  fireEvent.doubleClick(screen.getByText("Base note"));
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Bring ID" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  expect(day.find("series").occurrenceOverrides?.[noteDay]?.description).toBe("Bring ID");
+});
+
+it.each([true, false])("keeps an incoming series setting when the dialog originally showed %s", original => {
+  const series = { ...noteSeries, trackCompletion: original };
+  const day = renderDay([series]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  day.arrive([{ ...series, trackCompletion: !original }]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  expect(day.find("series").trackCompletion).toBe(!original);
+  expect(day.find("series").occurrenceOverrides?.[noteDay]?.title).toBe("Guest");
+});
+
+it("ignores dialog trimming when saving just the checkbox", () => {
+  const day = renderDay([{ ...noteSeries, title: " Daily study ", description: " Base note ", location: " Room ", occurrenceOverrides: {} }]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(box("I need to tick this off"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  expect(day.find("series").occurrenceOverrides).toEqual({});
+});
+
+it.each([true, false])("says a checklist item was removed only after saving, Schedule-Only=%s", scheduleOnly => {
+  const day = renderDay([{ ...noteSeries, description: "- [ ] Milk\n- [ ] Eggs", trackCompletion: !scheduleOnly }]);
+  fireEvent.click(screen.getByLabelText("Milk"));
+  day.arrive([{ ...day.find("series"), occurrenceOverrides: { [noteDay]: { completedAt: noteDay + "T09:00:00" } } }]);
+  fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
+  expect(day.find("series").description).toBe(scheduleOnly ? "- [ ] Eggs" : "- [ ] Milk\n- [ ] Eggs");
+  expect(day.toast.mock.calls.some(call => call[0] === "Item removed")).toBe(scheduleOnly);
+});
+
+it("edits the note of a ticked one-time Schedule-Only task", () => {
+  const day = renderDay([{ id: "once", title: "Visit", type: "ONCE", date: noteDay, trackCompletion: false, description: "Old note",
+    completedAt: noteDay + "T09:00:00", createdAt: noteDay, updatedAt: noteDay }]);
+  fireEvent.doubleClick(screen.getByText("Old note"));
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Bring ID" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  expect(day.find("once")).toMatchObject({ description: "Bring ID", completedAt: noteDay + "T09:00:00" });
+});

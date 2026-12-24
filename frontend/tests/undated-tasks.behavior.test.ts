@@ -190,3 +190,52 @@ describe("isYmd", () => {
   it.each([["2026-02-28", true], ["2028-02-29", true], ["2026-02-29", false], ["2026-5-1", false], ["202605-01-01", false], ["", false], [undefined, false], [null, false]])(
     "%s is a real date: %s", (value, expected) => expect(isYmd(value)).toBe(expected));
 });
+
+it("preserves undecided tasks on load and distinguishes explicit decisions on save", () => {
+  expect(normalizeTask({ ...dated, trackCompletion: null }).trackCompletion).toBeUndefined();
+  expect(areTasksEqual(dated, normalizeTask(dated))).toBe(true);
+  expect(areTasksEqual(dated, { ...dated, trackCompletion: true })).toBe(false);
+  expect(normalizeTask({ ...undated, trackCompletion: false }).trackCompletion).toBe(true);
+  expect(getOverdueTasks([{ ...dated, trackCompletion: false }], "2030-01-01")).toEqual([]);
+});
+
+it("keeps the series setting separate from single-day edits and note saves", () => {
+  const day = "2026-05-01";
+  const series = makeTask({ type: "RECURRING", recurrence: { frequency: "DAILY" }, beginDate: day });
+  const edited = { ...series, trackCompletion: false };
+  const options = { editingSourceTask: series, occurrenceDateYmd: day, scope: "single" as const };
+  const [onlySetting] = saveTaskCollection([series], edited, options);
+  expect(onlySetting).toMatchObject({ trackCompletion: false, occurrenceOverrides: {} });
+  expect(Object.keys(onlySetting.occurrenceOverrides ?? {})).toEqual([]);
+  const [renamed] = saveTaskCollection([series], { ...edited, title: "Guest lecture" }, options);
+  expect(renamed.trackCompletion).toBe(false);
+  expect(renamed.title).toBe(series.title);
+  expect(renamed.occurrenceOverrides?.[day]).toMatchObject({ title: "Guest lecture" });
+  for (const scope of ["single", "series"] as const) {
+    const [noted] = saveTaskCollection([edited], { ...edited, description: "Note", trackCompletion: true }, {
+      ...options, editingSourceTask: edited, scope, noteEdit: { occurrenceDescription: "Note" },
+    });
+    expect(noted.trackCompletion).toBe(false);
+  }
+});
+
+it("keeps a Schedule-Only occurrence visible after a tick and hides skipped days", () => {
+  const day = "2026-05-01";
+  const completedAt = day + "T09:00:00";
+  const series = makeTask({ type: "RECURRING", recurrence: { frequency: "DAILY" }, beginDate: day,
+    trackCompletion: false, occurrenceOverrides: { [day]: { completedAt }, "2026-05-02": { completedAt, deleted: true } } });
+  const tasks = [series, { ...dated, id: "visit", completedAt, trackCompletion: false }];
+  expect(tasksForDate(tasks, day)).toHaveLength(2);
+  expect(tasksForDate([series], "2026-05-02")).toHaveLength(0);
+  expect(completedTasksForDate(tasks, day)).toHaveLength(2);
+  expect(periodStatsForWindow(tasks, "2026-05-03", 3)).toMatchObject({ completedCount: 2, totalCount: 2, overdueCount: 0 });
+  expect(computeStreakStats(tasks, day).currentStreak).toBe(1);
+});
+
+it("preserves a one-time task's current setting when saving only its note", () => {
+  const current = { ...dated, trackCompletion: false };
+  const [saved] = saveTaskCollection([current], { ...dated, trackCompletion: true, description: "Bring ID" }, {
+    editingSourceTask: dated, occurrenceDateYmd: dated.date!, noteEdit: { occurrenceDescription: "Bring ID" },
+  });
+  expect(saved).toMatchObject({ description: "Bring ID", trackCompletion: false });
+});

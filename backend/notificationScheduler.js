@@ -404,16 +404,20 @@ function uniqueSortedNumbers(values) {
   return [...new Set((values ?? []).filter((value) => Number.isFinite(value)))].sort((left, right) => left - right);
 }
 
+function isScheduleOnly(task) {
+  return task.trackCompletion === false;
+}
+
 function getTaskOccurrence(task, dateYmd) {
   if (task.recurrence?.frequency === 'NONE') {
     if (!isOneTimeTaskVisibleOnDate(task, dateYmd)) return null;
-    return task.completedAt ? null : task;
+    return task.completedAt && !isScheduleOnly(task) ? null : task;
   }
 
   if (!matchesRecurrence(task, dateYmd)) return null;
   const overrides = task.occurrenceOverrides;
   const override = overrides instanceof Map ? overrides.get(dateYmd) : overrides?.[dateYmd];
-  if (override?.deleted || override?.completedAt) return null;
+  if (override?.deleted || (override?.completedAt && !isScheduleOnly(task))) return null;
   if (!override) return task;
   const title = typeof override.title === 'string' && override.title.slice(0, 500).trim()
     ? override.title

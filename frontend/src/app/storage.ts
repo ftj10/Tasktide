@@ -13,6 +13,7 @@ const USERNAME_KEY = "tasktide_username";
 const ROLE_KEY = "tasktide_user_role";
 const SAVED_ACCOUNTS_KEY = "savedAccounts";
 const TASK_CACHE_KEY = "tasktide_tasks_cache_v1";
+const PARTIAL_CACHE_KEY = "tasktide_tasks_cache_partial_v1";
 const TASK_SYNC_QUEUE_KEY = "tasktide_tasks_sync_queue_v1";
 const LEGACY_SEEN_KEY = "tasktide_tasks_legacy_seen";
 
@@ -81,7 +82,7 @@ function account() {
   return activeAccount || normalizeAccount(getUsername());
 }
 
-function canSend() {
+export function canSend() {
   return !syncPaused && Boolean(account()) && normalizeAccount(getUsername()) === account();
 }
 
@@ -223,12 +224,23 @@ const flushing = new Map<string, Promise<QueueResult>>();
 
 type QueueResult = { refused: number; skipped: number };
 
-// INPUT: task list
+// INPUT: task list, and whether it is based on a list that really loaded
 // OUTPUT: persisted browser task cache
 // EFFECT: Keeps the most recent planner tasks available when the app is opened without a network connection
-export function saveCachedTasks(tasks: Task[]) {
+export function saveCachedTasks(tasks: Task[], complete = true) {
   const owner = account();
-  if (owner) writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
+  if (!owner) return;
+  if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
+  writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
+  if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+}
+
+export function isTaskCachePartial() {
+  return localStorage.getItem(accountKey(PARTIAL_CACHE_KEY, account())) !== null;
+}
+
+export function hasSavedTaskList() {
+  return localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) !== null && !isTaskCachePartial();
 }
 
 // INPUT: none

@@ -122,7 +122,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
     const day = localDay();
     const moved = moveTask(source, target, day);
     if (moved === source) return;
-    const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "horizon"] as const;
+    const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "horizon", "trackCompletion"] as const;
     const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
     if ("horizon" in restore) restore.horizon ??= null;
     focusAfterRow(row, group);

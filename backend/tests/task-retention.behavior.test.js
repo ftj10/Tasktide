@@ -147,6 +147,13 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
     $or: [
       { completedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
       { deletedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
+      {
+        type: 'ONCE', trackCompletion: false, deletedAt: null, completedAt: null,
+        $or: [
+          { endDate: { $gt: '', $lt: '2026-03-27' } },
+          { endDate: { $in: [null, ''] }, date: { $gt: '', $lt: '2026-03-27' } },
+        ],
+      },
     ],
   });
   assert.deepEqual(updateFilter, { _id: 'task-1' });
@@ -282,4 +289,27 @@ test('hydrated recent overrides remain intact without changing the task edit tim
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0][1], { $set: { occurrenceOverrides: { '2026-04-29': recent } } });
   assert.deepEqual(writes[0][2], { timestamps: false });
+});
+
+test('cleanup uses the last scheduled day with a UTC day of grace', async () => {
+  const old = '2026-03-18';
+  const tick = { completedAt: old + 'T12:00:00Z' };
+  const tasks = [
+    { date: old }, { date: old, endDate: null }, { date: old, endDate: '' },
+    { date: old, endDate: '2026-03-29' }, { date: old, endDate: '2026-03-27' },
+    {}, { date: null }, { date: '' }, { date: old, type: 'RECURRING' },
+    { date: old, trackCompletion: true }, { date: old, deletedAt: new Date('2026-04-26') },
+    { date: old, completedAt: new Date('2026-04-26') },
+  ].map(task => ({ type: 'ONCE', trackCompletion: false, completedAt: null, deletedAt: null, ...task }));
+  const model = createRetentionTaskModel([], [{ _id: 'series', occurrenceOverrides: {
+    '2026-03-27': tick, '2026-03-26': tick,
+  } }]);
+  model.deleteMany = async filter => {
+    assert.deepEqual(tasks.filter(sift(filter)), tasks.slice(0, 3));
+    return { deletedCount: 3 };
+  };
+  const writes = [];
+  model.updateOne = async (_, update) => writes.push(update.$set.occurrenceOverrides);
+  await cleanupTaskRetention({ taskModel: model, now: new Date('2026-04-27T00:15:00Z') });
+  assert.deepEqual(writes, [{ '2026-03-27': tick }]);
 });

@@ -1,7 +1,7 @@
 // INPUT: task dialog and invalid time input
 // OUTPUT: behavior coverage for task validation
 // EFFECT: Verifies the task editor blocks invalid timed-task saves
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 
@@ -380,4 +380,113 @@ it.each([["9:00 AM", "10:00 AM"], ["09:00 AM", "01:00 PM"]])("saves a task whose
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(onSave.mock.lastCall?.[0]).toMatchObject({ title: "New", startTime, endTime });
+});
+
+it.each(["create", "edit"] as const)("follows repeat defaults until the checkbox is touched in %s mode", async mode => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(320);
+  const user = userEvent.setup();
+  const task = { id: "a", type: "ONCE" as const, date: "2026-04-20", title: "Study", createdAt: "", updatedAt: "" };
+  renderWithProviders(<TaskDialog open mode={mode} defaultDateYmd={task.date} task={task} onSave={vi.fn()} onClose={vi.fn()} />);
+  const check = () => screen.getByRole("checkbox", { name: "I need to tick this off" });
+  async function repeat(name: string | RegExp) {
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByRole("checkbox", { name: "I need to tick this off" });
+  }
+  expect(check()).toBeChecked();
+  await repeat("Weekly");
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  expect(check()).not.toBeChecked();
+  await repeat(/^None/);
+  expect(check()).toBeChecked();
+  check().focus();
+  await user.keyboard("  ");
+  await repeat("Weekly");
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  expect(check()).toBeChecked();
+});
+
+it.each([
+  ["en", "I need to tick this off", "Only shown on your calendar. Never overdue.", "Removed 30 days after its last day."],
+  ["zh", "我需要勾选完成", "只显示在日历中，不会逾期。", "最后一天过后 30 天自动删除。"],
+])("labels the checkbox and explains one-time retention at 320 px in %s", async (language, label, helper, retention) => {
+  await i18n.changeLanguage(language);
+  try {
+    setScreenWidth(320);
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
+    const check = screen.getByRole("checkbox", { name: label });
+    expect(check.closest("label")).toHaveStyle({ minHeight: "44px" });
+    check.focus();
+    await userEvent.keyboard(" ");
+    expect(check).not.toBeChecked();
+    expect(screen.getByText(text => text.includes(helper) && text.includes(retention))).toBeVisible();
+  } finally {
+    await i18n.changeLanguage("en");
+    setScreenWidth(1024);
+  }
+});
+
+it.each([null, "2026-04-20"])("hides tracking for an undated or finished one-time task dated %s", date => {
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: "", updatedAt: "" }} />);
+  expect(screen.queryByRole("checkbox", { name: "I need to tick this off" })).toBeNull();
+});
+
+it.each([true, false])("saves the displayed setting when converting a task with recurring=%s", async recurring => {
+  const user = userEvent.setup();
+  const save = vi.fn();
+  const day = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={day} onSave={save} onClose={vi.fn()}
+    task={{ id: "task", type: recurring ? "RECURRING" : "ONCE", recurrence: { frequency: recurring ? "DAILY" : "NONE" },
+      beginDate: day, title: "Study", trackCompletion: false, createdAt: day, updatedAt: day }} />);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getAllByRole("combobox")[0]);
+  await user.click(screen.getByRole("option", { name: recurring ? /^None/ : "Weekly" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ type: recurring ? "ONCE" : "RECURRING", trackCompletion: recurring });
+});
+
+it("shows tracking after choosing a repeat for a finished one-time task", async () => {
+  const user = userEvent.setup();
+  const date = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={vi.fn()} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: date, updatedAt: date }} />);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getAllByRole("combobox")[0]);
+  await user.click(screen.getByRole("option", { name: "Weekly" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  expect(await screen.findByLabelText("I need to tick this off")).not.toBeChecked();
+});
+
+it("aligns both task checkboxes at 320px", () => {
+  setScreenWidth(320);
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
+  const margin = (label: string) => getComputedStyle(screen.getByLabelText(label).closest("label")!).marginLeft;
+  expect(margin("I need to tick this off")).toBe(margin("No date"));
+});
+
+it.each([undefined, false])("keeps the setting %s of a finished task whose repeat was chosen and removed again", async original => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const date = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={onSave} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, trackCompletion: original, completedAt: date, createdAt: date, updatedAt: date }} />);
+  const repeat = async (name: string) => {
+    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+  };
+  await repeat("Weekly");
+  await user.click(await screen.findByLabelText("I need to tick this off"));
+  if (original === undefined) await user.click(screen.getByLabelText("I need to tick this off"));
+  await repeat("None (Once)");
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(screen.queryByLabelText("I need to tick this off")).not.toBeInTheDocument();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ type: "ONCE", completedAt: date });
+  expect(onSave.mock.calls[0][0].trackCompletion).toBe(original);
 });

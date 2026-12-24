@@ -60,6 +60,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 type SettingsPageProps = {
   tasks: Task[];
+  getTasks: () => Task[];
+  ensureTasksLoaded: () => Promise<boolean>;
   onImportSuccess: () => void;
   showToast: (msg: string, severity: "success" | "error" | "info" | "warning") => void;
   installPrompt: BeforeInstallPromptEvent | null;
@@ -73,6 +75,8 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 export function SettingsPage({
   tasks,
+  getTasks,
+  ensureTasksLoaded,
   onImportSuccess,
   showToast,
   installPrompt,
@@ -153,7 +157,11 @@ export function SettingsPage({
     if (!file) return;
 
     try {
-      const result = await importTasksFromIcs(file);
+      const result = await importTasksFromIcs(file, getTasks, ensureTasksLoaded);
+      if (!result) {
+        showToast(t("today.importNotLoaded"), "error");
+        return;
+      }
       if (result.tasks.length === 0) {
         showToast(t("today.importEmpty", { name: file.name }), "error");
         return;

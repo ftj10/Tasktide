@@ -490,3 +490,20 @@ test('behavior: calendar dates use the date portion of a timestamp', () => {
   ], '2026-04-28');
   assert.deepEqual(tasks.map(task => task.id), ['lecture']);
 });
+
+test('Schedule-Only tasks notify fifteen minutes before start unless skipped', () => {
+  const day = '2026-04-28';
+  const completedAt = day + 'T07:00Z';
+  for (const [schedule, expected] of [
+    [{ recurrence: { frequency: 'DAILY' } }, 1],
+    [{ recurrence: { frequency: 'DAILY' }, occurrenceOverrides: { [day]: { completedAt } } }, 1],
+    [{ recurrence: { frequency: 'DAILY' }, occurrenceOverrides: { [day]: { completedAt, deleted: true } } }, 0],
+    [{ type: 'ONCE', completedAt }, 1],
+  ]) {
+    const results = collectDueNotificationsForSubscription({
+      subscription: {}, tasks: [{ date: day, title: 'Lecture', trackCompletion: false, startTime: '09:00', ...schedule }],
+      previousRunAt: new Date(day + 'T08:44Z'), now: new Date(day + 'T08:45Z'),
+    });
+    assert.equal(results.length, expected);
+  }
+});

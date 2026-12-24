@@ -66,10 +66,20 @@ async function cleanupTaskRetention({
 } = {}) {
   const executionDate = new Date(now);
   const cutoffDate = getTaskRetentionCutoff(executionDate);
+  const scheduleCutoff = new Date(executionDate);
+  scheduleCutoff.setUTCDate(scheduleCutoff.getUTCDate() - TASK_RETENTION_DAYS - 1);
+  const expiredDay = { $gt: '', $lt: scheduleCutoff.toISOString().slice(0, 10) };
   const deleteResult = await taskModel.deleteMany({
     $or: [
       { completedAt: { $lt: cutoffDate } },
       { deletedAt: { $lt: cutoffDate } },
+      {
+        type: 'ONCE', trackCompletion: false, deletedAt: null, completedAt: null,
+        $or: [
+          { endDate: expiredDay },
+          { endDate: { $in: [null, ''] }, date: expiredDay },
+        ],
+      },
     ],
   });
 
@@ -83,7 +93,7 @@ async function cleanupTaskRetention({
     for await (const task of recurringTasks) {
       const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
         task.occurrenceOverrides,
-        cutoffDate
+        scheduleCutoff
       );
 
       if (!changed) {

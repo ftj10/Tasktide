@@ -6,10 +6,15 @@ import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { toYmd, weekdayISO, ymd } from "./date";
 
+export function isScheduleOnly(task: Pick<Task, "trackCompletion">) {
+  return task.trackCompletion === false;
+}
+
 export function newOneTimeTask(date: string | null, title = ""): Task {
   const now = new Date().toISOString();
   return {
     id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, title, type: "ONCE",
+    trackCompletion: true,
     date, beginDate: date ?? undefined, endDate: date ?? undefined, horizon: date ? null : "NEXT",
     createdAt: now, updatedAt: now, completedAt: null, emergency: 5,
     location: "", description: "", startTime: "", endTime: "",
@@ -53,6 +58,7 @@ export function normalizeTask(task: Task): Task {
 
   return {
     ...task,
+    trackCompletion: undated && isScheduleOnly(task) ? true : task.trackCompletion ?? undefined,
     ...(undated ? { startTime: "", endTime: "" } : {}),
     done: undefined,
     type,
@@ -84,7 +90,7 @@ function repairTaskDates(task: Task): Task {
 
 export function getOverdueTasks(tasks: Task[], today: string): Task[] {
   return tasks.filter(
-    (t) => t.type === "ONCE" && t.date != null && (t.endDate ?? t.date) < today && t.completedAt == null
+    (t) => !isScheduleOnly(t) && t.type === "ONCE" && t.date != null && (t.endDate ?? t.date) < today && t.completedAt == null
   );
 }
 
@@ -146,7 +152,7 @@ export function getTaskOccurrenceSnapshotFromNormalizedTask(task: Task, dateYmd:
 export function getTaskOccurrenceFromNormalizedTask(task: Task, dateYmd: string): Task | null {
   const occurrence = getTaskOccurrenceSnapshotFromNormalizedTask(task, dateYmd);
   if (!occurrence) return null;
-  if (isTaskOccurrenceCompleted(task, dateYmd)) return null;
+  if (!isScheduleOnly(task) && isTaskOccurrenceCompleted(task, dateYmd)) return null;
   return occurrence;
 }
 
@@ -208,13 +214,21 @@ export function applySeriesEdit(sourceTask: Task, editedTask: Task): Task {
 export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, editedTask: Task): Task {
   const source = normalizeTask(sourceTask);
   const edited = normalizeTask(editedTask);
+  const current = getTaskOccurrenceSnapshotFromNormalizedTask(source, dateYmd) ?? source;
+  const previous = pickOccurrenceOverrideFields(current);
+  const changed = Object.entries(pickOccurrenceOverrideFields(edited))
+    .filter(([key, value]) => {
+      const before = previous[key as keyof TaskOccurrenceOverride];
+      return before !== value && (typeof before !== "string" || before.trim() !== value);
+    });
   const nextOverride = stripEmptyOverride({
-    ...(source.occurrenceOverrides?.[dateYmd] ?? {}),
-    ...pickOccurrenceOverrideFields(edited),
+    ...source.occurrenceOverrides?.[dateYmd],
+    ...Object.fromEntries(changed),
   });
 
   return {
     ...source,
+    trackCompletion: edited.trackCompletion ?? source.trackCompletion,
     occurrenceOverrides: {
       ...(source.occurrenceOverrides ?? {}),
       ...(nextOverride ? { [dateYmd]: nextOverride } : {}),
@@ -237,9 +251,13 @@ export function saveTaskCollection(
   if (editingSourceTaskId && !allTasks.some(task => task.id === editingSourceTaskId)) return allTasks;
   const occurrenceDateYmd = options.occurrenceDateYmd;
 
-  if (options.noteEdit && options.editingSourceTask && occurrenceDateYmd && isRecurringTask(options.editingSourceTask)) {
-    const source = options.editingSourceTask;
-    const series = options.scope === "single" ? source : applySeriesEdit(source, savedTask);
+  if (options.noteEdit && editingSourceTaskId) {
+    const source = allTasks.find(task => task.id === editingSourceTaskId)!;
+    if (!occurrenceDateYmd || !isRecurringTask(source)) {
+      return allTasks.map(task => task.id === source.id
+        ? { ...task, description: savedTask.description, updatedAt: savedTask.updatedAt } : task);
+    }
+    const series = options.scope === "single" ? source : { ...source, description: savedTask.description };
     const overrides = { ...series.occurrenceOverrides };
     const override = stripEmptyOverride({
       ...overrides[occurrenceDateYmd],
@@ -408,6 +426,7 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     source.id === target.id &&
     source.title === target.title &&
     source.type === target.type &&
+    source.trackCompletion === target.trackCompletion &&
     source.weekday === target.weekday &&
     source.date === target.date &&
     source.beginDate === target.beginDate &&
@@ -711,6 +730,7 @@ function pickEditableFields(task: Task) {
   return {
     title: task.title,
     emergency: task.emergency,
+    trackCompletion: task.trackCompletion,
     horizon: task.horizon ?? null,
     endDate: task.endDate ?? task.beginDate,
     location: task.location ?? "",
@@ -732,7 +752,7 @@ function isOneTimeTaskVisibleOnDate(task: Task, dateYmd: string) {
 function pickOccurrenceOverrideFields(task: Task): TaskOccurrenceOverride {
   return stripEmptyOverride({
     title: task.title,
-    emergency: task.emergency,
+    emergency: task.emergency ?? 5,
     location: task.location ?? "",
     mapProvider: task.mapProvider ?? "google",
     startTime: task.startTime ?? "",

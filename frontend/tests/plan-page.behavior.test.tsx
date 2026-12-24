@@ -846,3 +846,19 @@ it("places the caret after a multiline paste in the middle of a title", async ()
   expect(field).toHaveValue("abc1 2 3XYZ");
   expect([field.selectionStart, field.selectionEnd]).toEqual([8, 8]);
 });
+
+it.each([false, true, undefined])("sets and restores tracking on a move to no date from %s", original => {
+  const view = mount([task("A", { trackCompletion: original })]);
+  chooseMove("A", "On the Horizon");
+  expect(view.current()[0].trackCompletion).toBe(original === false ? true : original);
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(view.current()[0].trackCompletion).toBe(original);
+});
+
+it("keeps a newer tracking setting when Undo reverses a move that did not change it", () => {
+  const view = mount([task("A", { trackCompletion: true })]);
+  chooseMove("A", "On the Horizon");
+  view.replace([{ ...view.current()[0], trackCompletion: false }]);
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(view.current()[0].trackCompletion).toBe(false);
+});

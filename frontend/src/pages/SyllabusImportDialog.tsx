@@ -1045,7 +1045,9 @@ export function SyllabusImportDialog(props: {
             if (editingIdx === null) return;
             setReviewItems((prev) =>
               prev.map((item, i) =>
-                i === editingIdx ? { ...item, task: updatedTask } : item
+                i === editingIdx
+                  ? { ...item, task: { ...updatedTask, trackCompletion: updatedTask.trackCompletion ?? item.task.trackCompletion } }
+                  : item
               )
             );
             setTaskDialogOpen(false);

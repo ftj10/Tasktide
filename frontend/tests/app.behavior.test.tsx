@@ -737,7 +737,14 @@ describe("App behavior", () => {
     ]));
   });
 
-  it("fires a task reminder when the interval crosses the 15-minute window late", async () => {
+  it.each([
+    ["one-time", {}, 1],
+    ["scheduled", { trackCompletion: false, recurrence: { frequency: "DAILY" } }, 1],
+    ["ticked", { trackCompletion: false, recurrence: { frequency: "DAILY" },
+      occurrenceOverrides: { "2026-04-26": { completedAt: "2026-04-26T09:00:00Z" } } }, 1],
+    ["skipped", { trackCompletion: false, recurrence: { frequency: "DAILY" },
+      occurrenceOverrides: { "2026-04-26": { deleted: true } } }, 0],
+  ] as const)("fires the expected %s task reminders when the interval crosses the 15-minute window late", async (_, schedule, count) => {
     const notificationMock = vi.fn(function notificationConstructor(this: { close: ReturnType<typeof vi.fn>; onclick: null }) {
       this.close = vi.fn();
       this.onclick = null;
@@ -754,6 +761,7 @@ describe("App behavior", () => {
         type: "ONCE",
         date: "2026-04-26",
         startTime: "14:15",
+        ...schedule,
         completedAt: null,
         createdAt: "2026-04-26T08:00:00.000Z",
         updatedAt: "2026-04-26T08:00:00.000Z",
@@ -775,7 +783,8 @@ describe("App behavior", () => {
       await vi.advanceTimersByTimeAsync(60000);
     });
 
-    expect(notificationMock).toHaveBeenCalledTimes(1);
+    expect(notificationMock).toHaveBeenCalledTimes(count);
+    if (!count) return;
     expect(notificationMock).toHaveBeenCalledWith("Task Starting Soon: Standup Friday", expect.anything());
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:task-1:2026-04-26");
   });

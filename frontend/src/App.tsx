@@ -54,6 +54,8 @@ import {
   onAccountChangedElsewhere,
   rolloverIfNeeded,
   saveCachedTasks,
+  isTaskCachePartial,
+  hasSavedTaskList,
   updateReminder,
   updateTask,
 } from "./app/storage";
@@ -195,6 +197,7 @@ export default function App() {
   const taskReadVersion = useRef(0);
   const hasRefusedChanges = useRef(false);
   const sessionGeneration = useRef(0);
+  const loadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderSyncQueue = useRef(Promise.resolve());
   const lastNotificationCheckRef = useRef<number | null>(null);
@@ -210,6 +213,10 @@ export default function App() {
     if (options?.copyFallbackText !== undefined) setDraftNotices(current => [...current, notice]);
     else setToast(notice);
   }, [setDraftNotices, setToast]);
+  const [session, setSession] = useState(0);
+  const showSessionToast = useCallback<ShowToast>((...notice) => {
+    if (session === sessionGeneration.current) showToast(...notice);
+  }, [session, showToast]);
   const canUseBackgroundPush = supportsPushNotifications();
   const onboardingSteps = getOnboardingSteps(t);
   const shouldSuppressReleaseNotes = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
@@ -260,9 +267,13 @@ export default function App() {
         const version = taskReadVersion.current;
         const isCurrent = () => generation === sessionGeneration.current && writes === taskSyncQueue.current && version === taskReadVersion.current;
         if (!isCurrent()) continue;
-        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent));
+        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent).catch(error => {
+          if (generation === sessionGeneration.current && hasSavedTaskList()) loadedGeneration.current = generation;
+          throw error;
+        }));
         if (!isCurrent()) continue;
         tasksRef.current = serverTasks;
+        if (!isTaskCachePartial()) loadedGeneration.current = generation;
         setTasks(serverTasks);
         if (hasRefusedChanges.current) {
           hasRefusedChanges.current = false;
@@ -275,10 +286,17 @@ export default function App() {
     return taskReload.current;
   }, [showToast]);
 
-  const reloadChangedTasks = useCallback(() => {
+  const ensureTasksLoaded = useCallback(async () => {
+    if (session !== sessionGeneration.current) return false;
+    await reloadTasksFromServer().catch(console.error);
+    return session === sessionGeneration.current && loadedGeneration.current === session;
+  }, [reloadTasksFromServer, session]);
+
+  const reloadChangedTasks = useCallback(async () => {
+    if (session !== sessionGeneration.current) return;
     taskReadVersion.current++;
-    return reloadTasksFromServer();
-  }, [reloadTasksFromServer]);
+    await reloadTasksFromServer();
+  }, [reloadTasksFromServer, session]);
 
   async function reloadRemindersFromServer() {
     const generation = sessionGeneration.current;
@@ -402,7 +420,7 @@ export default function App() {
   function handleSetTasks(nextTasks: Task[]) {
     const previousTasks = tasksRef.current;
     tasksRef.current = nextTasks;
-    saveCachedTasks(nextTasks);
+    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
     setTasks(nextTasks);
     queueTaskSync(previousTasks, nextTasks);
   }
@@ -548,6 +566,7 @@ export default function App() {
       console.error(error);
     });
     sessionGeneration.current++;
+    setSession(sessionGeneration.current);
     taskReload.current = undefined;
     taskSyncQueue.current = Promise.resolve();
     hasRefusedChanges.current = false;
@@ -855,11 +874,12 @@ export default function App() {
                       path="/day"
                       element={
                         <TodayPage
+                          ensureTasksLoaded={ensureTasksLoaded}
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
-                          showToast={showToast}
+                          showToast={showSessionToast}
                           reloadTasks={reloadChangedTasks}
                         />
                       }
@@ -901,9 +921,11 @@ export default function App() {
                       path="/settings"
                       element={
                         <SettingsPage
+                          ensureTasksLoaded={ensureTasksLoaded}
+                          getTasks={() => tasksRef.current}
                           tasks={tasks}
                           onImportSuccess={() => void reloadChangedTasks()}
-                          showToast={showToast}
+                          showToast={showSessionToast}
                           installPrompt={installPrompt}
                           onInstallPromptConsumed={() => setInstallPrompt(null)}
                           onLogout={handleLogout}
