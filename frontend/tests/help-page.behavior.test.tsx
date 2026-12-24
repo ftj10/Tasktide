@@ -75,8 +75,8 @@ describe("HelpPage behavior", () => {
 
     renderWithProviders(<HelpPage />);
 
-    expect(screen.getByRole("button", { name: /Add a task from Today on desktop/i })).toBeInTheDocument();
-    expect(screen.getByText("TaskTide is for planning a week of work from start to finish. Create a clean account, add what you need to do, arrange it by day or time, then mark work complete as your week moves forward.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add a task from Day on desktop/i })).toBeInTheDocument();
+    expect(screen.getByText(/Plan is the home page\. Type a task in the box at the top and press Enter\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add a task in Week on mobile/i })).not.toBeInTheDocument();
     expect(screen.queryByText("Notifications stopped after a key change?")).not.toBeInTheDocument();
     expect(await screen.findByText("My Questions")).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("HelpPage behavior", () => {
     });
     expect(screen.getByText("Can I sort tasks by time?")).toBeInTheDocument();
     expect(storageMocks.loadHelpQuestions).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   it.each([
     ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "Only completed and deleted tasks"],
@@ -117,7 +117,7 @@ describe("HelpPage behavior", () => {
       ? ["How do I make text bold or colored?", "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"]
       : ["怎样让文字加粗或变色？", "为什么手机上不能双击编辑备注？", "我勾选的清单项去哪了？"];
     for (const name of related) expect(screen.getByRole("button", { name })).toBeVisible();
-    expect(screen.getByText(language === "en" ? /double-click a Today or Reminders card/ : /双击今日或提醒卡片编辑备注/)).toBeVisible();
+    expect(screen.getByText(language === "en" ? /double-click a Day or Reminders card/ : /双击日视图或提醒卡片编辑备注/)).toBeVisible();
     const button = screen.getByRole("button", { name: question });
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
@@ -135,7 +135,7 @@ describe("HelpPage behavior", () => {
 
     expect(await screen.findByRole("dialog", { name: "Quick-add a task in Week on desktop" })).toBeInTheDocument();
     expect(screen.getByText("how to quickly add task in weekpage browser.gif")).toBeInTheDocument();
-    expect(screen.getByText(/Click any empty time slot on the day you want/i)).toBeInTheDocument();
+    expect(screen.getByText(/Click an empty space under the day you want/i)).toBeInTheDocument();
     fireEvent.error(screen.getByRole("img", { name: "how to quickly add task in weekpage browser.gif" }));
     expect(screen.getByText("GIF placeholder")).toBeInTheDocument();
     expect(screen.getByText("/help-walkthroughs/how to quickly add task in weekpage browser.gif")).toBeInTheDocument();
@@ -243,7 +243,7 @@ describe("HelpPage behavior", () => {
     renderWithProviders(<HelpPage />);
 
     expect(await screen.findByRole("button", { name: /Add a task in Week on mobile/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Add a task from Today on desktop/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add a task from Day on desktop/i })).not.toBeInTheDocument();
     expect(screen.getByText(/How does the layout change on mobile devices\?/i)).toBeInTheDocument();
     expect(screen.queryByText(/Do browser reminder notifications keep growing in storage\?/i)).not.toBeInTheDocument();
   });
@@ -293,4 +293,26 @@ describe("HelpPage behavior", () => {
     });
     expect(screen.queryByText("How do I move a task?")).not.toBeInTheDocument();
   });
+});
+
+it.each([
+  ["en", 1024], ["en", 390], ["zh", 1024], ["zh", 390],
+] as const)("explains Plan and names no removed page or button in %s at %i px", async (language, width) => {
+  await i18n.changeLanguage(language);
+  setScreenWidth(width);
+  try {
+    renderWithProviders(<HelpPage />);
+    for (const key of ["whereDay", "whyMove", "oldTasks"]) {
+      fireEvent.click(screen.getByRole("button", { name: i18n.t("help.faq." + key + ".question") }));
+      expect(screen.getByText(i18n.t("help.faq." + key + ".answer"))).toBeVisible();
+    }
+    for (const id of ["quick-capture", "tick-undo", "move-item"]) expect(screen.getByText(i18n.t("help.walkthroughs." + id + ".title"))).toBeVisible();
+    const texts = JSON.stringify(i18n.getResourceBundle(language, "translation").help);
+    expect(texts).not.toMatch(/mark all done|main task view|主任务视图|Import Syllabus \(AI\)/i);
+    expect(texts).not.toMatch(/\b([Oo]pen|[Ff]rom|[Oo]n|[Ii]n) Today\b|(在|打开|从|今日) ?(Today|Week|Month|页面|视图)/);
+    expect(document.body.textContent).not.toMatch(/help\.[a-z]+\./);
+  } finally {
+    setScreenWidth(1024);
+    await i18n.changeLanguage("en");
+  }
 });

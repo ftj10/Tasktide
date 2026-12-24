@@ -34,13 +34,13 @@ export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
   return [
     {
       id: "add-task",
-      targets: ["[data-onboarding='add-task-button']", "#today-add-task-button", "#today-empty-add-task-button"],
+      targets: ["#plan-capture"],
       title: t("onboarding.steps.addTask.title"),
       text: t("onboarding.steps.addTask.text"),
     },
     {
       id: "task-list",
-      targets: ["[data-onboarding='task-list']", "#today-empty-state", "#today-task-list"],
+      targets: ["#heading-next"],
       title: t("onboarding.steps.taskList.title"),
       text: t("onboarding.steps.taskList.text"),
     },
@@ -57,12 +57,12 @@ export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
       text: t("onboarding.steps.downloadApp.text"),
     },
     {
-      id: "open-week",
-      targets: ["[data-onboarding='week-page-button']", "#nav-week-desktop", "#nav-week-mobile"],
-      title: t("onboarding.steps.openWeek.title"),
-      text: t("onboarding.steps.openWeek.text"),
+      id: "open-calendar",
+      targets: ["#nav-calendar-desktop", "#nav-calendar-mobile"],
+      title: t("onboarding.steps.openCalendar.title"),
+      text: t("onboarding.steps.openCalendar.text"),
       forceAction: true,
-      expectedAction: "open-week-page",
+      expectedAction: "open-calendar",
     },
     {
       id: "open-help",
@@ -85,6 +85,15 @@ export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
   const isChinese = t("help.walkthroughs.switchAccounts.question") === "切换账号";
 
   return [
+    ...["quick-capture", "tick-undo", "move-item"].map(id => ({
+      id, audience: "all" as const, question: t("help.walkthroughs." + id + ".title"),
+      steps: [{
+        mediaSrc: "/help-walkthroughs/" + id + ".gif",
+        mediaAlt: t("help.walkthroughs." + id + ".title"),
+        title: t("help.walkthroughs." + id + ".title"),
+        text: t("help.walkthroughs." + id + ".text"),
+      }],
+    })),
     {
       id: "add-task-browser",
       audience: "desktop",

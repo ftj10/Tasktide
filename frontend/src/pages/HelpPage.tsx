@@ -93,6 +93,9 @@ export function HelpPage() {
 
   const faqItems = useMemo(
     () => [
+      ...["whereDay", "whyMove", "oldTasks"].map(key => ({
+        question: t("help.faq." + key + ".question"), answer: t("help.faq." + key + ".answer"), audience: "all" as const,
+      })),
       { question: t("help.faq.q1.question"), answer: t("help.faq.q1.answer"), audience: "all" },
       { question: t("help.faq.q2.question"), answer: t("help.faq.q2.answer"), audience: "all" },
       { question: t("help.faq.noteStyles.question"), answer: t("help.faq.noteStyles.answer"), audience: "all" },

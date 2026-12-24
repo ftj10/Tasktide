@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 
+import i18n from "../src/i18n";
 import { getHelpCenterData, getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 
 const t = ((key: string) => key) as TFunction;
@@ -21,12 +22,12 @@ describe("help center data behavior", () => {
     }
   });
 
-  it("requires the Week page and Help Center actions during onboarding", () => {
+  it("requires the Calendar and Help Center actions during onboarding", () => {
     const steps = getOnboardingSteps(t);
 
-    expect(steps.find((step) => step.id === "open-week")).toMatchObject({
+    expect(steps.find((step) => step.id === "open-calendar")).toMatchObject({
       forceAction: true,
-      expectedAction: "open-week-page",
+      expectedAction: "open-calendar",
     });
     expect(steps.find((step) => step.id === "open-help")).toMatchObject({
       forceAction: true,
@@ -34,10 +35,10 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns seventeen help-center items with required fields", () => {
+  it("returns twenty help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(17);
+    expect(items).toHaveLength(20);
     expect(items.find(item => item.id === "style-note")).toMatchObject({
       audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
     });
@@ -56,6 +57,17 @@ describe("help center data behavior", () => {
     }
   });
 
+  it("has the same text keys in English and Chinese", () => {
+    const keys = (value: object, path = ""): string[] => Object.entries(value).flatMap(([key, child]) =>
+      typeof child === "object" ? keys(child, path + key + ".") : [path + key.replace(/_(one|other)$/, "")]);
+    const of = (language: string) => [...new Set(keys(i18n.getResourceBundle(language, "translation")))].sort();
+    expect(of("zh")).toEqual(of("en"));
+    for (const step of [...getOnboardingSteps(i18n.t), ...getHelpCenterData(i18n.t).flatMap(item => item.steps)]) {
+      expect(step.title).not.toMatch(/^(help|onboarding)\./);
+      expect(step.text).not.toMatch(/^(help|onboarding)\./);
+    }
+  });
+
   it("includes the syllabus auto-clarify walkthrough for every audience", () => {
     expect(getHelpCenterData(t).find((item) => item.id === "syllabus-auto-clarify")).toMatchObject({
       audience: "all",
@@ -66,4 +78,20 @@ describe("help center data behavior", () => {
     expect(ONBOARDING_STORAGE_KEY).toEqual(expect.any(String));
     expect(ONBOARDING_STORAGE_KEY.length).toBeGreaterThan(0);
   });
+});
+
+it("defines every text key the app uses", () => {
+  const files = import.meta.glob("../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const missing = Object.values(files).flatMap(source => [...source.matchAll(/\bt\(\s*"([\w-]+(?:\.[\w-]+)+)"(?!\s*,\s*")/g)].map(match => match[1]))
+    .filter(key => !i18n.exists(key, { lng: "en" }) && !i18n.exists(key + "_other", { lng: "en" }));
+  expect([...new Set(missing)]).toEqual([]);
+});
+
+it.each(["en", "zh"])("names no removed button or tab anywhere in %s", language => {
+  expect(JSON.stringify(i18n.getResourceBundle(language, "translation"))).not.toMatch(/mark all done|today tab|全部完成|今日(页面|标签)|今天标签/i);
+});
+
+it("points Week's help button at walkthroughs that exist", () => {
+  const ids = getHelpCenterData(t).map(item => item.id);
+  expect(ids).toEqual(expect.arrayContaining(["quick-add-week-browser", "add-task-week-mobile"]));
 });

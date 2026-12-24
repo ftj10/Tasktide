@@ -94,6 +94,7 @@ export function TaskDialog(props: {
     startTime &&
     endTime &&
     (repeatFrequency !== "NONE" || endDate === beginDate) &&
+    [startTime, endTime].every(time => /^\d\d:\d\d(:\d\d)?$/.test(time)) &&
     endTime < startTime
   );
   const isRecurringEdit = props.mode === "edit" && getRepeatFrequency(base) !== "NONE" && repeatFrequency !== "NONE";

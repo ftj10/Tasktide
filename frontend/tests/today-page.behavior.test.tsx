@@ -2,8 +2,10 @@
 // OUTPUT: behavior coverage for retained task completion statistics
 // EFFECT: Verifies Today hides completed tasks from active lists, stores recurring completion in task data, and visualizes recent productivity
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
+import dayjs from "dayjs";
+import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,11 +44,10 @@ describe("TodayPage behavior", () => {
       },
     };
 
-    renderWithProviders(<TodayPage tasks={[recurringTask]} setTasks={setTasks} />, "/?date=2026-04-22");
+    renderWithProviders(<TodayPage tasks={[recurringTask]} setTasks={setTasks} />, "/day?date=2026-04-22");
 
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
-    await user.click(within(confirmDialog).getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("checkbox", { name: "Weekly review" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const nextTasks = setTasks.mock.calls[0][0] as Task[];
@@ -65,7 +66,7 @@ describe("TodayPage behavior", () => {
       updatedAt: "2026-04-22T12:00:00.000Z",
     };
 
-    renderWithProviders(<TodayPage tasks={[completedTask]} setTasks={vi.fn()} />, "/?date=2026-04-22");
+    renderWithProviders(<TodayPage tasks={[completedTask]} setTasks={vi.fn()} />, "/day?date=2026-04-22");
 
     expect(screen.getByText("No tasks scheduled for this date.")).toBeInTheDocument();
     expect(screen.getByText("Completed 1")).toBeInTheDocument();
@@ -89,7 +90,7 @@ describe("TodayPage behavior", () => {
         ]}
         setTasks={vi.fn()}
       />,
-      "/?date=2026-04-22"
+      "/day?date=2026-04-22"
     );
 
     expect(screen.queryByText("Productivity Stats")).not.toBeInTheDocument();
@@ -116,7 +117,7 @@ describe("TodayPage behavior", () => {
         ]}
         setTasks={setTasks}
       />,
-      "/?date=2026-04-22"
+      "/day?date=2026-04-22"
     );
 
     const importFile = new File(
@@ -151,7 +152,7 @@ END:VCALENDAR`,
     const user = userEvent.setup();
     const setTasks = vi.fn();
 
-    renderWithProviders(<TodayPage tasks={[]} setTasks={setTasks} />, "/?date=2026-05-01");
+    renderWithProviders(<TodayPage tasks={[]} setTasks={setTasks} />, "/day?date=2026-05-01");
 
     const importFile = new File(
       [
@@ -204,7 +205,7 @@ END:VCALENDAR`,
         ]}
         setTasks={setTasks}
       />,
-      "/?date=2026-05-01"
+      "/day?date=2026-05-01"
     );
 
     fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
@@ -227,10 +228,11 @@ it("renders styled titles on the Today card", () => {
     createdAt: "2026-04-20T08:00:00Z", updatedAt: "2026-04-20T08:00:00Z",
   };
   const { container } = renderWithProviders(
-    <TodayPage tasks={[task]} setTasks={vi.fn()} />, "/?date=2026-04-22",
+    <TodayPage tasks={[task]} setTasks={vi.fn()} />, "/day?date=2026-04-22",
   );
   expect(container.querySelector("strong")).toHaveTextContent("Exam");
   expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByRole("checkbox", { name: "Exam Friday" })).toBeEnabled();
 });
 
 it("displays markup in a task note", () => {
@@ -239,7 +241,7 @@ it("displays markup in a task note", () => {
     date: "2026-04-22", beginDate: "2026-04-22",
     createdAt: "2026-04-20T08:00:00Z", updatedAt: "2026-04-20T08:00:00Z",
   };
-  renderWithProviders(<TodayPage tasks={[task]} setTasks={vi.fn()} />, "/?date=2026-04-22");
+  renderWithProviders(<TodayPage tasks={[task]} setTasks={vi.fn()} />, "/day?date=2026-04-22");
   expect(screen.getByRole("checkbox", { name: "Bring pencils" })).toBeEnabled();
   expect(screen.getByText("pencils").closest("strong")).toBeInTheDocument();
 });
@@ -254,7 +256,7 @@ const noteSeries: Task = {
 
 it.each(["This day only", "Entire series"])("saves an inline recurring Note with %s", scope => {
   const save = vi.fn();
-  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/?date=" + noteDay);
+  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Bring ID" } });
@@ -276,7 +278,7 @@ it.each(["This day only", "Entire series"])("saves an inline recurring Note with
 
 it("returns to the draft after canceling its scope dialog and can save again", () => {
   const save = vi.fn();
-  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/?date=" + noteDay);
+  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Draft" } });
@@ -305,7 +307,7 @@ it("reuses checkbox scope on the card and undoes against the latest task list", 
   const save = vi.fn(), toast = vi.fn();
   const item = { ...noteSeries, description: "- [ ] one\n- [ ] two" };
   const other = { ...noteSeries, id: "other", title: "Other", occurrenceOverrides: {} };
-  const page = (tasks: Task[]) => <MemoryRouter initialEntries={["/?date=" + noteDay]}>
+  const page = (tasks: Task[]) => <MemoryRouter initialEntries={["/day?date=" + noteDay]}>
     <TodayPage tasks={tasks} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page([item, other]));
@@ -330,7 +332,7 @@ it("applies a series checkbox to the displayed day's custom note and restores bo
   const item: Task = { ...noteSeries, description: "- [ ] weekly",
     occurrenceOverrides: { [noteDay]: { title: "Exam", description: "- [ ] custom\nkeep" } } };
   const save = vi.fn(), toast = vi.fn();
-  const page = (tasks: Task[]) => <MemoryRouter initialEntries={["/?date=" + noteDay]}>
+  const page = (tasks: Task[]) => <MemoryRouter initialEntries={["/day?date=" + noteDay]}>
     <TodayPage tasks={tasks} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page([item]));
@@ -346,7 +348,7 @@ it("applies a series checkbox to the displayed day's custom note and restores bo
 
 it("restores editor focus when a click-away scope prompt is canceled", async () => {
   const user = userEvent.setup(), save = vi.fn();
-  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/?date=" + noteDay);
+  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
   await user.dblClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   await user.type(field, " draft");
@@ -359,7 +361,7 @@ it("restores editor focus when a click-away scope prompt is canceled", async () 
 it("keeps the rest of a single occurrence inherited when only its note changes", () => {
   const save = vi.fn();
   const item = { ...noteSeries, occurrenceOverrides: {} };
-  renderWithProviders(<TodayPage tasks={[item]} setTasks={save} />, "/?date=" + noteDay);
+  renderWithProviders(<TodayPage tasks={[item]} setTasks={save} />, "/day?date=" + noteDay);
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Only today" } });
@@ -370,7 +372,7 @@ it("keeps the rest of a single occurrence inherited when only its note changes",
 
 it("closes a pending recurring edit if that occurrence is completed elsewhere", () => {
   const save = vi.fn(), toast = vi.fn();
-  const page = (task: Task) => <MemoryRouter initialEntries={["/?date=" + noteDay]}>
+  const page = (task: Task) => <MemoryRouter initialEntries={["/day?date=" + noteDay]}>
     <TodayPage tasks={[task]} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page(noteSeries));
@@ -388,7 +390,7 @@ it("closes a pending recurring edit if that occurrence is completed elsewhere", 
 it("asks for checkbox scope independently on another card and after leaving the page", async () => {
   const first = { ...noteSeries, description: "- [ ] first" };
   const second = { ...noteSeries, id: "second", description: "- [ ] second" };
-  const mount = () => renderWithProviders(<TodayPage tasks={[first, second]} setTasks={vi.fn()} />, "/?date=" + noteDay);
+  const mount = () => renderWithProviders(<TodayPage tasks={[first, second]} setTasks={vi.fn()} />, "/day?date=" + noteDay);
   const page = mount();
   fireEvent.click(screen.getByRole("checkbox", { name: "first" }));
   fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -402,10 +404,212 @@ it("asks for checkbox scope independently on another card and after leaving the 
 
 it("skips the scope prompt when a recurring note is unchanged", () => {
   const save = vi.fn();
-  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/?date=" + noteDay);
+  renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
   fireEvent.doubleClick(screen.getByText("Base note"));
   act(() => screen.getByRole("textbox").blur());
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(save).not.toHaveBeenCalled();
+});
+
+const dayTask = (id: string, more: Partial<Task> = {}): Task => ({
+  id, title: "Task " + id, type: "ONCE", date: noteDay, beginDate: noteDay, endDate: noteDay,
+  createdAt: "2026-04-01", updatedAt: "2026-04-01", ...more,
+});
+
+function renderDay(initial: Task[], address = "/day?date=" + noteDay) {
+  const store = { tasks: initial, saves: 0 };
+  const toast = vi.fn();
+  let redraw!: (tasks: Task[]) => void;
+  function Host() {
+    const [tasks, setTasks] = useState(initial);
+    redraw = setTasks;
+    return <TodayPage tasks={tasks} getTasks={() => store.tasks} showToast={toast}
+      setTasks={next => { store.saves++; store.tasks = next; setTasks(next); }} />;
+  }
+  render(<MemoryRouter initialEntries={[address]}><Host /></MemoryRouter>);
+  const find = (id: string) => store.tasks.find(task => task.id === id)!;
+  return {
+    store, toast, find,
+    undo: () => act(() => toast.mock.calls.filter(call => call[2]).pop()![2].onAction()),
+    behind: (tasks: Task[]) => { store.tasks = tasks; },
+    arrive: (tasks: Task[]) => act(() => { store.tasks = tasks; redraw(tasks); }),
+  };
+}
+const box = (name: string) => screen.getByRole("checkbox", { name });
+const press = (target: Element) => { fireEvent.mouseDown(target); fireEvent.mouseUp(target); fireEvent.click(target, { detail: 1 }); };
+
+it("ticks and reopens the shown day of a repeating task after moving to another day", () => {
+  const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  fireEvent.click(box("Daily study"));
+  expect(day.find("series").occurrenceOverrides?.[noteDay]?.completedAt).toBeTruthy();
+  expect(day.find("series").completedAt).toBeFalsy();
+  expect(day.toast).toHaveBeenLastCalledWith("Task marked as done", "success", expect.objectContaining({ actionLabel: "Undo", durationMs: 5000 }));
+  fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+  day.undo();
+  expect(day.find("series").occurrenceOverrides?.[noteDay]?.completedAt).toBeFalsy();
+});
+
+it("keeps a later change when a tick is undone", () => {
+  const day = renderDay([dayTask("a")]);
+  fireEvent.click(box("Task a"));
+  day.behind([{ ...day.find("a"), title: "Renamed" }]);
+  day.undo();
+  expect(day.find("a")).toMatchObject({ title: "Renamed", completedAt: null });
+});
+
+it("reports a task that is gone when it is ticked, undone, moved or edited", () => {
+  const day = renderDay([dayTask("a"), dayTask("b")]);
+  fireEvent.click(box("Task b"));
+  day.behind([]);
+  const saves = day.store.saves;
+  day.undo();
+  fireEvent.click(box("Task a"));
+  fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  expect(day.store.saves).toBe(saves);
+  expect(day.toast.mock.calls.slice(-4).map(call => call[0])).toEqual(Array(4).fill("This task was deleted."));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("ignores the second click of a double-click on a card's checkbox", () => {
+  const day = renderDay([dayTask("a"), dayTask("b")]);
+  fireEvent.click(box("Task a"), { detail: 1 });
+  fireEvent.click(box("Task b"), { detail: 2 });
+  expect(day.store.tasks.filter(task => task.completedAt).map(task => task.id)).toEqual(["a"]);
+});
+
+it("moves the focus to the next card, the previous one, then Add Task", () => {
+  renderDay([dayTask("a"), dayTask("b"), dayTask("c")]);
+  box("Task b").focus();
+  fireEvent.click(box("Task b"));
+  expect(box("Task c")).toHaveFocus();
+  fireEvent.click(box("Task c"));
+  expect(box("Task a")).toHaveFocus();
+  fireEvent.click(box("Task a"));
+  expect(screen.getAllByRole("button", { name: "Add Task" })[0]).toHaveFocus();
+});
+
+it("saves an open note and ticks with the first click", () => {
+  const day = renderDay([dayTask("a", { description: "Old note" }), dayTask("b")]);
+  fireEvent.doubleClick(screen.getByText("Old note"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "New note" } });
+  expect(fireEvent.mouseDown(box("Task b"))).toBe(false);
+  press(box("Task b"));
+  expect(day.find("a").description).toBe("New note");
+  expect(day.find("b").completedAt).toBeTruthy();
+});
+
+it("asks which days a repeating note means before anything else happens", () => {
+  const day = renderDay([noteSeries, dayTask("b")]);
+  fireEvent.doubleClick(screen.getByText("Base note"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "New note" } });
+  press(box("Task b"));
+  expect(day.store.saves).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
+  expect(day.find("series").description).toBe("New note");
+  expect(day.find("b").completedAt).toBeFalsy();
+});
+
+it("moves only the schedule of the latest version and keeps its length and times", () => {
+  const long = dayTask("a", { endDate: dayjs(noteDay).add(2, "day").format("YYYY-MM-DD"), startTime: "09:00", endTime: "10:00" });
+  const day = renderDay([long]);
+  day.behind([{ ...long, title: "Renamed elsewhere" }]);
+  fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
+  const next = (days: number) => dayjs(noteDay).add(days, "day").format("YYYY-MM-DD");
+  expect(day.find("a")).toMatchObject({ title: "Renamed elsewhere", date: next(1), beginDate: next(1), endDate: next(3), startTime: "09:00", endTime: "10:00" });
+});
+
+it("keeps ticks that arrived while the editor was open", () => {
+  const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  day.arrive([{ ...noteSeries, occurrenceOverrides: { "2026-04-29": { completedAt: "2026-04-29T10:00:00Z" } } }]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Study more" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const whole = screen.queryByRole("button", { name: "Entire series" });
+  if (whole) fireEvent.click(whole);
+  expect(day.find("series").title).toBe("Study more");
+  expect(day.find("series").occurrenceOverrides?.["2026-04-29"]?.completedAt).toBeTruthy();
+});
+
+it("keeps a change that arrives while a calendar file is read", async () => {
+  const day = renderDay([]);
+  let finish!: (text: string) => void;
+  const file = new File([""], "a.ics", { type: "text/calendar" });
+  Object.defineProperty(file, "text", { value: () => new Promise<string>(resolve => { finish = resolve; }) });
+  fireEvent.change(screen.getByLabelText("Import ICS file"), { target: { files: [file] } });
+  day.behind([dayTask("late")]);
+  await act(async () => finish("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Imported\r\nDTSTART;VALUE=DATE:20260422\r\nEND:VEVENT\r\nEND:VCALENDAR"));
+  expect(day.store.tasks.map(task => task.title)).toEqual(["Task late", "Imported"]);
+});
+
+it("opens with a time that cannot be read and shows it as written", () => {
+  renderDay([dayTask("a", { startTime: "9:00 AM", endTime: "soon" })]);
+  expect(screen.getByText("9:00 AM – soon")).toBeVisible();
+});
+
+it.each([["2026-4-22", "Wednesday, Apr 22"], ["abc", undefined], ["2026-13-45", undefined]])("opens /day?date=%s", (date, title) => {
+  renderDay([], "/day?date=" + date);
+  const today = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" }).format(new Date());
+  expect(screen.getByText(title ?? today)).toBeVisible();
+});
+
+it("has no Done button and no Mark All Done", () => {
+  renderDay([dayTask("a")]);
+  expect(screen.queryByRole("button", { name: /^(done|mark all done)$/i })).toBeNull();
+});
+
+it("ticks an overdue task by keyboard, moves the focus on and undoes it", () => {
+  const today = dayjs().format("YYYY-MM-DD"), past = dayjs().subtract(3, "day").format("YYYY-MM-DD");
+  const on = (date: string) => ({ date, beginDate: date, endDate: date });
+  const day = renderDay([dayTask("late", on(past)), dayTask("now", on(today))], "/day");
+  box("Task late").focus();
+  fireEvent.click(box("Task late"));
+  expect(day.find("late").completedAt).toBeTruthy();
+  expect(box("Task now")).toHaveFocus();
+  day.undo();
+  expect(day.find("late")).toMatchObject({ completedAt: null, ...on(past) });
+  expect(screen.getAllByText("Overdue").length).toBeGreaterThan(0);
+  box("Task now").focus();
+  fireEvent.click(box("Task now"));
+  expect(box("Task late")).toHaveFocus();
+});
+
+it("moves a task from another day to the real today with its length and times", () => {
+  const ahead = (days: number) => dayjs().add(days, "day").format("YYYY-MM-DD");
+  const day = renderDay([dayTask("a", { date: ahead(5), beginDate: ahead(5), endDate: ahead(6), startTime: "09:00", endTime: "10:00" })], "/day?date=" + ahead(5));
+  fireEvent.click(screen.getByRole("button", { name: "To Today" }));
+  expect(day.find("a")).toMatchObject({ date: ahead(0), beginDate: ahead(0), endDate: ahead(1), startTime: "09:00", endTime: "10:00" });
+});
+
+it("deletes one day of the latest series, and reports a task that is already gone", () => {
+  let day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  };
+  const confirm = () => fireEvent.click(within(screen.getAllByRole("dialog").pop()!).getByRole("button", { name: "Delete" }));
+  remove();
+  day.behind([{ ...day.find("series"), title: "Renamed elsewhere" }]);
+  confirm();
+  expect(day.find("series")).toMatchObject({ title: "Renamed elsewhere", occurrenceOverrides: { [noteDay]: { deleted: true } } });
+  cleanup();
+  day = renderDay([noteSeries]);
+  remove();
+  day.behind([]);
+  const saves = day.store.saves;
+  confirm();
+  expect(day.store.saves).toBe(saves);
+  expect(day.toast).toHaveBeenLastCalledWith("This task was deleted.", "info");
+});
+
+it("does not move a task that became a series or already has the new date", () => {
+  const next = dayjs(noteDay).add(1, "day").format("YYYY-MM-DD");
+  const day = renderDay([dayTask("a")]);
+  for (const latest of [{ ...noteSeries, id: "a" }, dayTask("a", { date: next, beginDate: next, endDate: next })]) {
+    day.behind([latest]);
+    fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
+  }
+  expect(day.store.saves).toBe(0);
 });

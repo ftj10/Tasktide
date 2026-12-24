@@ -127,7 +127,7 @@ describe("offline mode behavior", () => {
     });
 
     await waitFor(() => {
-      const nav = screen.getAllByRole("link", { name: "Today" });
+      const nav = screen.getAllByRole("link", { name: "Plan" });
       expect(nav.length).toBeGreaterThan(0);
     });
 
@@ -162,7 +162,7 @@ describe("offline mode behavior", () => {
       }
       return Response.json([...server.values()]);
     }));
-    renderWithProviders(<App />, "/plan");
+    renderWithProviders(<App />, "/");
     const button = (name: string) => screen.getByRole("button", { name });
     fireEvent.click(await screen.findByRole("button", { name: "Details for move" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
@@ -207,7 +207,7 @@ describe("offline mode behavior", () => {
     storageMocks.loadSession.mockImplementation(actual.loadSession);
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
     storageMocks.loadReminders.mockImplementation(actual.loadReminders);
-    renderWithProviders(<App />, "/plan");
+    renderWithProviders(<App />, "/");
     expect(await screen.findByRole("checkbox", { name: "Cached book" })).toBeEnabled();
     expect(screen.getByText("Cached book")).toBeVisible();
   });
@@ -237,9 +237,9 @@ describe("offline mode behavior", () => {
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
     storageMocks.loadReminders.mockImplementation(actual.loadReminders);
 
-    renderWithProviders(<App />, "/?date=2026-05-03");
+    renderWithProviders(<App />, "/day?date=2026-05-03");
     expect(await screen.findByText("Offline cached task")).toBeVisible();
-    expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Another offline task" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -247,10 +247,8 @@ describe("offline mode behavior", () => {
     expect(loadCachedTasks().map(task => task.title).sort()).toEqual(["Another offline task", "Offline cached task"]);
     const added = screen.getByText("Another offline task");
     const card = added.closest<HTMLElement>(".MuiCard-root")!;
-    const done = await within(card).findByRole("button", { name: "Done" });
+    const done = await within(card).findByRole("checkbox", { name: "Another offline task" });
     fireEvent.click(done);
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(loadCachedTasks().find(task => task.title === "Another offline task")?.completedAt).toBeTruthy());
     const old = loadCachedTasks().find(task => task.id === "cached-1")!;
     const server = [old];
@@ -271,7 +269,7 @@ describe("offline mode behavior", () => {
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
     storageMocks.loadReminders.mockImplementation(actual.loadReminders);
     const server: Task[] = ["first", "second", "third"].map(id => ({
-      id, title: id, description: "- [ ] " + id, type: "ONCE", date: "2026-05-03",
+      id, title: "Task " + id, description: "- [ ] " + id, type: "ONCE", date: "2026-05-03",
       createdAt: "2026-05-01", updatedAt: "2026-05-01",
     }));
     saveCachedTasks(server);
@@ -287,7 +285,7 @@ describe("offline mode behavior", () => {
       Object.assign(server.find(row => row.id === task.id)!, task);
       return new Response();
     }));
-    renderWithProviders(<App />, "/?date=2026-05-03");
+    renderWithProviders(<App />, "/day?date=2026-05-03");
     fireEvent.click(await screen.findByRole("checkbox", { name: "first" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "second" }));
     const queueKey = "tasktide_tasks_sync_queue_v1:tom";
@@ -321,7 +319,7 @@ describe("offline mode behavior", () => {
       if (!online) throw new TypeError("offline");
       return Response.json([{ ...task, title: "Remote title", updatedAt: "2100-01-01" }]);
     }));
-    renderWithProviders(<App />, "/?date=2026-05-03");
+    renderWithProviders(<App />, "/day?date=2026-05-03");
     fireEvent.click(await screen.findByRole("checkbox", { name: "One" }));
     await waitFor(() => expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain(task.id));
     online = true;
@@ -346,7 +344,7 @@ describe("offline mode behavior", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     });
 
     expect(localStorage.getItem("tasktide_username")).toBe("tom");

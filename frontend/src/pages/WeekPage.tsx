@@ -116,13 +116,14 @@ export function WeekPage(props: {
           ? ev.start.substring(0, 10)
           : dayjs(ev.start).format("YYYY-MM-DD");
 
-      if (displayTask?.startTime) {
-        const startAt = dayjs(`${dateYmd}T${displayTask.startTime}:00`);
+      const startAt = dayjs(`${dateYmd}T${displayTask?.startTime}:00`);
+      if (displayTask?.startTime && startAt.isValid()) {
         const implicitEndAt = startAt.add(1, "hour");
         const endDateYmd = displayTask.endDate ?? dateYmd;
         const dayEndAt = dayjs(`${endDateYmd}T23:59:00`);
-        const endAt = displayTask.endTime
-          ? dayjs(`${endDateYmd}T${displayTask.endTime}:00`)
+        const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
+        const endAt = displayTask.endTime && givenEndAt.isValid()
+          ? givenEndAt
           : implicitEndAt.isAfter(dayEndAt)
           ? dayEndAt
           : implicitEndAt;
@@ -395,7 +396,7 @@ export function WeekPage(props: {
           });
         }}
         navLinkDayClick={(date) => {
-          navigate(`/?date=${dayjs(date).format("YYYY-MM-DD")}`);
+          navigate(`/day?date=${dayjs(date).format("YYYY-MM-DD")}`);
         }}
         firstDay={1}
         events={events}
@@ -517,7 +518,7 @@ export function WeekPage(props: {
                 variant="text"
                 size="small"
                 startIcon={<HelpOutlineIcon />}
-                onClick={() => navigate("/help?topic=drag-to-add")}
+                onClick={() => navigate("/help?topic=" + (isMobile ? "add-task-week-mobile" : "quick-add-week-browser"))}
                 sx={{ minWidth: "auto", borderRadius: 2 }}
               >
                 {t("help.title")}

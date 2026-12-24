@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
+import { useLocation, useNavigationType } from "react-router-dom";
 import App from "../src/App";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
@@ -66,12 +67,20 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("opens Plan directly without adding a navigation link", async () => {
-    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
-    renderWithProviders(<App />, "/plan");
-    expect(await screen.findByRole("heading", { name: "Plan" })).toBeVisible();
-    expect(document.querySelector('a[href="/plan"]')).toBeNull();
-  });
+  it.each([
+    ["/?date=2026-12-25", "/day?date=2026-12-25", "Friday, Dec 25", "REPLACE"],
+    ["/", "/", "Plan", "POP"],
+    ["/plan", "/", "Plan", "REPLACE"],
+    ["/?date=", "/?date=", "Plan", "POP"],
+  ])("opens %s at the expected address", async (route, address, title, action) => {
+    function Address() {
+      const location = useLocation();
+      return <output>{location.pathname + location.search + " " + useNavigationType()}</output>;
+    }
+    renderWithProviders(<><App /><Address /></>, route);
+    expect(await screen.findByText(title, { exact: false, selector: "h1,h2,h3,h4,h5,h6" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(address + " " + action);
+  }, 15000);
 
   afterEach(() => {
     vi.useRealTimers();
@@ -84,7 +93,7 @@ describe("App behavior", () => {
     const task = { id: "ics-1", title: "Shared", description: "Private to A", type: "ONCE", date: day, createdAt: day, updatedAt: day };
     storageMocks.loadTasks.mockResolvedValue([task]);
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ username: "bob", role: "USER" })));
-    renderWithProviders(<App />, "/plan");
+    renderWithProviders(<App />, "/");
     const box = await screen.findByRole("checkbox", { name: "Shared" });
     if (action === "Undo") fireEvent.click(box);
     else {
@@ -134,7 +143,7 @@ describe("App behavior", () => {
       finishReminders(Response.json([{ id: "r", title: "Private reminder", content: "A" }]));
     });
     expect(actual.loadCachedTasks()).toEqual([]);
-    fireEvent.click(screen.getAllByRole("link", { name: "Today" })[0]);
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     expect(screen.queryByText("Private to A")).toBeNull();
     fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
     await screen.findByRole("heading", { name: "Active Reminders" });
@@ -169,7 +178,7 @@ describe("App behavior", () => {
       fireEvent.click((await screen.findAllByRole("link", { name: "Settings" }))[0]);
       fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
     }
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
     for (const title of ["First", "Second"]) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
@@ -324,14 +333,14 @@ describe("App behavior", () => {
     renderWithProviders(<App />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     });
     await user.click(screen.getAllByRole("link", { name: "Settings" })[0]);
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "中文" }));
 
     await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "今天" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "计划" }).length).toBeGreaterThan(0);
     });
     expect(screen.getByRole("heading", { name: "设置" })).toBeInTheDocument();
   });
@@ -343,10 +352,10 @@ describe("App behavior", () => {
 
     expect(screen.queryByText("What's New")).not.toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: "Quick tour" })).toBeInTheDocument();
-    expect(screen.getByText("Tap here to create your first task for today.")).toBeInTheDocument();
+    expect(screen.getByText("Type a task here and press Enter. It does not need a date.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Your tasks appear here after you save.")).toBeInTheDocument();
+    expect(screen.getByText("Up Next shows today first, then the days that follow. Tick a task when it is done.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Change the app language between English and Chinese.")).toBeInTheDocument();
@@ -354,12 +363,122 @@ describe("App behavior", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Install TaskTide for quicker access from your home screen.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getAllByRole("link", { name: "Calendar" })[0]);
+    await screen.findByText("6 / 7");
+    await user.click(screen.getAllByRole("link", { name: "Help" })[0]);
+    await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 4000 }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Quick tour" })).not.toBeInTheDocument();
     });
     expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
+  }, 15000);
+
+  describe("Calendar navigation", () => {
+    const viewKey = "tasktide_calendar_view_v1";
+    const entries = () => [...screen.getByLabelText("Mobile navigation").querySelectorAll("a")];
+    const calendar = () => entries()[1];
+    const views = () => screen.getByRole("navigation", { name: "Calendar views" });
+    beforeEach(() => localStorage.setItem("tasktide:onboarding:v1.18.4", "done"));
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ["en", ["Plan", "Calendar", "Reminders", "Stats", "Help", "Settings"]],
+      ["zh", ["计划", "日历", "提醒", "统计", "帮助", "设置"]],
+    ])("shows six entries in order in %s", async (language, names) => {
+      await i18n.changeLanguage(language);
+      renderWithProviders(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      expect([...document.querySelectorAll(".mobile-bottom-navigation a")].map(link => link.textContent)).toEqual(names);
+      expect([...document.querySelectorAll("a[id$=-desktop]")].map(link => link.textContent)).toEqual(names);
+    });
+
+    it.each([["/", "Plan"], ["/day", "Calendar"], ["/week", "Calendar"], ["/month", "Calendar"], ["/reminders", "Reminders"]])("marks the entry for %s", async (route, name) => {
+      renderWithProviders(<App />, route);
+      await screen.findByLabelText("Mobile navigation");
+      expect(entries().filter(link => link.getAttribute("aria-current") === "page").map(link => link.textContent)).toEqual([name]);
+      expect([...document.querySelectorAll("a[id$=-desktop][aria-current=page]")].map(link => link.textContent)).toEqual([name]);
+    });
+
+    it.each([[null, "/week"], ["year", "/week"], ["day", "/day"], ["month", "/month"]])("opens Calendar with %s stored", async (stored, href) => {
+      if (stored) localStorage.setItem(viewKey, stored);
+      renderWithProviders(<App />);
+      await screen.findByLabelText("Mobile navigation");
+      expect(calendar()).toHaveAttribute("href", href);
+    });
+
+    it("remembers the last view and keeps the day when switching", async () => {
+      renderWithProviders(<App />, "/day?date=2026-02-10");
+      await screen.findByText("Tuesday, Feb 10");
+      expect(calendar()).toHaveAttribute("href", "/day");
+      fireEvent.click(within(views()).getByRole("link", { name: "Month" }));
+      expect(await screen.findByText(/February 2026/)).toBeVisible();
+      expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
+      fireEvent.click(entries()[0]);
+      expect(localStorage.getItem(viewKey)).toBe("month");
+      expect(calendar()).toHaveAttribute("href", "/month");
+      expect(screen.queryByRole("navigation", { name: "Calendar views" })).toBeNull();
+    });
+
+    it("opens Week when the browser refuses to store the view", async () => {
+      const read = Storage.prototype.getItem, write = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+        if (key === viewKey) throw new Error("blocked");
+        return read.call(this, key);
+      });
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+        if (key === viewKey) throw new Error("blocked");
+        write.call(this, key, value);
+      });
+      renderWithProviders(<App />, "/month");
+      fireEvent.click((await screen.findAllByRole("link", { name: "Plan" }))[0]);
+      expect(calendar()).toHaveAttribute("href", "/week");
+    });
+  });
+
+  it.each([
+    [1024, false, "day", "en"], [1024, true, "week", "zh"], [390, false, "month", "en"], [390, true, "week", "zh"],
+  ] as const)("points the tour at visible targets at %i px, with tasks: %s, through %s, in %s", async (width, withTasks, view, language) => {
+    await i18n.changeLanguage(language);
+    setScreenWidth(width);
+    localStorage.setItem("tasktide_calendar_view_v1", view);
+    const phone = width < 768;
+    const device = phone ? "mobile" : "desktop";
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.closest(phone ? "[id$=-desktop]" : ".mobile-bottom-navigation") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
+    });
+    const seen: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.id || this.getAttribute("data-onboarding")!); };
+    const day = dayjs().format("YYYY-MM-DD");
+    if (withTasks) storageMocks.loadTasks.mockResolvedValue([{ id: "a", title: "Item", type: "ONCE", date: day, createdAt: day, updatedAt: day }]);
+    try {
+      renderWithProviders(<App />);
+      const target = (id: string) => waitFor(() => expect(seen[seen.length - 1]).toBe(id));
+      const next = () => fireEvent.click(screen.getByRole("button", { name: language === "zh" ? "下一步" : "Next" }));
+      for (const id of ["plan-capture", "heading-next", "nav-settings-" + device, "nav-settings-" + device]) { await target(id); next(); }
+      await target("nav-calendar-" + device);
+      fireEvent.click(document.getElementById("nav-calendar-" + device)!);
+      await target("nav-help-" + device);
+      fireEvent.click(document.getElementById("nav-help-" + device)!);
+      await screen.findByText("7 / 7", {}, { timeout: 4000 });
+      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).not.toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: language === "zh" ? "完成" : "Done" }));
+      expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.restoreAllMocks();
+      setScreenWidth(1024);
+    }
+  }, 15000);
+
+  it("starts the tour once Plan opens when another page was opened first", async () => {
+    renderWithProviders(<App />, "/settings");
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
+    fireEvent.click(document.getElementById("nav-plan-mobile")!);
+    expect(await screen.findByText("1 / 7")).toBeVisible();
   });
 
   it("does not auto-open release notes for first-time users", async () => {
@@ -372,13 +491,13 @@ describe("App behavior", () => {
   it("renders mobile bottom navigation on small screens", async () => {
     setScreenWidth(390);
 
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
 
     await waitFor(() => {
       expect(screen.getByLabelText("Mobile navigation")).toBeInTheDocument();
     });
 
-    expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
   });
 
   it("keeps mobile bottom navigation above overlapping page content", async () => {
@@ -396,7 +515,7 @@ describe("App behavior", () => {
     const user = userEvent.setup();
     setScreenWidth(390);
 
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
 
     await waitFor(() => {
       expect(screen.getByLabelText("Mobile navigation")).toBeInTheDocument();
@@ -421,7 +540,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValueOnce([task])
       .mockResolvedValueOnce([{ ...task, title: "Remote title" }])
       .mockResolvedValueOnce([{ ...task, title: "Latest title" }]);
-    renderWithProviders(<App />, "/?date=2026-12-23");
+    renderWithProviders(<App />, "/day?date=2026-12-23");
     fireEvent.doubleClick(await screen.findByText("First title"));
     const note = screen.getByRole("textbox", { name: "Note" });
     fireEvent.change(note, { target: { value: "My draft" } });
@@ -444,7 +563,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValueOnce([])
       .mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }))
       .mockImplementation(async () => storageMocks.createTask.mock.calls.map(([task]) => task));
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
     async function add(title: string) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
@@ -466,7 +585,7 @@ describe("App behavior", () => {
   it.each(["en", "zh"])("restores saved tasks and shows one refusal in %s", async (language) => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     storageMocks.createTask.mockResolvedValue(1);
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Refused task" } });
     const submit = screen.getByRole("button", { name: "Add" });
@@ -481,7 +600,7 @@ describe("App behavior", () => {
   it("keeps a new task visible when storage accepts it for offline sync", async () => {
     const user = userEvent.setup();
 
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, "/day");
 
     await waitFor(() => {
       expect(screen.getAllByRole("button", { name: "Add Task" }).length).toBeGreaterThan(0);
@@ -563,7 +682,7 @@ describe("App behavior", () => {
 
     renderWithProviders(<App />);
     await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     });
 
     expect(requestPermission).not.toHaveBeenCalled();

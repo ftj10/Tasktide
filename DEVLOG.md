@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Plan as home page, Calendar, Day checkbox
+Update Date: 2026-12-23
+
+- `App.tsx`: `/` shows Plan and `/day` shows `TodayPage`. `/plan` and `/?date=` redirect and replace the history entry, so old links and bookmarks still work. Plan and Day are loaded with the app and open offline.
+- Navigation has six entries. Calendar opens the last of Day, Week and Month used on the device (`tasktide_calendar_view_v1`), Week when nothing valid is stored or storage is blocked. The view switch is rendered outside `ChunkErrorBoundary`, so Day stays reachable when Week was never downloaded. It passes the current query string on, so Month opens on the month of the day shown.
+- `TodayPage.tsx`: a checkbox on each card replaces Done, its question and Mark All Done (`ConfirmDoneDialog`, `ConfirmAllDoneDialog` removed). It ticks the day shown and keeps that day for Undo. Ticking, moving, editing, deleting and importing read the live task collection. Moving reuses `moveTask` from `app/plan.ts` and changes only the schedule.
+- `useTaskNotes.ts` returns `noteEvents`, the note handling that Plan had, for both pages: a press on a control keeps the note focused, and the note is saved on mouseup before the click.
+- `formatTaskTime` in `app/date.ts` shows a time that cannot be read as written, on Day and Plan. Before, such a time stopped Day from opening. Week shows such a task as an all-day task on each of its days, and uses one hour when only the end cannot be read. The editor compares start and end only when both can be read, so such a task can be saved.
+- `MonthPage.tsx` uses the date in the address only as its first month. Before, every month change was reset to it, which the new switch would have made common.
+- The tour points at Plan's capture field and the Up Next heading, which exist without tasks, and then at Calendar. The storage key is unchanged, so existing users do not see it again. If another page is opened first, the tour waits for Plan. `OnboardingTooltip.tsx` keeps looking for a target that loads slowly; before, it gave up after about half a second and the tour could not be finished. Its highlight stays inside the screen.
+- The Help Center is rewritten around Plan in both languages, with three new walkthroughs and three new questions. Week's help button pointed at a topic that did not exist; it now opens the desktop or phone walkthrough.
+- Known limit: the three new walkthroughs have no GIF yet.
+
 ## Unreleased (planned for 2.16.0): Plan page, adding and moving
 Update Date: 2026-12-23
 

@@ -172,7 +172,7 @@ export function toCalendarEventsForRange(
       title: occurrence.title,
       start: occurrence.beginDate,
       end:
-        occurrence.startTime || endDate === occurrence.beginDate
+        endDate === occurrence.beginDate
           ? undefined
           : endDay.add(1, "day").format("YYYY-MM-DD"),
       allDay: true,

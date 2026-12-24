@@ -370,3 +370,14 @@ it("normalizes a loose default day when creating a task", () => {
   const dates = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')];
   expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01"]);
 });
+
+it.each([["9:00 AM", "10:00 AM"], ["09:00 AM", "01:00 PM"]])("saves a task whose times %s and %s cannot be read, and keeps them as written", async (startTime, endTime) => {
+  await i18n.changeLanguage("en");
+  const onSave = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={onSave} task={{
+    id: "a", title: "Old", type: "ONCE", date: "2026-04-20", beginDate: "2026-04-20", endDate: "2026-04-20",
+    startTime, endTime, createdAt: "2026-04-20", updatedAt: "2026-04-20" }} />);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onSave.mock.lastCall?.[0]).toMatchObject({ title: "New", startTime, endTime });
+});

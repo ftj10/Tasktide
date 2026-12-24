@@ -61,6 +61,11 @@ const resources = {
         details: "Details for {{title}}",
       },
       nav: {
+        calendar: "Calendar",
+        calendarViews: "Calendar views",
+        dayShort: "Day",
+        weekShort: "Week",
+        monthShort: "Month",
         reminders: "Reminders",
         today: "Today",
         week: "Week",
@@ -228,7 +233,6 @@ const resources = {
         importSuccessWithSkipped: "Imported {{count}} tasks from {{name}} and skipped {{skipped}} unsupported entries.",
         importEmpty: "No importable events were found in {{name}}.",
         importError: "We couldn't import {{name}}.",
-        markAllDone: "Mark All Done",
         activeCount: "Active {{count}}",
         completedCount: "Completed {{count}}",
         productivityTitle: "Productivity Stats",
@@ -322,7 +326,6 @@ const resources = {
         taskUpdated: "Task updated",
         taskDeleted: "Task deleted",
         taskDone: "Task marked as done",
-        allTasksDone: "All tasks marked as done",
         reminderCreated: "Reminder created",
         reminderUpdated: "Reminder updated",
         reminderDone: "Reminder completed",
@@ -351,29 +354,32 @@ const resources = {
         submitSuccess: "Your question has been saved.",
         submitError: "We couldn't post your question. Your draft is still here.",
         walkthroughs: {
+          "quick-capture": { title: "Add a task on Plan", text: "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name." },
+          "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there." },
+          "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
             question: "Style a note",
             title: "Style a note",
-            text: "What it does:\nMake key details stand out on a card.\n\nHow to use:\n1. Open Modify on a task or reminder.\n2. Type **Bring ID** in the note and start a new line with - [ ] Pack a pencil.\n3. Save to see the bold text and checkbox.",
+            text: "What it does:\nMake key details stand out on a card.\n\nHow to use:\n1. Open Modify on a task or reminder card, or Edit on Plan.\n2. Type **Bring ID** in the note and start a new line with - [ ] Pack a pencil.\n3. Save to see the bold text and checkbox.",
           },
           editNoteInPlace: {
             question: "Edit a note in place",
             title: "Edit a note in place",
-            text: "What it does:\nChange a note while reviewing your day.\n\nHow to use:\n1. Double-click the note on a Today or Reminders card.\n2. Edit the text, including any style markers.\n3. Click elsewhere on the page to save or press Esc to cancel. Switching windows keeps your draft open. For a repeating task, choose This day only or Entire series.",
+            text: "What it does:\nChange a note while reviewing your day.\n\nHow to use:\n1. Double-click the note on a Day or Reminders card, or in the details of a task on Plan.\n2. Edit the text, including any style markers.\n3. Click elsewhere on the page to save or press Esc to cancel. Switching windows keeps your draft open. For a repeating task, choose This day only or Entire series.",
           },
           title: "Quick Walkthroughs",
           open: "Open",
           mediaPlaceholderTitle: "GIF placeholder",
           mediaPlaceholderBody: "Add your walkthrough GIF at this path to replace the placeholder.",
           addTaskBrowser: {
-            question: "Add a task from Today on desktop",
-            title: "how to add task in todaypage in browser.gif",
-            text: "1. Open Today from the left sidebar.\n2. Click Add Task.\n3. Enter a task name.\n4. Set the date, start time, and end time if needed.\n5. Click Save."
+            question: "Add a task from Day on desktop",
+            title: "Add a task from Day on desktop",
+            text: "1. Open Calendar and choose Day.\n2. Click Add Task.\n3. Enter a task name.\n4. Set the date, start time, and end time if needed.\n5. Click Add."
           },
           quickAddWeekBrowser: {
             question: "Quick-add a task in Week on desktop",
             title: "how to quickly add task in weekpage browser.gif",
-            text: "1. Open Week from the left sidebar.\n2. Click any empty time slot on the day you want.\n3. Enter the task name in the form that appears.\n4. Adjust the time or date if needed.\n5. Click Save."
+            text: "1. Open Calendar and choose Week.\n2. Click an empty space under the day you want.\n3. Click Add Task. The form opens with that day filled in.\n4. Enter the task name, and a start and end time if needed.\n5. Click Add."
           },
           copyReminder: {
             question: "How do I copy a reminder?",
@@ -383,12 +389,12 @@ const resources = {
           mobileBottomNavigation: {
             question: "Move around TaskTide on mobile",
             title: "how to use mobile bottom navigation.gif",
-            text: "What it does:\nThe bottom navigation keeps Reminders, Today, Week, Month, Stats, and Help visible across the bottom of your phone screen.\n\nHow to use:\n1. Tap a tab to open that section.\n2. Use the top bar for language, syllabus import, install help, and logout.\n3. Scroll normally; the bottom navigation stays available above the safe area."
+            text: "What it does:\nThe bar at the bottom opens every main page: Plan, Calendar, Reminders, Stats, Help and Settings.\n\nHow to use:\n1. Tap a name to open that page.\n2. In Calendar, use Day, Week and Month at the top to switch views.\n3. Open Settings to switch language, install TaskTide or log out."
           },
           addTaskWeekMobile: {
             question: "Add a task in Week on mobile",
             title: "how to add task in weekpage in mobile.gif",
-            text: "1. Open Week from the bottom navigation.\n2. Press and hold the time slot you want on the target day.\n3. Enter the task name in the form that appears.\n4. Adjust the time or date if needed.\n5. Tap Save."
+            text: "1. Open Calendar and choose Week.\n2. Press and hold the time slot you want on the target day.\n3. Enter the task name in the form that appears.\n4. Adjust the time or date if needed.\n5. Tap Add."
           },
           taskMap: {
             question: "Open the map from a task",
@@ -398,7 +404,7 @@ const resources = {
           openWebAppPc: {
             question: "Open the planner as a desktop web app",
             title: "how to open a web app in pc.gif",
-            text: "Chrome or Edge:\n1. Click Install app in the left sidebar.\n2. When the browser prompt appears, click Install.\n3. TaskTide opens as a standalone window and appears in your taskbar or Start menu.\n\nOther browsers:\n1. Open the browser menu (⋮ or ≡ at the top right).\n2. Look for Install TaskTide or Add to apps.\n3. Click it and confirm."
+            text: "Chrome or Edge:\n1. Open Settings and click Install App.\n2. When the browser prompt appears, click Install.\n3. TaskTide opens as a standalone window and appears in your taskbar or Start menu.\n\nOther browsers:\n1. Open the browser menu (⋮ or ≡ at the top right).\n2. Look for Install TaskTide or Add to apps.\n3. Click it and confirm."
           },
           resetNotificationsPc: {
             question: "Enable or reset Task Notifications",
@@ -408,7 +414,7 @@ const resources = {
           exportIcs: {
             question: "Export tasks as a calendar file (.ics)",
             title: "how to export tasks as ics calendar file.gif",
-            text: "1. Open Today.\n2. Click Export ICS near the bottom of the page.\n3. Choose which tasks to include: all tasks, incomplete tasks only, or a specific date range.\n4. Click Download .ics.\n5. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports ICS files."
+            text: "1. Open Settings.\n2. Click Export ICS.\n3. Choose which tasks to include: all tasks, incomplete tasks only, or a specific date range.\n4. Click Download .ics.\n5. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports ICS files."
           },
           accountSettings: {
             question: "Manage account settings",
@@ -433,7 +439,7 @@ const resources = {
           settingsImportExport: {
             question: "Export or import tasks from Settings",
             title: "settings import export.gif",
-            text: "What it does:\nSettings keeps calendar import and export tools in one place.\n\nHow to use:\n1. Open Settings.\n2. Use Import ICS for calendar files.\n3. Use Export ICS to download tasks for a calendar app.\n4. To import a course syllabus, tap Import Syllabus (AI) on the main task view."
+            text: "What it does:\nSettings keeps calendar import and export tools in one place.\n\nHow to use:\n1. Open Settings.\n2. Use Import ICS for calendar files.\n3. Use Export ICS to download tasks for a calendar app.\n4. Use Import Syllabus to turn a course outline into tasks."
           },
           forgotPasswordFlow: {
             question: "Forgot password flow",
@@ -443,12 +449,12 @@ const resources = {
           syllabusAutoClarify: {
             question: "Import a syllabus with AI clarifications",
             title: "how to import syllabus with clarifications.gif",
-            text: "What it does:\nAutomatic syllabus import checks whether any dates, section details, or repeating schedules are unclear before creating tasks.\n\nHow to use:\n1. Tap Import Syllabus (AI) on the main task view and add your syllabus text or file.\n2. Choose Analyze with Claude.\n3. Answer any optional preference questions, then click Next.\n4. Review the text and click Send to Claude.\n5. If questions appear, answer any that you can or leave the answer box blank to skip.\n6. Click Analyze, then review and add the suggested tasks."
+            text: "What it does:\nAutomatic syllabus import checks whether any dates, section details, or repeating schedules are unclear before creating tasks.\n\nHow to use:\n1. Open Calendar, choose Day, tap Import Syllabus and add your syllabus text or file.\n2. Choose Analyze with Claude.\n3. Answer any optional preference questions, then click Next.\n4. Review the text and click Send to Claude.\n5. If questions appear, answer any that you can or leave the answer box blank to skip.\n6. Click Analyze, then review and add the suggested tasks."
           },
           syllabusManual: {
             question: "Import a syllabus using your own AI",
             title: "how to import syllabus manually.gif",
-            text: "1. Tap Import Syllabus (AI) on the main task view.\n2. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next.\n3. Choose Copy prompt to my AI.\n4. Optionally choose study days, prep days, skipped item types, or extra notes.\n5. Click Next to see the generated prompt — copy it with the Copy Prompt button.\n6. Paste the prompt into any AI (ChatGPT, Claude, etc.) and copy the JSON it returns. The prompt asks for a short useful description on every task.\n7. Paste that JSON into the wizard and click Import Tasks.\n8. Review the extracted tasks, edit descriptions if needed, remove anything you do not want, then click to add them to your planner."
+            text: "1. Open Calendar, choose Day and tap Import Syllabus.\n2. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next.\n3. Choose Copy prompt to my AI.\n4. Optionally choose study days, prep days, skipped item types, or extra notes.\n5. Click Next to see the generated prompt — copy it with the Copy Prompt button.\n6. Paste the prompt into any AI (ChatGPT, Claude, etc.) and copy the JSON it returns. The prompt asks for a short useful description on every task.\n7. Paste that JSON into the wizard and click Import Tasks.\n8. Review the extracted tasks, edit descriptions if needed, remove anything you do not want, then click to add them to your planner."
           }
         },
         taskNotifications: {
@@ -468,19 +474,22 @@ const resources = {
         },
         guides: {
           title: "How To Use This Website",
-          step0: "TaskTide is for planning a week of work from start to finish. Create a clean account, add what you need to do, arrange it by day or time, then mark work complete as your week moves forward.",
-          step1: "If you want to plan today, start on Today. Add tasks and use the list as your daily work plan. Style key details in notes and titles, and double-click a Today or Reminders card on desktop to edit its note. To import calendar events, open Settings and use Import ICS.",
-          step2: "When you need to organize the whole week, open Week. Place tasks into time slots, compare busy days, and adjust your plan before the work happens.",
-          step3: "Use Month when you want to scan a larger schedule, choose a future date, or jump back into Today for a specific day.",
-          step4: "Use Reminders for notes that are not tied to one schedule slot but should stay easy to find until you complete them. When you mark a reminder done, TaskTide confirms that it was completed. Use the copy button beside Modify to paste the title and note into a message.",
-          step5Desktop: "On desktop, use the left sidebar to move between Reminders, Today, Week, Month, Stats, Help, and Settings.",
-          step5Mobile: "On mobile, use the bottom navigation to move between Reminders, Today, Week, Month, Stats, and Help. The tabs stay visible at the bottom of the screen, fit across the phone width, and leave room for the device safe area.",
-          step6Desktop: "Open Settings when you want to switch language, install TaskTide, import or export tasks, change your password, switch accounts, or add an email for optional notifications. If you want browser task alerts, open Help and choose Enable Task Notifications.",
-          step6Mobile: "Open Settings when you want to switch language, install TaskTide, import or export tasks, change your password, switch accounts, or add an email for optional notifications. Then open Help and choose Enable Task Notifications if you want browser task alerts.",
-          step7Desktop: "If your connection drops, keep editing tasks normally. TaskTide will merge repeated offline edits and sync them when the server is available again. If a page has not loaded on this device yet, TaskTide shows a clear offline message instead of a blank screen. Heavier areas such as Week, Month, Help, and Updates load when you open them, so the first screen can start sooner. Use Updates to see what changed recently, and use Help when you need the full workflow explained again.",
-          step7Mobile: "If your connection drops, keep editing tasks normally. TaskTide will merge repeated offline edits and sync them when the server is available again. If a page has not loaded on this device yet, TaskTide shows a clear offline message instead of a blank screen. Heavier areas such as Week, Month, Help, and Updates load when you open them, so the first screen can start sooner. Use Updates to see what changed recently, and use Help when you need the full workflow explained again."
+          step0: "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first.",
+          step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there.",
+          step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to.",
+          step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day.",
+          step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
+          step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
+          step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
+          step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get task notifications, open Help and choose Enable Task Notifications.",
+          step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get task notifications, open Help and choose Enable Task Notifications.",
+          step7Desktop: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
+          step7Mobile: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
         },
         faq: {
+          "whereDay": { question: "Where did Today go?", answer: "Plan is now the home page, and Up Next starts with today's tasks. The old Today page is now called Day. To open it, choose Calendar, then Day. Calendar opens the view you used last on this device." },
+          "whyMove": { question: "Why did an item move by itself?", answer: "Tasks with a date move closer by themselves as time passes. A task in On the Horizon moves to Up Next when it is six days away. A task without a date stays where you put it." },
+          "oldTasks": { question: "Where are my very old tasks?", answer: "One-time tasks more than 30 days overdue are under Old unfinished, near the bottom of Up Next on Plan. You can tick, move or delete them one by one. Clear all deletes all of them. It asks first, but it cannot be undone." },
           noteStyles: {
             question: "What text styles can I use in notes and titles?",
             answer: "In titles and notes, try **bold**, *italic*, ~~strike~~ or :red[text]. Replace red with orange, green, blue, purple or gray. Keep both markers together on one line: a style must start and end on the same line.\nIn notes only, use [course site](https://example.org) or a bare https://example.org link. Start a line with - Read or * Read for a bullet, or - [ ] Pack ID for a checkbox. Ticking it removes the line. Choose Undo within five seconds to bring it back.\nIn the desktop card editor, select text and press Ctrl+B or Cmd+B for bold, Ctrl+I or Cmd+I for italic. Other formatting appears exactly as typed.",
@@ -491,7 +500,7 @@ const resources = {
           },
           notePhone: {
             question: "Why can't I double-click to edit on my phone?",
-            answer: "Tap Modify to edit a note on a touchscreen. Double-click editing is available with a desktop mouse or trackpad.",
+            answer: "Tap Modify on a card, or Edit on Plan, to change a note on a touchscreen. Double-click editing is available with a desktop mouse or trackpad.",
           },
           noteRemoved: {
             question: "Where did my checklist item go?",
@@ -504,7 +513,7 @@ const resources = {
           },
           q2: {
             question: "How do reminders differ from tasks?",
-            answer: "Tasks are planned by date. Reminders are simple notes that stay visible until you mark them done. Completing a reminder removes it from the active list and shows a completion message."
+            answer: "Tasks can have a date, a time and repeats, and appear on Plan and in Calendar. Reminders are simple notes that stay visible until you mark them done. Completing a reminder removes it from the active list and shows a completion message."
           },
           copyReminder: {
             question: "What does the copy button on a reminder copy?",
@@ -520,7 +529,7 @@ const resources = {
           },
           q5: {
             question: "How does clicking in Week view work?",
-            answer: "You can jump to a date, pick a time slot, and create a task from Week. On mobile, press and hold the time range you want."
+            answer: "Click a date at the top to open that day. On a computer, click an empty space under a day and then Add Task to add a task there. On a phone, press and hold the time range you want."
           },
           q6: {
             question: "How does the layout change on mobile devices?",
@@ -564,15 +573,15 @@ const resources = {
           },
           q17: {
             question: "How do I restart or skip the app tour?",
-            answer: "The tour runs once for new users. To skip it mid-tour, tap Skip in the tour tooltip. The tour will not appear again on that browser. Two steps—opening Week view and opening Help Center—require you to tap the real button rather than clicking Next, so you discover each section by doing."
+            answer: "The tour runs once for new users on each browser. Choose Skip to end it. Two steps, Calendar and Help, ask you to open the real page instead of choosing Next. After you finish or skip the tour, it does not appear again on that browser."
           },
           q11: {
             question: "What does the ICS importer support?",
-            answer: "Import ICS on Today to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules."
+            answer: "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules."
           },
           q18: {
             question: "How do I export my tasks to a calendar app?",
-            answer: "On Today, click Export ICS. Choose whether to include all tasks, incomplete tasks only, or tasks within a date range, then click Download .ics. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports the ICS format."
+            answer: "In Settings, click Export ICS. Choose whether to include all tasks, incomplete tasks only, or tasks within a date range, then click Download .ics. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports the ICS format."
           },
           q19: {
             question: "What does the Stats page show?",
@@ -580,7 +589,7 @@ const resources = {
           },
           q20: {
             question: "How does syllabus import work?",
-            answer: "Click Import Syllabus in the sidebar. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next. Choose how to generate tasks: pick Copy prompt to my AI to get a ready-made prompt you paste into any AI — nothing ever leaves your browser — or pick Analyze with Claude to send your text to Claude directly (a consent screen shows exactly what will be sent before anything is submitted). The AI is asked to include a short useful description for each task and to look for exams, assignments, readings, prep work, and recurring course obligations. If automatic analysis is unavailable, use the manual prompt path with your preferred AI. After the AI produces a JSON list, paste it back and the wizard validates each item, showing specific errors if anything is wrong. Review every extracted task, edit descriptions if needed, remove anything you do not want, then click Import to add them to your planner. If you close the browser mid-import, the wizard saves your progress for 24 hours so you can pick up where you left off."
+            answer: "In Calendar, choose Day and click Import Syllabus. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next. Choose how to generate tasks: pick Copy prompt to my AI to get a ready-made prompt you paste into any AI — nothing ever leaves your browser — or pick Analyze with Claude to send your text to Claude directly (a consent screen shows exactly what will be sent before anything is submitted). The AI is asked to include a short useful description for each task and to look for exams, assignments, readings, prep work, and recurring course obligations. If automatic analysis is unavailable, use the manual prompt path with your preferred AI. After the AI produces a JSON list, paste it back and the wizard validates each item, showing specific errors if anything is wrong. Review every extracted task, edit descriptions if needed, remove anything you do not want, then click Import to add them to your planner. If you close the browser mid-import, the wizard saves your progress for 24 hours so you can pick up where you left off."
           },
           q21: {
             question: "Where can I see what changed recently?",
@@ -612,7 +621,7 @@ const resources = {
           },
           q28: {
             question: "What are overdue tasks and where do they appear?",
-            answer: "An unfinished one-time task becomes overdue the day after its last scheduled day. For example, a task scheduled Monday through Wednesday becomes overdue on Thursday. It appears at the top of Today with an Overdue label until you complete or delete it."
+            answer: "An unfinished one-time task becomes overdue the day after its last scheduled day. For example, a task scheduled Monday through Wednesday becomes overdue on Thursday. It appears under Overdue on Plan, which you can fold, and at the top of today's page in Day until you finish, move or delete it. After 30 days, Plan shows it under Old unfinished instead."
           },
           q29: {
             question: "Does TaskTide automatically delete old tasks?",
@@ -636,12 +645,9 @@ const resources = {
         }
       },
       dialog: {
-        doneMessage: "Mark \"{{title}}\" as done?",
         deleteMessage: "Delete \"{{title}}\"?",
         deleteSyllabusHint: "This task was imported from a syllabus.",
         deleteSyllabusAction: "Delete all {{count}} syllabus tasks",
-        allDoneMessage: "Mark all tasks for this day as done?",
-        allDoneAction: "All done",
         addTaskTitle: "Add task",
         editTaskTitle: "Edit task",
         taskName: "Task name",
@@ -847,11 +853,11 @@ const resources = {
         steps: {
           addTask: {
             title: "Add a task",
-            text: "Tap here to create your first task for today."
+            text: "Type a task here and press Enter. It does not need a date."
           },
           taskList: {
             title: "Your tasks",
-            text: "Your tasks appear here after you save."
+            text: "Up Next shows today first, then the days that follow. Tick a task when it is done."
           },
           languageSwitch: {
             title: "Switch language",
@@ -861,9 +867,9 @@ const resources = {
             title: "Download app",
             text: "Install TaskTide for quicker access from your home screen."
           },
-          openWeek: {
-            title: "Open Week view",
-            text: "Tap Week to see and plan your tasks across the week."
+          openCalendar: {
+            title: "Open Calendar",
+            text: "Tap Calendar to see your tasks by day, week or month."
           },
           openHelp: {
             title: "Open Help Center",
@@ -931,6 +937,11 @@ const resources = {
         details: "{{title}}的详情",
       },
       nav: {
+        calendar: "日历",
+        calendarViews: "日历视图",
+        dayShort: "日",
+        weekShort: "周",
+        monthShort: "月",
         reminders: "提醒",
         today: "今天",
         week: "周视图",
@@ -1098,7 +1109,6 @@ const resources = {
         importSuccessWithSkipped: "已从 {{name}} 导入 {{count}} 个任务，并跳过 {{skipped}} 个暂不支持的条目。",
         importEmpty: "{{name}} 中没有可导入的事件。",
         importError: "无法导入 {{name}}。",
-        markAllDone: "全部完成",
         activeCount: "进行中 {{count}}",
         completedCount: "已完成 {{count}}",
         productivityTitle: "效率统计",
@@ -1192,7 +1202,6 @@ const resources = {
         taskUpdated: "任务已更新",
         taskDeleted: "任务已删除",
         taskDone: "任务已完成",
-        allTasksDone: "所有任务已完成",
         reminderCreated: "提醒已创建",
         reminderUpdated: "提醒已更新",
         reminderDone: "提醒已完成",
@@ -1221,29 +1230,32 @@ const resources = {
         submitSuccess: "你的问题已保存。",
         submitError: "问题发布失败，草稿会保留在输入框中。",
         walkthroughs: {
+          "quick-capture": { title: "在计划中添加任务", text: "功能说明：\n几秒钟就能记下一项任务。\n\n使用方法：\n1. 打开「计划」。\n2. 需要日期时，先选「今天」「明天」「下周」或「选择日期」。\n3. 在顶部的输入框输入任务，按回车或点「添加」。\n4. 想直接加到某个部分，请用该部分名称旁的 +。" },
+          "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。" },
+          "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
             question: "设置备注样式",
             title: "设置备注样式",
-            text: "功能说明：\n在卡片上突出备注中的重点。\n\n使用方法：\n1. 在任务或提醒上点「修改」。\n2. 在备注中输入 **带证件**，另起一行输入 - [ ] 带铅笔。\n3. 保存即可看到粗体文字和复选框。",
+            text: "功能说明：\n在卡片上突出备注中的重点。\n\n使用方法：\n1. 在任务或提醒卡片上点「修改」，在「计划」中点「编辑」。\n2. 在备注中输入 **带证件**，另起一行输入 - [ ] 带铅笔。\n3. 保存即可看到粗体文字和复选框。",
           },
           editNoteInPlace: {
             question: "在卡片上编辑备注",
             title: "在卡片上编辑备注",
-            text: "功能说明：\n查看当天安排时可直接修改备注。\n\n使用方法：\n1. 在今日或提醒卡片上双击备注。\n2. 修改文字和样式标记。\n3. 点击页面上的其他位置保存，或按 Esc 取消。切换窗口会保留正在编辑的内容。重复任务可选择「只改这一天」或「整个系列」。",
+            text: "功能说明：\n查看当天安排时可直接修改备注。\n\n使用方法：\n1. 双击日视图或提醒卡片上的备注，也可以双击「计划」中任务详情里的备注。\n2. 修改文字和样式标记。\n3. 点击页面上的其他位置保存，或按 Esc 取消。切换窗口会保留正在编辑的内容。重复任务可选择「只改这一天」或「整个系列」。",
           },
           title: "快捷演示",
           open: "打开",
           mediaPlaceholderTitle: "GIF 占位区域",
           mediaPlaceholderBody: "把你的演示 GIF 放到这个路径后，就会替换当前占位区域。",
           addTaskBrowser: {
-            question: "在桌面端从 Today 添加任务",
-            title: "how to add task in todaypage in browser.gif",
-            text: "1. 从左侧边栏打开 Today。\n2. 点击 Add Task。\n3. 输入任务名称。\n4. 按需设置日期、开始时间和结束时间。\n5. 点击 Save。"
+            question: "在电脑上从日视图添加任务",
+            title: "在电脑上从日视图添加任务",
+            text: "1. 打开「日历」，选择「日」。\n2. 点击「添加任务」。\n3. 输入任务名称。\n4. 按需设置日期、开始时间和结束时间。\n5. 点击「添加」。"
           },
           quickAddWeekBrowser: {
-            question: "在桌面端的 Week 快速添加任务",
+            question: "在电脑上从周视图快速添加任务",
             title: "how to quickly add task in weekpage browser.gif",
-            text: "1. 从左侧边栏打开 Week。\n2. 点击想要日期下方的任意空白时间格。\n3. 在弹出的表单中输入任务名称。\n4. 按需调整时间或日期。\n5. 点击 Save。"
+            text: "1. 打开「日历」，选择「周」。\n2. 点击想要日期下方的空白处。\n3. 点击「添加任务」。打开的表单会自动填入那一天。\n4. 输入任务名称，按需填写开始和结束时间。\n5. 点击「添加」。"
           },
           copyReminder: {
             question: "如何复制提醒？",
@@ -1253,32 +1265,32 @@ const resources = {
           mobileBottomNavigation: {
             question: "在手机端切换 TaskTide 页面",
             title: "how to use mobile bottom navigation.gif",
-            text: "功能说明：\n底部导航会把 Reminders、Today、Week、Month、Stats 和 Help 固定在手机屏幕底部，并保持可见。\n\n使用方法：\n1. 点击任一标签打开对应页面。\n2. 使用顶部栏切换语言、导入课程大纲、查看安装帮助或退出登录。\n3. 正常滚动页面；底部导航会留在安全区域上方。"
+            text: "功能说明：\n底部的导航栏可以打开所有主要页面：计划、日历、提醒、统计、帮助和设置。\n\n使用方法：\n1. 点击名称打开对应页面。\n2. 在「日历」中，用顶部的「日」「周」「月」切换视图。\n3. 切换语言、安装 TaskTide 或退出登录，请打开「设置」。"
           },
           addTaskWeekMobile: {
-            question: "在手机端的 Week 添加任务",
+            question: "在手机上从周视图添加任务",
             title: "how to add task in weekpage in mobile.gif",
-            text: "1. 从底部导航打开 Week。\n2. 长按目标日期下方想要的时间格。\n3. 在弹出的表单中输入任务名称。\n4. 按需调整时间或日期。\n5. 点击 Save。"
+            text: "1. 打开「日历」，选择「周」。\n2. 长按目标日期下方想要的时间格。\n3. 在弹出的表单中输入任务名称。\n4. 按需调整时间或日期。\n5. 点击「添加」。"
           },
           taskMap: {
             question: "从任务中打开地图",
             title: "how to enable map function for each task(both mobile and desktop browser).gif",
-            text: "1. 点击任意任务将其打开。\n2. 在任务表单中找到 Location 字段。\n3. 输入地址或地点名称。\n4. 点击 Location 字段旁的地图图标。\n5. 地点会在默认地图应用中打开。"
+            text: "1. 点击任意任务将其打开。\n2. 在任务表单中找到「地点」。\n3. 输入地址或地点名称。\n4. 点击「地点」旁的地图图标。\n5. 地点会在默认地图应用中打开。"
           },
           openWebAppPc: {
             question: "在桌面端把计划器作为网页应用打开",
             title: "how to open a web app in pc.gif",
-            text: "Chrome 或 Edge：\n1. 点击左侧边栏中的「安装应用」。\n2. 浏览器弹出提示时，点击「安装」。\n3. TaskTide 以独立窗口打开，并出现在任务栏或开始菜单中。\n\n其他浏览器：\n1. 打开浏览器菜单（右上角的 ⋮ 或 ≡）。\n2. 找到「安装 TaskTide」或「添加到应用」。\n3. 点击并确认。"
+            text: "Chrome 或 Edge：\n1. 打开「设置」，点击「安装应用」。\n2. 浏览器弹出提示时，点击「安装」。\n3. TaskTide 以独立窗口打开，并出现在任务栏或开始菜单中。\n\n其他浏览器：\n1. 打开浏览器菜单（右上角的 ⋮ 或 ≡）。\n2. 找到「安装 TaskTide」或「添加到应用」。\n3. 点击并确认。"
           },
           resetNotificationsPc: {
             question: "开启或重置 Task Notifications",
             title: "how to reset:enable notification in pc.gif",
-            text: "开启通知：\n1. 从左侧边栏打开 Help。\n2. 滚动到 Task Notifications 部分。\n3. 点击 Enable Task Notifications。\n4. 浏览器请求权限时，点击「允许」。\n\n如果通知被阻止：\n1. 点击浏览器地址栏中的锁形或信息图标。\n2. 找到「通知」并将其改为「允许」。\n3. 刷新页面后重新尝试开启。"
+            text: "开启通知：\n1. 从左侧边栏打开「帮助」。\n2. 滚动到 Task Notifications 部分。\n3. 点击 Enable Task Notifications。\n4. 浏览器请求权限时，点击「允许」。\n\n如果通知被阻止：\n1. 点击浏览器地址栏中的锁形或信息图标。\n2. 找到「通知」并将其改为「允许」。\n3. 刷新页面后重新尝试开启。"
           },
           exportIcs: {
             question: "将任务导出为日历文件（.ics）",
             title: "how to export tasks as ics calendar file.gif",
-            text: "1. 打开 Today。\n2. 点击页面底部的 Export ICS。\n3. 选择要包含的任务：全部任务、仅未完成任务，或指定日期范围。\n4. 点击 Download .ics。\n5. 用 Apple Calendar、Google Calendar、Outlook 或任何支持 ICS 格式的应用打开下载的文件。"
+            text: "1. 打开「设置」。\n2. 点击「导出 ICS」。\n3. 选择要包含的任务：全部任务、仅未完成任务，或指定日期范围。\n4. 点击「下载 .ics」。\n5. 用 Apple 日历、Google 日历、Outlook 或任何支持 ICS 格式的应用打开下载的文件。"
           },
           accountSettings: {
             question: "管理账号设置",
@@ -1303,7 +1315,7 @@ const resources = {
           settingsImportExport: {
             question: "从设置导入或导出任务",
             title: "settings import export.gif",
-            text: "功能说明：\n「设置」集中提供日历导入和导出工具。\n\n使用方法：\n1. 打开「设置」。\n2. 使用 Import ICS 导入日历文件。\n3. 使用 Export ICS 下载任务并导入日历应用。\n4. 如需导入课程大纲，请在主任务视图点击 Import Syllabus (AI)。"
+            text: "功能说明：\n「设置」集中提供日历导入和导出工具。\n\n使用方法：\n1. 打开「设置」。\n2. 使用「导入 ICS」导入日历文件。\n3. 使用「导出 ICS」下载任务，再导入日历应用。\n4. 使用「导入课程大纲」把课程大纲变成任务。"
           },
           forgotPasswordFlow: {
             question: "忘记密码流程",
@@ -1313,12 +1325,12 @@ const resources = {
           syllabusAutoClarify: {
             question: "通过 AI 澄清信息后导入课程大纲",
             title: "how to import syllabus with clarifications.gif",
-            text: "功能说明：\n自动课程大纲导入会先检查日期、章节信息或重复安排是否不清楚，然后再创建任务。\n\n使用方法：\n1. 在主任务视图点击 Import Syllabus (AI)，添加大纲文本或文件。\n2. 选择「用 Claude 自动分析」。\n3. 填写任何可选偏好问题，然后点击「下一步」。\n4. 检查文本并点击「发送给 Claude」。\n5. 如果出现问题，请回答能确定的问题，也可以留空跳过。\n6. 点击「分析」，然后检查并添加建议任务。"
+            text: "功能说明：\n自动课程大纲导入会先检查日期、章节信息或重复安排是否不清楚，然后再创建任务。\n\n使用方法：\n1. 打开「日历」，选择「日」，点击「导入课程大纲」，添加大纲文本或文件。\n2. 选择「用 Claude 自动分析」。\n3. 填写任何可选偏好问题，然后点击「下一步」。\n4. 检查文本并点击「发送给 Claude」。\n5. 如果出现问题，请回答能确定的问题，也可以留空跳过。\n6. 点击「分析」，然后检查并添加建议任务。"
           },
           syllabusManual: {
             question: "使用自己的 AI 导入课程大纲",
             title: "how to import syllabus manually.gif",
-            text: "1. 在主任务视图点击 Import Syllabus (AI)。\n2. 粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。\n3. 选择「复制提示词到我的 AI」。\n4. 可选：选择备考天数、准备天数、要跳过的项目类型或额外说明。\n5. 点击「下一步」查看生成的提示词，用「复制提示词」按钮复制。\n6. 将提示词粘贴到任意 AI（ChatGPT、Claude 等）并复制它返回的 JSON。提示词会要求每个任务都有简短有用的描述。\n7. 将 JSON 粘贴回向导，点击「导入任务」。\n8. 检查提取的任务，按需编辑描述或删除不需要的任务，然后点击确认导入到计划中。"
+            text: "1. 打开「日历」，选择「日」，点击「导入课程大纲」。\n2. 粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。\n3. 选择「复制提示词到我的 AI」。\n4. 可选：选择备考天数、准备天数、要跳过的项目类型或额外说明。\n5. 点击「下一步」查看生成的提示词，用「复制提示词」按钮复制。\n6. 将提示词粘贴到任意 AI（ChatGPT、Claude 等）并复制它返回的 JSON。提示词会要求每个任务都有简短有用的描述。\n7. 将 JSON 粘贴回向导，点击「导入任务」。\n8. 检查提取的任务，按需编辑描述或删除不需要的任务，然后点击确认导入到计划中。"
           }
         },
         taskNotifications: {
@@ -1338,19 +1350,22 @@ const resources = {
         },
         guides: {
           title: "网站使用说明",
-          step0: "TaskTide 用来从开始到完成规划一周的工作。先创建清晰账号，再添加要做的事，按日期或时间安排，然后随着一周推进把事项标记为完成。",
-          step1: "如果要规划今天，就从 Today 开始。添加任务，并把列表当作当天的执行计划。你可以为备注和标题中的重点设置样式，也可以在电脑上双击今日或提醒卡片编辑备注。如需导入日历事件，请打开 Settings 并使用 Import ICS。",
-          step2: "需要整理整周安排时，打开 Week。把任务放进时间段，比较哪些天更忙，并在开始前调整计划。",
-          step3: "想查看更大范围、选择未来日期，或进入某一天的 Today 时，使用 Month。",
-          step4: "Reminders 适合记录不绑定具体时间段、但需要一直容易找到直到完成的事项。标记提醒完成后，TaskTide 会确认它已完成。点击「修改」左侧的复制按钮，即可将标题和备注粘贴到消息中。",
-          step5Desktop: "桌面端可以用左侧边栏切换 Reminders、Today、Week、Month、Stats、Help 和 Settings。",
-          step5Mobile: "手机端可以用底部导航切换 Reminders、Today、Week、Month、Stats 和 Help。标签会固定在屏幕底部，横向适配手机宽度，并为设备安全区域预留空间。",
-          step6Desktop: "需要切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮件通知邮箱时，请打开 Settings。如果需要浏览器任务提醒，请打开 Help 并选择 Enable Task Notifications。",
-          step6Mobile: "需要切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮件通知邮箱时，请打开 Settings。如果需要浏览器任务提醒，请打开 Help 并选择 Enable Task Notifications。",
-          step7Desktop: "如果连接中断，可以继续正常编辑任务。TaskTide 会合并重复的离线修改，并在服务器恢复后同步。如果某个页面还没有在这台设备上加载过，TaskTide 会显示清晰的离线提示，而不是空白页面。Week、Month、Help 和 Updates 等较重区域会在打开时加载，让首次进入更快。使用 Updates 查看最近变化，需要重新理解完整流程时可以回到 Help。",
-          step7Mobile: "如果连接中断，可以继续正常编辑任务。TaskTide 会合并重复的离线修改，并在服务器恢复后同步。如果某个页面还没有在这台设备上加载过，TaskTide 会显示清晰的离线提示，而不是空白页面。Week、Month、Help 和 Updates 等较重区域会在打开时加载，让首次进入更快。使用 Updates 查看最近变化，需要重新理解完整流程时可以回到 Help。"
+          step0: "TaskTide 把要做的事都放在一处，从今天的杂事到几年后的目标都可以。「计划」是首页。在顶部的输入框输入任务，按回车即可添加。任务不一定要有日期，也可以先选今天、明天、下周或其他日期。",
+          step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。",
+          step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。",
+          step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。",
+          step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
+          step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
+          step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
+          step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到任务通知，请打开「帮助」，选择 Enable Task Notifications。",
+          step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到任务通知，请打开「帮助」，选择 Enable Task Notifications。",
+          step7Desktop: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。",
+          step7Mobile: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。"
         },
         faq: {
+          "whereDay": { question: "原来的今天页面去哪了？", answer: "首页现在是「计划」，「接下来」最先显示今天的任务。原来的今天页面现在叫日视图：打开「日历」，选择「日」。「日历」会打开这台设备上次使用的视图。" },
+          "whyMove": { question: "为什么任务自己换了位置？", answer: "有日期的任务会随着时间自动靠近。「近期计划」中的任务，离日期还有六天时会移到「接下来」。没有日期的任务会留在你放的位置。" },
+          "oldTasks": { question: "很久以前的任务在哪里？", answer: "逾期超过 30 天的一次性任务在「计划」的「很久前未完成」中，位于「接下来」靠下的位置。可以逐项勾选、移动或删除。「全部清除」会删除其中所有任务，删除前会先询问，但不能撤销。" },
           noteStyles: {
             question: "备注和标题支持哪些文字样式？",
             answer: "标题和备注均支持 **粗体**、*斜体*、~~删除线~~ 和 :red[文字]。颜色名可用 red、orange、green、blue、purple、gray。每种样式必须在同一行开始并结束。\n仅备注支持 [课程网站](https://example.org) 或直接输入 https://example.org。行首输入 - 阅读 或 * 阅读 可创建项目符号，输入 - [ ] 带证件 可创建复选框。勾选后会移除整行，五秒内可点「撤销」恢复。\n在电脑卡片编辑器中选中文字，按 Ctrl+B 或 Cmd+B 加粗，按 Ctrl+I 或 Cmd+I 设为斜体。其他格式按原样显示。",
@@ -1361,7 +1376,7 @@ const resources = {
           },
           notePhone: {
             question: "为什么手机上不能双击编辑备注？",
-            answer: "在触屏上点「修改」即可编辑备注。使用电脑鼠标或触控板时可以双击卡片编辑。",
+            answer: "在触屏上，点卡片上的「修改」或「计划」中的「编辑」即可编辑备注。使用电脑鼠标或触控板时可以双击编辑。",
           },
           noteRemoved: {
             question: "我勾选的清单项去哪了？",
@@ -1374,7 +1389,7 @@ const resources = {
           },
           q2: {
             question: "提醒和任务有什么不同？",
-            answer: "任务按日期安排。提醒更像会一直显示的简短备忘。完成提醒后，它会从进行中列表移除，并显示完成提示。"
+            answer: "任务可以设置日期、时间和重复，会显示在「计划」和「日历」中。提醒是会一直显示的简短备忘。完成提醒后，它会从进行中列表移除，并显示完成提示。"
           },
           copyReminder: {
             question: "提醒上的复制按钮会复制什么？",
@@ -1389,12 +1404,12 @@ const resources = {
             answer: "普通用户只会看到自己的问题。管理员可以看到所有问题，也可以删除问题。"
           },
           q5: {
-            question: "Week 页面中的点击行为是什么？",
-            answer: "你可以从 Week 跳到某一天，也可以直接选时间来创建任务。手机端可以长按时间范围来添加任务。"
+            question: "在周视图中点击会怎样？",
+            answer: "点击顶部的日期可以打开那一天。在电脑上，先点某一天下方的空白处，再点「添加任务」。在手机上，长按想要的时间范围来添加任务。"
           },
           q6: {
             question: "移动设备上的布局会怎样变化？",
-            answer: "手机端会使用标签平均分布的底部导航、触控更方便的页面、必要时可横向滚动的 Week 视图，以及全屏表单。"
+            answer: "手机端会使用标签平均分布的底部导航、触控更方便的页面、必要时可横向滚动的周视图，以及全屏表单。"
           },
           q7: {
             question: "如果保存请求失败会怎样？",
@@ -1414,7 +1429,7 @@ const resources = {
           },
           q12: {
             question: "怎样才能在手机和电脑上都收到 Task Notifications？",
-            answer: "桌面端：\n1. 打开 Help。\n2. 选择 Enable Task Notifications。\n3. 确认说明后，如果浏览器询问，请允许通知。\n\nIPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开 Help 并选择 Enable Task Notifications。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开 Help 并选择 Enable Task Notifications。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到 task alerts、task start reminders 和 daily task check-ins。"
+            answer: "桌面端：\n1. 打开「帮助」。\n2. 选择 Enable Task Notifications。\n3. 确认说明后，如果浏览器询问，请允许通知。\n\nIPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开「帮助」并选择 Enable Task Notifications。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开「帮助」并选择 Enable Task Notifications。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到 task alerts、task start reminders 和 daily task check-ins。"
           },
           q13: {
             question: "怎么安装移动端网页应用？",
@@ -1434,27 +1449,27 @@ const resources = {
           },
           q17: {
             question: "如何重新开始或跳过应用引导？",
-            answer: "引导只在新用户首次使用时出现。如需中途跳过，点击引导提示中的「跳过」即可，同一浏览器上将不再显示。其中打开「周视图」和「帮助中心」这两步需要你点击真实按钮才能继续，目的是帮你亲自发现每个功能区域。"
+            answer: "引导只在每个浏览器上为新用户显示一次。点「跳过」即可结束。其中「日历」和「帮助」两步需要打开真实页面才能继续。完成或跳过后，同一浏览器不会再显示引导。"
           },
           q11: {
             question: "ICS 导入功能支持什么？",
-            answer: "你可以在 Today 导入 ICS，把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。"
+            answer: "在日视图或「设置」中点「导入 ICS」，可以把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。"
           },
           q18: {
             question: "如何把任务导出到日历应用？",
-            answer: "在 Today 点击「导出 ICS」，选择导出所有任务、仅未完成任务或指定日期范围内的任务，然后点击「下载 .ics」。用 Apple 日历、Google 日历、Outlook 或任何支持 ICS 格式的应用打开下载的文件即可。"
+            answer: "在「设置」点击「导出 ICS」，选择导出所有任务、仅未完成任务或指定日期范围内的任务，然后点击「下载 .ics」。用 Apple 日历、Google 日历、Outlook 或任何支持 ICS 格式的应用打开下载的文件即可。"
           },
           q19: {
-            question: "统计页面（Stats）显示什么？",
-            answer: "Stats 页面展示你过去 30 天的任务活动情况，包括已完成、已创建和逾期的任务数量，以及整体完成率，并与前 30 天进行对比。页面还包含每日趋势柱状图、行为洞察，以及一周中效率最高和最低的日期。"
+            question: "统计页面显示什么？",
+            answer: "统计页面展示你过去 30 天的任务活动情况，包括已完成、已创建和逾期的任务数量，以及整体完成率，并与前 30 天进行对比。页面还包含每日趋势柱状图、行为洞察，以及一周中效率最高和最低的日期。"
           },
           q20: {
             question: "课程大纲导入功能是如何工作的？",
-            answer: "点击侧边栏中的「导入课程大纲」，粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。选择生成方式：「复制提示词到我的 AI」会生成一段提示词，您可以粘贴到任何 AI 中——数据不会离开您的浏览器；「用 Claude 自动分析」则会将您的文本发送给 Claude，发送前会显示确认界面。AI 会被要求为每个任务提供简短有用的描述，并查找考试、作业、阅读、准备工作和重复课程安排。如果自动分析暂时不可用，可以改用手动提示词路径并选择自己偏好的 AI。AI 返回 JSON 列表后，将其粘贴回向导，系统会逐项校验并在出现问题时给出具体错误提示。核查每条任务草稿，按需编辑描述或删除不需要的任务，然后点击导入加入计划中。如中途关闭浏览器，向导会保存进度 24 小时，重新打开即可继续。"
+            answer: "打开「日历」，选择「日」，点击「导入课程大纲」，粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。选择生成方式：「复制提示词到我的 AI」会生成一段提示词，您可以粘贴到任何 AI 中——数据不会离开您的浏览器；「用 Claude 自动分析」则会将您的文本发送给 Claude，发送前会显示确认界面。AI 会被要求为每个任务提供简短有用的描述，并查找考试、作业、阅读、准备工作和重复课程安排。如果自动分析暂时不可用，可以改用手动提示词路径并选择自己偏好的 AI。AI 返回 JSON 列表后，将其粘贴回向导，系统会逐项校验并在出现问题时给出具体错误提示。核查每条任务草稿，按需编辑描述或删除不需要的任务，然后点击导入加入计划中。如中途关闭浏览器，向导会保存进度 24 小时，重新打开即可继续。"
           },
           q21: {
             question: "在哪里查看最近更新？",
-            answer: "打开 Updates 可以阅读 TaskTide 最近的变化。Help Center 也会随着新流程更新，所以当新功能改变规划、管理或完成任务的方式时，可以回到这里重新查看说明。"
+            answer: "打开「更新」可以阅读 TaskTide 最近的变化。帮助中心也会随着新流程更新，所以当新功能改变规划、管理或完成任务的方式时，可以回到这里重新查看说明。"
           },
           q22: {
             question: "为什么会看到离线页面提示？",
@@ -1482,7 +1497,7 @@ const resources = {
           },
           q28: {
             question: "逾期任务是什么？它们显示在哪里？",
-            answer: "未完成的一次性任务从最后一个计划日期的次日开始算作逾期。例如，从周一持续到周三的任务会在周四逾期。它会显示在「今日」顶部并带有「已逾期」标签，直到您完成或删除它。"
+            answer: "未完成的一次性任务从最后一个计划日期的次日开始算作逾期。例如，从周一持续到周三的任务会在周四逾期。它会显示在「计划」中可以收起的「已逾期」里，也会显示在日视图中今天的顶部，直到完成、移动或删除。超过 30 天后，它会改为显示在「计划」的「很久前未完成」中。"
           },
           q29: {
             question: "TaskTide 会自动删除旧任务吗？",
@@ -1506,12 +1521,9 @@ const resources = {
         }
       },
       dialog: {
-        doneMessage: "将“{{title}}”标记为完成？",
         deleteMessage: "删除“{{title}}”？",
         deleteSyllabusHint: "此任务由课程大纲批量导入。",
         deleteSyllabusAction: "删除全部 {{count}} 个课程任务",
-        allDoneMessage: "将这一天的所有任务标记为完成？",
-        allDoneAction: "全部完成",
         addTaskTitle: "添加任务",
         editTaskTitle: "编辑任务",
         taskName: "任务名称",
@@ -1717,11 +1729,11 @@ const resources = {
         steps: {
           addTask: {
             title: "添加任务",
-            text: "点这里创建今天的第一个任务。"
+            text: "在这里输入任务，按回车即可添加，不一定要有日期。"
           },
           taskList: {
             title: "你的任务",
-            text: "保存后，任务会显示在这里。"
+            text: "「接下来」最先显示今天的任务，然后是后面几天。完成后勾选即可。"
           },
           languageSwitch: {
             title: "切换语言",
@@ -1731,9 +1743,9 @@ const resources = {
             title: "下载应用",
             text: "将 TaskTide 安装到主屏幕，访问更便捷。"
           },
-          openWeek: {
-            title: "打开周视图",
-            text: "点击「周视图」查看和安排一周的任务。"
+          openCalendar: {
+            title: "打开日历",
+            text: "点「日历」，按日、周或月查看任务。"
           },
           openHelp: {
             title: "打开帮助中心",

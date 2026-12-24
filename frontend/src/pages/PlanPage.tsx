@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AddIcon from "@mui/icons-material/Add";
 import { Box, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -75,7 +75,6 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
   const [menu, setMenu] = useState<{ row: PlanRowData; group: PlanGroup; anchor: HTMLElement }>();
   const [picker, setPicker] = useState<{ row: PlanRowData; group: PlanGroup; date: string; anchor: HTMLElement }>();
   const focusTargets = useRef<string[]>([]);
-  const noteHeld = useRef(false);
   useLayoutEffect(() => {
     for (const id of focusTargets.current) {
       const element = document.getElementById(id);
@@ -97,22 +96,6 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
     onTaskDialogVisibilityChange?.(!!editing || !!picker || !!deleting || !!notesScope || !!clearing);
     return () => onTaskDialogVisibilityChange?.(false);
   }, [editing, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
-  function holdNoteFocus(event: MouseEvent) {
-    const target = event.target as Element;
-    noteHeld.current = !!notes.editor.edit && event.currentTarget.contains(target)
-      && !target.closest('input:not([type="checkbox"])') && !!target.closest("button, a, input, label, [role=checkbox]");
-    if (noteHeld.current) event.preventDefault();
-  }
-  function saveHeldNote() {
-    if (!noteHeld.current) return;
-    noteHeld.current = false;
-    if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
-  }
-  function waitForScope(event: MouseEvent) {
-    if (!notes.scopeRequest || !event.currentTarget.contains(event.target as Element)) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }
   function toggle(key: Fold) {
     const next = { ...folds, [key]: !folds[key] };
     setFolds(next);
@@ -275,7 +258,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
     });
   }
   const batch = deleting && tasks.find(task => task.id === deleting.row.task.id)?.syllabusImportBatchId;
-  return <Box onMouseDown={holdNoteFocus} onMouseUpCapture={saveHeldNote} onClickCapture={waitForScope} sx={{ maxWidth: "lg", mx: "auto", px: { xs: 1, sm: 2, md: 3 }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
+  return <Box {...notes.noteEvents} sx={{ maxWidth: "lg", mx: "auto", px: { xs: 1, sm: 2, md: 3 }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
     <Typography component="h1" sx={{ fontSize: { xs: "1.5rem", sm: "1.9rem" }, fontWeight: 800, pt: { md: 3 } }}>{t("plan.title")}</Typography>
     <Typography color="text.secondary">{new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}</Typography>
     <PlanCapture add={add}/>

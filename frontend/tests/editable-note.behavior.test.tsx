@@ -287,11 +287,12 @@ it.each(["Today", "Reminders"])("removes one checkbox per double-click and accep
   expect(second).toBe(first);
   fireEvent.click(second, { detail: 2 });
   fireEvent.doubleClick(second, { detail: 2 });
-  expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  const inNote = () => screen.getAllByRole("checkbox").filter(box => box.closest("[data-note-source]"));
+  expect(inNote()).toHaveLength(2);
   expect(screen.queryByRole("textbox")).toBeNull();
   second.focus();
   await userEvent.setup().keyboard("[Space]");
-  expect(screen.getAllByRole("checkbox")).toEqual([screen.getByRole("checkbox", { name: "end" })]);
+  expect(inNote()).toEqual([screen.getByRole("checkbox", { name: "end" })]);
 });
 
 it("keeps the draft when switching windows and saves once on the next in-page click", async () => {

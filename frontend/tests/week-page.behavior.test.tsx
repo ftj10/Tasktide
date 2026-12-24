@@ -210,7 +210,7 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "jump-day" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/?date=2026-04-22");
+    expect(navigateMock).toHaveBeenCalledWith("/day?date=2026-04-22");
   });
 
   it("opens the help walkthrough from the week header", async () => {
@@ -220,7 +220,7 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Help Center" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/help?topic=drag-to-add");
+    expect(navigateMock).toHaveBeenCalledWith("/help?topic=quick-add-week-browser");
   });
 
   it("uses the clicked blank week date as the default date for a new task", async () => {
@@ -449,4 +449,30 @@ it("renders title markup inside the week calendar event", () => {
   }]} setTasks={vi.fn()} />);
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
   expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+});
+
+it("shows a task whose time cannot be read as an all-day task", () => {
+  const day = dayjs().format("YYYY-MM-DD");
+  const task = (id: string, startTime: string, endTime: string): Task => ({ id, title: id, type: "ONCE", date: day, beginDate: day, endDate: day, startTime, endTime, createdAt: day, updatedAt: day });
+  calendarRenderProps.length = 0;
+  renderWithProviders(<WeekPage tasks={[task("bad", "9:00 AM", "soon"), task("open", "09:00", "soon")]} setTasks={vi.fn()} />);
+  const events = calendarRenderProps[calendarRenderProps.length - 1].events;
+  expect(events.find(event => event.title === "bad")).toMatchObject({ allDay: true });
+  expect(events.find(event => event.title === "open")).toMatchObject({ allDay: false, start: day + "T09:00:00", end: day + "T10:00:00" });
+});
+
+it("opens the phone walkthrough from the week header on a phone", () => {
+  setScreenWidth(390);
+  renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Help Center" }));
+  expect(navigateMock).toHaveBeenLastCalledWith("/help?topic=add-task-week-mobile");
+  setScreenWidth(1024);
+});
+
+it("keeps every day of a multi-day task whose time cannot be read", () => {
+  const day = dayjs().format("YYYY-MM-DD"), last = dayjs().add(2, "day").format("YYYY-MM-DD");
+  calendarRenderProps.length = 0;
+  renderWithProviders(<WeekPage tasks={[{ id: "trip", title: "Trip", type: "ONCE", date: day, beginDate: day, endDate: last, startTime: "9:00 AM", createdAt: day, updatedAt: day }]} setTasks={vi.fn()} />);
+  expect(calendarRenderProps[calendarRenderProps.length - 1].events.find(event => event.title === "Trip"))
+    .toMatchObject({ allDay: true, start: day, end: dayjs().add(3, "day").format("YYYY-MM-DD") });
 });
