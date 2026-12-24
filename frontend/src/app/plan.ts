@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import { weekdayISO, ymd } from "./date";
 import type { Task, TaskHorizon } from "../types";
-import { normalizeTask, getTaskOccurrence } from "./tasks";
+import { normalizeTask, getTaskOccurrence, isScheduleOnly } from "./tasks";
 
 export type PlanRowData = { task: Task; occurrenceDate?: string; day?: string | null; key: string };
 export type PlanGroup = "today" | "overdue" | "anytime" | "later" | "old" | "done" | "horizon" | "direction";
@@ -55,7 +55,7 @@ export type PlanTarget = "today" | "tomorrow" | "nextWeek" | { date: string } | 
 export function moveTask(task: Task, target: PlanTarget, todayYmd: string): Task {
   if (target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
     if (!task.date && (task.horizon ?? "NEXT") === target) return task;
-    return { ...task, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target };
+    return { ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target };
   }
   const today = dayjs(todayYmd);
   const date = typeof target === "object" ? target.date : ymd(today.add(

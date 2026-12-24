@@ -1,5 +1,23 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Tasks that need ticking, saving and Stats
+Update Date: 2026-12-24
+
+- `Task.js` stores the optional Boolean `trackCompletion`. The three task write routes validate it before writing. Omission preserves a saved value on PUT, and null clears a decision. No migration is needed. Deploy the backend before or alongside the frontend.
+- `taskRetention.js` expires open Schedule-Only one-time tasks by their last scheduled day. An empty or missing end falls back to the start. Override pruning and scheduled-day expiry use a 31-day UTC boundary to protect the last local day. Timestamp-based completion and soft-delete retention keep their existing cutoff.
+- `tasks.ts` normalizes the setting, compares it for sync, saves it on the series for either editor scope, and preserves it on note edits. `TaskDialog.tsx` and `i18n.ts` provide the bilingual checkbox and retention text. Repetition selects the initial setting for a new task. A manual choice lasts for the dialog session.
+- `ics.ts` merges a file with the live task collection in Day and Settings. Reimporting replaces calendar content and keeps decisions and ticks for the same task kind. `syllabusSchema.ts` sets the same creation defaults. Recurring imports start Schedule-Only.
+- `taskLogic.ts` shares daily counts across Stats and Day. Old ticks count once, open Schedule-Only tasks do not count, and multi-day tasks count on their completion day or final scheduled day. The browser and `notificationScheduler.js` still notify for ticked Schedule-Only occurrences and respect skipped days.
+- Old ticks do not lock notes on Schedule-Only cards: `useTaskNotes.ts` and `TodayPage.tsx` refuse a note only for a tick on a task that needs ticking. "Item removed" is shown only after the note was saved.
+- "This day only" writes the setting to the series only when the checkbox was changed in that dialog, so an open dialog cannot undo a newer setting. Text that differs only by leading or trailing whitespace writes no day override.
+- `moveTask` turns the setting on when the date is removed, and Undo on Plan restores it. The checkbox appears for a finished one-time task once a repeat is chosen.
+- `App.tsx` remembers whether a task list has loaded in this session. Before a calendar import, `ensureTasksLoaded` reads the tasks again, so ticks from another device are kept, and stops with a message when no list has loaded or the account changed meanwhile. Merging with an empty or partial list would erase ticks and settings. Offline, the saved copy is used, also when it is empty.
+- A saved copy written before any list loaded is marked in `tasktide_tasks_cache_partial_v1:<account>`. It is still shown offline, but an import does not trust it. The next successful read removes the mark.
+- An import belongs to the login it started in. `ensureTasksLoaded` refuses it after a logout and `reloadChangedTasks` then loads nothing, and `importTasksFromIcs` calls `canSend` right before sending, so nothing goes out once an account switch has started. Day and Settings get a `showToast` that drops messages from an earlier login.
+- `SyllabusImportDialog.tsx` keeps the setting of a draft edited with "This day only". A finished one-time task keeps its setting when a repeat is chosen and removed again.
+- `TaskDialog.tsx` shows the stored map provider of an existing task, or Google when none is stored. Before, it showed the last one used on the device, and saving wrote it to the task. New tasks still start with the last one used.
+- Backend test scripts preload `tests/helpers/no-env.js` to isolate test credentials and prevent dotenv from reading configuration files. Plan and Day presentation changes are scheduled for Run 2.
+
 ## Unreleased (planned for 2.16.0): Plan as home page, Calendar, Day checkbox
 Update Date: 2026-12-23
 

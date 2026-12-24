@@ -48,6 +48,7 @@ beforeEach(async () => {
   setAuth("ann");
   vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
     if (url.endsWith("/session")) return Response.json({ username: cookie, role: "USER" });
+    if (url.endsWith("/login")) return Response.json({ username: cookie, role: "USER" });
     if (url.endsWith("/account-switch")) {
       if (switchStatus !== 200) return Response.json({}, { status: switchStatus });
       cookie = "bob";
@@ -179,4 +180,162 @@ it("reads the tasks again when they changed during a reload", async () => {
   stored = [...stored, buildTask("Imported")];
   await act(async () => { const reloading = week.reloadTasks!(); finishRead!(); await reloading; });
   expect(week.tasks.map(task => task.title)).toContain("Imported");
+});
+
+const CALENDAR = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", "DTSTART:20260420T090000", "SUMMARY:Imported", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+const NOT_LOADED = "Your tasks could not be loaded, so nothing was imported. Try again.";
+const pickCalendar = async () => fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }),
+  { target: { files: [new File([CALENDAR], "x.ics")] } });
+
+function intercept(reads: () => Response | undefined) {
+  const answer = globalThis.fetch;
+  const batches: Task[][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (url.endsWith("/tasks/batch")) batches.push(JSON.parse(String(options.body)).tasks);
+    const read = url.endsWith("/tasks") && !options.method ? reads() : undefined;
+    return read ?? answer(url, options);
+  }));
+  return batches;
+}
+
+it.each(["Settings", "Day"])("does not import on %s against a list that holds only a task added before any load", async page => {
+  let failing = true;
+  const tick = "2026-04-20T12:00:00.000Z";
+  stored = [{ ...buildTask("Exam"), id: "ics-x", trackCompletion: false, completedAt: tick }];
+  const batches = intercept(() => failing ? new Response(null, { status: 500 }) : undefined);
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  act(() => week.setTasks([buildTask("Milk")]));
+  await settle();
+  act(() => { window.dispatchEvent(new Event("focus")); });
+  await settle();
+  fireEvent.click(screen.getAllByRole("link", { name: page })[0]);
+  await pickCalendar();
+  expect(await screen.findByText(NOT_LOADED)).toBeInTheDocument();
+  expect(batches).toEqual([]);
+  expect(sent).toEqual(["ann:Milk"]);
+  expect(JSON.parse(localStorage.getItem(CACHE + ":ann")!).map((task: Task) => task.title)).toEqual(["Milk"]);
+
+  failing = false;
+  await pickCalendar();
+  const imported = () => batches.flat().concat(JSON.parse(localStorage.getItem(CACHE + ":ann")!)).find(task => task.title === "Imported");
+  await waitFor(() => expect(imported()).toMatchObject({ id: "ics-x", trackCompletion: false, completedAt: tick }));
+});
+
+async function logOutAndSignInAsBob() {
+  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  cookie = "bob";
+  fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "bob" } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  await waitFor(() => expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument());
+}
+
+it("does not import a waiting calendar file into the next account or show its message there", async () => {
+  const batches = intercept(() => cookie === "ann" ? new Response(null, { status: 500 }) : undefined);
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  act(() => week.setTasks([buildTask("Milk")]));
+  await waitFor(() => expect(finishFirst).toBeDefined());
+  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  await pickCalendar();
+  await logOutAndSignInAsBob();
+  await settle();
+  await settle();
+  expect(batches).toEqual([]);
+  expect(screen.queryByText(NOT_LOADED)).not.toBeInTheDocument();
+});
+
+it.each([200, 500])("does not show the next account the result of an import answered with %i after logout", async status => {
+  let answerImport: (() => void) | undefined;
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (!url.endsWith("/tasks/batch")) return answer(url, options);
+    await new Promise<void>(resolve => { answerImport = resolve; });
+    return Response.json({}, { status });
+  }));
+  renderWithProviders(<App />, "/settings");
+  await pickCalendar();
+  await waitFor(() => expect(answerImport).toBeDefined());
+  await logOutAndSignInAsBob();
+  await act(async () => { answerImport!(); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByText(/x\.ics/)).not.toBeInTheDocument();
+});
+
+it.each(["/day", "/settings"])("drops an import on %s whose file was still being read at logout", async route => {
+  const batches = intercept(() => undefined);
+  renderWithProviders(<App />, route);
+  let finishReading: ((text: string) => void) | undefined;
+  const file = new File([CALENDAR], "x.ics");
+  file.text = () => new Promise<string>(resolve => { finishReading = resolve; });
+  fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }), { target: { files: [file] } });
+  if (route === "/day") fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  await logOutAndSignInAsBob();
+  await settle();
+  await act(async () => { finishReading!(CALENDAR); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(batches).toEqual([]);
+  expect(sent).toEqual([]);
+  expect(localStorage.getItem(CACHE + ":bob") ?? "[]").toBe("[]");
+  expect(screen.queryByText(NOT_LOADED)).not.toBeInTheDocument();
+});
+
+it("lets the next account import and see its own message", async () => {
+  const batches = intercept(() => undefined);
+  renderWithProviders(<App />, "/settings");
+  await logOutAndSignInAsBob();
+  await pickCalendar();
+  expect(await screen.findByText(/x\.ics/)).toBeInTheDocument();
+  expect(batches).toHaveLength(1);
+});
+
+it.each(["file", "answer"])("loads no tasks on the sign-in page when the %s of an earlier import arrives there", async late => {
+  let finish: (() => void) | undefined;
+  let reads = 0;
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (url.endsWith("/tasks") && !options.method) reads++;
+    if (url.endsWith("/tasks/batch")) await new Promise<void>(resolve => { finish = resolve; });
+    return answer(url, options);
+  }));
+  renderWithProviders(<App />, "/settings");
+  const file = new File([CALENDAR], "x.ics");
+  if (late === "file") file.text = () => new Promise<string>(resolve => { finish = () => resolve(CALENDAR); });
+  fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }), { target: { files: [file] } });
+  await waitFor(() => expect(finish).toBeDefined());
+  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  await screen.findByLabelText(/^Username/);
+  reads = 0;
+  await act(async () => { finish!(); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(reads).toBe(0);
+});
+
+it("sends no import once an account switch has started", async () => {
+  addSavedAccount("bob", "token");
+  let release: (() => void) | undefined;
+  let hold = false;
+  const batches = intercept(() => undefined);
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (hold && url.endsWith("/tasks") && !options.method) await new Promise<void>(resolve => { release = resolve; });
+    return answer(url, options);
+  }));
+  renderWithProviders(<App />, "/settings");
+  await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 });
+  await settle();
+  hold = true;
+  await pickCalendar();
+  await waitFor(() => expect(release).toBeDefined());
+  await switchToBob();
+  await waitFor(() => expect(cookie).toBe("bob"));
+  await act(async () => { release!(); await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(batches).toEqual([]);
+});
+
+it("still imports while offline into an account whose saved list is empty", async () => {
+  localStorage.setItem(CACHE + ":ann", "[]");
+  intercept(() => new Response(null, { status: 500 }));
+  renderWithProviders(<App />, "/day");
+  await pickCalendar();
+  await waitFor(() => expect(sent).toEqual(["ann:Imported"]));
+  await settle();
 });

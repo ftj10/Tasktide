@@ -33,6 +33,8 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
   localStorage.setItem("tasktide_username", "tom");
   const props = {
     tasks: [],
+    getTasks: () => [],
+    ensureTasksLoaded: async () => true,
     onImportSuccess: vi.fn(),
     showToast: vi.fn(),
     installPrompt: null,

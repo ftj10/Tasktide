@@ -6,9 +6,9 @@
     "backup:dataset": "node backup-cli.js once",
     "backup:dataset:auto": "node backup-cli.js auto",
     "restore:dataset": "node backup-cli.js restore",
-    "test": "node --test tests/**/*.test.js",
-    "test:smoke": "node --test tests/**/*.smoke.test.js",
-    "test:behavior": "node --test tests/**/*.behavior.test.js"
+    "test": "node --require ./tests/helpers/no-env.js --test tests/**/*.test.js",
+    "test:smoke": "node --require ./tests/helpers/no-env.js --test tests/**/*.smoke.test.js",
+    "test:behavior": "node --require ./tests/helpers/no-env.js --test tests/**/*.behavior.test.js"
   },
   "keywords": [],
   "author": "",

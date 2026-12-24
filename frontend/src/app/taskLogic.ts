@@ -10,6 +10,7 @@ import {
   getTaskOccurrenceSnapshotFromNormalizedTask,
   listRecurringOccurrenceDatesForNormalizedTask,
   normalizeTask,
+  isScheduleOnly,
 } from "./tasks";
 
 export type ProductivityStats = {
@@ -77,15 +78,35 @@ export function completedTasksForDate(all: Task[], dateYmd: string): Task[] {
     .sort((a, b) => String(b.completedAt ?? "").localeCompare(String(a.completedAt ?? "")));
 }
 
+function statsTasksForDate(all: Task[], dateYmd: string) {
+  const active: Task[] = [];
+  const completed: Task[] = [];
+  for (const raw of all) {
+    const task = normalizeTask(raw);
+    if (task.type === "ONCE") {
+      const multiDay = task.date && task.endDate && task.endDate > task.date;
+      const day = task.completedAt && (!task.date || multiDay)
+        ? ymd(dayjs(task.completedAt))
+        : task.endDate ?? task.date;
+      if (day !== dateYmd) continue;
+      if (task.completedAt) completed.push(task);
+      else if (!isScheduleOnly(task)) active.push(task);
+    } else {
+      const occurrence = getTaskOccurrenceSnapshotFromNormalizedTask(task, dateYmd);
+      if (!occurrence) continue;
+      if (occurrence.completedAt) completed.push(occurrence);
+      else if (!isScheduleOnly(task)) active.push(occurrence);
+    }
+  }
+  return { active, completed };
+}
+
 // INPUT: all tasks and selected date
 // OUTPUT: task completion summary for that day
 // EFFECT: Produces one-day productivity statistics from the retained completion source of truth
 export function productivityStatsForDate(all: Task[], dateYmd: string): ProductivityStats {
-  const activeTasks = tasksForDate(all, dateYmd);
-  const completedTasks = completedTasksForDate(all, dateYmd);
-  const totalCount = activeTasks.length + completedTasks.length;
-
-  return buildProductivityStats(completedTasks.length, totalCount);
+  const { active, completed } = statsTasksForDate(all, dateYmd);
+  return buildProductivityStats(completed.length, active.length + completed.length);
 }
 
 // INPUT: all tasks, selected date, and rolling day window
@@ -238,17 +259,14 @@ export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays
 
   for (let offset = 0; offset < safeWindowDays; offset++) {
     const dateYmd = dayjs(endDateYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    const dayStats = productivityStatsForDate(all, dateYmd);
-    completedCount += dayStats.completedCount;
-    totalCount += dayStats.totalCount;
-    if (dateYmd < today) {
-      overdueCount += tasksForDate(all, dateYmd).filter(
-        task => task.type !== "ONCE" || task.endDate === dateYmd
-      ).length;
-    }
+    const { active, completed } = statsTasksForDate(all, dateYmd);
+    completedCount += completed.length;
+    totalCount += active.length + completed.length;
+    if (dateYmd < today) overdueCount += active.length;
   }
 
   const createdCount = all.filter((task) => {
+    if (isScheduleOnly(normalizeTask(task))) return false;
     const d = task.createdAt.slice(0, 10);
     return d >= startDateYmd && d <= endDateYmd;
   }).length;
@@ -313,7 +331,7 @@ export function computeStreakStats(all: Task[], todayYmd: string): StreakResult 
 
   for (let offset = 0; offset < LOOK_BACK; offset++) {
     const dateYmd = dayjs(todayYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    hasCompletion.push(completedTasksForDate(all, dateYmd).length > 0);
+    hasCompletion.push(statsTasksForDate(all, dateYmd).completed.length > 0);
   }
 
   let currentStreak = 0;
@@ -349,8 +367,7 @@ export function taskTypeBreakdown(all: Task[], endDateYmd: string, windowDays: n
 
   for (let offset = 0; offset < safeWindowDays; offset++) {
     const dateYmd = dayjs(endDateYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    const active = tasksForDate(all, dateYmd);
-    const completed = completedTasksForDate(all, dateYmd);
+    const { active, completed } = statsTasksForDate(all, dateYmd);
     for (const task of active) {
       const k = task.type;
       const p = byType.get(k) ?? { completed: 0, total: 0 };
@@ -382,8 +399,7 @@ export function priorityBreakdown(all: Task[], endDateYmd: string, windowDays: n
 
   for (let offset = 0; offset < safeWindowDays; offset++) {
     const dateYmd = dayjs(endDateYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    const active = tasksForDate(all, dateYmd);
-    const completed = completedTasksForDate(all, dateYmd);
+    const { active, completed } = statsTasksForDate(all, dateYmd);
     for (const task of active) {
       const k = task.emergency ?? 5;
       const p = byPriority.get(k) ?? { completed: 0, total: 0 };

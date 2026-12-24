@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Task } from "../types";
 import type { ShowToast } from "../app/toast";
-import { getTaskOccurrence, isRecurringTask, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
+import { getTaskOccurrence, isRecurringTask, isScheduleOnly, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import { removeChecklistLine } from "../app/noteMarkup";
 import { useNoteEditor } from "./useNoteEditor";
 
@@ -20,9 +20,9 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
       showToast?.(t("toast.taskAlreadyDeleted"), "info");
       return false;
     }
-    if (source.completedAt) return false;
+    if (source.completedAt && !isScheduleOnly(source)) return false;
     const dayOverride = source.occurrenceOverrides?.[selectedDay];
-    if (dayOverride?.deleted || dayOverride?.completedAt) return;
+    if (dayOverride?.deleted || (dayOverride?.completedAt && !isScheduleOnly(source))) return;
     const task = scope === "single" ? getTaskOccurrence(source, selectedDay) : source;
     if (!task) return;
     setTasks(saveTaskCollection(current, { ...task, description: text, updatedAt: new Date().toISOString() }, {
@@ -44,7 +44,7 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
       }
       const previous = scope === "series" ? original.description ?? "" : before;
       const dayDescription = original.occurrenceOverrides?.[selectedDay]?.description;
-      saveNote(selectedDay, task.id, removeChecklistLine(before, offset), scope);
+      if (!saveNote(selectedDay, task.id, removeChecklistLine(before, offset), scope)) return;
       showToast?.(t("note.itemRemoved"), "info", {
         actionLabel: t("note.undo"), durationMs: 5000, onAction: () => void saveNote(selectedDay, task.id, previous, scope, { occurrenceDescription: dayDescription }),
       });

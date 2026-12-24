@@ -11,6 +11,8 @@ import {
   flushPendingTaskSync,
   loadCachedTasks,
   loadSession,
+  hasSavedTaskList,
+  isTaskCachePartial,
   loadTasks,
   onAccountChangedElsewhere,
   logoutUser,
@@ -480,6 +482,17 @@ describe("offline storage behavior", () => {
     await expect(loadTasks()).resolves.toMatchObject([{ id: task.id, title: task.title }]);
   });
 
+  it("tells a saved empty list from one made before any list loaded", () => {
+    setAuth("tom", "USER");
+    expect(hasSavedTaskList()).toBe(false);
+    saveCachedTasks([buildTask()], false);
+    expect([isTaskCachePartial(), hasSavedTaskList()]).toEqual([true, false]);
+    saveCachedTasks([]);
+    expect([isTaskCachePartial(), hasSavedTaskList()]).toEqual([false, true]);
+    setAuth("ann", "USER");
+    expect([isTaskCachePartial(), hasSavedTaskList()]).toEqual([false, false]);
+  });
+
   it("queues offline task creation and replays it when sync is available", async () => {
     const task = buildTask();
     const fetchMock = vi
@@ -495,6 +508,23 @@ describe("offline storage behavior", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[2][0]).toBe("/api/tasks");
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: "POST" });
+  });
+
+  it("sends a setting-only edit online and replays a later setting-only edit offline", async () => {
+    const original = buildTask({ date: "2026-04-30" });
+    const tracked = { ...original, trackCompletion: true };
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response())
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(Response.json([tracked]))
+      .mockResolvedValueOnce(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    await updateTask(tracked, original);
+    await updateTask({ ...tracked, trackCompletion: false }, tracked);
+    await flushPendingTaskSync();
+    for (const [index, expected] of [[0, true], [3, false]] as const) {
+      expect(fetchMock.mock.calls[index][1].method).toBe("PUT");
+      expect(JSON.parse(fetchMock.mock.calls[index][1].body).trackCompletion).toBe(expected);
+    }
   });
 
   it("merges repeated offline task updates before replaying the latest task", async () => {

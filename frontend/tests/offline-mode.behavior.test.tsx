@@ -135,6 +135,114 @@ describe("offline mode behavior", () => {
     expect(document.querySelector("[data-testid='blank']")).toBeNull();
   });
 
+  it.each([["/day", true], ["/day", false], ["/settings", true], ["/settings", false]] as const)(
+    "retries a failed initial task read before importing on %s, recovery=%s", async (route, recovers) => {
+      setupBaseAuth();
+      storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+      storageMocks.loadReminders.mockResolvedValue([]);
+      const tick = "2026-04-20T12:00:00Z";
+      storageMocks.loadTasks.mockRejectedValueOnce(new Error("offline"));
+      if (recovers) storageMocks.loadTasks.mockResolvedValue([{ id: "ics-x", title: "Old", type: "ONCE",
+        date: "2026-04-20", trackCompletion: false, completedAt: tick, createdAt: tick, updatedAt: tick }]);
+      else storageMocks.loadTasks.mockRejectedValue(new Error("offline"));
+      const writes: Task[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
+        if (options?.body) {
+          const body = JSON.parse(options.body);
+          writes.push(...(body.tasks ?? [body]));
+        }
+        return Response.json([]);
+      }));
+      renderWithProviders(<App />, route);
+      const input = await screen.findByLabelText("Import ICS file");
+      fireEvent.change(input, { target: { files: [new File(["BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20260420T090000\r\nSUMMARY:Imported\r\nEND:VEVENT\r\nEND:VCALENDAR"], "x.ics")] } });
+      if (recovers) await waitFor(() => expect(writes[0]).toMatchObject({ trackCompletion: false, completedAt: tick }));
+      else {
+        expect(await screen.findByText("Your tasks could not be loaded, so nothing was imported. Try again.")).toBeVisible();
+        expect(writes).toEqual([]);
+        expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull();
+        expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2);
+      }
+    });
+
+  it.each(["/day", "/settings"])("reads the newest ticks before importing on %s", async route => {
+    setupBaseAuth();
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    const tick = "2026-04-20T12:00:00Z";
+    const saved = { id: "ics-x", title: "Old", type: "ONCE", date: "2026-04-20", createdAt: tick, updatedAt: tick };
+    storageMocks.loadTasks.mockResolvedValueOnce([saved]).mockResolvedValue([{ ...saved, completedAt: tick, trackCompletion: false }]);
+    const writes: Task[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
+      if (options?.body) {
+        const body = JSON.parse(options.body);
+        writes.push(...(body.tasks ?? [body]));
+      }
+      return Response.json([]);
+    }));
+    renderWithProviders(<App />, route);
+    fireEvent.change(await screen.findByLabelText("Import ICS file"), { target: { files: [new File(["BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20260420T090000\r\nSUMMARY:Imported\r\nEND:VEVENT\r\nEND:VCALENDAR"], "x.ics")] } });
+    await waitFor(() => expect(writes[0]).toMatchObject({ title: "Imported", trackCompletion: false, completedAt: tick }));
+  });
+
+  it.each(["/day", "/settings"])("reimports calendar tasks from %s and reloads the saved decisions and ticks", async route => {
+    setupBaseAuth();
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    const day = "2026-04-20";
+    const tick = day + "T12:00:00Z";
+    const events = ["once", "lecture", "undecided", "new"];
+    const calendar = ["BEGIN:VCALENDAR", ...events.flatMap(uid => [
+      "BEGIN:VEVENT", "UID:" + uid, "DTSTART:20260420T090000", "SUMMARY:Imported " + uid,
+      ...(uid === "once" ? [] : ["RRULE:FREQ=DAILY"]), "END:VEVENT",
+    ]), "END:VCALENDAR"].join("\r\n");
+    const server = new Map<string, Task>();
+    for (const name of events.slice(0, 3)) {
+      const task: Task = { id: "ics-" + name, title: name, createdAt: day, updatedAt: day, beginDate: day,
+        type: name === "once" ? "ONCE" : "RECURRING" };
+      if (name === "once") Object.assign(task, { date: day, completedAt: tick });
+      else task.recurrence = { frequency: "DAILY" };
+      server.set(task.id, task);
+    }
+    const written: Task[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (!url.startsWith("/api/tasks")) return Response.json([]);
+      if (options?.body) {
+        const payload = JSON.parse(String(options.body));
+        for (const task of (payload.tasks ?? [payload]) as Task[]) {
+          written.push(task);
+          server.set(task.id, { ...server.get(task.id), ...task });
+        }
+      }
+      return Response.json([...server.values()]);
+    }));
+    const view = renderWithProviders(<App />, route);
+    const input = await screen.findByLabelText("Import ICS file");
+    await waitFor(() => expect(loadCachedTasks()).toHaveLength(3));
+    expect(written).toEqual([]);
+    let finish!: (text: string) => void;
+    const file = new File([""], "plan.ics", { type: "text/calendar" });
+    Object.defineProperty(file, "text", { value: () => new Promise<string>(resolve => { finish = resolve; }) });
+    fireEvent.change(input, { target: { files: [file] } });
+    Object.assign(server.get("ics-lecture")!, { trackCompletion: true,
+      occurrenceOverrides: { [day]: { description: "Personal note", completedAt: tick } } });
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(loadCachedTasks().find(task => task.id === "ics-lecture")?.trackCompletion).toBe(true));
+    await act(async () => finish(calendar));
+    await waitFor(() => expect(written).toHaveLength(4));
+    expect(written.find(task => task.id === "ics-undecided")).not.toHaveProperty("trackCompletion");
+    expect(written.find(task => task.id === "ics-new")?.trackCompletion).toBe(false);
+    expect(written.find(task => task.id === "ics-once")?.completedAt).toBe(tick);
+    expect(written.find(task => task.id === "ics-lecture")).toMatchObject({
+      trackCompletion: true, occurrenceOverrides: { [day]: { completedAt: tick } },
+    });
+    view.unmount();
+    await actual.loadTasks();
+    expect(loadCachedTasks().find(task => task.id === "ics-lecture")?.occurrenceOverrides?.[day]?.completedAt).toBe(tick);
+  });
+
   it("replays Plan capture, move, tick, clear and skip after reconnect and persists skip Undo", async () => {
     setupBaseAuth();
     vi.useFakeTimers({ toFake: ["Date"] });

@@ -885,6 +885,7 @@ function writeTask(method, path, task) {
 }
 
 for (const [name, task, error] of [
+  ...['no', 1].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, 'Invalid trackCompletion']),
   ['an unknown horizon', { type: 'ONCE', date: null, horizon: 'SOON' }, 'Invalid horizon'],
   ['an empty horizon', { type: 'ONCE', date: null, horizon: '' }, 'Invalid horizon'],
   ['a horizon that is not text', { type: 'ONCE', date: null, horizon: ['NEXT'] }, 'Invalid horizon'],
@@ -909,6 +910,7 @@ for (const [name, task, error] of [
 }
 
 for (const [name, task, set] of [
+  ...[false, true, null].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, { trackCompletion: value }]),
   ['an undated task with a horizon', { type: 'ONCE', date: null, horizon: 'DIRECTION' }, { date: null, horizon: 'DIRECTION' }],
   ['an empty date as no date', { type: 'ONCE', date: '', beginDate: '2026-05-01', endDate: '2026-05-03' }, { date: null }],
   ['a cleared horizon', { type: 'ONCE', date: '2026-05-01', horizon: null }, { date: '2026-05-01', horizon: null }],
@@ -923,6 +925,10 @@ for (const [name, task, set] of [
       assert.ok(result.statusCode < 300);
       const { $set, $unset } = writes.at(-1);
       for (const [field, value] of Object.entries(set)) assert.equal($set[field], value);
+      if (!Object.hasOwn(task, 'trackCompletion')) {
+        assert.equal(Object.hasOwn($set, 'trackCompletion'), false);
+        assert.equal(Object.hasOwn($unset, 'trackCompletion'), false);
+      }
       if (set.date === null) assert.deepEqual([$set.beginDate, $set.endDate, $unset.beginDate, $unset.endDate], [undefined, undefined, 1, 1]);
     });
   }
@@ -1493,4 +1499,11 @@ test('behavior: subscription saves validate the time zone and default to UTC', a
     }
   }
   assert.deepEqual(zones, ['America/Vancouver', 'Asia/Shanghai', 'America/Los_Angeles', 'UTC']);
+});
+
+test('the task model persists explicit completion settings and leaves old tasks undecided', () => {
+  for (const value of [true, false, null]) {
+    assert.equal(new Task({ trackCompletion: value }).toObject().trackCompletion, value);
+  }
+  assert.equal(Object.hasOwn(new Task().toObject(), 'trackCompletion'), false);
 });

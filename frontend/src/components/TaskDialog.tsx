@@ -30,7 +30,7 @@ import { useTranslation } from "react-i18next";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
-import { newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { isScheduleOnly, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
@@ -69,6 +69,9 @@ export function TaskDialog(props: {
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task]);
 
   const [undated, setUndated] = useState(base.date === null);
+  const [trackCompletion, setTrackCompletion] = useState(base.trackCompletion);
+  const scheduleOnly = isScheduleOnly({ trackCompletion });
+  const [trackingTouched, setTrackingTouched] = useState(false);
   const [undatedBeforeRepeat, setUndatedBeforeRepeat] = useState(false);
   const [horizon, setHorizon] = useState<TaskHorizon>("NEXT");
   const [title, setTitle] = useState(base.title);
@@ -84,6 +87,7 @@ export function TaskDialog(props: {
   const [scopeDialogOpen, setScopeDialogOpen] = useState(false);
   const [deleteScopeDialogOpen, setDeleteScopeDialogOpen] = useState(false);
   const [repeatFrequency, setRepeatFrequency] = useState<RepeatFrequency>(getRepeatFrequency(base));
+  const finishedOnce = base.type === "ONCE" && !!base.completedAt && repeatFrequency === "NONE";
   const [repeatInterval, setRepeatInterval] = useState<number>(base.recurrence?.interval ?? 1);
   const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>(base.recurrence?.weekdays ?? [weekdayISO(dayjs(base.beginDate))]);
   const [repeatMonthDays, setRepeatMonthDays] = useState<number[]>(base.recurrence?.monthDays ?? [dayjs(base.beginDate).date()]);
@@ -115,6 +119,8 @@ export function TaskDialog(props: {
   useEffect(() => {
     if (!props.open) return;
     const normalized = normalizeTask(base);
+    setTrackCompletion(normalized.trackCompletion);
+    setTrackingTouched(false);
     setUndated(normalized.date === null);
     setUndatedBeforeRepeat(false);
     setHorizon(normalized.horizon ?? "NEXT");
@@ -127,11 +133,7 @@ export function TaskDialog(props: {
     setDescription(normalized.description || "");
     setStartTime(normalized.startTime || "");
     setEndTime(normalized.endTime || "");
-    setMapProvider(
-      normalized.mapProvider ||
-      localStorage.getItem("defaultMapProvider") ||
-      "google"
-    );
+    setMapProvider(normalized.mapProvider || "google");
     setRepeatFrequency(getRepeatFrequency(normalized));
     setRepeatInterval(normalized.recurrence?.interval ?? 1);
     setRepeatWeekdays(normalized.recurrence?.weekdays ?? [weekdayISO(dayjs(normalized.beginDate))]);
@@ -192,6 +194,7 @@ export function TaskDialog(props: {
     const isRecurring = recurrence.frequency !== "NONE";
     return {
       ...base,
+      trackCompletion: undated ? true : finishedOnce ? base.trackCompletion : trackCompletion,
       title: title.trim(),
       type: isRecurring ? "RECURRING" : "ONCE",
       beginDate: undated ? undefined : beginDate,
@@ -237,7 +240,9 @@ export function TaskDialog(props: {
   }
 
   function saveWithScope(scope: TaskSaveScope) {
-    props.onSave(buildTask(), scope);
+    const task = buildTask();
+    const settingChanged = trackingTouched && trackCompletion !== base.trackCompletion;
+    props.onSave(scope === "single" && !settingChanged ? { ...task, trackCompletion: undefined } : task, scope);
     setScopeDialogOpen(false);
     props.onClose();
   }
@@ -330,6 +335,16 @@ export function TaskDialog(props: {
               </Button>
             </Stack>
 
+            {!undated && !finishedOnce && <Box>
+              <FormControlLabel sx={{ minHeight: 44 }} label={t("dialog.trackCompletion")}
+                control={<Checkbox checked={!scheduleOnly} onChange={event => {
+                  setTrackingTouched(true);
+                  setTrackCompletion(event.target.checked);
+                }} />} />
+              {scheduleOnly && <Typography variant="body2" color="text.secondary">
+                {t("dialog.scheduleOnly")} {repeatFrequency === "NONE" && t("dialog.scheduleRetention")}
+              </Typography>}
+            </Box>}
             {repeatFrequency === "NONE" && <FormControlLabel label={t("plan.noDate")}
               control={<Checkbox checked={undated} onChange={event => {
                 setUndated(event.target.checked);
@@ -487,6 +502,9 @@ export function TaskDialog(props: {
                 if (undatedBeforeRepeat && event.target.value === "NONE") {
                   setUndated(true);
                   setUndatedBeforeRepeat(false);
+                }
+                if (!trackingTouched && (repeatFrequency === "NONE") !== (event.target.value === "NONE")) {
+                  setTrackCompletion(event.target.value === "NONE");
                 }
                 setRepeatFrequency(event.target.value as RepeatFrequency);
               }}

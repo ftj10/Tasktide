@@ -8,6 +8,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Overall design approved
 - [x] Phase 0 built, tested and committed locally (2026-12-23)
 - [x] Phase 1, step 1 (offline saving) built, tested and committed locally (2026-12-23)
+- [x] Phase 1 finished and committed locally (2026-12-24)
 - [ ] Phase 0 deployed: the live site keeps deleting unfinished tasks until this happens
 
 ## A. Prepare the redesign
@@ -109,8 +110,10 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 ## To check
 
 - [ ] Open GitHub issues 18 and 22 describe deleting forgotten tasks, which Phase 0 reversed. Close or update them once Phase 0 is committed
+- [ ] The result message of deleting a whole syllabus on Plan or Week can still appear after logging out and signing in as someone else. Day and Settings already drop it
 - [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
+- [ ] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24)
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
 - [ ] Record 12 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task
 

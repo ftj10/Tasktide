@@ -30,6 +30,7 @@ export type Task = {
   id: string;
   title: string;
   type: TaskType;
+  trackCompletion?: boolean | null;
 
   weekday?: number;
   date?: string | null;

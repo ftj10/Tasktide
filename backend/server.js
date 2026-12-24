@@ -441,6 +441,7 @@ function findTaskError(tasks, { partial = false } = {}) {
     if (Object.keys(task).some(key => key.startsWith('$') || key.includes('.'))) return 'Invalid task';
     if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
     if (!partial && !hasText(task.id)) return 'Invalid id';
+    if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
     if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
     const badDate = TASK_DATE_FIELDS.find(field => task[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
     if (badDate) return `Invalid ${badDate}`;

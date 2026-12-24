@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { isYmd, toYmd } from "./date";
+import { canSend } from "./storage";
 import { normalizeTask } from "./tasks";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
@@ -317,6 +318,7 @@ export function parseIcsTasks(source: string): IcsImportResult {
       normalizeTask({
         id: buildTaskId(event),
         title: event.title || "Imported event",
+        trackCompletion: !event.recurrence || event.recurrence.frequency === "NONE",
         type: event.recurrence?.frequency && event.recurrence.frequency !== "NONE" ? "RECURRING" : "ONCE",
         beginDate: event.start.dateYmd,
         endDate:
@@ -350,12 +352,35 @@ export function parseIcsTasks(source: string): IcsImportResult {
   return { tasks, skippedCount };
 }
 
-// INPUT: ICS file
-// OUTPUT: imported task count and skipped event count
+export function mergeImportedTasks(parsed: Task[], current: Task[]): Task[] {
+  const existing = new Map(current.map(task => [task.id, task]));
+  const imported = new Map(parsed.map(task => [task.id, task]));
+  return Array.from(imported.values(), task => {
+    const previous = existing.get(task.id);
+    if (!previous) return task;
+    const saved = normalizeTask(previous);
+    if (saved.type !== task.type) return task;
+    const merged = { ...task, trackCompletion: saved.trackCompletion };
+    if (task.type === "ONCE") return { ...merged, completedAt: saved.completedAt };
+    const overrides = { ...task.occurrenceOverrides };
+    for (const [day, override] of Object.entries(saved.occurrenceOverrides ?? {})) {
+      if (override.completedAt) overrides[day] = { ...overrides[day], completedAt: override.completedAt };
+    }
+    return { ...merged, occurrenceOverrides: overrides };
+  });
+}
+
+// INPUT: ICS file, the live task list, and a check that the list has loaded
+// OUTPUT: imported task count and skipped event count, or null when no list could be loaded
 // EFFECT: Parses calendar events and saves them to the authenticated planner account
-export async function importTasksFromIcs(file: File): Promise<IcsImportResult> {
+export async function importTasksFromIcs(
+  file: File, getTasks: () => Task[], ensureTasksLoaded: () => Promise<boolean>
+): Promise<IcsImportResult | null> {
   const result = parseIcsTasks(await file.text());
   if (result.tasks.length === 0) return result;
+  if (!await ensureTasksLoaded()) return null;
+  if (!canSend()) throw new Error("Account changed");
+  result.tasks = mergeImportedTasks(result.tasks, getTasks());
 
   const response = await fetch(`${API_URL}/tasks/batch`, {
     method: "POST",
