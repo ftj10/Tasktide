@@ -626,8 +626,8 @@ it("saves the setting for the series and the edited title for this day only", as
   expect(reloaded.title).toBe(noteSeries.title);
   expect(reloaded.occurrenceOverrides?.[noteDay]).toEqual({ title: "Guest lecture" });
   day.arrive([reloaded]);
-  expect(await screen.findByRole("checkbox", { name: "Guest lecture" })).toBeEnabled();
-  expect(screen.getByText("Guest lecture")).toBeVisible();
+  expect(await screen.findByText("Guest lecture")).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: "Guest lecture" })).toBeNull();
 });
 
 it("changes only the series setting when a single-day edit leaves the fields untouched", () => {
@@ -695,4 +695,11 @@ it("edits the note of a ticked one-time Schedule-Only task", () => {
   fireEvent.change(field, { target: { value: "Bring ID" } });
   fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
   expect(day.find("once")).toMatchObject({ description: "Bring ID", completedAt: noteDay + "T09:00:00" });
+});
+
+it("shows a checkbox only on cards that need ticking", () => {
+  renderDay([dayTask("due", { startTime: "09:00" }), dayTask("lecture", { trackCompletion: false }), dayTask("talk", { trackCompletion: false, startTime: "10:00" })]);
+  expect(screen.getByText("Task lecture")).toBeVisible();
+  expect(screen.getByText("Task talk")).toBeVisible();
+  expect(screen.getAllByRole("checkbox")).toEqual([box("Task due")]);
 });

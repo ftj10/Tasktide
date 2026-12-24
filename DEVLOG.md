@@ -1,5 +1,15 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Missed repeating tasks and scheduled items on Plan
+Update Date: 2026-12-24
+
+- `app/plan.ts`: `recurringRow` gives a repeating task that needs ticking at most one row. It takes the latest scheduled day up to today first and only then looks at its tick or skip, so an older miss never comes back. Today's occurrence goes to Today, a missed one within 30 days to Overdue, and otherwise the next open one within 6 days to Later this week. A task that repeats every single day, including a weekly one on all seven days, never shows its next occurrence.
+- A new group `scheduled` holds Schedule-Only tasks that run today, also when they carry an old tick. They are in no other group, so a coming appointment shows only in the calendar until its day. An undated task always counts as one that needs ticking.
+- `PlanPage.tsx` shows the group as one line at the top of Today. The next start is the earliest one later than now among tasks that start today, so the second day of a trip never announces its start time again. `useMinute` replaces `useToday` and refreshes the line each minute.
+- `readFolds` keeps every valid saved choice. Before, one missing key reset them all, which the new `scheduled` key would have caused for everyone.
+- `PlanRow.tsx` and `TodayPage.tsx` draw no checkbox for these tasks. On Plan they offer Skip this one or Delete, but not Move to.
+- Known limit until the review screen of Run 4: a class saved before this release still counts as needing ticking and can show once in Overdue.
+
 ## Unreleased (planned for 2.16.0): Tasks that need ticking, saving and Stats
 Update Date: 2026-12-24
 
@@ -16,7 +26,7 @@ Update Date: 2026-12-24
 - An import belongs to the login it started in. `ensureTasksLoaded` refuses it after a logout and `reloadChangedTasks` then loads nothing, and `importTasksFromIcs` calls `canSend` right before sending, so nothing goes out once an account switch has started. Day and Settings get a `showToast` that drops messages from an earlier login.
 - `SyllabusImportDialog.tsx` keeps the setting of a draft edited with "This day only". A finished one-time task keeps its setting when a repeat is chosen and removed again.
 - `TaskDialog.tsx` shows the stored map provider of an existing task, or Google when none is stored. Before, it showed the last one used on the device, and saving wrote it to the task. New tasks still start with the last one used.
-- Backend test scripts preload `tests/helpers/no-env.js` to isolate test credentials and prevent dotenv from reading configuration files. Plan and Day presentation changes are scheduled for Run 2.
+- Backend test scripts preload `tests/helpers/no-env.js` to isolate test credentials and prevent dotenv from reading configuration files.
 
 ## Unreleased (planned for 2.16.0): Plan as home page, Calendar, Day checkbox
 Update Date: 2026-12-23

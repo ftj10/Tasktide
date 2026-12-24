@@ -42,7 +42,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); setScreenWidth(1024)
 
 it.each([["en", "Today", "Overdue", "Up Next"], ["zh", "今天", "已逾期", "接下来"]])("remembers folded groups in %s", async (lang, today, overdue, next) => {
   await i18n.changeLanguage(lang);
-  localStorage.setItem("tasktide_plan_open_v1", lang === "en" ? "{" : '{"next":"no","overdue":false}');
+  localStorage.setItem("tasktide_plan_open_v1", lang === "en" ? "{" : '{"next":"no","overdue":"no"}');
   const tasks = [task("First"), task("Second"), ...Array.from({ length: 12 }, (_, i) => task("Late"+i, { date: "2026-05-01" }))];
   const view = mount(tasks);
   expect(screen.getByRole("button", { name: next })).toHaveAttribute("aria-expanded", "true");
@@ -347,6 +347,7 @@ it("saves a note after a finished item was changed to repeat", async () => {
   await user.click(screen.getByRole("button", { name: "Done" }));
   await user.click(await screen.findByRole("button", { name: "Save" }));
   expect(view.current()[0].completedAt).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "1 scheduled today" }));
   await user.click(await screen.findByRole("button", { name: "Details for Read" }));
   fireEvent.doubleClick(screen.getByText("Old"));
   const field = screen.getByRole("textbox", { name: "Note" });
@@ -451,7 +452,7 @@ it.each([["en","Quick capture","Tomorrow"],["zh","快速添加","明天"]])("cap
   expect(screen.getByRole("button", { name: tomorrow })).toHaveAttribute("aria-pressed","true");
 });
 
-function clickButton(name: string) { fireEvent.click(screen.getByRole("button", { name })); }
+function clickButton(name: string | RegExp) { fireEvent.click(screen.getByRole("button", { name })); }
 function chooseMove(title: string, target: string) {
   clickButton("Details for " + title);
   clickButton("Move to");
@@ -848,8 +849,11 @@ it("places the caret after a multiline paste in the middle of a title", async ()
 });
 
 it.each([false, true, undefined])("sets and restores tracking on a move to no date from %s", original => {
-  const view = mount([task("A", { trackCompletion: original })]);
-  chooseMove("A", "On the Horizon");
+  const view = mount([task("A")]);
+  clickButton("Details for A");
+  view.storeWithoutRender([task("A", { trackCompletion: original })]);
+  clickButton("Move to");
+  fireEvent.click(screen.getByRole("menuitem", { name: "On the Horizon" }));
   expect(view.current()[0].trackCompletion).toBe(original === false ? true : original);
   act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
   expect(view.current()[0].trackCompletion).toBe(original);
@@ -861,4 +865,145 @@ it("keeps a newer tracking setting when Undo reverses a move that did not change
   view.replace([{ ...view.current()[0], trackCompletion: false }]);
   act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
   expect(view.current()[0].trackCompletion).toBe(false);
+});
+
+const lecture = (id: string, startTime?: string, fields: Partial<Task> = {}) => daily({ id, title: id, startTime, trackCompletion: false, ...fields });
+
+it("sums up tasks that need no ticking in one folded line and remembers it open", () => {
+  const tasks = [task("Essay"), lecture("Early", "09:00"), lecture("Evening", "18:00"), lecture("CPSC", "13:30", { title: "**CPSC** 340" }), lecture("Anytime talk")];
+  const view = mount(tasks);
+  const line = screen.getByRole("button", { name: /^4 scheduled today · next 1:30\sPM CPSC 340$/ });
+  expect(line).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Evening")).toBeNull();
+  fireEvent.click(line);
+  expect(screen.getByText("Evening")).toBeVisible();
+  expect(screen.getAllByRole("checkbox")).toEqual([screen.getByRole("checkbox", { name: "Essay" })]);
+  expect(screen.queryByText("•")).toBeNull();
+  view.unmount();
+  mount(tasks);
+  expect(screen.getByText("Evening")).toBeVisible();
+});
+
+it("shows the line in Chinese", async () => {
+  await i18n.changeLanguage("zh");
+  mount([lecture("数学", "13:30")]);
+  expect(screen.getByRole("button", { name: "今天有 1 项日程 · 下一项 13:30 数学" })).toBeVisible();
+});
+
+it("updates the next start each minute and drops it after the last one", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(date + "T13:29:30"));
+  mount([lecture("Class", "13:30"), lecture("Odd", "later"), task("Trip", { date: "2026-05-03", endDate: "2026-05-05", startTime: "23:00", trackCompletion: false })]);
+  expect(screen.getByRole("button", { name: /^3 scheduled today · next/ })).toBeVisible();
+  act(() => { vi.advanceTimersByTime(60000); });
+  expect(screen.getByRole("button", { name: "3 scheduled today" })).toBeVisible();
+});
+
+it("keeps Today and the empty text when only scheduled tasks exist", () => {
+  mount([lecture("Class")]);
+  expect(screen.getByText("Nothing coming up.")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
+});
+
+it("skips a scheduled occurrence, deletes a scheduled event and never offers Move to", () => {
+  localStorage.setItem("tasktide_plan_open_v1", '{"scheduled":true}');
+  const view = mount([lecture("Class", "09:00", { location: "ICCS", description: "Bring laptop" }), task("Dentist", { trackCompletion: false })]);
+  clickButton("Details for Class");
+  expect(screen.getByText("Bring laptop")).toBeVisible();
+  expect(screen.getByRole("link", { name: "ICCS" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  clickButton("Skip this one");
+  expect(view.current()[0].occurrenceOverrides?.[date]?.deleted).toBe(true);
+  expect(screen.queryByText("Class")).toBeNull();
+  clickButton("Details for Dentist");
+  expect(screen.queryByRole("button", { name: "Move to" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Skip this one" })).toBeNull();
+  clickButton("Delete");
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  expect(view.current().map(item => item.id)).toEqual(["Class"]);
+});
+
+it("keeps saved folds when a newer one is missing", () => {
+  localStorage.setItem("tasktide_plan_open_v1", JSON.stringify({ next: true, overdue: false, old: false, done: false, horizon: true, direction: false }));
+  mount([task("Late", { date: "2026-05-01" }), task("Far", { date: "2026-06-01" }), lecture("Class")]);
+  expect(screen.getByRole("button", { name: "Overdue (1)" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("Far")).toBeVisible();
+  expect(screen.getByRole("button", { name: "1 scheduled today" })).toHaveAttribute("aria-expanded", "false");
+});
+
+const rent = () => task("Rent", { date: null, type: "RECURRING", beginDate: "2026-01-01", description: "Transfer", recurrence: { frequency: "MONTHLY", monthDays: [1] } });
+
+it("ticks, undoes and reopens a missed occurrence on its own date", () => {
+  const view = mount([rent()]);
+  expect(screen.getByRole("button", { name: "Overdue (1)" })).toBeVisible();
+  expect(screen.getByText("May 1")).toBeVisible();
+  const box = () => screen.getByRole("checkbox", { name: "Rent" });
+  fireEvent.click(box());
+  expect(Object.keys(view.current()[0].occurrenceOverrides ?? {})).toEqual(["2026-05-01"]);
+  expect(view.current()[0].occurrenceOverrides?.["2026-05-01"].completedAt).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Overdue/ })).toBeNull();
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(screen.getByRole("button", { name: "Overdue (1)" })).toBeVisible();
+  fireEvent.click(box());
+  clickButton("Done today (1)");
+  fireEvent.click(box());
+  expect(screen.getByRole("button", { name: "Overdue (1)" })).toBeVisible();
+  expect(box()).not.toBeChecked();
+});
+
+it("skips a missed occurrence and brings it back", () => {
+  const view = mount([rent()]);
+  clickButton("Details for Rent");
+  clickButton("Skip this one");
+  expect(view.toast.mock.lastCall?.[0]).toBe("Skipped this occurrence.");
+  expect(screen.queryByText("Rent")).toBeNull();
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(screen.getByRole("button", { name: "Overdue (1)" })).toBeVisible();
+});
+
+it("edits a missed row and its note on that row's own day", async () => {
+  const view = mount([rent()]);
+  clickButton("Details for Rent");
+  fireEvent.doubleClick(screen.getByText("Transfer"));
+  const field = screen.getByRole("textbox", { name: "Note" });
+  fireEvent.change(field, { target: { value: "Paid half" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "This day only" }));
+  expect(view.current()[0].occurrenceOverrides).toMatchObject({ "2026-05-01": { description: "Paid half" } });
+  await screen.findByText("Paid half");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "May rent" } });
+  clickButton("Save");
+  clickButton("This day only");
+  expect(view.current()[0].title).toBe("Rent");
+  expect(Object.keys(view.current()[0].occurrenceOverrides ?? {})).toEqual(["2026-05-01"]);
+  expect(view.current()[0].occurrenceOverrides?.["2026-05-01"].title).toBe("May rent");
+});
+
+it("ticks a coming occurrence on its own date", () => {
+  const view = mount([task("Gym", { date: null, type: "RECURRING", beginDate: "2026-05-06", recurrence: { frequency: "WEEKLY", weekdays: [3] } })]);
+  expect(screen.getByRole("heading", { name: "Later this week" })).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Gym" }));
+  expect(Object.keys(view.current()[0].occurrenceOverrides ?? {})).toEqual(["2026-05-06"]);
+});
+
+it("announces a one-time appointment and edits a scheduled row", () => {
+  const view = mount([task("Dentist", { startTime: "15:00", trackCompletion: false }), lecture("Class", "09:00")]);
+  clickButton(/^2 scheduled today · next 3:00\sPM Dentist$/);
+  clickButton("Details for Class");
+  clickButton("Edit");
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest talk" } });
+  clickButton("Save");
+  clickButton("This day only");
+  expect(view.current()[1].occurrenceOverrides?.[date]?.title).toBe("Guest talk");
+  expect(screen.getByText("Guest talk")).toBeVisible();
+});
+
+it("removes a checklist line of a missed row from that row's own day", async () => {
+  const view = mount([{ ...rent(), description: "- [ ] Transfer" }]);
+  clickButton("Details for Rent");
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Transfer/ }));
+  clickButton("This day only");
+  expect(view.current()[0].occurrenceOverrides).toEqual({ "2026-05-01": { description: "" } });
+  expect(view.toast.mock.lastCall?.[0]).toBe("Item removed");
 });
