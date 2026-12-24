@@ -260,3 +260,233 @@ test('uses the plain task title in both the push notification and its tag', () =
   assert.equal(payload.title, 'Task Starting Soon: Exam today');
   assert.equal(payload.tag, 'task-Exam today-10:15');
 });
+
+test('behavior: scheduled scans report errors and continue at the next interval', async () => {
+  let tick;
+  let calls = 0;
+  const errors = [];
+  require('../notificationScheduler').startNotificationScheduler({
+    runDispatch() {
+      calls++;
+      if (calls === 1) throw new Error('first scan');
+      if (calls === 2) return Promise.reject(new Error('second scan'));
+    },
+    logger: { error: (message, error) => errors.push(error.message) },
+    setIntervalFn: callback => { tick = callback; },
+  });
+  tick();
+  tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 3);
+  assert.deepEqual(errors, ['first scan', 'second scan']);
+});
+
+test('behavior: users progress independently and each saved subscription keeps its own history', async () => {
+  let releaseFirst;
+  const first = new Promise(resolve => { releaseFirst = resolve; });
+  const retained = { endpoint: 'retained', timezone: 'unavailable', notificationHistory: [] };
+  const saved = new Map();
+  const errors = [];
+  const scan = dispatchDueNotifications({
+    now: new Date('2026-04-28T10:00:20Z'),
+    userModel: {
+      find: async () => [
+        { _id: 'first', pushSubscriptions: [{ endpoint: 'first' }] },
+        { _id: 'second', pushSubscriptions: [retained, { endpoint: 'active' }, { endpoint: 'expired' }] },
+        { _id: 'third', pushSubscriptions: [{ endpoint: 'expired' }] },
+      ],
+      updateOne: async ({ _id }, { $set }) => {
+        if (_id === 'third') throw new Error('save unavailable');
+        saved.set(_id, $set.pushSubscriptions);
+      },
+    },
+    taskModel: { find: async () => [] },
+    sendNotification: async ({ endpoint }) => {
+      if (endpoint === 'first') await first;
+      if (endpoint === 'expired') throw Object.assign(new Error('expired'), { statusCode: 404 });
+    },
+    logger: { error: (message, error) => errors.push(error) },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const secondFinished = saved.has('second');
+  releaseFirst();
+  const result = await scan;
+  assert.ok(secondFinished);
+  assert.deepEqual(result, { sentCount: 2, removedSubscriptionCount: 1 });
+  assert.deepEqual(saved.get('second'), [retained, {
+    endpoint: 'active',
+    notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T10:00:20.000Z' }],
+  }]);
+  assert.equal(errors.length, 2);
+});
+
+test('behavior: a delivery deadline retains the subscription and ignores late completion', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const errors = [];
+  let rejectDelivery;
+  const delivery = new Promise((resolve, reject) => { rejectDelivery = reject; });
+  const scan = dispatchDueNotifications({
+    now: new Date('2026-04-28T10:00:20Z'),
+    pushTimeoutMs: 25,
+    userModel: { find: async () => [{ pushSubscriptions: [{}] }] },
+    taskModel: { find: async () => [] },
+    sendNotification: () => delivery,
+    logger: { error: (message, error) => errors.push(error) },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(25);
+  await new Promise(resolve => setImmediate(resolve));
+  const errorsAtDeadline = errors.length;
+  rejectDelivery(new Error('delivery completed later'));
+  assert.deepEqual(await scan, { sentCount: 0, removedSubscriptionCount: 0 });
+  assert.equal(errorsAtDeadline, 1);
+  assert.equal(errors.length, 1);
+});
+
+test('behavior: legacy tasks use the creation day or today as their date fallback', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-04-28T12:00:00Z') });
+  t.mock.method(Date.prototype, 'setUTCDate', () => { throw new Error('unexpected date adjustment'); });
+  const { tasksForDate } = require('../notificationScheduler');
+  for (const [createdAt, weekday, date] of [
+    ['2026-04-21', 1.5, '2026-04-21'],
+    ['2026-04-21', 0, '2026-04-21'],
+    ['2026-04-21', 8, '2026-04-21'],
+    ['2026-04-21', 9, '2026-04-21'],
+    ['unavailable', 2, '2026-04-28'],
+  ]) {
+    const task = { type: 'PERMANENT', createdAt, weekday, recurrence: { frequency: 'DAILY' } };
+    assert.equal(tasksForDate([task], date)[0].beginDate, date);
+  }
+});
+
+test('behavior: task reminders use local title defaults, bounded titles and whole clock times', () => {
+  for (const [locale, fallback] of [['en', 'Task Starting Soon: Untitled task'], ['zh', '任务即将开始：未命名任务']]) {
+    const task = { date: '2026-04-28', startTime: '10:15' };
+    const results = collectDueNotificationsForSubscription({
+      subscription: { locale },
+      tasks: [
+        { ...task, id: 'default' },
+        { ...task, id: 'edited', recurrence: { frequency: 'DAILY' }, occurrenceOverrides: { '2026-04-28': { title: null } } },
+        { ...task, id: 'long', title: 'a'.repeat(501) },
+        { ...task, id: 'time', title: 'Meeting', startTime: '09:75' },
+      ],
+      previousRunAt: new Date('2026-04-28T09:59:20Z'),
+      now: new Date('2026-04-28T10:00:20Z'),
+    }).filter(({ id }) => id.startsWith('task:'));
+    assert.equal(results.length, 3);
+    assert.equal(results[0].payload.title, fallback);
+    assert.equal(results[1].payload.title, fallback);
+    assert.equal(results[2].payload.tag, 'task-' + 'a'.repeat(500) + '-10:15');
+  }
+});
+
+test('behavior: each device saves successful reminders across delivery outcomes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const timed of [false, true]) {
+    const attempted = [];
+    const errors = [];
+    let saved;
+    const scan = dispatchDueNotifications({
+      now: new Date('2026-04-28T10:00:20Z'),
+      pushTimeoutMs: 20,
+      userModel: {
+        find: async () => [{ pushSubscriptions: [{}] }],
+        updateOne: async (_, { $set }) => { saved = $set.pushSubscriptions[0]; },
+      },
+      taskModel: { find: async () => ['one', 'two'].map(id => ({ id, title: id, date: '2026-04-28', startTime: '10:15' })) },
+      sendNotification: async (_, { tag }) => {
+        attempted.push(tag);
+        if (tag.startsWith('task-one')) {
+          if (timed) return new Promise(() => {});
+          throw new Error('delivery unavailable');
+        }
+      },
+      logger: { error: (_, error) => errors.push(error) },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(20);
+    const result = await scan;
+    const ids = ['daily:2026-04-28:10'];
+    if (!timed) ids.push('task:two:2026-04-28');
+    assert.deepEqual(result, { sentCount: ids.length, removedSubscriptionCount: 0 });
+    assert.deepEqual(saved.notificationHistory.map(entry => entry.id), ids);
+    assert.equal(attempted.length, timed ? 2 : 3);
+    assert.equal(errors.length, 1);
+  }
+});
+
+test('behavior: devices start independently and retain their saved order', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const calls = [];
+  let saved;
+  const scan = dispatchDueNotifications({
+    now: new Date('2026-04-28T10:00:20Z'),
+    userModel: {
+      find: async () => [{ pushSubscriptions: [{ endpoint: 'first' }, { endpoint: 'second' }] }],
+      updateOne: async (_, { $set }) => { saved = $set.pushSubscriptions; },
+    },
+    taskModel: { find: async () => [] },
+    sendNotification: async ({ endpoint }) => {
+      calls.push(endpoint);
+      if (endpoint === 'first') await pending;
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const started = [...calls];
+  release();
+  assert.deepEqual(await scan, { sentCount: 2, removedSubscriptionCount: 0 });
+  assert.deepEqual(started, ['first', 'second']);
+  assert.deepEqual(saved.map(device => device.endpoint), started);
+});
+
+test('behavior: a morning reminder accepts a one-digit hour', () => {
+  const results = collectDueNotificationsForSubscription({
+    subscription: {}, tasks: [{ date: '2026-04-28', startTime: '9:00', title: 'Class' }],
+    previousRunAt: new Date('2026-04-28T08:44Z'), now: new Date('2026-04-28T08:45Z'),
+  });
+  assert.equal(results[0]?.payload.body, 'Starts at 9:00 AM');
+});
+
+test('behavior: a changed day inherits the task title when its title is empty', () => {
+  for (const title of [null, '', '   ']) {
+    const results = collectDueNotificationsForSubscription({
+      subscription: {},
+      tasks: [{ date: '2026-04-28', title: 'Seminar', recurrence: { frequency: 'DAILY' },
+        occurrenceOverrides: { '2026-04-28': { title, startTime: '9:00' } } }],
+      previousRunAt: new Date('2026-04-28T08:44Z'), now: new Date('2026-04-28T08:45Z'),
+    });
+    assert.equal(results[0]?.payload.title, 'Task Starting Soon: Seminar');
+  }
+});
+
+test('behavior: devices share the selected local day and read only its changes', async () => {
+  let reads = 0;
+  const overrides = {
+    get '2026-04-28'() { reads++; return { startTime: '9:00' }; },
+    get '2026-04-29'() { throw new Error('unselected day'); },
+  };
+  const errors = [];
+  const result = await dispatchDueNotifications({
+    now: new Date('2026-04-28T08:45Z'),
+    userModel: {
+      find: async () => [{ pushSubscriptions: [{}, {}, {}, {}, {}] }],
+      updateOne: async () => ({}),
+    },
+    taskModel: { find: async () => [{
+      date: '2026-04-28', title: 'Class', recurrence: { frequency: 'DAILY' }, occurrenceOverrides: overrides,
+    }] },
+    sendNotification: async () => {},
+    logger: { error: (_, error) => errors.push(error) },
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(result.sentCount, 5);
+  assert.equal(reads, 1);
+});
+
+test('behavior: calendar dates use the date portion of a timestamp', () => {
+  const tasks = require('../notificationScheduler').tasksForDate([
+    { date: '2026-04-28T15:00:00Z', id: 'lecture' },
+  ], '2026-04-28');
+  assert.deepEqual(tasks.map(task => task.id), ['lecture']);
+});

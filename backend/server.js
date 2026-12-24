@@ -431,15 +431,28 @@ function isCalendarDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
-// INPUT: raw task payloads
+// INPUT: raw task payloads, and whether fields may be left out
 // OUTPUT: message for the first invalid task, or null
 // EFFECT: Lets the write routes refuse invalid tasks before anything is saved
-function findTaskError(tasks) {
+function findTaskError(tasks, { partial = false } = {}) {
+  const hasText = value => typeof value === 'string' && value.trim().length > 0;
   for (const task of tasks) {
-    if (task?.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
-    const badDate = TASK_DATE_FIELDS.find(field => task?.[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
+    if (!task || typeof task !== 'object' || Array.isArray(task)) return 'Invalid task';
+    if (Object.keys(task).some(key => key.startsWith('$') || key.includes('.'))) return 'Invalid task';
+    if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
+    if (!partial && !hasText(task.id)) return 'Invalid id';
+    if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
+    const badDate = TASK_DATE_FIELDS.find(field => task[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
     if (badDate) return `Invalid ${badDate}`;
-    if (task?.type === 'RECURRING' && !(task.beginDate || task.date)) return 'Recurring tasks need a start date';
+    if (task.type === 'RECURRING' && !(task.beginDate || task.date)) return 'Recurring tasks need a start date';
+    const { weekday } = task;
+    if (weekday != null && (!Number.isInteger(weekday) || weekday < 1 || weekday > 7)) return 'Invalid weekday';
+    const overrides = Object.values(task.occurrenceOverrides ?? {});
+    if (overrides.length > 1000) return 'Too many changed days';
+    for (const override of overrides) {
+      if (!override || typeof override !== 'object' || Array.isArray(override)) return 'Invalid task';
+      if (override.title != null && typeof override.title !== 'string') return 'Invalid title';
+    }
   }
   return null;
 }
@@ -947,8 +960,8 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 // EFFECT: Persists one task record for the signed-in user
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
-    const taskError = findTaskError([req.body]);
-    if (taskError) return res.status(400).json({ error: taskError });
+    const error = findTaskError([req.body]);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
     const result = await Task.updateOne(
@@ -973,8 +986,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
-    const taskError = findTaskError(tasks);
-    if (taskError) return res.status(400).json({ error: taskError });
+    const error = findTaskError(tasks);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     await Promise.all(
       tasks.map((task) => {
@@ -997,8 +1010,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 // EFFECT: Updates one persisted task record for the signed-in user
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
-    const taskError = findTaskError([req.body]);
-    if (taskError) return res.status(400).json({ error: taskError });
+    const error = findTaskError([req.body], { partial: true });
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
     const updatedTask = await Task.findOneAndUpdate(
@@ -1139,6 +1152,12 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: "Invalid push subscription" });
     }
 
+    try {
+      subscription.timezone = new Intl.DateTimeFormat('en', { timeZone: subscription.timezone }).resolvedOptions().timeZone;
+    } catch (error) {
+      if (error instanceof RangeError) return res.status(400).json({ error: 'Invalid time zone' });
+      throw error;
+    }
     const user = await User.findOne({ _id: req.user.userId });
     if (!user) {
       return res.status(404).json({ error: "User not found" });

@@ -2,6 +2,7 @@
 // OUTPUT: configured web-push helpers and subscription payload transforms
 // EFFECT: Enables standards-based Web Push delivery for desktop browsers and installed mobile web apps
 const fs = require('node:fs');
+const https = require('node:https');
 const path = require('node:path');
 const webPush = require('web-push');
 
@@ -76,10 +77,21 @@ function toWebPushSubscription(subscription) {
 // EFFECT: Sends one push notification to one subscribed browser endpoint
 function sendWebPushNotification(subscription, payload, options = {}) {
   const webPushClient = configureWebPush(options);
-  return webPushClient.sendNotification(
-    toWebPushSubscription(subscription),
-    JSON.stringify(payload)
+  const { endpoint, method, headers, body } = webPushClient.generateRequestDetails(
+    toWebPushSubscription(subscription), JSON.stringify(payload)
   );
+  return new Promise((resolve, reject) => {
+    const request = https.request(endpoint, { method, headers, signal: options.signal, agent: options.agent ?? false });
+    request.on('error', reject);
+    request.once('response', response => {
+      response.on('error', reject);
+      const { statusCode } = response;
+      if (statusCode >= 200 && statusCode < 300) resolve({ statusCode });
+      else reject(Object.assign(new Error('Push delivery declined'), { statusCode }));
+      response.destroy();
+    });
+    request.end(body);
+  });
 }
 
 module.exports = {
