@@ -28,7 +28,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
-import type { RepeatFrequency, Task, TaskRecurrence } from "../types";
+import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
 import { getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
@@ -86,6 +86,9 @@ export function TaskDialog(props: {
     } satisfies Task;
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task]);
 
+  const [undated, setUndated] = useState(base.date === null);
+  const [undatedBeforeRepeat, setUndatedBeforeRepeat] = useState(false);
+  const [horizon, setHorizon] = useState<TaskHorizon>("NEXT");
   const [title, setTitle] = useState(base.title);
   const [beginDate, setBeginDate] = useState(base.beginDate ?? props.defaultDateYmd);
   const [endDate, setEndDate] = useState(base.endDate ?? base.beginDate ?? props.defaultDateYmd);
@@ -111,7 +114,7 @@ export function TaskDialog(props: {
     (repeatFrequency !== "NONE" || endDate === beginDate) &&
     endTime < startTime
   );
-  const isRecurringEdit = props.mode === "edit" && repeatFrequency !== "NONE";
+  const isRecurringEdit = props.mode === "edit" && getRepeatFrequency(base) !== "NONE" && repeatFrequency !== "NONE";
 
   const weekdayItems = [
     { v: 1, label: t("dialog.weekdays.monday") },
@@ -129,9 +132,13 @@ export function TaskDialog(props: {
   useEffect(() => {
     if (!props.open) return;
     const normalized = normalizeTask(base);
+    setUndated(normalized.date === null);
+    setUndatedBeforeRepeat(false);
+    setHorizon(normalized.horizon ?? "NEXT");
+    const fallbackDate = normalized.date === null ? dayjs().format("YYYY-MM-DD") : props.defaultDateYmd;
     setTitle(normalized.title);
-    setBeginDate(normalized.beginDate ?? props.defaultDateYmd);
-    setEndDate(normalized.endDate ?? normalized.beginDate ?? props.defaultDateYmd);
+    setBeginDate(normalized.beginDate ?? fallbackDate);
+    setEndDate(normalized.endDate ?? normalized.beginDate ?? fallbackDate);
     setEmergency(normalized.emergency ?? 5);
     setLocation(normalized.location || "");
     setDescription(normalized.description || "");
@@ -154,20 +161,21 @@ export function TaskDialog(props: {
   }, [base, props.defaultDateYmd, props.open]);
 
   useEffect(() => {
+    const start = dayjs(beginDate || undefined);
     if (repeatFrequency === "WEEKLY" && repeatWeekdays.length === 0) {
-      setRepeatWeekdays([weekdayISO(dayjs(beginDate))]);
+      setRepeatWeekdays([weekdayISO(start)]);
     }
     if (repeatFrequency === "MONTHLY" && repeatMonthDays.length === 0) {
-      setRepeatMonthDays([dayjs(beginDate).date()]);
+      setRepeatMonthDays([start.date()]);
     }
   }, [beginDate, repeatFrequency, repeatMonthDays.length, repeatWeekdays.length]);
 
   const canSave =
     title.trim().length > 0 &&
-    isYmd(beginDate) &&
+    (undated || (isYmd(beginDate) &&
     (repeatFrequency !== "NONE" || isYmd(endDate)) &&
     !hasInvalidDateRange &&
-    !hasInvalidEndTime;
+    !hasInvalidEndTime));
   const repeatSummary = t(getRepeatLabelKey(buildPreviewTask()));
   const canMoveTempToToday = false;
   const canMovePermanentOccurrenceToToday = false;
@@ -203,10 +211,11 @@ export function TaskDialog(props: {
       ...base,
       title: title.trim(),
       type: isRecurring ? "RECURRING" : "ONCE",
-      beginDate,
-      endDate: isRecurring ? undefined : endDate,
+      beginDate: undated ? undefined : beginDate,
+      horizon: undated ? horizon : null,
+      endDate: undated || isRecurring ? undefined : endDate,
       recurrence,
-      date: isRecurring ? undefined : beginDate,
+      date: undated ? null : isRecurring ? undefined : beginDate,
       weekday:
         recurrence.frequency === "WEEKLY" && recurrence.weekdays?.length === 1
           ? recurrence.weekdays[0]
@@ -215,8 +224,8 @@ export function TaskDialog(props: {
       completedAt: isRecurring ? null : (base.completedAt ?? null),
       location: location.trim(),
       description: description.trim(),
-      startTime,
-      endTime,
+      startTime: undated ? "" : startTime,
+      endTime: undated ? "" : endTime,
       mapProvider,
     };
   }
@@ -338,7 +347,21 @@ export function TaskDialog(props: {
               </Button>
             </Stack>
 
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {repeatFrequency === "NONE" && <FormControlLabel label={t("plan.noDate")}
+              control={<Checkbox checked={undated} onChange={event => {
+                setUndated(event.target.checked);
+                if (!event.target.checked && !beginDate) {
+                  const today = dayjs().format("YYYY-MM-DD");
+                  setBeginDate(today);
+                  if (!endDate) setEndDate(today);
+                }
+              }} />} />}
+            {undated && <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
+              <ToggleButton value="NEXT">{t("plan.anytime")}</ToggleButton>
+              <ToggleButton value="HORIZON">{t("plan.horizon")}</ToggleButton>
+              <ToggleButton value="DIRECTION">{t("plan.direction")}</ToggleButton>
+            </ToggleButtonGroup>}
+            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 label={t("common.beginDate")}
                 type="date"
@@ -359,7 +382,7 @@ export function TaskDialog(props: {
                   fullWidth
                 />
               ) : null}
-            </Stack>
+            </Stack>}
 
             <FormControl>
               <InputLabel>{t("common.emergency")}</InputLabel>
@@ -376,7 +399,7 @@ export function TaskDialog(props: {
               </Select>
             </FormControl>
 
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 label={t("common.startTimeOptional")}
                 type="time"
@@ -395,7 +418,7 @@ export function TaskDialog(props: {
                 helperText={hasInvalidEndTime ? t("dialog.endTimeError") : " "}
                 fullWidth
               />
-            </Stack>
+            </Stack>}
 
             <TextField
               label={t("common.locationOptional")}
@@ -468,7 +491,22 @@ export function TaskDialog(props: {
             <Select
               label={t("common.repeat")}
               value={repeatFrequency}
-              onChange={(event) => setRepeatFrequency(event.target.value as RepeatFrequency)}
+              onChange={(event) => {
+                if (undated && event.target.value !== "NONE") {
+                  const today = dayjs();
+                  setUndated(false);
+                  setUndatedBeforeRepeat(true);
+                  setBeginDate(today.format("YYYY-MM-DD"));
+                  setEndDate(today.format("YYYY-MM-DD"));
+                  setRepeatWeekdays([weekdayISO(today)]);
+                  setRepeatMonthDays([today.date()]);
+                }
+                if (undatedBeforeRepeat && event.target.value === "NONE") {
+                  setUndated(true);
+                  setUndatedBeforeRepeat(false);
+                }
+                setRepeatFrequency(event.target.value as RepeatFrequency);
+              }}
             >
               <MenuItem value="NONE">{t("dialog.repeatOptions.none")}</MenuItem>
               <MenuItem value="DAILY">{t("dialog.repeatOptions.daily")}</MenuItem>

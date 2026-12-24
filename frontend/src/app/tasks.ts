@@ -188,7 +188,7 @@ export function applySeriesEdit(sourceTask: Task, editedTask: Task): Task {
     recurrence: edited.recurrence,
     date: edited.date,
     weekday: edited.weekday,
-    completedAt: edited.completedAt ?? source.completedAt ?? null,
+    completedAt: edited.type === "RECURRING" ? null : edited.completedAt ?? source.completedAt ?? null,
     updatedAt: edited.updatedAt,
   };
 }

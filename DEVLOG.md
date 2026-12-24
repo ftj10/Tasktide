@@ -1,5 +1,17 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Plan page, reading and ticking
+Update Date: 2026-12-23
+
+- `app/plan.ts` groups tasks by calendar day and stored horizon. Multi-day items age from their last day. Done today reads local completion timestamps across every saved occurrence, including days outside the current repeat rule.
+- `App.tsx` eagerly loads `PlanPage.tsx` at `/plan`. The page refreshes its local date on focus, visibility changes and a minute timer. Section and group folds are stored on the device under `tasktide_plan_open_v1`.
+- `PlanRow.tsx` displays the occurrence's title, note, location and actions. Completion, Undo, editing and deletion use the live task collection and retain the selected occurrence date. A repeating item has no direct Delete, because the question would not say which days it means; Edit asks. Finished items show their note read-only. A multi-day item shows its first and last day, an overdue one its last day, and a start time that cannot be read is shown as written. Ordinary deletes use the existing queue. Syllabus batch deletion requires the server.
+- `TodayPage.tsx` and Plan share `useTaskNotes.ts` for inline editing, checkbox lines and repeat scope. Plan offers the draft for copying when its details disappear.
+- `TaskDialog.tsx` supports undated one-time tasks and retains the dialog's date and time inputs while switching modes. Undated tasks converted to a repeat start on the current local day. English and Chinese labels are in `i18n.ts`. No migration. A repeat that is tried and set back to none returns the task to its undated section. A one-time task that becomes repeating loses its completion time (`applySeriesEdit`); before, notes could not be saved on it until a reload.
+- The second click of a double-click is ignored on a row's checkbox, because the next row has already moved under the pointer. While a note is being edited, pressing any control on the page keeps the focus in the note (`holdNoteFocus`). The note is saved when the button comes up (`saveHeldNote`), before the click arrives, so the rows do not move away under the first click. Saving during the click itself does not work: the redraw resets the checkbox and React drops its change event. A repeating item asks which days first and the click is dropped.
+- Logging out removes open notices, including Undo and unsaved note text (`App.tsx`).
+- Known limit: leaving the page with the browser's Back button while typing a note loses that text, on Day and on Plan.
+
 ## Unreleased (planned for 2.16.0): Notification scheduler isolation and task write checks
 Update Date: 2026-12-23
 

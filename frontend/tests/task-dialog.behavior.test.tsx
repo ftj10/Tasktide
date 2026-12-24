@@ -263,3 +263,104 @@ describe("TaskDialog behavior", () => {
     expect(savedTasks[0].id).not.toBe(savedTasks[1].id);
   });
 });
+
+it("keeps typed dates while switching modes and clears scheduling fields when saved without a date", () => {
+  const save = vi.fn();
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={save} onClose={vi.fn()}/>);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read" } });
+  fireEvent.change(screen.getByLabelText("Start Time (Optional)"), { target: { value: "10:15" } });
+  const toggle = screen.getByLabelText("No date");
+  fireEvent.click(toggle);
+  expect(screen.queryByLabelText("Begin date")).toBeNull();
+  expect(screen.queryByLabelText("End Time (Optional)")).toBeNull();
+  expect(screen.getByRole("button", { name: "Anytime" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("10:15");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "On the Horizon" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "HORIZON", beginDate: undefined, endDate: undefined, startTime: "", endTime: "" });
+});
+
+it.each([["Weekly", null], ["Monthly", null], ["Weekly", "2026-04-21"], ["Monthly", "2026-04-21"]])("starts an undated %s repeat today without a series prompt, first dated %s", async (frequency, dated) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    setScreenWidth(320);
+    const save = vi.fn();
+    const user = userEvent.setup();
+    const { getTaskOccurrence } = await import("../src/app/tasks");
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
+      id: "undated", type: "ONCE", date: dated, title: "Study", horizon: "DIRECTION", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={save} onClose={vi.fn()}/>);
+    if (dated) await user.click(screen.getByLabelText("No date"));
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name: frequency }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledOnce();
+    const item = save.mock.calls[0][0];
+    expect(item).toMatchObject({ beginDate: "2026-05-04", horizon: null, recurrence: frequency === "Weekly" ? { weekdays: [1] } : { monthDays: [4] } });
+    expect(getTaskOccurrence(item, frequency === "Weekly" ? "2026-05-11" : "2026-06-04")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+    setScreenWidth(1024);
+  }
+});
+
+it("starts with today when an undated task gets a date again", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
+      id: "undated", type: "ONCE", date: null, title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={vi.fn()} onClose={vi.fn()}/>);
+    const toggle = screen.getByLabelText("No date");
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("falls back to today's month day when the begin date is empty", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    const user = userEvent.setup();
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-21" task={{
+      id: "dated", type: "ONCE", date: "2026-04-21", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={vi.fn()} onClose={vi.fn()}/>);
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name: "Monthly" }));
+    await user.click(screen.getAllByRole("combobox")[2]);
+    await user.click(screen.getByRole("option", { name: "21" }));
+    expect(screen.queryByText("NaN")).toBeNull();
+    expect(screen.getByRole("option", { name: "4" })).toHaveAttribute("aria-selected", "true");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("stays undated in its section when a repeat is tried and set back to none", async () => {
+  const save = vi.fn();
+  const user = userEvent.setup();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-21" task={{
+    id: "undated", type: "ONCE", date: null, horizon: "DIRECTION", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+  }} onSave={save} onClose={vi.fn()}/>);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  for (const name of ["Weekly", "Monthly", /^None/]) {
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+  }
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "DIRECTION" });
+});

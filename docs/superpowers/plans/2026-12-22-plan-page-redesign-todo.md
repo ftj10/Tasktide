@@ -24,12 +24,12 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 ## B. Phase 1: Plan page
 
 - [x] First: keep offline changes, show saved tasks when the app starts offline, and keep deleted tasks deleted
-- [ ] Allow tasks without a date, make clearing a date reach the server, and stop the editor from filling one in (7)
-- [ ] Add `horizon`, including saving, offline sync and server checks (7)
-- [ ] Three sections: Up Next, On the Horizon, Long-Term Direction, with the 7 and 90 day limits (5.1)
-- [ ] Up Next groups: Today, Overdue (foldable), Anytime, Later this week (5.1)
-- [ ] Title-only rows, with an arrow that opens the details (5.2)
-- [ ] One-click tick with a 5-second Undo, and a "Done today" line (5.2)
+- [x] Allow tasks without a date, make clearing a date reach the server, and stop the editor from filling one in (7)
+- [x] Add `horizon`, including saving, offline sync and server checks (7)
+- [x] Three sections: Up Next, On the Horizon, Long-Term Direction, with the 7 and 90 day limits (5.1)
+- [x] Up Next groups: Today, Overdue (foldable), Anytime, Later this week (5.1)
+- [x] Title-only rows, with an arrow that opens the details (5.2)
+- [x] One-click tick with a 5-second Undo, and a "Done today" line (5.2)
 - [ ] Move to, and Skip this one for recurring tasks (5.2)
 - [ ] Quick capture at the top and a + on each section, working offline (5.5)
 - [ ] "Old unfinished" line with Clear all (5.7)
@@ -86,7 +86,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 
 Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-12-22-offline-saving-fixes.md](2026-12-22-offline-saving-fixes.md)
 
-- [ ] Server stability fix, planned separately
+- [x] Server stability fix: built, tested and merged locally before step 3 (2026-12-23)
 - [x] **Lost offline edits on one device (fixed in Phase 1, step 1):** add or edit a task online, lose the connection without reloading, then edit it again. That second edit is dropped on reconnect, because the server saves its own `updatedAt` and the sync check reads the difference as a change from another device. Reproduced 2026-12-22.
 - [x] **Deleted tasks can come back (fixed in Phase 1, step 1):** editing an old copy of a task that was deleted on another device restores it. Reproduced 2026-12-22. Included in the offline fix plan
 - [ ] **Syllabus import:** an excluded date written with dots fails its item while the others are saved, so importing again creates duplicates
@@ -94,9 +94,9 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 ## Decisions made after the spec was approved
 
-- [x] Small fixes do not get a version each. They are collected and released together (Tommy, 2026-12-23). So the planned 2.15.1 is dropped and everything here ships as 2.16.0
+- [x] Small fixes do not get a version each. They are collected and released together (Tommy, 2026-12-23). One version covers many features, so there is no 2.15.1 and no version per phase: everything here ships as 2.16.0
 - [x] Requirements and issues are published on GitHub as a public record: ftj10/Tasktide#29 to #46 (Tommy, 2026-12-23)
-- [x] The offline-saving fix is built before the Plan page; the server stability fix stays after the refactor (Tommy, 2026-12-23)
+- [x] The offline-saving fix is built before the Plan page; the server stability fix was moved ahead of step 3 (Tommy, 2026-12-23)
 - [x] Long-term items show their nearest step and when it is (Tommy, 2026-12-23)
 - [x] Parent items are built before pasting a plan (Claude's recommendation, accepted 2026-12-23)
 - [x] Calendar opens the last view used; "Old unfinished" has Clear all but no Mark all done (Claude's choice, 2026-12-23)
@@ -109,6 +109,8 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 - [ ] Open GitHub issues 18 and 22 describe deleting forgotten tasks, which Phase 0 reversed. Close or update them once Phase 0 is committed
 - [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
+- [ ] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Plan already shows it as written. Fix with the Day changes in step 5
+- [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
 - [ ] Record 9 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password
 
 ## Release notes draft for 2.16.0
