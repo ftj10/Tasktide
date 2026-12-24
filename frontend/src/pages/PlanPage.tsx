@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
 import { buildPlan, dateChoices, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
 import { CaptureField, PlanCapture } from "../components/PlanCapture";
-import { formatPlanDate, isYmd } from "../app/date";
+import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
+import { toPlainText } from "../app/noteMarkup";
 import { newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
 import { deleteSyllabusBatch } from "../app/storage";
@@ -20,7 +21,7 @@ import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { TaskDialog } from "../components/TaskDialog";
 
 const storageKey = "tasktide_plan_open_v1";
-const defaults = { next: true, overdue: true, old: false, done: false, horizon: false, direction: false };
+const defaults = { next: true, scheduled: false, overdue: true, old: false, done: false, horizon: false, direction: false };
 const horizons = { next: "NEXT", horizon: "HORIZON", direction: "DIRECTION" } as const satisfies Record<string, TaskHorizon>;
 type Section = keyof typeof horizons;
 type Fold = keyof typeof defaults;
@@ -32,18 +33,18 @@ function readFolds(): typeof defaults {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
     const result = { ...defaults };
     for (const key of Object.keys(result) as Fold[]) {
-      if (typeof saved?.[key] !== "boolean") return defaults;
-      result[key] = saved[key];
+      if (typeof saved?.[key] === "boolean") result[key] = saved[key];
     }
     return result;
   } catch { return defaults; }
 }
 
 function localDay() { return dayjs().format("YYYY-MM-DD"); }
-function useToday() {
-  const [today, setToday] = useState(localDay);
+function localMinute() { return dayjs().format("YYYY-MM-DD HH:mm"); }
+function useMinute() {
+  const [minute, setMinute] = useState(localMinute);
   useEffect(() => {
-    const refresh = () => setToday(localDay());
+    const refresh = () => setMinute(localMinute());
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -53,7 +54,7 @@ function useToday() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
-  return today;
+  return minute;
 }
 
 type Props = {
@@ -63,7 +64,7 @@ type Props = {
 
 export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
-  const today = useToday();
+  const [today, time] = useMinute().split(" ");
   const groups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
   const [folds, setFolds] = useState(readFolds);
   const [inline, setInline] = useState<Section>();
@@ -178,6 +179,16 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
         {t("plan."+key)}{count !== undefined && ' ('+count+')'}</Button>
     </Typography>;
   }
+  function scheduledLine() {
+    const next = groups.scheduled.find(({ day, task }) =>
+      day === today && /^([01]\d|2[0-3]):[0-5]\d/.test(task.startTime ?? "") && task.startTime!.slice(0, 5) > time)?.task;
+    return <Button id="heading-scheduled" aria-expanded={folds.scheduled} onClick={() => toggle("scheduled")} color="inherit"
+      startIcon={<ExpandMoreIcon sx={{ transform: folds.scheduled ? undefined : "rotate(-90deg)" }}/>}
+      sx={{ minHeight: 44, maxWidth: "100%", px: 0.5, ml: -0.5, mb: 0.75, color: "text.secondary", textTransform: "none", textAlign: "left", overflowWrap: "anywhere" }}>
+      {[t("plan.scheduled", { count: groups.scheduled.length }), next && t("plan.scheduledNext", {
+        time: formatTaskTime(next.startTime!, i18n.resolvedLanguage), title: toPlainText(next.title) })].filter(Boolean).join(" · ")}
+    </Button>;
+  }
   function listOld() {
     const listed = new Set(groups.old.map(row => row.task.id));
     const rows = buildPlan(getTasks(), localDay()).old.filter(row => listed.has(row.task.id));
@@ -235,12 +246,12 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
       const id = detailId(row, group);
       const day = row.occurrenceDate ?? today;
       return <PlanRow key={row.key} row={row} today={today} date={row.day} endDate={row.occurrenceDate ? undefined : row.task.endDate}
-        direction={group === "direction" && !row.task.date} done={group === "done"} open={id === detail}
+        direction={group === "direction" && !row.task.date} scheduled={group === "scheduled"} done={group === "done"} open={id === detail}
         onToggle={() => setDetail(id === detail ? undefined : id)} onTick={() => tick(row, group)}
         onDoubleClick={event => {
           if (id === detail && group !== "done" && !notes.scopeRequest) notes.editor.open(event, id, row.task.description ?? "");
         }}
-        actions={group !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(row, group)}>{t("plan.skip")}</Button> : <Button aria-haspopup="menu" aria-expanded={menu?.row.key === row.key}
+        actions={group !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(row, group)}>{t("plan.skip")}</Button> : group !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.row.key === row.key}
           onClick={event => {
             if (!getTasks().some(task => task.id === row.task.id)) return missing();
             event.currentTarget.focus();
@@ -265,7 +276,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
     {sectionHeading("next")}
     {folds.next && <>
       {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}
-      {nextGroups.map(group => !groups[group].length ? null : <Box key={group}>
+      {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
         {group === "overdue" || group === "old" || group === "done" ? <>
           {heading(group, "h3", groups[group].length)}{folds[group] && <>
             {group === "old" && <Button id="clear-old" color="error" sx={{ minHeight: 44 }} onClick={listOld}>{t("plan.clear")}</Button>}
@@ -273,6 +284,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
           </>}
         </> : <>
           <Typography id={"heading-" + group} component="h3" tabIndex={-1} sx={{ ...groupHeading, mt: 1.5, mb: 1, outline: 0 }}>{t("plan."+group)}</Typography>
+          {group === "today" && groups.scheduled.length > 0 && <>{scheduledLine()}{folds.scheduled && renderRows("scheduled")}</>}
           {renderRows(group)}
         </>}
       </Box>)}

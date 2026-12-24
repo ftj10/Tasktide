@@ -363,10 +363,10 @@ export function TodayPage(props: {
             alignItems={{ xs: "flex-start", sm: "center" }}
             spacing={2}
           >
-            <Box sx={{ position: "relative", pl: "36px", maxWidth: "100%", minWidth: 0, flexGrow: 1, overflowWrap: "anywhere" }}>
-              <Checkbox checked={false} inputProps={{ id: "day-check-" + task.id, "aria-label": toPlainText(task.title) }}
+            <Box sx={{ position: "relative", pl: isScheduleOnly(task) ? 0 : "36px", maxWidth: "100%", minWidth: 0, flexGrow: 1, overflowWrap: "anywhere" }}>
+              {!isScheduleOnly(task) && <Checkbox checked={false} inputProps={{ id: "day-check-" + task.id, "aria-label": toPlainText(task.title) }}
                 onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task.id); }}
-                sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />
+                sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />}
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography
                   variant="h6"
