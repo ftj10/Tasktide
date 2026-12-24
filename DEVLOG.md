@@ -1,5 +1,14 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Plan page, adding and moving
+Update Date: 2026-12-23
+
+- `PlanCapture.tsx` resolves date choices on submission and ignores IME acceptance and repeated Enter events. `PlanPage.tsx` retains section drafts through reloads. After pointer blur, a zero-delay timer on mouseup closes an empty field once the click has run, unless focus returned inside it. A release outside the window that never reaches the page can leave the field open. Multiline paste updates the tracked input value and caret so deleting the draft survives a redraw.
+- `TaskDialog.tsx` normalizes its initial day before calling the one-time task factory shared with Plan. Plan uses compact date pills with 8 px above and between rows, vertically centered section add icons and matching capture and date fields. Its Move menu sits above the snackbar. Move notices share the row date formatter in `app/date.ts`, and Skip names today only when the occurrence is still on the current day.
+- `app/plan.ts` moves tasks by calendar days, preserving times and duration. `PlanPage.tsx` and `PlanRow.tsx` provide section capture, a keyboard-accessible move menu and a date picker. The English and Chinese strings live in `i18n.ts`.
+- Move Undo restores only changed schedule fields. Skip uses single-occurrence deletion and Undo restores only the selected day’s previous override. Both use the current task collection. Clear all snapshots the listed old tasks and rechecks their dates and completion before deletion.
+- All actions go through App’s existing task diff and offline queue. Clear all produces individual soft deletes. No migration. The reconnect test exercises POST, PUT and DELETE with an in-memory server and checks that restoring an occurrence with no previous override sends an empty override map.
+
 ## Unreleased (planned for 2.16.0): Plan page, reading and ticking
 Update Date: 2026-12-23
 

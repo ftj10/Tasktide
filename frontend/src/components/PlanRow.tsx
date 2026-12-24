@@ -1,3 +1,4 @@
+import { formatPlanDate } from "../app/date";
 import { useId, type MouseEvent, type ReactNode } from "react";
 import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -8,9 +9,9 @@ import type { PlanRowData } from "../app/plan";
 import { toPlainText } from "../app/noteMarkup";
 import { NoteMarkup } from "./NoteMarkup";
 
-export function PlanRow({ row, date, endDate, today, open, done, direction, onToggle, onTick, onEdit, onDelete, onDoubleClick, children }: {
+export function PlanRow({ row, date, endDate, today, open, done, direction, onToggle, onTick, onEdit, onDelete, onDoubleClick, actions, children }: {
   row: PlanRowData; date?: string | null; endDate?: string; today: string; open: boolean; done: boolean; direction: boolean;
-  onToggle: () => void; onTick: () => void; onEdit: () => void; onDelete?: () => void; onDoubleClick: (event: MouseEvent) => void; children: ReactNode;
+  onToggle: () => void; onTick: () => void; onEdit: () => void; onDelete?: () => void; onDoubleClick: (event: MouseEvent) => void; actions: ReactNode; children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -18,10 +19,7 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, onTo
   const title = toPlainText(task.title);
   const locale = i18n.resolvedLanguage;
   const lastDay = endDate ?? date;
-  const dateFormat = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric",
-    year: [date, lastDay].some(day => day && day.slice(0, 4) !== today.slice(0, 4)) ? "numeric" : undefined });
-  const shortDate = date && lastDay && (date !== today || lastDay !== today) &&
-    dateFormat.formatRange(new Date(date + "T12:00"), new Date(lastDay + "T12:00"));
+  const shortDate = date && lastDay && (date !== today || lastDay !== today) && formatPlanDate(locale, today, date, lastDay);
   const startAt = new Date("2000-01-01T" + task.startTime);
   const time = task.startTime && (Number.isNaN(startAt.getTime()) ? task.startTime :
     new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(startAt));
@@ -37,7 +35,7 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, onTo
       <Typography component="div" sx={{ flex: 1, minWidth: 0, py: 0.75, overflowWrap: "anywhere",
         lineHeight: 1.4, color: done ? "text.secondary" : "text.primary" }}><NoteMarkup source={task.title} mode="title"/></Typography>
       <Typography variant="caption" color="text.secondary" sx={{ ml: 1, textAlign: "right" }}>{[shortDate, time].filter(Boolean).join(" · ")}</Typography>
-      <IconButton aria-label={t("plan.details", { title })} aria-expanded={open} aria-controls={id} onClick={onToggle}
+      <IconButton id={"details-" + row.key} aria-label={t("plan.details", { title })} aria-expanded={open} aria-controls={id} onClick={onToggle}
         sx={{ width: 44, height: 44 }}><ExpandMoreIcon sx={{ transform: open ? "rotate(180deg)" : undefined }}/></IconButton>
     </Stack>
     <Box hidden={!open} id={id} sx={{ pl: "52px", pr: 1.5, pb: 1, overflowWrap: "anywhere" }}>
@@ -45,6 +43,7 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, onTo
         {task.location && <Button startIcon={<LocationOnOutlinedIcon />} sx={{ ml: -1, minHeight: 44, textTransform: "none" }} component="a" href={map + query} target="_blank" rel="noopener noreferrer">{task.location}</Button>}
         <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ ml: -1, "& .MuiButton-root": { minHeight: 44 } }}>
           <Button onClick={onEdit}>{t("common.edit")}</Button>
+          {actions}
           {onDelete && <Button color="error" onClick={onDelete}>{t("common.delete")}</Button>}
           {direction && <Button onClick={onTick}>{t("plan.achieve")}</Button>}
         </Stack>

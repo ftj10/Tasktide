@@ -90,7 +90,7 @@ describe("App behavior", () => {
     else {
       fireEvent.click(screen.getByRole("button", { name: "Details for Shared" }));
       fireEvent.doubleClick(screen.getByText("Private to A"));
-      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private draft" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Private draft" } });
       storageMocks.loadTasks.mockResolvedValue([]);
       fireEvent(window, new Event("focus"));
     }

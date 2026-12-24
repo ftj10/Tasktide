@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
-import type { Task } from "../types";
+import { weekdayISO, ymd } from "./date";
+import type { Task, TaskHorizon } from "../types";
 import { normalizeTask, getTaskOccurrence } from "./tasks";
 
 export type PlanRowData = { task: Task; occurrenceDate?: string; day?: string | null; key: string };
@@ -45,4 +46,22 @@ export function buildPlan(tasks: Task[], todayYmd: string) {
   }
   for (const rows of Object.values(groups)) rows.sort(compareRows);
   return groups;
+}
+
+export const dateChoices = ["today", "tomorrow", "nextWeek", "pick"] as const;
+
+export type PlanTarget = "today" | "tomorrow" | "nextWeek" | { date: string } | TaskHorizon;
+
+export function moveTask(task: Task, target: PlanTarget, todayYmd: string): Task {
+  if (target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
+    if (!task.date && (task.horizon ?? "NEXT") === target) return task;
+    return { ...task, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target };
+  }
+  const today = dayjs(todayYmd);
+  const date = typeof target === "object" ? target.date : ymd(today.add(
+    target === "today" ? 0 : target === "tomorrow" ? 1 : 8 - weekdayISO(today), "day"));
+  if (date === task.date) return task;
+  const span = task.date && task.endDate && task.endDate > task.date
+    ? (Date.parse(task.endDate) - Date.parse(task.date)) / 86400000 : 0;
+  return { ...task, date, beginDate: date, endDate: ymd(dayjs(date).add(span, "day")), horizon: null };
 }

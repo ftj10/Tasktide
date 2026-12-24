@@ -40,6 +40,11 @@ const resources = {
       },
       plan: {
         title: "Plan",
+        capture: "Quick capture", captureHint: "Add a task", skippedToday: "Skipped for today.", dates: "Schedule item", tomorrow: "Tomorrow", nextWeek: "Next week", pick: "Pick a date",
+        sectionAdd: "Add to {{section}}", added: "Added to {{section}}.", moveTo: "Move to", move: "Move",
+        moved: "Moved to {{destination}}.", skip: "Skip this one", skipped: "Skipped this occurrence.",
+        clear: "Clear all", confirmClear_one: "Delete {{count}} old unfinished item?", confirmClear_other: "Delete {{count}} old unfinished items?",
+        cleared_one: "Deleted {{count}} item.", cleared_other: "Deleted {{count}} items.",
         next: "Up Next",
         horizon: "On the Horizon",
         direction: "Long-Term Direction",
@@ -906,6 +911,10 @@ const resources = {
       },
       plan: {
         title: "计划",
+        capture: "快速添加", captureHint: "添加任务", skippedToday: "今天已跳过。", dates: "安排日期", tomorrow: "明天", nextWeek: "下周", pick: "选择日期",
+        sectionAdd: "添加到{{section}}", added: "已添加到{{section}}。", moveTo: "移到", move: "移动",
+        moved: "已移到{{destination}}。", skip: "跳过这一次", skipped: "已跳过这一次。",
+        clear: "全部清除", confirmClear: "删除 {{count}} 项很久前未完成的任务？", cleared: "已删除 {{count}} 项任务。",
         next: "接下来",
         horizon: "近期计划",
         direction: "长期方向",

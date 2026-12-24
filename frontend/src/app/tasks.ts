@@ -6,6 +6,18 @@ import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { toYmd, weekdayISO, ymd } from "./date";
 
+export function newOneTimeTask(date: string | null, title = ""): Task {
+  const now = new Date().toISOString();
+  return {
+    id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, title, type: "ONCE",
+    date, beginDate: date ?? undefined, endDate: date ?? undefined, horizon: date ? null : "NEXT",
+    createdAt: now, updatedAt: now, completedAt: null, emergency: 5,
+    location: "", description: "", startTime: "", endTime: "",
+    mapProvider: localStorage.getItem("defaultMapProvider") || "google",
+    recurrence: { frequency: "NONE", interval: 1, until: null }, occurrenceOverrides: {},
+  };
+}
+
 export type TaskSaveScope = "series" | "single";
 
 const OCCURRENCE_RANGE_CACHE_LIMIT = 500;

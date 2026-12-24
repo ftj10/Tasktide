@@ -135,6 +135,70 @@ describe("offline mode behavior", () => {
     expect(document.querySelector("[data-testid='blank']")).toBeNull();
   });
 
+  it("replays Plan capture, move, tick, clear and skip after reconnect and persists skip Undo", async () => {
+    setupBaseAuth();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    const day = "2026-05-04";
+    const server = new Map<string, Task>();
+    for (const id of ["move", "tick", "old", "series"]) server.set(id, {
+      id, title: id, date: id === "old" ? "2026-04-03" : day, description: "- [ ] Read", type: "ONCE",
+      createdAt: "2026-01-01", updatedAt: "2026-01-01",
+    });
+    Object.assign(server.get("series")!, { type: "RECURRING", beginDate: day, recurrence: { frequency: "DAILY" } });
+    let online = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (!online) throw new TypeError("offline");
+      if (!url.startsWith("/api/tasks")) return Response.json([]);
+      if (options?.method === "DELETE") server.delete(url.split("/").pop()!);
+      if (options?.method === "PUT" || options?.method === "POST") {
+        const task: Task = JSON.parse(String(options.body));
+        server.set(task.id, { ...server.get(task.id), ...task });
+      }
+      return Response.json([...server.values()]);
+    }));
+    renderWithProviders(<App />, "/plan");
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(await screen.findByRole("button", { name: "Details for move" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
+    await waitFor(() => expect(server.get("move")?.description).toBe(""));
+    online = false;
+    fireEvent.click(screen.getByRole("checkbox", { name: "tick" }));
+    fireEvent.click(button("Move to"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tomorrow" }));
+    const input = screen.getByRole("textbox", { name: "Quick capture" });
+    fireEvent.change(input, { target: { value: "Captured offline" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(button("Old unfinished (1)"));
+    fireEvent.click(button("Clear all"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(button("Details for series"));
+    fireEvent.click(button("Skip this one"));
+    const queueKey = "tasktide_tasks_sync_queue_v1:tom";
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(queueKey) ?? "[]")).toHaveLength(5));
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(server.get("tick")?.completedAt).toBeTruthy();
+    expect(server.get("move")).toMatchObject({ description: "", date: "2026-05-05" });
+    expect(server.get("series")?.occurrenceOverrides?.[day]?.deleted).toBe(true);
+    expect(server.has("old")).toBe(false);
+    expect([...server.values()].find(task => task.title === "Captured offline")).toMatchObject({ date: null, horizon: "NEXT" });
+    online = false;
+    fireEvent.click(button("Undo"));
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toContain("series"));
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(server.get("series")?.occurrenceOverrides).toEqual({});
+    expect((await actual.loadTasks()).find(task => task.id === "series")?.occurrenceOverrides).toEqual({});
+  });
+
   it("opens Plan directly with cached undated tasks when all requests fail", async () => {
     setupBaseAuth();
     saveCachedTasks([{ id: "book", title: "Cached book", type: "ONCE", date: null, createdAt: "2026-05-03", updatedAt: "2026-05-03" }]);

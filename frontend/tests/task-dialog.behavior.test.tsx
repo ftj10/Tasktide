@@ -364,3 +364,9 @@ it("stays undated in its section when a repeat is tried and set back to none", a
   await user.click(await screen.findByRole("button", { name: "Save" }));
   expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "DIRECTION" });
 });
+
+it("normalizes a loose default day when creating a task", () => {
+  const { container } = renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-5-1" onClose={vi.fn()} onSave={vi.fn()}/>);
+  const dates = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+  expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01"]);
+});

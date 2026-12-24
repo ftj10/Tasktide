@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Task } from "../src/types";
-import { buildPlan } from "../src/app/plan";
+import { buildPlan, moveTask } from "../src/app/plan";
 
 function task(id: string, date: string | null, fields: Partial<Task> = {}): Task {
   return { id, date, type: "ONCE", title: id, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...fields };
@@ -56,4 +56,28 @@ it("sorts by date, time, priority, creation and id", () => {
 it("orders overdue rows by the day they show, their last one", () => {
   const plan = buildPlan([task("long", "2026-04-01", { endDate: "2026-05-01" }), task("short", "2026-04-20")], "2026-05-04");
   expect(plan.overdue.map(row => [row.task.id, row.day])).toEqual([["short", "2026-04-20"], ["long", "2026-05-01"]]);
+});
+
+it("moves three calendar days to tomorrow with the same times", () => {
+  const span = task("span", "2026-03-07", { endDate: "2026-03-09", startTime: "09:00", endTime: "17:00" });
+  expect(moveTask(span, "tomorrow", "2026-12-31")).toEqual({ ...span, date: "2027-01-01",
+    beginDate: "2027-01-01", endDate: "2027-01-03", horizon: null });
+});
+
+it.each(["04","05","06","07","08","09","10"])("moves May %s to the next Monday", day => {
+  expect(moveTask(task("a", null), "nextWeek", "2026-05-" + day).date).toBe("2026-05-11");
+});
+
+it.each(["NEXT","HORIZON","DIRECTION"] as const)("clears scheduling fields for %s and ignores repeat moves", horizon => {
+  const moved = moveTask(task("a", "2026-05-07", { startTime: "12:30", completedAt: "saved" }), horizon, "2026-05-04");
+  expect(moved).toMatchObject({ date: null, horizon, startTime: "", endTime: "", completedAt: "saved" });
+  expect(moved.beginDate).toBeFalsy();
+  expect(moved.endDate).toBeFalsy();
+  expect(moveTask(moved, horizon, "2026-05-04")).toBe(moved);
+});
+
+it.each([undefined, "2026-05-01"])("treats end %s as a single day", endDate => {
+  const original = task("a", "2026-05-04", { endDate });
+  expect(moveTask(original, "today", "2026-05-04")).toBe(original);
+  expect(moveTask(original, { date: "2026-03-08" }, "2026-05-04").endDate).toBe("2026-03-08");
 });

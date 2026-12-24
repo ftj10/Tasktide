@@ -61,3 +61,9 @@ export function weekStartMonday(d: dayjs.Dayjs) {
   const iso = weekdayISO(d);
   return ymd(d.subtract(iso - 1, "day"));
 }
+
+export function formatPlanDate(locale: string | undefined, today: string, start: string, end = start) {
+  const year = [start, end].some(day => day.slice(0, 4) !== today.slice(0, 4)) ? "numeric" : undefined;
+  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year })
+    .formatRange(new Date(start + "T12:00"), new Date(end + "T12:00"));
+}

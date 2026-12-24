@@ -30,7 +30,7 @@ import { useTranslation } from "react-i18next";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
-import { getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
@@ -63,27 +63,9 @@ export function TaskDialog(props: {
       };
     }
 
-    const d = props.defaultDateYmd ? dayjs(props.defaultDateYmd) : dayjs();
-    return {
-      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-      title: "",
-      type: "ONCE" as const,
-      beginDate: d.format("YYYY-MM-DD"),
-      endDate: props.defaultEndDateYmd || d.format("YYYY-MM-DD"),
-      date: d.format("YYYY-MM-DD"),
-      completedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      emergency: 5,
-      startTime: props.defaultStartTime || undefined,
-      endTime: props.defaultEndTime || undefined,
-      recurrence: {
-        frequency: "NONE" as const,
-        interval: 1,
-        until: null,
-      },
-      occurrenceOverrides: {},
-    } satisfies Task;
+    const task = newOneTimeTask(dayjs(props.defaultDateYmd || undefined).format("YYYY-MM-DD"));
+    return { ...task, endDate: props.defaultEndDateYmd || task.endDate,
+      startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task]);
 
   const [undated, setUndated] = useState(base.date === null);
