@@ -1,4 +1,4 @@
-import { formatPlanDate } from "../app/date";
+import { formatTaskTime, formatPlanDate } from "../app/date";
 import { useId, type MouseEvent, type ReactNode } from "react";
 import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -20,9 +20,7 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, onTo
   const locale = i18n.resolvedLanguage;
   const lastDay = endDate ?? date;
   const shortDate = date && lastDay && (date !== today || lastDay !== today) && formatPlanDate(locale, today, date, lastDay);
-  const startAt = new Date("2000-01-01T" + task.startTime);
-  const time = task.startTime && (Number.isNaN(startAt.getTime()) ? task.startTime :
-    new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(startAt));
+  const time = task.startTime && formatTaskTime(task.startTime, locale);
   const query = encodeURIComponent(task.location ?? "");
   const map = task.mapProvider === "baidu" ? "https://api.map.baidu.com/geocoder?output=html&address=" :
     task.mapProvider === "apple" ? "https://maps.apple.com/?q=" : "https://maps.google.com/?q=";

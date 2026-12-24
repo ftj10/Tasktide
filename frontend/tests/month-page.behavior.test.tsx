@@ -40,7 +40,7 @@ describe("MonthPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: todayDate }));
 
-    expect(navigateMock).toHaveBeenCalledWith(`/?date=${todayDate}`);
+    expect(navigateMock).toHaveBeenCalledWith(`/day?date=${todayDate}`);
   });
 
   it("seeds the visible month from the selected route date", () => {
@@ -63,14 +63,13 @@ describe("MonthPage behavior", () => {
     setScreenWidth(390);
     renderWithProviders(<MonthPage tasks={[]} />);
 
-    const nextMonthDay = dayjs().add(1, "month").date(1).format("D");
     const swipeSurface = screen.getByTestId("month-grid-surface");
 
     fireEvent.touchStart(swipeSurface, { touches: [{ clientX: 120, clientY: 260 }] });
     fireEvent.touchMove(swipeSurface, { touches: [{ clientX: 126, clientY: 120 }] });
     fireEvent.touchEnd(swipeSurface);
 
-    expect(screen.getAllByText(nextMonthDay).length).toBeGreaterThan(0);
+    expect(screen.getByText(dayjs().add(1, "month").format("MMMM YYYY"))).toBeInTheDocument();
   });
 
   it("hides month arrow buttons on mobile while keeping the jump button", () => {
@@ -86,10 +85,9 @@ describe("MonthPage behavior", () => {
     const user = userEvent.setup();
     renderWithProviders(<MonthPage tasks={[]} />);
 
-    const nextMonthDay = dayjs().add(1, "month").date(1).format("D");
     await user.click(screen.getByLabelText("Next month"));
 
-    expect(screen.getAllByText(nextMonthDay).length).toBeGreaterThan(0);
+    expect(screen.getByText(dayjs().add(1, "month").format("MMMM YYYY"))).toBeInTheDocument();
   });
 
   it("jumps back to the current month when the month jump button is pressed", async () => {
@@ -104,7 +102,19 @@ describe("MonthPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Jump to Current Month" }));
 
-    expect(screen.getAllByText(String(dayjs().date())).length).toBeGreaterThan(0);
+    expect(screen.getByText(dayjs().format("MMMM YYYY"))).toBeInTheDocument();
+  });
+
+  it("changes month after opening on a date from the address", () => {
+    renderWithProviders(<MonthPage tasks={[]} />, "/month?date=2026-03-29");
+
+    fireEvent.click(screen.getByLabelText("Next month"));
+    expect(screen.getByText("April 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Previous month"));
+    fireEvent.click(screen.getByLabelText("Previous month"));
+    expect(screen.getByText("February 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Jump to Current Month" }));
+    expect(screen.getByText(dayjs().format("MMMM YYYY"))).toBeInTheDocument();
   });
 
   it("does not show a per-day task-count label in month cells", () => {

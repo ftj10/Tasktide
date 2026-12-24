@@ -3,7 +3,7 @@
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
 import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
 import { toPlainText } from "./app/noteMarkup";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   Alert,
   AppBar,
@@ -33,7 +33,6 @@ import { useTranslation } from "react-i18next";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
-import ViewWeekOutlinedIcon from "@mui/icons-material/ViewWeekOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
@@ -152,9 +151,35 @@ type ToastNotice = {
   id: number;
 };
 
+// INPUT: the calendar route that is open, or the view stored on this device
+// OUTPUT: the view the Calendar entry opens
+// EFFECT: Reopens Calendar where the user left it, and Week the first time
+const calendarViews = ["day", "week", "month"] as const;
+const calendarViewKey = "tasktide_calendar_view_v1";
+
+function rememberedView() {
+  try {
+    const stored = localStorage.getItem(calendarViewKey);
+    return calendarViews.find(view => view === stored) ?? "week";
+  } catch {
+    return "week";
+  }
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
+  const currentView = calendarViews.find(view => "/" + view === location.pathname);
+  const [lastView, setLastView] = useState(rememberedView);
+  useEffect(() => {
+    if (!currentView) return;
+    try {
+      localStorage.setItem(calendarViewKey, currentView);
+      setLastView(currentView);
+    } catch {
+      setLastView("week");
+    }
+  }, [currentView]);
   const username = getUsername() || "";
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
@@ -190,14 +215,14 @@ export default function App() {
   const shouldSuppressReleaseNotes = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
 
   useEffect(() => {
-    if (location.pathname === "/week") {
-      setOnboardingForceSignal("open-week-page");
+    if (currentView) {
+      setOnboardingForceSignal("open-calendar");
     } else if (location.pathname === "/help") {
       setOnboardingForceSignal("open-help-center");
     } else {
       setOnboardingForceSignal(null);
     }
-  }, [location.pathname]);
+  }, [currentView, location.pathname]);
 
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {
@@ -620,13 +645,12 @@ export default function App() {
   }
 
   const navigationItems = [
-    { to: "/reminders", label: t("nav.reminders"), icon: <NotificationsActiveOutlinedIcon />, id: "nav-reminders", dataOnboarding: undefined as string | undefined },
-    { to: "/", label: t("nav.today"), icon: <TodayOutlinedIcon />, id: "nav-today", dataOnboarding: undefined as string | undefined },
-    { to: "/week", label: t("nav.week"), icon: <ViewWeekOutlinedIcon />, id: "nav-week", dataOnboarding: "week-page-button" },
-    { to: "/month", label: t("nav.month"), icon: <CalendarMonthOutlinedIcon />, id: "nav-month", dataOnboarding: undefined as string | undefined },
-    { to: "/stats", label: t("nav.stats"), icon: <BarChartRoundedIcon />, id: "nav-stats", dataOnboarding: undefined as string | undefined },
+    { to: "/", label: t("plan.title"), icon: <TodayOutlinedIcon />, id: "nav-plan" },
+    { to: "/" + (currentView ?? lastView), label: t("nav.calendar"), icon: <CalendarMonthOutlinedIcon />, id: "nav-calendar" },
+    { to: "/reminders", label: t("nav.reminders"), icon: <NotificationsActiveOutlinedIcon />, id: "nav-reminders" },
+    { to: "/stats", label: t("nav.stats"), icon: <BarChartRoundedIcon />, id: "nav-stats" },
     { to: "/help", label: t("nav.help"), icon: <HelpOutlineIcon />, id: "nav-help", dataOnboarding: "help-center-button" },
-    { to: "/settings", label: t("nav.settings"), icon: <SettingsRoundedIcon />, id: "nav-settings", dataOnboarding: undefined as string | undefined },
+    { to: "/settings", label: t("nav.settings"), icon: <SettingsRoundedIcon />, id: "nav-settings" },
   ];
 
   const activePath = navigationItems.some((item) => item.to === location.pathname)
@@ -739,8 +763,9 @@ export default function App() {
                   const isActive = activePath === item.to;
                   return (
                     <Button
-                      key={item.to}
+                      key={item.id}
                       id={`${item.id}-desktop`}
+                      aria-current={isActive ? "page" : undefined}
                       data-onboarding={item.dataOnboarding}
                       component={Link}
                       to={item.to}
@@ -794,6 +819,29 @@ export default function App() {
           <Box sx={{ width: "100%", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: { xs: 2, md: 0 } }}>
+                {currentView && (
+                  <Stack
+                    component="nav"
+                    aria-label={t("nav.calendarViews")}
+                    direction="row"
+                    spacing={1}
+                    sx={{ maxWidth: "lg", mx: "auto", px: { xs: 2, md: 3 }, pb: { xs: 1, md: 0 }, pt: { md: 3 } }}
+                  >
+                    {calendarViews.map((view) => (
+                      <Button
+                        key={view}
+                        component={Link}
+                        to={"/" + view + location.search}
+                        aria-current={view === currentView ? "page" : undefined}
+                        variant={view === currentView ? "contained" : "outlined"}
+                        disableElevation
+                        sx={{ minHeight: 44, borderRadius: 2.5, flex: { xs: 1, md: "none" } }}
+                      >
+                        {t("nav." + view + "Short")}
+                      </Button>
+                    ))}
+                  </Stack>
+                )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PageLoadingFallback />}>
                   <Routes>
@@ -804,7 +852,7 @@ export default function App() {
                       }
                     />
                     <Route
-                      path="/"
+                      path="/day"
                       element={
                         <TodayPage
                           getTasks={() => tasksRef.current}
@@ -816,9 +864,10 @@ export default function App() {
                         />
                       }
                     />
+                    <Route path="/plan" element={<Navigate replace to="/" />} />
                     <Route
-                      path="/plan"
-                      element={
+                      path="/"
+                      element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
                         <PlanPage
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
@@ -910,8 +959,9 @@ export default function App() {
         >
           {navigationItems.map((item) => (
             <BottomNavigationAction
-              key={item.to}
+              key={item.id}
               id={`${item.id}-mobile`}
+              aria-current={activePath === item.to ? "page" : undefined}
               data-onboarding={item.dataOnboarding}
               component={Link}
               to={item.to}

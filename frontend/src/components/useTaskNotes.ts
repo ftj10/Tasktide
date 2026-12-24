@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Task } from "../types";
 import type { ShowToast } from "../app/toast";
@@ -64,5 +64,22 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
     else choose("series");
   }
 
-  return { editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote };
+  const noteHeld = useRef(false);
+  function holdNoteFocus(event: MouseEvent) {
+    const target = event.target as Element;
+    noteHeld.current = !!editor.edit && event.currentTarget.contains(target)
+      && !target.closest('input:not([type="checkbox"])') && !!target.closest("button, a, input, label, [role=checkbox]");
+    if (noteHeld.current) event.preventDefault();
+  }
+  function saveHeldNote() {
+    if (!noteHeld.current) return;
+    noteHeld.current = false;
+    if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+  }
+  function waitForScope(event: MouseEvent) {
+    if (!scopeRequest || !event.currentTarget.contains(event.target as Element)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  return { noteEvents: { onMouseDown: holdNoteFocus, onMouseUpCapture: saveHeldNote, onClickCapture: waitForScope }, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote };
 }

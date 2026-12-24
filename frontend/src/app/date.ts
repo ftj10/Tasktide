@@ -67,3 +67,9 @@ export function formatPlanDate(locale: string | undefined, today: string, start:
   return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year })
     .formatRange(new Date(start + "T12:00"), new Date(end + "T12:00"));
 }
+
+export function formatTaskTime(value: string, locale?: string) {
+  const date = new Date("2000-01-01T" + value);
+  return Number.isNaN(date.getTime()) ? value :
+    new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(date);
+}

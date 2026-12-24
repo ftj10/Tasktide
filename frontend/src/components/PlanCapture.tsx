@@ -80,7 +80,7 @@ export function PlanCapture({ add }: { add: (title: string, target: PlanTarget) 
   const [choice, setChoice] = useState<typeof dateChoices[number]>();
   const [date, setDate] = useState("");
   const picker = useRef<HTMLInputElement>(null);
-  return <Box sx={{ mt: 1.5 }}>
+  return <Box id="plan-capture" sx={{ mt: 1.5 }}>
     <CaptureField label={t("plan.capture")} placeholder={t("plan.captureHint")} text={text} change={setText} add={title => {
       if (choice === "pick" && !isYmd(date)) { picker.current?.focus(); return false; }
       add(title, choice === "pick" ? { date } : choice ?? "NEXT");

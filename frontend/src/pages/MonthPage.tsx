@@ -38,11 +38,8 @@ export function MonthPage(props: { tasks: Task[] }) {
   const monthTouchCurrentYRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!routeDate) return;
-    const selectedMonth = resolveMonthSeed(routeDate);
-    if (selectedMonth.isSame(currentMonth, "month")) return;
-    setCurrentMonth(selectedMonth);
-  }, [currentMonth, routeDate]);
+    if (routeDate) setCurrentMonth(resolveMonthSeed(routeDate));
+  }, [routeDate]);
 
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const monthLabel = new Intl.DateTimeFormat(currentLanguage, {
@@ -291,7 +288,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                     boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
                   },
                 }}
-                onClick={() => navigate(`/?date=${dateStr}`)}
+                onClick={() => navigate(`/day?date=${dateStr}`)}
               >
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 0.2 }}>
                   {isPastDay && !isToday ? (

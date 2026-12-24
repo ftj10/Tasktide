@@ -120,3 +120,15 @@ describe("OnboardingTooltip behavior", () => {
     expect(await screen.findByText("1 / 2")).toBeInTheDocument();
   });
 });
+
+it("shows the step when its target appears after a slow page load", async () => {
+  localStorage.clear();
+  renderWithProviders(<OnboardingTooltip storageKey="slow-tour" steps={[{ id: "slow", targets: ["#slow-target"], title: "Slow", text: "Loaded late" }]} />);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  expect(screen.queryByText("Slow")).toBeNull();
+  const target = document.createElement("div");
+  target.id = "slow-target";
+  document.body.append(target);
+  expect(await screen.findByText("Slow", {}, { timeout: 2000 })).toBeVisible();
+  target.remove();
+});

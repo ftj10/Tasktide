@@ -176,7 +176,7 @@ Background processes run alongside the server: `notificationScheduler.js` (remin
 
 ### Frontend Page Architecture
 
-`App.tsx` holds global auth state and sets up React Router. **`TodayPage.tsx` is eager-loaded** (default route); all other pages (`WeekPage`, `MonthPage`, `HelpPage`, `ReminderPage`) and `ReleaseNotesCenter` are **lazy-loaded** via `React.lazy`. The Vite build splits MUI/Emotion into `mui-vendor.js` and FullCalendar into `calendar-vendor.js`.
+`App.tsx` holds global auth state and sets up React Router. **`PlanPage.tsx`** (default route `/`) and **`TodayPage.tsx`** (`/day`) are **eager-loaded**, so both open offline; all other pages (`WeekPage`, `MonthPage`, `HelpPage`, `ReminderPage`) and `ReleaseNotesCenter` are **lazy-loaded** via `React.lazy`. The Calendar entry opens the last used of `/day`, `/week` and `/month`; `/plan` and `/?date=` redirect. The Vite build splits MUI/Emotion into `mui-vendor.js` and FullCalendar into `calendar-vendor.js`.
 
 ### Key Frontend Modules
 
@@ -247,6 +247,10 @@ The only exception: never read or modify `backend/.env`
 - Deleting more than one file at a time
 - Making changes outside this project directory
 - Anything involving git push or deployment
+
+## Ideas
+
+Undecided ideas live in `docs/IDEAS.md`. When the user says to save an idea, add it there and build nothing. Before planning a new phase, show the user the undecided list and ask what to do now, keep or drop.
 
 ## Agent skills
 

@@ -115,7 +115,7 @@ A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 as
 _Avoid_: Goal (as a record), project, course, category
 
 **Overdue Task**:
-An unfinished One-Time Task whose last scheduled day (`endDate ?? date`) is before today. It is pinned to TodayPage and remains visible on its scheduled dates in Week and Month views.
+An unfinished One-Time Task whose last scheduled day (`endDate ?? date`) is before today. Plan lists it under Overdue, or under Old unfinished after 30 days. Day shows it at the top of today. It remains visible on its scheduled dates in Week and Month views.
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
