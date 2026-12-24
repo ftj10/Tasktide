@@ -35,12 +35,27 @@ function matchesDeleteFilter(task, filter) {
   });
 }
 
+function recurringQuery(rows) {
+  const cursor = {
+    async *[Symbol.asyncIterator]() { yield* rows; },
+    async close() {},
+  };
+  return {
+    lean: () => ({
+      cursor(options) {
+        assert.equal(options?.batchSize, 1);
+        return cursor;
+      },
+    }),
+  };
+}
+
 function createRetentionTaskModel(tasks, overrides = []) {
   return {
     deleteMany: async (filter) => ({
       deletedCount: tasks.filter((task) => matchesDeleteFilter(task, filter)).length,
     }),
-    find: async () => overrides,
+    find: () => recurringQuery(overrides),
     updateOne: async () => ({ matchedCount: 1 }),
   };
 }
@@ -109,31 +124,34 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
       deleteFilter = filter;
       return { deletedCount: 2 };
     },
-    find: async () => ([
-      {
-        _id: 'task-1',
-        occurrenceOverrides: {
-          '2026-03-01': {
-            completedAt: '2026-03-01T09:00:00.000Z',
-          },
-          '2026-03-05': {
-            title: 'Edited title',
-            completedAt: '2026-03-05T09:00:00.000Z',
-          },
-          '2026-04-20': {
-            completedAt: '2026-04-20T09:00:00.000Z',
-          },
-        },
-      },
-      {
-        _id: 'task-2',
-        occurrenceOverrides: {
-          '2026-04-22': {
-            completedAt: '2026-04-22T09:00:00.000Z',
+    find: (filter, projection) => {
+      assert.deepEqual(projection, { _id: 1, occurrenceOverrides: 1 });
+      return recurringQuery([
+        {
+          _id: 'task-1',
+          occurrenceOverrides: {
+            '2026-03-01': {
+              completedAt: '2026-03-01T09:00:00.000Z',
+            },
+            '2026-03-05': {
+              title: 'Edited title',
+              completedAt: '2026-03-05T09:00:00.000Z',
+            },
+            '2026-04-20': {
+              completedAt: '2026-04-20T09:00:00.000Z',
+            },
           },
         },
-      },
-    ]),
+        {
+          _id: 'task-2',
+          occurrenceOverrides: {
+            '2026-04-22': {
+              completedAt: '2026-04-22T09:00:00.000Z',
+            },
+          },
+        },
+      ]);
+    },
     updateOne: async (filter, payload) => {
       updateFilter = filter;
       updatePayload = payload;

@@ -402,8 +402,11 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
 
 function normalizeLegacyPermanentBeginDate(task: Task) {
   if (task.type !== "PERMANENT") return task.beginDate;
-  const base = task.createdAt ? dayjs(task.createdAt) : dayjs();
-  if (typeof task.weekday !== "number") return ymd(base.startOf("day"));
+  const created = dayjs(task.createdAt);
+  const base = created.isValid() ? created : dayjs();
+  if (task.weekday == null || !Number.isInteger(task.weekday) || task.weekday < 1 || task.weekday > 7) {
+    return ymd(base.startOf("day"));
+  }
   let cursor = base.startOf("day");
   while (weekdayISO(cursor) !== task.weekday) {
     cursor = cursor.subtract(1, "day");

@@ -124,7 +124,6 @@ function normalizeTask(task) {
     endDate,
     date: type === 'ONCE' ? beginDate : undefined,
     recurrence,
-    occurrenceOverrides: normalizeOccurrenceOverrides(task.occurrenceOverrides),
     completedAt: type === 'ONCE' ? normalizeLegacyCompletedAt(task) : null,
   };
 }
@@ -133,18 +132,22 @@ function normalizeTask(task) {
 // OUTPUT: active task occurrences for that day
 // EFFECT: Resolves repeating and one-time task visibility before timed notification checks run
 function tasksForDate(tasks, dateYmd) {
-  return (tasks ?? [])
-    .map(normalizeTask)
-    .flatMap((task) => {
-      const occurrence = getTaskOccurrence(task, dateYmd);
-      return occurrence ? [occurrence] : [];
-    });
+  return occurrencesForDate((tasks ?? []).map(normalizeTask), dateYmd);
+}
+
+function occurrencesForDate(tasks, dateYmd) {
+  return tasks.flatMap(task => {
+    const occurrence = getTaskOccurrence(task, dateYmd);
+    return occurrence ? [occurrence] : [];
+  });
 }
 
 // INPUT: one push-enabled subscription plus candidate tasks and scheduler timestamps
 // OUTPUT: due notification payloads for that subscription
 // EFFECT: Builds localized daily and task reminder pushes from the subscription's timezone and locale
-function collectDueNotificationsForSubscription({ subscription, tasks, previousRunAt, now }) {
+function collectDueNotificationsForSubscription({
+  subscription, tasks, previousRunAt, now, getTasks = date => tasksForDate(tasks, date),
+}) {
   const previousParts = getLocalDateParts(previousRunAt, subscription.timezone || 'UTC');
   const currentParts = getLocalDateParts(now, subscription.timezone || 'UTC');
   const candidates = [];
@@ -162,8 +165,8 @@ function collectDueNotificationsForSubscription({ subscription, tasks, previousR
   }
 
   for (const dateYmd of checkedDates) {
-    for (const task of tasksForDate(tasks, dateYmd)) {
-      if (!task.startTime) continue;
+    for (const task of getTasks(dateYmd)) {
+      if (typeof task.startTime !== 'string' || !/^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(task.startTime)) continue;
 
       const [startHour, startMinute] = String(task.startTime)
         .split(':')
@@ -192,6 +195,7 @@ async function dispatchDueNotifications({
   userModel = User,
   taskModel = Task,
   sendNotification = sendWebPushNotification,
+  pushTimeoutMs = 10_000,
   logger = console,
 } = {}) {
   const userQuery = userModel.find(
@@ -206,68 +210,70 @@ async function dispatchDueNotifications({
   let sentCount = 0;
   let removedSubscriptionCount = 0;
 
-  for (const user of users) {
-    const taskQuery = taskModel.find({ userId: user._id }, { _id: 0, __v: 0, userId: 0 });
-    const tasks =
-      typeof taskQuery.lean === 'function'
-        ? await taskQuery.lean()
-        : await taskQuery;
-
-    let subscriptionsChanged = false;
-    const nextSubscriptions = [];
-
-    for (const subscription of user.pushSubscriptions ?? []) {
-      const nextHistory = pruneNotificationHistory(subscription.notificationHistory, now);
-      const dueNotifications = collectDueNotificationsForSubscription({
-        subscription,
-        tasks,
-        previousRunAt,
-        now,
-      }).filter((candidate) => !hasNotificationHistoryEntry(nextHistory, candidate.id));
-
-      let subscriptionRemoved = false;
-
-      for (const candidate of dueNotifications) {
-        try {
-          await sendNotification(subscription, candidate.payload);
-          nextHistory.push({
-            id: candidate.id,
-            firedAt: now.toISOString(),
-          });
-          sentCount += 1;
-        } catch (error) {
-          if (error?.statusCode === 404 || error?.statusCode === 410) {
-            subscriptionRemoved = true;
-            removedSubscriptionCount += 1;
-            subscriptionsChanged = true;
-            break;
-          }
-          logger.error('Failed to send push notification', error);
-        }
-      }
-
-      if (subscriptionRemoved) {
+  async function processSubscription(subscription, getTasks) {
+    const history = pruneNotificationHistory(subscription.notificationHistory, now);
+    const candidates = collectDueNotificationsForSubscription({ subscription, getTasks, previousRunAt, now });
+    for (const candidate of candidates) {
+      if (hasNotificationHistoryEntry(history, candidate.id)) continue;
+      const controller = new AbortController();
+      let timer;
+      try {
+        const deadline = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const error = new Error('Push delivery timed out');
+            controller.abort(error);
+            reject(error);
+          }, pushTimeoutMs);
+        });
+        await Promise.race([sendNotification(subscription, candidate.payload, { signal: controller.signal }), deadline]);
+      } catch (error) {
+        if (error?.statusCode === 404 || error?.statusCode === 410) return null;
+        logger.error('Notification delivery failed', error);
+        if (controller.signal.aborted) break;
         continue;
+      } finally {
+        clearTimeout(timer);
       }
-
-      if (!areNotificationHistoriesEqual(subscription.notificationHistory, nextHistory)) {
-        subscriptionsChanged = true;
-      }
-
-      nextSubscriptions.push({
-        ...subscription,
-        notificationHistory: nextHistory,
-      });
+      history.push({ id: candidate.id, firedAt: now.toISOString() });
+      sentCount += 1;
     }
+    return areNotificationHistoriesEqual(subscription.notificationHistory, history)
+      ? subscription
+      : { ...subscription, notificationHistory: history };
+  }
 
-    if (subscriptionsChanged) {
+  async function processUser(user) {
+    const taskQuery = taskModel.find({ userId: user._id }, { _id: 0, __v: 0, userId: 0 });
+    const tasks = typeof taskQuery.lean === 'function' ? await taskQuery.lean() : await taskQuery;
+    const normalized = tasks.map(normalizeTask);
+    const dates = new Map();
+    function getTasks(date) {
+      if (!dates.has(date)) dates.set(date, occurrencesForDate(normalized, date));
+      return dates.get(date);
+    }
+    const subscriptions = user.pushSubscriptions ?? [];
+    const results = await Promise.all(subscriptions.map(async subscription => {
+      try {
+        return await processSubscription(subscription, getTasks);
+      } catch (error) {
+        logger.error('Notification subscription failed', error);
+        return subscription;
+      }
+    }));
+    if (results.some((next, index) => next !== subscriptions[index])) {
+      const nextSubscriptions = results.filter(next => next !== null);
       await userModel.updateOne(
         { _id: user._id },
         { $set: { pushSubscriptions: nextSubscriptions } },
         { runValidators: true }
       );
+      removedSubscriptionCount += subscriptions.length - nextSubscriptions.length;
     }
   }
+
+  await Promise.all(users.map(user => processUser(user).catch(error => {
+    logger.error('User notification scan failed', error);
+  })));
 
   return {
     sentCount,
@@ -280,6 +286,7 @@ async function dispatchDueNotifications({
 // EFFECT: Runs push notification scans immediately and then every minute while the backend stays online
 function startNotificationScheduler({
   runDispatch = dispatchDueNotifications,
+  logger = console,
   nowFn = () => new Date(),
   setIntervalFn = setInterval,
   clearIntervalFn = clearInterval,
@@ -288,10 +295,14 @@ function startNotificationScheduler({
   let previousRunAt = new Date(nowFn().getTime() - intervalMs);
 
   async function runOnce() {
-    const now = nowFn();
-    const currentPreviousRunAt = previousRunAt;
-    previousRunAt = now;
-    await runDispatch({ now, previousRunAt: currentPreviousRunAt });
+    try {
+      const now = nowFn();
+      const currentPreviousRunAt = previousRunAt;
+      previousRunAt = now;
+      await runDispatch({ now, previousRunAt: currentPreviousRunAt, logger });
+    } catch (error) {
+      logger.error('Notification scan failed', error);
+    }
   }
 
   void runOnce();
@@ -312,28 +323,11 @@ function normalizeLegacyCompletedAt(task) {
   return null;
 }
 
-function normalizeOccurrenceOverrides(overrides) {
-  const rawEntries =
-    overrides instanceof Map
-      ? Array.from(overrides.entries())
-      : Object.entries(overrides ?? {});
-
-  return Object.fromEntries(
-    rawEntries.map(([dateYmd, override]) => [
-      dateYmd,
-      {
-        ...override,
-        completedAt: override?.completedAt ?? null,
-        deleted: override?.deleted ? true : undefined,
-      },
-    ])
-  );
-}
-
 function normalizeLegacyPermanentBeginDate(task) {
   if (task.type !== 'PERMANENT') return task.beginDate;
-  const baseDate = task.createdAt ? parseYmd(toYmd(task.createdAt)) : new Date();
-  if (typeof task.weekday !== 'number') return toYmd(baseDate);
+  const created = new Date(task.createdAt ?? Date.now());
+  const baseDate = Number.isFinite(created.getTime()) ? created : new Date();
+  if (!Number.isInteger(task.weekday) || task.weekday < 1 || task.weekday > 7) return toYmd(baseDate);
   const cursor = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate()));
   while (weekdayISO(cursor) !== task.weekday) {
     cursor.setUTCDate(cursor.getUTCDate() - 1);
@@ -416,9 +410,14 @@ function getTaskOccurrence(task, dateYmd) {
   }
 
   if (!matchesRecurrence(task, dateYmd)) return null;
-  const override = task.occurrenceOverrides?.[dateYmd];
+  const overrides = task.occurrenceOverrides;
+  const override = overrides instanceof Map ? overrides.get(dateYmd) : overrides?.[dateYmd];
   if (override?.deleted || override?.completedAt) return null;
-  return override ? { ...task, ...override } : task;
+  if (!override) return task;
+  const title = typeof override.title === 'string' && override.title.slice(0, 500).trim()
+    ? override.title
+    : task.title;
+  return { ...task, ...override, title, completedAt: override.completedAt ?? null, deleted: undefined };
 }
 
 function isOneTimeTaskVisibleOnDate(task, dateYmd) {
@@ -471,7 +470,7 @@ function matchesRecurrence(task, dateYmd) {
 }
 
 function parseYmd(dateYmd) {
-  const [year, month, day] = String(dateYmd)
+  const [year, month, day] = String(dateYmd).slice(0, 10)
     .split('-')
     .map((value) => Number(value));
   return new Date(Date.UTC(year, month - 1, day));
@@ -501,7 +500,8 @@ function buildDailyNotificationPayload(locale, dateYmd) {
 }
 
 function buildTaskNotificationPayload(locale, sourceTitle, startTime) {
-  const title = stripNoteMarkup(sourceTitle);
+  const source = typeof sourceTitle === 'string' ? sourceTitle.slice(0, 500) : '';
+  const title = source.trim() ? stripNoteMarkup(source) : (locale === 'zh' ? '未命名任务' : 'Untitled task');
   const timeLabel = formatTimeLabel(startTime, locale);
   return {
     title:

@@ -32,6 +32,21 @@ describe("task logic behavior", () => {
     vi.useRealTimers();
   });
 
+  it.each([2.5, 0, 9])("uses the creation day for a legacy task with weekday %s", (weekday) => {
+    const subtract = vi.spyOn(dayjs.prototype, "subtract").mockImplementation(() => {
+      throw new Error("unexpected date adjustment");
+    });
+    try {
+      const task: Task = {
+        id: "legacy", title: "Weekly", type: "PERMANENT",
+        weekday, createdAt: "2026-04-20", updatedAt: "2026-04-20",
+      };
+      expect(normalizeTask(task).beginDate).toBe("2026-04-20");
+    } finally {
+      subtract.mockRestore();
+    }
+  });
+
   it("renders a legacy weekly task on its stored weekday", () => {
     const legacyTask: Task = {
       id: "legacy-weekly",

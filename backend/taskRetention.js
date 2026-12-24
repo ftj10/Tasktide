@@ -75,32 +75,36 @@ async function cleanupTaskRetention({
     ],
   });
 
-  const recurringTasks = await taskModel.find({
+  const recurringTasks = taskModel.find({
     occurrenceOverrides: { $exists: true, $ne: {} },
-  });
+  }, { _id: 1, occurrenceOverrides: 1 }).lean().cursor({ batchSize: 1 });
 
   let updatedTaskCount = 0;
 
-  for (const task of recurringTasks) {
-    const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
-      task.occurrenceOverrides,
-      cutoffDate
-    );
+  try {
+    for await (const task of recurringTasks) {
+      const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
+        task.occurrenceOverrides,
+        cutoffDate
+      );
 
-    if (!changed) {
-      continue;
-    }
-
-    await taskModel.updateOne(
-      { _id: task._id },
-      {
-        $set: {
-          occurrenceOverrides,
-          updatedAt: executionDate,
-        },
+      if (!changed) {
+        continue;
       }
-    );
-    updatedTaskCount += 1;
+
+      await taskModel.updateOne(
+        { _id: task._id },
+        {
+          $set: {
+            occurrenceOverrides,
+            updatedAt: executionDate,
+          },
+        }
+      );
+      updatedTaskCount += 1;
+    }
+  } finally {
+    await recurringTasks.close();
   }
 
   return {

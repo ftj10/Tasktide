@@ -143,3 +143,55 @@ test('behavior: tasks/batch - database error returns 500', async () => {
   assert.equal(result.statusCode, 500);
   assert.deepEqual(result.json, { error: 'Batch import failed' });
 });
+
+test('behavior: task writes validate the whole request before retention and persistence', async (t) => {
+  stubAuth();
+  const cleanup = t.mock.method(Task, 'deleteMany', async () => ({}));
+  const create = t.mock.method(Task, 'updateOne', async () => ({ upsertedCount: 1 }));
+  const update = t.mock.method(Task, 'findOneAndUpdate', async () => ({}));
+  for (const [path, method] of [['/tasks', 'POST'], ['/tasks/batch', 'POST'], ['/tasks/task-1', 'PUT']]) {
+    const send = task => invokeApp(app, path, {
+      method,
+      headers: { Authorization: 'Bearer valid-token' },
+      body: path === '/tasks/batch' ? { tasks: [SAMPLE_TASK, task] } : task,
+    });
+    const cases = [
+      ...['$field', 'group.field'].map(key => [{ ...SAMPLE_TASK, [key]: true }, 'Invalid task']),
+      [{ ...SAMPLE_TASK, occurrenceOverrides: Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [i, {}])) }, 'Too many changed days'],
+      [[], 'Invalid task'],
+      [{ ...SAMPLE_TASK, title: '  ' }, 'Invalid title'],
+      ...[13, false].map(title => [
+        { ...SAMPLE_TASK, occurrenceOverrides: { '2026-10-15': { title } } }, 'Invalid title',
+      ]),
+      ...[0, 8, 2.5, '2'].map(weekday => [{ ...SAMPLE_TASK, weekday }, 'Invalid weekday']),
+    ];
+    if (path === '/tasks/batch') cases.push(['sample', 'Invalid task']);
+    if (method === 'POST') cases.push(
+      [{ id: 'task-1' }, 'Invalid title'],
+      ...[undefined, ' ', 1].map(id => [{ ...SAMPLE_TASK, id }, 'Invalid id']),
+    );
+    const calls = () => [cleanup, create, update].map(fn => fn.mock.callCount());
+    const before = calls();
+    for (const [task, error] of cases) {
+      const response = await send(task);
+      assert.equal(response.statusCode, 400);
+      assert.deepEqual(response.json, { error });
+    }
+    assert.deepEqual(calls(), before);
+    const changes = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [i, { title: [null, '', '  '][i % 3] }]));
+    assert.equal((await send({ ...SAMPLE_TASK, occurrenceOverrides: changes })).statusCode, method === 'PUT' ? 200 : 201);
+    for (const weekday of [undefined, null, 1, 7]) {
+      const task = method === 'PUT' ? {} : SAMPLE_TASK;
+      const response = await send({ ...task, weekday, occurrenceOverrides: { '2026-10-15': { deleted: true } } });
+      assert.equal(response.statusCode, method === 'PUT' ? 200 : 201);
+    }
+  }
+});
+
+test('behavior: task routes use the standard JSON parser response', async () => {
+  for (const [method, path] of [['POST', '/tasks'], ['PUT', '/tasks/task-1']]) {
+    const result = await invokeApp(app, path, { method, body: 'sample' });
+    assert.equal(result.statusCode, 400);
+    assert.match(result.headers['content-type'], /text\/html/);
+  }
+});
