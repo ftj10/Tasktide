@@ -1473,3 +1473,24 @@ test('behavior: reminder delete removes one reminder for the authenticated user'
   assert.deepEqual(result.json, { message: 'Deleted' });
   assert.deepEqual(deleteFilter, { id: 'reminder-2', userId: 'user-1' });
 });
+
+test('behavior: subscription saves validate the time zone and default to UTC', async () => {
+  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1' });
+  User.findOne = async () => ({ pushSubscriptions: [] });
+  const zones = [];
+  User.updateOne = async (filter, { $set }) => zones.push($set.pushSubscriptions[0].timezone);
+  for (const timezone of ['unavailable', 'America/Vancouver', 'Asia/Shanghai', 'us/pacific', undefined]) {
+    const result = await invokeApp(app, '/notifications/subscriptions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token' },
+      body: { endpoint: 'https://push.example/sub', keys: { auth: 'auth', p256dh: 'key' }, timezone },
+    });
+    if (timezone === 'unavailable') {
+      assert.equal(result.statusCode, 400);
+      assert.deepEqual(result.json, { error: 'Invalid time zone' });
+    } else {
+      assert.equal(result.statusCode, 200);
+    }
+  }
+  assert.deepEqual(zones, ['America/Vancouver', 'Asia/Shanghai', 'America/Los_Angeles', 'UTC']);
+});
