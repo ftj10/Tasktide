@@ -415,6 +415,25 @@ function cleanupTasksForUser(userId) {
   });
 }
 
+function findTaskError(tasks, { partial = false } = {}) {
+  const hasText = value => typeof value === 'string' && value.trim().length > 0;
+  for (const task of tasks) {
+    if (!task || typeof task !== 'object' || Array.isArray(task)) return 'Invalid task';
+    if (Object.keys(task).some(key => key.startsWith('$') || key.includes('.'))) return 'Invalid task';
+    if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
+    if (!partial && !hasText(task.id)) return 'Invalid id';
+    const { weekday } = task;
+    if (weekday != null && (!Number.isInteger(weekday) || weekday < 1 || weekday > 7)) return 'Invalid weekday';
+    const overrides = Object.values(task.occurrenceOverrides ?? {});
+    if (overrides.length > 1000) return 'Too many changed days';
+    for (const override of overrides) {
+      if (!override || typeof override !== 'object' || Array.isArray(override)) return 'Invalid task';
+      if (override.title != null && typeof override.title !== 'string') return 'Invalid title';
+    }
+  }
+  return null;
+}
+
 // INPUT: raw task request payload plus authenticated user id
 // OUTPUT: normalized task persistence payload
 // EFFECT: Keeps task completion state anchored to completedAt instead of the legacy done flag
@@ -919,6 +938,8 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 // EFFECT: Persists one task record for the signed-in user
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
+    const error = findTaskError([req.body]);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
     const result = await Task.updateOne(
@@ -946,6 +967,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
+    const error = findTaskError(tasks);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     await Promise.all(
       tasks.map((task) => {
@@ -968,6 +991,8 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 // EFFECT: Updates one persisted task record for the signed-in user
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
+    const error = findTaskError([req.body], { partial: true });
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
     const updatedTask = await Task.findOneAndUpdate(
@@ -1108,6 +1133,12 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: "Invalid push subscription" });
     }
 
+    try {
+      subscription.timezone = new Intl.DateTimeFormat('en', { timeZone: subscription.timezone }).resolvedOptions().timeZone;
+    } catch (error) {
+      if (error instanceof RangeError) return res.status(400).json({ error: 'Invalid time zone' });
+      throw error;
+    }
     const user = await User.findOne({ _id: req.user.userId });
     if (!user) {
       return res.status(404).json({ error: "User not found" });

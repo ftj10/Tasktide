@@ -153,13 +153,20 @@ test('behavior: toWebPushSubscription uses empty key strings when stored keys ar
   });
 });
 
-test('behavior: sendWebPushNotification sends a JSON payload through web-push', async () => {
+test('behavior: sendWebPushNotification delivers the generated request and settles on its status', async (t) => {
+  const { EventEmitter } = require('node:events');
+  const request = new EventEmitter();
+  const response = new EventEmitter();
+  response.statusCode = 201;
+  response.destroy = t.mock.fn();
+  request.end = t.mock.fn(() => request.emit('response', response));
+  const transport = t.mock.method(require('node:https'), 'request', () => request);
   const calls = [];
   const webPushClient = {
     setVapidDetails: () => {},
-    sendNotification: async (...args) => {
+    generateRequestDetails: (...args) => {
       calls.push(args);
-      return { statusCode: 201 };
+      return { endpoint: args[0].endpoint, method: 'POST', headers: { TTL: 60 }, body: Buffer.from('generated') };
     },
   };
 
@@ -184,4 +191,63 @@ test('behavior: sendWebPushNotification sends a JSON payload through web-push', 
     JSON.stringify({ title: 'Task soon', body: 'Start at 10:00' }),
   ]]);
   assert.deepEqual(result, { statusCode: 201 });
+  const [endpoint, options] = transport.mock.calls[0].arguments;
+  assert.equal(endpoint, 'https://push.example/subscription');
+  assert.equal(options.method, 'POST');
+  assert.deepEqual(options.headers, { TTL: 60 });
+  assert.deepEqual(request.end.mock.calls[0].arguments, [Buffer.from('generated')]);
+  assert.equal(response.destroy.mock.callCount(), 1);
+  response.emit('error', new Error('response closed'));
+  request.emit('error', new Error('request closed'));
+});
+
+test('behavior: HTTPS delivery closes each connection after status or deadline', { timeout: 15000 }, async (t) => {
+  const { execFileSync, spawn } = require('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+  const { once } = require('node:events');
+  const { tmpdir } = require('node:os');
+  const path = require('node:path');
+  const https = require('node:https');
+  const tls = require('node:tls');
+  const { dispatchDueNotifications } = require('../notificationScheduler');
+  const dir = mkdtempSync(path.join(tmpdir(), 'tasktide-test-tls-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const key = path.join(dir, 'test-key.pem');
+  const cert = path.join(dir, 'test-cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  for (const mode of ['normal', 'gone', 'headers', 'pending']) {
+    await t.test(mode, { timeout: 3000 }, async (t) => {
+      const peer = spawn(process.execPath, [path.join(__dirname, 'helpers/push-https-peer.js'), key, cert, mode],
+        { stdio: ['ignore', 'pipe', 'inherit', 'pipe'] });
+      t.after(() => peer.kill());
+      let observed = '';
+      peer.stdout.on('data', chunk => { observed += chunk; });
+      const closed = once(peer, 'close');
+      const agent = new https.Agent();
+      agent.createConnection = () => tls.connect({ socket: peer.stdio[3], servername: 'localhost', ca: readFileSync(cert) });
+      t.after(() => agent.destroy());
+      const errors = [];
+      const result = await dispatchDueNotifications({
+        now: new Date('2026-04-28T10:00:20Z'),
+        pushTimeoutMs: 800,
+        userModel: { find: async () => [{ pushSubscriptions: [{ endpoint: 'https://localhost/push' }] }], updateOne: async () => {} },
+        taskModel: { find: async () => [] },
+        sendNotification: (device, payload, options) => sendWebPushNotification(device, payload, {
+          ...options, agent, loadKeys: () => ({}), webPushClient: {
+            setVapidDetails() {},
+            generateRequestDetails: () => ({ endpoint: device.endpoint, method: 'POST', body: Buffer.from('test') }),
+          },
+        }),
+        logger: { error: (_, error) => errors.push(error) },
+      });
+      assert.deepEqual(result, {
+        sentCount: mode === 'normal' || mode === 'headers' ? 1 : 0,
+        removedSubscriptionCount: mode === 'gone' ? 1 : 0,
+      });
+      assert.equal(errors.length, mode === 'pending' ? 1 : 0);
+      assert.deepEqual(await closed, [0, null]);
+      assert.equal(observed, 'closed');
+    });
+  }
 });

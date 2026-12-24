@@ -1,5 +1,13 @@
 # Development Log
 
+## Unreleased: Notification scheduler isolation and task write checks
+
+- Notification scans process users and their devices concurrently, preserve device order, and save each successful reminder in history. An ordinary delivery error is logged and the next reminder proceeds. A ten-second deadline ends delivery for that device for the scan. Counts reflect successful sends and saved endpoint removals.
+- Web Push generates the request details. The HTTPS sender uses the response status, closes the response immediately, and closes the request at the scheduler deadline. HTTP 404 and 410 continue to remove expired subscriptions.
+- The scheduler normalizes tasks once per user and shares occurrences by local date across devices. Reminders accept one- or two-digit hours and inherit the task title on changed days with an empty title. Titles use up to 500 characters and retain the English and Chinese defaults. Calendar date parsing uses the first ten characters. Legacy weekday and creation-date fallbacks remain in the scheduler and planner.
+- Retention reads recurring tasks one at a time through a lean cursor that projects the task ID and changed days. The existing cutoff and cleanup rules apply.
+- Task creation, batch import, and partial updates check field names and accept up to 1,000 changed days per task. A changed-day title may be text, null, or omitted. Subscription registration stores the resolved time zone name and defaults to UTC.
+
 ## Version 2.15.0
 Update Date: 2026-12-02
 
