@@ -66,9 +66,42 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it("opens Plan directly without adding a navigation link", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    renderWithProviders(<App />, "/plan");
+    expect(await screen.findByRole("heading", { name: "Plan" })).toBeVisible();
+    expect(document.querySelector('a[href="/plan"]')).toBeNull();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it.each(["Undo", "Copy my text"])("removes a leftover %s notice when the account logs out", async action => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const day = dayjs().format("YYYY-MM-DD");
+    const task = { id: "ics-1", title: "Shared", description: "Private to A", type: "ONCE", date: day, createdAt: day, updatedAt: day };
+    storageMocks.loadTasks.mockResolvedValue([task]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ username: "bob", role: "USER" })));
+    renderWithProviders(<App />, "/plan");
+    const box = await screen.findByRole("checkbox", { name: "Shared" });
+    if (action === "Undo") fireEvent.click(box);
+    else {
+      fireEvent.click(screen.getByRole("button", { name: "Details for Shared" }));
+      fireEvent.doubleClick(screen.getByText("Private to A"));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private draft" } });
+      storageMocks.loadTasks.mockResolvedValue([]);
+      fireEvent(window, new Event("focus"));
+    }
+    expect(await screen.findByRole("button", { name: action })).toBeVisible();
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+    await screen.findAllByRole("link", { name: "Settings" });
+    expect(screen.queryByRole("button", { name: action })).toBeNull();
   });
 
   it("starts B's own task read and invalidates A's pending read on logout", async () => {

@@ -72,6 +72,7 @@ import {
 import { areTasksEqual } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { PlanPage } from "./pages/PlanPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingTooltip } from "./components/OnboardingTooltip";
@@ -527,6 +528,9 @@ export default function App() {
     hasRefusedChanges.current = false;
     reminderSyncQueue.current = Promise.resolve();
     void logoutUser();
+    setToast(undefined);
+    setDraftNotices([]);
+    setCopyFallback(undefined);
     setIsAuthenticated(false);
     setTasks([]);
     setReminders([]);
@@ -803,6 +807,19 @@ export default function App() {
                       path="/"
                       element={
                         <TodayPage
+                          getTasks={() => tasksRef.current}
+                          tasks={tasks}
+                          setTasks={handleSetTasks}
+                          onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
+                          showToast={showToast}
+                          reloadTasks={reloadChangedTasks}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/plan"
+                      element={
+                        <PlanPage
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
                           setTasks={handleSetTasks}

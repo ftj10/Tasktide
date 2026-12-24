@@ -135,6 +135,19 @@ describe("offline mode behavior", () => {
     expect(document.querySelector("[data-testid='blank']")).toBeNull();
   });
 
+  it("opens Plan directly with cached undated tasks when all requests fail", async () => {
+    setupBaseAuth();
+    saveCachedTasks([{ id: "book", title: "Cached book", type: "ONCE", date: null, createdAt: "2026-05-03", updatedAt: "2026-05-03" }]);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadSession.mockImplementation(actual.loadSession);
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadReminders.mockImplementation(actual.loadReminders);
+    renderWithProviders(<App />, "/plan");
+    expect(await screen.findByRole("checkbox", { name: "Cached book" })).toBeEnabled();
+    expect(screen.getByText("Cached book")).toBeVisible();
+  });
+
   // Cycle 2: app renders when navigator.onLine is false
   it("renders the today page using cached tasks when the browser is offline", async () => {
     setupBaseAuth();

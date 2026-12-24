@@ -2,8 +2,7 @@
 // OUTPUT: Today view with grouped tasks and task action dialogs
 // EFFECT: Drives the daily planning feature, including completion, rescheduling, map launch, and task CRUD flows
 import type { ShowToast } from "../app/toast";
-import { removeChecklistLine } from "../app/noteMarkup";
-import { useNoteEditor } from "../components/useNoteEditor";
+import { useTaskNotes } from "../components/useTaskNotes";
 import { EditableNote } from "../components/EditableNote";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
 import { NoteMarkup } from "../components/NoteMarkup";
@@ -127,64 +126,11 @@ export function TodayPage(props: {
   const latestTasks = useRef(props.tasks);
   useLayoutEffect(() => { latestTasks.current = props.tasks; }, [props.tasks]);
   const getTasks = props.getTasks ?? (() => latestTasks.current);
-  const [scopeRequest, setScopeRequest] = useState<{ choose: (scope: TaskSaveScope) => void }>();
-
-  const editor = useNoteEditor(id => {
+  const { editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
     const task = tasks.find(item => item.id === id);
     const override = task?.occurrenceOverrides?.[selectedDay];
     return !task || !!(task.completedAt || override?.completedAt || override?.deleted);
-  }, showToast, () => setScopeRequest(undefined));
-
-  function saveNote(id: string, text: string, scope: TaskSaveScope, noteEdit = { occurrenceDescription: scope === "single" ? text : undefined }) {
-    const current = getTasks();
-    const source = current.find(item => item.id === id);
-    if (!source) {
-      showToast?.(t("toast.taskAlreadyDeleted"), "info");
-      return false;
-    }
-    if (source.completedAt) return false;
-    const dayOverride = source.occurrenceOverrides?.[selectedDay];
-    if (dayOverride?.deleted || dayOverride?.completedAt) return;
-    const task = scope === "single" ? getTaskOccurrence(source, selectedDay) : source;
-    if (!task) return;
-    setTasks(saveTaskCollection(current, { ...task, description: text, updatedAt: new Date().toISOString() }, {
-      editingSourceTask: source, scope, noteEdit, occurrenceDateYmd: selectedDay,
-    }));
-    return true;
-  }
-
-  const checkboxScopes = useRef(new Map<string, TaskSaveScope>());
-
-  function toggleCheckbox(task: Task, offset: number) {
-    const before = task.description ?? "";
-    function choose(scope: TaskSaveScope) {
-      if (isRecurringTask(task)) checkboxScopes.current.set(task.id, scope);
-      const original = getTasks().find(item => item.id === task.id);
-      if (!original) {
-        showToast?.(t("toast.taskAlreadyDeleted"), "info");
-        return;
-      }
-      const previous = scope === "series" ? original.description ?? "" : before;
-      const dayDescription = original.occurrenceOverrides?.[selectedDay]?.description;
-      saveNote(task.id, removeChecklistLine(before, offset), scope);
-      showToast?.(t("note.itemRemoved"), "info", {
-        actionLabel: t("note.undo"), durationMs: 5000, onAction: () => void saveNote(task.id, previous, scope, { occurrenceDescription: dayDescription }),
-      });
-    }
-    const remembered = checkboxScopes.current.get(task.id);
-    if (isRecurringTask(task) && !remembered) setScopeRequest({ choose });
-    else choose(remembered ?? "series");
-  }
-
-  function submitNote(task: Task, text: string) {
-    function choose(scope: TaskSaveScope) {
-      const saved = saveNote(task.id, text, scope);
-      editor.setEdit(undefined);
-      if (saved) showToast?.(t("toast.taskUpdated"));
-    }
-    if (isRecurringTask(task)) setScopeRequest({ choose });
-    else choose("series");
-  }
+  }, showToast);
 
   const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
   const [dialogOpen, setDialogOpen] = useState(false);
