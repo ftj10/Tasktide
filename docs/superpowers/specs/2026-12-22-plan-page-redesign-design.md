@@ -272,6 +272,8 @@ The backend has its own copy of the recurrence rules. The Today rules needed for
 
 ## 8. Pasting a plan
 
+Replaced on 2026-12-25 by [Change tasks by text, and restore deleted tasks](2026-12-25-task-changes-by-text-design.md). The text below is kept for reference.
+
 ### Format
 
 ```text

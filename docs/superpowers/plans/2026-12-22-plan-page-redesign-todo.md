@@ -64,12 +64,17 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Nearest step and its time on long-term items, or "No next step yet", with an Add button (5.6)
 - [x] Deadlines (5.1, 7)
 
-## E. Phase 4: Paste a plan
+## E. Phase 4: Restore deleted tasks, and change tasks by text
 
-- [ ] Read the pasted format: sections, items, details, steps, dates, deadlines and parents (8)
-- [ ] Review screen: edit, untick, possible duplicates, unrecognized lines (8)
-- [ ] Copy button for the AI prompt, with today's date filled in (8)
-- [ ] "Add to Plan" on reminders (8)
+Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-changes-by-text-design.md), approved 2026-12-25. Numbers in brackets are its sections.
+
+- [ ] The syllabus window starts fresh each time it opens, which solves the three problems found in review (8)
+- [ ] Undo after deleting, "Recently deleted" for 1 hour, and restoring by an admin for 30 days (4)
+- [ ] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
+- [ ] "Add to Plan" on reminders (5)
+- [ ] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
+- [ ] One new syllabus question about the section and the weekly classes (5)
+- [ ] Training examples, on by default, with the notice and "Turn off" in the review (6)
 
 ## F. Phase 5: Useful notifications
 
