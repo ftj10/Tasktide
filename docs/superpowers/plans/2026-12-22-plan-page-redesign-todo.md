@@ -9,7 +9,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Phase 0 built, tested and committed locally (2026-12-23)
 - [x] Phase 1, step 1 (offline saving) built, tested and committed locally (2026-12-23)
 - [x] Phase 1 finished and committed locally (2026-12-24)
-- [x] Phase 2 finished (2026-12-24), Run 4 not yet committed
+- [x] Phase 2 finished and pushed to the feature branch (2026-12-24)
 - [ ] Phase 0 deployed: the live site keeps deleting unfinished tasks until this happens
 
 ## A. Prepare the redesign
@@ -61,7 +61,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [ ] Show supporting items under their parent, and a parent label on items in a nearer section (5.6)
 - [ ] Ask for a parent once during syllabus and ICS import, with new, existing or skip (5.6)
 - [ ] Nearest step and its time on long-term items, or "No next step yet", with an Add button (5.6)
-- [ ] Deadlines (5.1, 7)
+- [x] Deadlines (5.1, 7)
 
 ## E. Phase 4: Paste a plan
 
@@ -130,6 +130,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
 - [ ] Record 13 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, and from Phase 2: choose which repeating tasks need ticking
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
+- [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
   - Saved tasks stay behind the loading screen until the repeated read ends. Show the saved copy first, then read again. New with the repeating-tasks screen
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
