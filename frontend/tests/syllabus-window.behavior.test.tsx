@@ -1,0 +1,429 @@
+// INPUT: the syllabus window opened, closed and left at every slow moment
+// OUTPUT: coverage for fresh openings, locked saving and unfinished imports per account
+// EFFECT: Delays file reading, analysis and saving to reproduce lost results and leftovers
+import { useState } from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAuth, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
+import { extract } from "../src/app/syllabusExtraction";
+import { clearExpiredImports } from "../src/app/syllabusUnfinished";
+import i18n from "../src/i18n";
+import { SyllabusImportDialog } from "../src/pages/SyllabusImportDialog";
+import { renderWithProviders } from "./test-utils";
+
+vi.mock("../src/app/syllabusExtraction", () => ({ extract: vi.fn() }));
+
+const LEGACY_KEY = "syllabus_wizard_draft";
+const draft = (title: string) => ({ title, type: "once", sourceType: "final", confidence: "high", sourceText: title });
+const toast = vi.fn();
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const pasteBox = () => screen.findByLabelText(/paste syllabus text/i);
+const escape = () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+const faded = () => act(() => new Promise(resolve => setTimeout(resolve, 400)));
+const outside = (text: string) => fireEvent.click(screen.getByText(text));
+
+function Pages() {
+  const [page, setPage] = useState(true);
+  const [open, setOpen] = useState(true);
+  const { pathname } = useLocation();
+  return <>
+    <button onClick={() => setPage(false)}>Leave</button>
+    <button onClick={() => { setPage(true); setOpen(true); }}>Open window</button>
+    <p>{"At " + pathname}</p>
+    {page && <SyllabusImportDialog getTasks={() => []} open={open} onClose={() => setOpen(false)}
+      onImportSuccess={() => {}} showToast={toast} />}
+  </>;
+}
+
+function mockServer() {
+  const waiting: { url: string; reply: (body: unknown, status?: number) => Promise<void> }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => new Promise((resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    waiting.push({ url: String(url), reply: (body, status = 200) => act(async () => resolve(Response.json(body, { status }))) });
+  }));
+  return waiting;
+}
+
+async function analyze(text: string) {
+  fireEvent.change(await pasteBox(), { target: { value: text } });
+  fireEvent.click(button("Next"));
+  fireEvent.click(await screen.findByRole("button", { name: /analyze with claude/i }));
+  fireEvent.click(button("Next"));
+  fireEvent.click(button(/send to claude/i));
+}
+
+const stored = () => Object.entries(localStorage).filter(([key]) => key.startsWith(LEGACY_KEY));
+
+beforeEach(async () => {
+  localStorage.clear();
+  toast.mockClear();
+  setAuth("student");
+  await i18n.changeLanguage("en");
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("syllabus window", () => {
+  it("ignores file text that arrives after closing", async () => {
+    let finish!: (text: string) => void;
+    vi.mocked(extract).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderWithProviders(<Pages />);
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "old.pdf")] } });
+    fireEvent.click(button("Next"));
+    escape();
+    outside("Open window");
+    await act(async () => finish("Old file text"));
+    expect(screen.getByRole("heading", { name: /upload or paste/i })).toBeVisible();
+    expect(screen.queryByText("old.pdf")).toBeNull();
+    expect(button("Next")).toBeDisabled();
+  });
+
+  it("is empty when it is opened again before it has faded out", async () => {
+    renderWithProviders(<Pages />);
+    fireEvent.change(await pasteBox(), { target: { value: "Old text" } });
+    escape();
+    outside("Open window");
+    expect(await pasteBox()).toHaveValue("");
+  });
+
+  it("stays open while saving and shows a failed save", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Add 1 to Planner"));
+    expect(button("Edit")).toBeDisabled();
+    expect(button("Remove")).toBeDisabled();
+    escape();
+    fireEvent.mouseDown(document.querySelector(".MuiDialog-container")!);
+    fireEvent.click(document.querySelector(".MuiDialog-container")!);
+    await faded();
+    await waiting[2].reply({}, 500);
+    expect(screen.getByRole("alert")).toHaveTextContent(i18n.t("syllabus.confirmError"));
+    expect(button("Add 1 to Planner")).toBeEnabled();
+    escape();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(stored()).toEqual([]);
+  });
+
+  it.each([[500, "error"], [201, "success"]])("reports a save that ends with %s after leaving the page", async (status, severity) => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Add 1 to Planner"));
+    outside("Leave");
+    await waiting[2].reply({}, status);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(expect.any(String), severity);
+    expect(screen.getByText("At /")).toBeVisible();
+    expect(stored()).toHaveLength(status === 500 ? 1 : 0);
+  });
+
+  it.each([[201, 0], [500, 1]])("does not offer an import again while it is saved, and after %s offers %s", async (status, offers) => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Add 1 to Planner"));
+    outside("Leave");
+    outside("Open window");
+    expect(await pasteBox()).toHaveValue("");
+    await waiting[2].reply({}, status);
+    expect(screen.queryAllByRole("button", { name: "Resume" })).toHaveLength(offers);
+    expect(stored()).toHaveLength(offers);
+  });
+
+  it.each(["questions", "failure"])("keeps the text when the user leaves after seeing the %s", async outcome => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam on Friday");
+    await waiting[0].reply({ questions: outcome === "questions" ? ["Which day?"] : [] });
+    if (outcome === "failure") await waiting[1].reply({}, 502);
+    outside("Leave");
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(await pasteBox()).toHaveValue("Exam on Friday");
+  });
+
+  it("keeps the last review when generating it again fails", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Back"));
+    fireEvent.click(button(/send to claude/i));
+    await waiting[2].reply({ questions: [] });
+    await waiting[3].reply({}, 502);
+    outside("Leave");
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(button("Add 1 to Planner")).toBeEnabled();
+  });
+
+  it("offers a failed save again although an empty window was closed meanwhile", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Add 1 to Planner"));
+    outside("Leave");
+    outside("Open window");
+    escape();
+    await waiting[2].reply({}, 500);
+    outside("Open window");
+    expect(button("Resume")).toBeVisible();
+  });
+
+  it("keeps the text of another course instead of the earlier review", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Course A");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam A")]);
+    for (let step = 0; step < 4; step++) fireEvent.click(button("Back"));
+    await analyze("Course B");
+    await waiting[2].reply({ questions: ["Which day?"] });
+    outside("Leave");
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(await pasteBox()).toHaveValue("Course B");
+  });
+
+  it.each(["Resume", "Start Fresh"])("replaces an offered text with the finished review before %s", async choice => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: ["Which day?"] });
+    fireEvent.click(button(i18n.t("syllabus.clarifyAnalyze")));
+    outside("Leave");
+    outside("Open window");
+    expect(button("Resume")).toBeVisible();
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button(choice));
+    if (choice === "Resume") expect(button("Add 1 to Planner")).toBeEnabled();
+    else expect(stored()).toEqual([]);
+  });
+
+  it("puts text from files into the box when an import is resumed", async () => {
+    vi.mocked(extract).mockResolvedValueOnce("Text from the file");
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "course.pdf")] } });
+    fireEvent.click(button("Next"));
+    fireEvent.click(await screen.findByRole("button", { name: /analyze with claude/i }));
+    fireEvent.click(button("Next"));
+    fireEvent.click(button(/send to claude/i));
+    outside("Leave");
+    await waiting[0].reply({ questions: ["Which day?"] });
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(await pasteBox()).toHaveValue("Text from the file");
+  });
+
+  it("offers the result of an analysis that ended after leaving the page", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(button("Add 1 to Planner")).toBeEnabled();
+  });
+
+  it.each(["questions", "failure"])("keeps the text when the analysis ended with %s after leaving the page", async outcome => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam on Friday");
+    outside("Leave");
+    if (outcome === "failure") {
+      await waiting[0].reply({ questions: [] });
+      await waiting[1].reply({}, 502);
+    } else await waiting[0].reply({ questions: ["Which day?"] });
+    outside("Open window");
+    fireEvent.click(button("Resume"));
+    expect(await pasteBox()).toHaveValue("Exam on Friday");
+  });
+
+  it("offers a late result in an empty window that is already open", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    outside("Open window");
+    expect(await pasteBox()).toHaveValue("");
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Resume"));
+    expect(button("Add 1 to Planner")).toBeEnabled();
+  });
+
+  it("deletes a late result when the user starts fresh", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    outside("Open window");
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Start Fresh"));
+    expect(await pasteBox()).toHaveValue("");
+    expect(stored()).toEqual([]);
+  });
+
+  it("does nothing when a button is pressed while the window fades out", async () => {
+    const waiting = mockServer();
+    const closeThenPress = (name: string | RegExp) => {
+      const pressed = button(name);
+      escape();
+      fireEvent.click(pressed);
+    };
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Back"));
+    closeThenPress(/send to claude/i);
+    outside("Open window");
+    await analyze("Exam");
+    await waiting[2].reply({ questions: [] });
+    await waiting[3].reply([draft("Exam")]);
+    closeThenPress("Add 1 to Planner");
+    expect(waiting).toHaveLength(4);
+    outside("Open window");
+    fireEvent.change(await pasteBox(), { target: { value: "Exam" } });
+    fireEvent.click(button("Next"));
+    fireEvent.click(await screen.findByRole("button", { name: /copy prompt to my ai/i }));
+    fireEvent.click(button("Next"));
+    fireEvent.click(button(i18n.t("syllabus.promptNext")));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: JSON.stringify([draft("Exam")]) } });
+    closeThenPress(i18n.t("syllabus.pasteJsonNext"));
+    expect(stored()).toEqual([]);
+  });
+
+  it("keeps a late result for the next opening when the window is in use", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    outside("Open window");
+    fireEvent.change(await pasteBox(), { target: { value: "Other course" } });
+    await waiting[1].reply([draft("Exam")]);
+    expect(await pasteBox()).toHaveValue("Other course");
+    escape();
+    outside("Open window");
+    expect(button("Resume")).toBeVisible();
+  });
+
+  it("drops an abandoned analysis when a new one starts", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Old course");
+    outside("Leave");
+    outside("Open window");
+    await analyze("New course");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply({ questions: [] });
+    await waiting[2].reply([draft("New exam")]);
+    expect(waiting).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: /tasks found/i })).toBeVisible();
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0][1]).toContain("New exam");
+  });
+
+  it("drops an abandoned analysis when an answer is pasted by hand", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Old course");
+    await waiting[0].reply({ questions: [] });
+    outside("Leave");
+    outside("Open window");
+    fireEvent.change(await pasteBox(), { target: { value: "New course" } });
+    fireEvent.click(button("Next"));
+    fireEvent.click(await screen.findByRole("button", { name: /copy prompt to my ai/i }));
+    fireEvent.click(button("Next"));
+    fireEvent.click(button(i18n.t("syllabus.promptNext")));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: JSON.stringify([draft("New exam")]) } });
+    fireEvent.click(button(i18n.t("syllabus.pasteJsonNext")));
+    await waiting[1].reply([draft("Old exam")]);
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0][1]).toContain("New exam");
+  });
+
+  it("sends nothing more after signing out", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Private text");
+    outside("Leave");
+    clearAuth();
+    setAuth("other");
+    await waiting[0].reply({ questions: [] });
+    expect(waiting).toHaveLength(1);
+    expect(stored()).toEqual([]);
+  });
+
+  it("keeps a result that arrives while switching accounts is still being tried", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    pauseTaskSync();
+    await waiting[1].reply([draft("Exam")]);
+    resumeTaskSync();
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("deletes imports of every account after 24 hours", () => {
+    const save = (owner: string, hours: number) => localStorage.setItem(`${LEGACY_KEY}:${owner}`,
+      JSON.stringify({ savedAt: Date.now() - hours * 60 * 60 * 1000, drafts: [], extractedText: owner }));
+    save("a", 25);
+    save("b", 23);
+    localStorage.setItem(`${LEGACY_KEY}:c`, "broken{");
+    clearExpiredImports();
+    expect(stored().map(([key]) => key)).toEqual([`${LEGACY_KEY}:b`]);
+  });
+
+  it("shows an unfinished import only to the account it belongs to", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    outside("Leave");
+    setAuth("other");
+    outside("Open window");
+    expect(await pasteBox()).toHaveValue("");
+    escape();
+    outside("Leave");
+    setAuth("student");
+    outside("Open window");
+    expect(button("Resume")).toBeVisible();
+  });
+
+  it("does not store a result after another account signed in", async () => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages />);
+    await analyze("Exam");
+    outside("Leave");
+    await waiting[0].reply({ questions: [] });
+    setAuth("other");
+    await waiting[1].reply([draft("Exam")]);
+    expect(stored()).toEqual([]);
+  });
+
+  it("deletes an unfinished import that belongs to no account", async () => {
+    localStorage.setItem(LEGACY_KEY, JSON.stringify({ wizardStep: "review", drafts: [draft("Exam")], pasteText: "", savedAt: Date.now() }));
+    renderWithProviders(<Pages />);
+    expect(await pasteBox()).toHaveValue("");
+    expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
+  });
+});

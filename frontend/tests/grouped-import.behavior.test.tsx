@@ -37,7 +37,7 @@ function upload(file: File) {
 }
 
 async function resume(days = dates) {
-  localStorage.setItem("syllabus_wizard_draft", JSON.stringify({
+  localStorage.setItem("syllabus_wizard_draft:student", JSON.stringify({
     wizardStep: "review", savedAt: Date.now(), pasteText: "", extractedText: "", studyPreferences: "",
     drafts: days.map((date, i) => ({ title: "Exam " + i, type: "once", sourceType: "assignment", sourceText: "Exam", confidence: "high", date })),
   }));

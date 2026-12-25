@@ -196,13 +196,13 @@ describe("SyllabusImportDialog behavior", () => {
     renderSyllabusImportDialog();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
     await analyzeWithConsent(user);
-    const draft = localStorage.getItem("syllabus_wizard_draft");
+    const draft = localStorage.getItem("syllabus_wizard_draft:student");
     expect(draft).toBeTruthy();
     await user.click(await screen.findByRole("radio", { name: "A new one" }));
     const add = screen.getByRole("button", { name: "Add 1 to Planner" });
     expect(add).toBeDisabled();
     await user.type(screen.getByLabelText("Name of the new item"), "Course");
-    expect(localStorage.getItem("syllabus_wizard_draft")).toBe(draft);
+    expect(localStorage.getItem("syllabus_wizard_draft:student")).toBe(draft);
     await user.click(add);
     await screen.findByRole("alert");
     await user.click(add);
@@ -279,7 +279,7 @@ describe("SyllabusImportDialog behavior", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(requests);
     expect(screen.getByLabelText(/paste syllabus text/i)).toHaveValue("");
-    expect(localStorage.getItem("syllabus_wizard_draft")).toBeNull();
+    expect(localStorage.getItem("syllabus_wizard_draft:student")).toBeNull();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "New syllabus");
     await goToConsent(user);
     expect(screen.queryByText(i18n.t("syllabus.analyzeError"))).toBeNull();

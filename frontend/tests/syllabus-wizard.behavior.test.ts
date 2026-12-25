@@ -1,55 +1,10 @@
-// INPUT: validatePastedJson (pure function) + localStorage helpers from SyllabusImportDialog
+// INPUT: validatePastedJson (pure function) + the stored unfinished import
 // OUTPUT: behavior coverage for JSON validation, 24h TTL, save/restore, and clear-on-confirm/cancel
 // EFFECT: exercises pure functions and localStorage directly — no DOM rendering needed
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { validatePastedJson } from "../src/app/syllabusJson";
-
-const STORAGE_KEY = "syllabus_wizard_draft";
-const TTL_MS = 24 * 60 * 60 * 1000;
-
-type WizardStep =
-  | "upload"
-  | "method"
-  | "preferences"
-  | "prompt"
-  | "paste"
-  | "consent"
-  | "review";
-
-type SavedDraft = {
-  wizardStep: WizardStep;
-  pasteText: string;
-  extractedText: string;
-  studyPreferences: string;
-  drafts: unknown[];
-  savedAt: number;
-};
-
-function writeDraft(draft: SavedDraft) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
-}
-
-function readDraft(): SavedDraft | null {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) return null;
-  return JSON.parse(raw) as SavedDraft;
-}
-
-function loadDraft(): SavedDraft | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedDraft;
-    if (Date.now() - parsed.savedAt > TTL_MS) {
-      localStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
+import { clearUnfinished, loadUnfinished, onUnfinishedSaved, saveUnfinished, whileSaving, type UnfinishedImport } from "../src/app/syllabusUnfinished";
 
 describe("validatePastedJson", () => {
   it("returns errors for invalid JSON syntax", () => {
@@ -127,92 +82,65 @@ describe("validatePastedJson", () => {
   });
 });
 
-describe("SyllabusImportDialog wizard persistence", () => {
-  beforeEach(() => {
-    localStorage.clear();
+describe("unfinished syllabus import", () => {
+  const unfinished = (changes: Partial<UnfinishedImport> = {}): UnfinishedImport => ({
+    wizardStep: "review", pasteText: "CSCI 101", extractedText: "CSCI 101", studyPreferences: "3 days before",
+    drafts: [{ title: "Midterm", type: "once", sourceType: "midterm", confidence: "high", sourceText: "Midterm" }],
+    savedAt: Date.now(), ...changes,
+  });
+  beforeEach(() => localStorage.clear());
+  afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+
+  it("returns what was saved for the same account, whatever the letter case", () => {
+    const saved = unfinished();
+    saveUnfinished("Student", saved);
+    expect(loadUnfinished("student ")).toEqual(saved);
+    expect(loadUnfinished("other")).toBeNull();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    localStorage.clear();
+  it("deletes an import older than 24 hours", () => {
+    saveUnfinished("student", unfinished({ savedAt: Date.now() - 24 * 60 * 60 * 1000 - 1000 }));
+    expect(loadUnfinished("student")).toBeNull();
+    expect(localStorage).toHaveLength(0);
   });
 
-  it("returns null when no draft is saved", () => {
-    expect(loadDraft()).toBeNull();
+  it("hides an import until its own save has ended, also when another save ends first", async () => {
+    const ends: (() => void)[] = [];
+    const save = () => new Promise<void>(resolve => { ends.push(resolve); });
+    const now = Date.now();
+    const first = whileSaving(now - 1, save);
+    const second = whileSaving(now, save);
+    saveUnfinished("student", unfinished({ savedAt: now }));
+    ends[0]();
+    await first;
+    expect(loadUnfinished("student")).toBeNull();
+    ends[1]();
+    await second;
+    expect(loadUnfinished("student")).not.toBeNull();
   });
 
-  it("returns the saved draft when within 24 hours", () => {
-    const draft: SavedDraft = {
-      wizardStep: "review",
-      pasteText: "CSCI 101 syllabus",
-      extractedText: "CSCI 101 syllabus",
-      studyPreferences: "",
-      drafts: [{ title: "Midterm" }],
-      savedAt: Date.now(),
-    };
-    writeDraft(draft);
-    const loaded = loadDraft();
-    expect(loaded).not.toBeNull();
-    expect(loaded!.pasteText).toBe("CSCI 101 syllabus");
-    expect(loaded!.drafts).toHaveLength(1);
+  it("clears one account only", () => {
+    saveUnfinished("student", unfinished());
+    saveUnfinished("other", unfinished());
+    clearUnfinished("student");
+    expect(loadUnfinished("student")).toBeNull();
+    expect(loadUnfinished("other")).not.toBeNull();
   });
 
-  it("discards and returns null when draft is older than 24 hours", () => {
-    vi.useFakeTimers();
-    const pastTime = Date.now() - TTL_MS - 1000;
-    const draft: SavedDraft = {
-      wizardStep: "review",
-      pasteText: "old syllabus",
-      extractedText: "old syllabus",
-      studyPreferences: "",
-      drafts: [],
-      savedAt: pastTime,
-    };
-    writeDraft(draft);
-    const loaded = loadDraft();
-    expect(loaded).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  it("returns null when the stored text is broken", () => {
+    localStorage.setItem("syllabus_wizard_draft:student", "not-valid-json{{{");
+    expect(loadUnfinished("student")).toBeNull();
   });
 
-  it("clears the draft from storage", () => {
-    writeDraft({
-      wizardStep: "review",
-      pasteText: "text",
-      extractedText: "text",
-      studyPreferences: "",
-      drafts: [],
-      savedAt: Date.now(),
-    });
-    localStorage.removeItem(STORAGE_KEY);
-    expect(readDraft()).toBeNull();
-  });
-
-  it("draft persists wizardStep and studyPreferences", () => {
-    const drafts = [
-      {
-        title: "Final",
-        sourceType: "final",
-        confidence: "high",
-        sourceText: "Final Dec 15",
-        type: "once",
-      },
-    ];
-    writeDraft({
-      wizardStep: "review",
-      pasteText: "course syllabus",
-      extractedText: "course syllabus",
-      studyPreferences: "remind me 3 days before",
-      drafts,
-      savedAt: Date.now(),
-    });
-    const loaded = loadDraft();
-    expect(loaded!.wizardStep).toBe("review");
-    expect(loaded!.studyPreferences).toBe("remind me 3 days before");
-    expect(loaded!.drafts).toHaveLength(1);
-  });
-
-  it("returns null when storage contains invalid JSON", () => {
-    localStorage.setItem(STORAGE_KEY, "not-valid-json{{{");
-    expect(loadDraft()).toBeNull();
+  it("tells listeners about a saved import but not when the storage is full", () => {
+    const listener = vi.fn();
+    const stop = onUnfinishedSaved(listener);
+    saveUnfinished("student", unfinished());
+    expect(listener).toHaveBeenCalledTimes(1);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("full"); });
+    saveUnfinished("student", unfinished());
+    stop();
+    saveUnfinished("student", unfinished());
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

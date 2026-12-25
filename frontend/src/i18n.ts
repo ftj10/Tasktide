@@ -624,7 +624,7 @@ const resources = {
           },
           q20: {
             question: "How does syllabus import work?",
-            answer: "In Calendar, choose Day and click Import Syllabus. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next. Choose how to generate tasks: pick Copy prompt to my AI to get a ready-made prompt you paste into any AI — nothing ever leaves your browser — or pick Analyze with Claude to send your text to Claude directly (a consent screen shows exactly what will be sent before anything is submitted). The AI is asked to include a short useful description for each task and to look for exams, assignments, readings, prep work, and recurring course obligations. If automatic analysis is unavailable, use the manual prompt path with your preferred AI. After the AI produces a JSON list, paste it back and the wizard validates each item, showing specific errors if anything is wrong. Review every extracted task, edit descriptions if needed, remove anything you do not want, then click Import to add them to your planner. If you close the browser mid-import, the wizard saves your progress for 24 hours so you can pick up where you left off."
+            answer: "In Calendar, choose Day and click Import Syllabus. Paste your syllabus text or upload a PDF, CSV, or DOCX file, then click Next. Choose how to generate tasks: pick Copy prompt to my AI to get a ready-made prompt you paste into any AI — nothing ever leaves your browser — or pick Analyze with Claude to send your text to Claude directly (a consent screen shows exactly what will be sent before anything is submitted). The AI is asked to include a short useful description for each task and to look for exams, assignments, readings, prep work, and recurring course obligations. If automatic analysis is unavailable, use the manual prompt path with your preferred AI. After the AI produces a JSON list, paste it back and the wizard validates each item, showing specific errors if anything is wrong. Review every extracted task, edit descriptions if needed, remove anything you do not want, then click Import to add them to your planner. If you open another page in TaskTide while Claude is reading your syllabus, the reading goes on. Once it is done, open Import Syllabus and choose Resume. If Claude had a question or could not finish, you get your text back instead. This is kept for 24 hours in this browser and only for your account. Starting another import replaces it, and closing the import window yourself discards it. The steps before the reading are not kept."
           },
           q21: {
             question: "Where can I see what changed recently?",
@@ -891,7 +891,7 @@ const resources = {
         importSuccess_one: "{{count}} task imported",
         importSuccess_other: "{{count}} tasks imported",
         confirmError: "Import failed. Please try again.",
-        resumePrompt: "You have an unfinished import from your last session.",
+        resumePrompt: "You have an unfinished import.",
         resume: "Resume",
         startFresh: "Start Fresh",
         consentTitle: "Review before sending to Claude",
@@ -1591,7 +1591,7 @@ const resources = {
           },
           q20: {
             question: "课程大纲导入功能是如何工作的？",
-            answer: "打开「日历」，选择「日」，点击「导入课程大纲」，粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。选择生成方式：「复制提示词到我的 AI」会生成一段提示词，您可以粘贴到任何 AI 中——数据不会离开您的浏览器；「用 Claude 自动分析」则会将您的文本发送给 Claude，发送前会显示确认界面。AI 会被要求为每个任务提供简短有用的描述，并查找考试、作业、阅读、准备工作和重复课程安排。如果自动分析暂时不可用，可以改用手动提示词路径并选择自己偏好的 AI。AI 返回 JSON 列表后，将其粘贴回向导，系统会逐项校验并在出现问题时给出具体错误提示。核查每条任务草稿，按需编辑描述或删除不需要的任务，然后点击导入加入计划中。如中途关闭浏览器，向导会保存进度 24 小时，重新打开即可继续。"
+            answer: "打开「日历」，选择「日」，点击「导入课程大纲」，粘贴大纲文本或上传 PDF、CSV 或 DOCX 文件，然后点击「下一步」。选择生成方式：「复制提示词到我的 AI」会生成一段提示词，您可以粘贴到任何 AI 中——数据不会离开您的浏览器；「用 Claude 自动分析」则会将您的文本发送给 Claude，发送前会显示确认界面。AI 会被要求为每个任务提供简短有用的描述，并查找考试、作业、阅读、准备工作和重复课程安排。如果自动分析暂时不可用，可以改用手动提示词路径并选择自己偏好的 AI。AI 返回 JSON 列表后，将其粘贴回向导，系统会逐项校验并在出现问题时给出具体错误提示。核查每条任务草稿，按需编辑描述或删除不需要的任务，然后点击导入加入计划中。如果在 Claude 分析时打开 TaskTide 的其他页面，分析会继续进行。分析完成后，打开「导入课程大纲」并点击「继续」即可接着操作。如果 Claude 有问题要问，或没能完成分析，系统会把您的文本还给您。这些内容会在此浏览器中保留 24 小时，而且只有您的账号能看到。开始另一次导入会替换它，自己关闭导入窗口则会丢弃它。分析之前的步骤不会保留。"
           },
           q21: {
             question: "在哪里查看最近更新？",
@@ -1857,7 +1857,7 @@ const resources = {
         importSuccess_one: "已导入 {{count}} 个任务",
         importSuccess_other: "已导入 {{count}} 个任务",
         confirmError: "导入失败，请重试。",
-        resumePrompt: "您有一个上次未完成的导入任务。",
+        resumePrompt: "您有一个未完成的导入任务。",
         resume: "继续",
         startFresh: "重新开始",
         consentTitle: "发送前请确认内容",

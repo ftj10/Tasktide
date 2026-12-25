@@ -1,6 +1,6 @@
 // INPUT: open/close state, import-success callback, toast notifier
 // OUTPUT: multi-step wizard — upload → method select → manual path (preferences → prompt → paste JSON) or auto path (consent → analyze) → review → batch import
-// EFFECT: manual path generates a local AI prompt with no data leaving the browser; auto path calls POST /api/syllabus/generate-drafts; review calls POST /api/tasks/batch; wizard state persisted to localStorage with 24h TTL
+// EFFECT: manual path generates a local AI prompt with no data leaving the browser; auto path calls POST /api/syllabus/generate-drafts; review calls POST /api/tasks/batch; every opening starts empty; an unfinished import is kept per account for 24h
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -41,7 +41,8 @@ import { serializePreferences } from "../app/syllabusPrefs";
 import type { StructuredPrefs } from "../app/syllabusPrefs";
 import { applyImportParent, hasParentChoice, type ParentChoice } from "../app/importParent";
 import { newOneTimeTask } from "../app/tasks";
-import { canSend } from "../app/storage";
+import { canSend, getUsername } from "../app/storage";
+import { clearUnfinished, loadUnfinished, onUnfinishedSaved, saveUnfinished, whileSaving, type UnfinishedImport } from "../app/syllabusUnfinished";
 import { ImportParentChoice } from "../components/ImportParentChoice";
 import { TaskDialog } from "../components/TaskDialog";
 
@@ -61,40 +62,7 @@ type ReviewItem = {
   deleted: boolean;
 };
 
-type SavedDraft = {
-  wizardStep: WizardStep;
-  pasteText: string;
-  extractedText: string;
-  studyPreferences: string;
-  drafts: SyllabusTaskDraft[];
-  savedAt: number;
-};
-
-const STORAGE_KEY = "syllabus_wizard_draft";
-const TTL_MS = 24 * 60 * 60 * 1000;
-
-function loadDraft(): SavedDraft | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedDraft;
-    if (Date.now() - parsed.savedAt > TTL_MS) {
-      localStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function saveDraft(draft: SavedDraft) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
-}
-
-function clearDraft() {
-  localStorage.removeItem(STORAGE_KEY);
-}
+let runningAnalysis: AbortController | null = null;
 
 async function callGenerateDrafts(
   extractedText: string,
@@ -167,7 +135,7 @@ const STEP_TITLE_KEY: Record<WizardStep, string> = {
   review: "syllabus.step2Title",
 };
 
-export function SyllabusImportDialog(props: {
+type SyllabusImportDialogProps = {
   open: boolean;
   onClose: () => void;
   getTasks: () => Task[];
@@ -176,7 +144,17 @@ export function SyllabusImportDialog(props: {
     message: string,
     severity: "success" | "error" | "info" | "warning"
   ) => void;
-}) {
+};
+
+export function SyllabusImportDialog(props: SyllabusImportDialogProps) {
+  const [opening, setOpening] = useState({ open: false, count: 0 });
+  if (opening.open !== props.open) {
+    setOpening({ open: props.open, count: opening.count + (props.open ? 1 : 0) });
+  }
+  return opening.count > 0 && <SyllabusWizard key={opening.count} {...props} />;
+}
+
+function SyllabusWizard(props: SyllabusImportDialogProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -202,25 +180,55 @@ export function SyllabusImportDialog(props: {
   const [ambiguityQuestions, setAmbiguityQuestions] = useState<string[]>([]);
   const [clarificationAnswer, setClarificationAnswer] = useState("");
   const analysis = useRef<AbortController | null>(null);
-  useEffect(() => () => analysis.current?.abort(), []);
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => { onPage.current = false; };
+  }, []);
   const [loading, setLoading] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [pendingResume, setPendingResume] = useState<SavedDraft | null>(null);
+  const [owner] = useState(() => getUsername() ?? "");
+  const [pendingResume, setPendingResume] = useState(() => loadUnfinished(owner));
+  const known = useRef(pendingResume?.savedAt);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [review, setReview] = useState<{ batchId: string; parent: Task }>();
   const [choice, setChoice] = useState<ParentChoice>({ kind: "none" });
   const today = dayjs().format("YYYY-MM-DD");
 
+  const untouched = props.open && wizardStep === "upload" && !pasteText && !uploadedFiles.length;
   useEffect(() => {
-    if (props.open) {
-      const saved = loadDraft();
-      if (saved) setPendingResume(saved);
-    }
-  }, [props.open]);
+    if (!untouched) return;
+    return onUnfinishedSaved(() => {
+      const saved = loadUnfinished(owner);
+      known.current = saved?.savedAt;
+      setPendingResume(saved);
+    });
+  }, [untouched, owner]);
+
+  function keepUnfinished(step: UnfinishedImport["wizardStep"], drafts: SyllabusTaskDraft[], preferences = studyPreferences) {
+    if (!owner || !isStillOwner()) return;
+    const savedAt = Date.now();
+    known.current = savedAt;
+    saveUnfinished(owner, { wizardStep: step, pasteText, extractedText, studyPreferences: preferences, drafts, savedAt });
+  }
+
+  function isStillOwner() {
+    return (getUsername() ?? "") === owner;
+  }
+
+  function keepText() {
+    const saved = loadUnfinished(owner);
+    const hasReview = saved?.savedAt === known.current && saved?.extractedText === extractedText && saved.drafts.length;
+    if (!hasReview) keepUnfinished("upload", []);
+  }
+
+  function forgetUnfinished() {
+    if (known.current && loadUnfinished(owner)?.savedAt === known.current) clearUnfinished(owner);
+  }
 
   function startReview() {
     if (!review) setReview({ batchId: crypto.randomUUID(), parent: newOneTimeTask(null) });
@@ -228,9 +236,9 @@ export function SyllabusImportDialog(props: {
     setWizardStep("review");
   }
 
-  function applyResume(saved: SavedDraft) {
-    setPasteText(saved.pasteText);
-    setExtractedText(saved.extractedText ?? saved.pasteText);
+  function applyResume(saved: UnfinishedImport) {
+    setPasteText(saved.extractedText || saved.pasteText);
+    setExtractedText(saved.extractedText || saved.pasteText);
     setStudyPreferences(saved.studyPreferences ?? "");
     if (saved.wizardStep === "review" && saved.drafts.length > 0) {
       setReviewItems(
@@ -246,40 +254,19 @@ export function SyllabusImportDialog(props: {
   }
 
   function dismissResume() {
-    clearDraft();
+    forgetUnfinished();
     setPendingResume(null);
   }
 
+  const saving = wizardStep === "review" && loading;
+
   function handleClose() {
-    if (analysis.current) {
-      analysis.current.abort();
-      analysis.current = null;
-      setLoading(false);
-    }
-    clearDraft();
-    setWizardStep("upload");
-    setPasteText("");
-    setExtractedText("");
-    setUploadedFiles([]);
-    setExtracting(false);
-    setStudyPreferences("");
-    setExamPrepDays("");
-    setAssignmentPrepDays("");
-    setSkipTypes([]);
-    setPrefsFreeText("");
-    setGeneratedPrompt("");
-    setPromptCopied(false);
-    setPastedJson("");
-    setJsonErrors([]);
-    setFileError(null);
-    setReviewItems([]);
-    setReview(undefined);
-    setChoice({ kind: "none" });
-    setAmbiguityQuestions([]);
-    setClarificationAnswer("");
-    setAnalyzeError(null);
-    setConfirmError(null);
-    setPendingResume(null);
+    if (!saving) close();
+  }
+
+  function close() {
+    analysis.current?.abort();
+    forgetUnfinished();
     props.onClose();
   }
 
@@ -361,6 +348,7 @@ export function SyllabusImportDialog(props: {
   }
 
   function handlePasteImport() {
+    if (!props.open) return;
     if (!pastedJson.trim()) {
       setJsonErrors([t("syllabus.pasteJsonError")]);
       return;
@@ -381,19 +369,16 @@ export function SyllabusImportDialog(props: {
       deleted: false,
     }));
     setReviewItems(items);
-    saveDraft({
-      wizardStep: "review",
-      pasteText,
-      extractedText,
-      studyPreferences,
-      drafts,
-      savedAt: Date.now(),
-    });
+    runningAnalysis?.abort();
+    keepUnfinished("review", drafts);
     startReview();
   }
 
   async function handleAnalyze(clarifying: boolean) {
+    if (!props.open) return;
+    runningAnalysis?.abort();
     const controller = new AbortController();
+    runningAnalysis = controller;
     analysis.current = controller;
     const { signal } = controller;
     setLoading(true);
@@ -401,10 +386,11 @@ export function SyllabusImportDialog(props: {
     try {
       if (!clarifying) {
         const questions = await callDetectAmbiguities(extractedText, signal).catch(() => []);
-        if (signal.aborted) return;
+        if (signal.aborted || !isStillOwner()) return;
         setAmbiguityQuestions(questions);
         if (questions.length) {
           setWizardStep("clarify");
+          keepText();
           return;
         }
       }
@@ -420,22 +406,14 @@ export function SyllabusImportDialog(props: {
           deleted: false,
         }))
       );
-      saveDraft({
-        wizardStep: "review",
-        pasteText,
-        extractedText,
-        studyPreferences: nextPreferences,
-        drafts,
-        savedAt: Date.now(),
-      });
+      keepUnfinished("review", drafts, nextPreferences);
       startReview();
     } catch {
-      if (!signal.aborted) setAnalyzeError(t("syllabus.analyzeError"));
+      if (signal.aborted) return;
+      setAnalyzeError(t("syllabus.analyzeError"));
+      keepText();
     } finally {
-      if (!signal.aborted) {
-        analysis.current = null;
-        setLoading(false);
-      }
+      if (!signal.aborted) setLoading(false);
     }
   }
 
@@ -484,7 +462,7 @@ export function SyllabusImportDialog(props: {
     const raw = reviewItems
       .filter((item) => !item.deleted)
       .map((item) => item.task);
-    if (!review || loading || raw.length === 0) return;
+    if (!props.open || !review || loading || raw.length === 0) return;
     const answer: ParentChoice = oneTimeCount ? choice : { kind: "none" };
     const linked = applyImportParent(raw, props.getTasks(), answer, dayjs().format("YYYY-MM-DD"));
     if (!canSend()) {
@@ -501,18 +479,22 @@ export function SyllabusImportDialog(props: {
     setLoading(true);
     setConfirmError(null);
     try {
-      await callBatchImport(tasksToImport);
-      clearDraft();
+      await whileSaving(known.current, () => callBatchImport(tasksToImport));
+      forgetUnfinished();
       props.showToast(
         t("syllabus.importSuccess", { count: raw.length }),
         "success"
       );
       props.onImportSuccess();
-      handleClose();
+      if (!onPage.current) return;
+      close();
       navigate("/week");
     } catch {
       setConfirmError(t("syllabus.confirmError"));
-    } finally {
+      if (!onPage.current) {
+        props.showToast(t("syllabus.confirmError"), "error");
+        if (loadUnfinished(owner)?.savedAt === known.current) keepUnfinished("review", reviewItems.map(item => item.draft));
+      }
       setLoading(false);
     }
   }
@@ -911,6 +893,7 @@ export function SyllabusImportDialog(props: {
                           <Button
                             size="small"
                             startIcon={<EditRoundedIcon fontSize="small" />}
+                            disabled={loading}
                             onClick={() => openEdit(idx)}
                           >
                             {t("syllabus.editItem")}
@@ -918,6 +901,7 @@ export function SyllabusImportDialog(props: {
                         )}
                         <Button
                           size="small"
+                          disabled={loading}
                           color={item.deleted ? "primary" : "error"}
                           startIcon={
                             item.deleted ? (
