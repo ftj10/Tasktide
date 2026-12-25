@@ -8,12 +8,13 @@ import { Box, Button, IconButton, Paper, Stack, Typography, useMediaQuery, useTh
 import { alpha } from "@mui/material/styles";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import CheckIcon from "@mui/icons-material/Check";
+import { visuallyHidden } from "@mui/utils";
+import { missedTaskOutline, pastTaskColors } from "../app/priorities";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 
 import type { Task } from "../types";
-import { tasksForDate } from "../app/taskLogic";
+import { calendarTasksForDate } from "../app/taskLogic";
 import { ymd } from "../app/date";
 
 function resolveMonthSeed(routeDate: string | null) {
@@ -59,6 +60,7 @@ export function MonthPage(props: { tasks: Task[] }) {
     return days;
   }, [currentMonth]);
 
+  const today = ymd(dayjs());
   const weekDays = [
     t("month.weekdays.sun"),
     t("month.weekdays.mon"),
@@ -255,16 +257,20 @@ export function MonthPage(props: { tasks: Task[] }) {
           {calendarDays.map((d) => {
             const dateStr = ymd(d);
             const isCurrentMonth = d.month() === currentMonth.month();
-            const isToday = dateStr === ymd(dayjs());
-            const isPastDay = d.endOf("day").isBefore(dayjs());
+            const isToday = dateStr === today;
             const isWeekend = d.day() === 0 || d.day() === 6;
-            const dayTasks = tasksForDate(props.tasks, dateStr);
+            const dayTasks = calendarTasksForDate(props.tasks, dateStr, today);
+            if (dateStr < today) {
+              const order = { missed: 0, open: 1, done: 2, scheduled: 3, old: 4 };
+              dayTasks.sort((a, b) => order[a.look] - order[b.look]);
+            }
 
             return (
               <Paper
                 key={dateStr}
                 variant="outlined"
                 aria-label={dateStr}
+                aria-describedby={"tasks-" + dateStr}
                 role="button"
                 tabIndex={0}
                 sx={{
@@ -276,7 +282,6 @@ export function MonthPage(props: { tasks: Task[] }) {
                     : isWeekend
                       ? alpha("#0ea5e9", 0.03)
                       : "background.paper",
-                  opacity: isCurrentMonth ? 1 : 0.4,
                   cursor: "pointer",
                   transition: "transform 0.18s, background-color 0.18s, box-shadow 0.18s",
                   borderColor: isToday ? alpha("#4f46e5", 0.4) : "rgba(15, 23, 42, 0.08)",
@@ -290,12 +295,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                 }}
                 onClick={() => navigate(`/day?date=${dateStr}`)}
               >
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 0.2 }}>
-                  {isPastDay && !isToday ? (
-                    <CheckIcon sx={{ fontSize: { xs: 11, sm: 14 }, color: alpha("#94a3b8", 0.8) }} />
-                  ) : (
-                    <Box sx={{ width: { xs: 11, sm: 14 } }} />
-                  )}
+                <Box sx={{ display: "flex", justifyContent: "flex-end", opacity: isCurrentMonth ? 1 : 0.4 }}>
                   <Typography
                     variant="body2"
                     fontWeight={isToday ? 800 : 600}
@@ -307,9 +307,10 @@ export function MonthPage(props: { tasks: Task[] }) {
                   </Typography>
                 </Box>
 
-                <Stack spacing={0.35} sx={{ mt: { xs: 0.4, sm: 0.7 } }}>
+                <Stack id={"tasks-" + dateStr} spacing={0.35} sx={{ mt: { xs: 0.4, sm: 0.7 } }}>
                   {dayTasks.slice(0, 3).map((task, idx) => {
-                    const { bg, color } = taskChipColor(task.emergency);
+                    const muted = task.look !== "open" && task.look !== "missed";
+                    const { bg, color } = muted ? { bg: pastTaskColors.bg, color: pastTaskColors.text } : taskChipColor(task.emergency);
                     return (
                       <Typography
                         key={task.id || idx}
@@ -320,6 +321,8 @@ export function MonthPage(props: { tasks: Task[] }) {
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           bgcolor: bg,
+                          ...(task.look === "missed" ? missedTaskOutline : {}),
+                          opacity: !isCurrentMonth && task.look === "open" ? 0.4 : 1,
                           color,
                           px: { xs: 0.5, sm: 0.75 },
                           py: 0.2,
@@ -328,6 +331,8 @@ export function MonthPage(props: { tasks: Task[] }) {
                           fontWeight: 700,
                         }}
                       >
+                        {task.look === "done" && <span aria-hidden="true">✓ </span>}
+                        {(task.look === "done" || task.look === "missed") && <Box component="span" sx={visuallyHidden}>{t("today." + task.look)} </Box>}
                         <NoteMarkup source={task.title} mode="title" />
                       </Typography>
                     );

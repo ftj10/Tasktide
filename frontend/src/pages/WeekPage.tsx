@@ -33,22 +33,27 @@ import { TaskDialog } from "../components/TaskDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { weekStartMonday, ymd } from "../app/date";
 import {
-  getTaskOccurrence,
+  getTaskOccurrenceSnapshotFromNormalizedTask,
+  normalizeTask,
+  isRecurringTask,
   removeTaskFromCollection,
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
-import { getPriorityColors } from "../app/priorities";
+import { visuallyHidden } from "@mui/utils";
+import { getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
 import { deleteSyllabusBatch } from "../app/storage";
 
 export function WeekPage(props: {
   tasks: Task[];
+  getTasks?: () => Task[];
   setTasks: (next: Task[]) => void;
   onTaskDialogVisibilityChange?: (open: boolean) => void;
   showToast?: (message: string, severity?: "success" | "error" | "info" | "warning") => void;
   reloadTasks?: () => Promise<void>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
+  const getTasks = props.getTasks ?? (() => tasks);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -59,7 +64,6 @@ export function WeekPage(props: {
   const [deleteTask, setDeleteTask] = useState<{
     task: Task;
     scope: TaskSaveScope;
-    sourceTask?: Task;
     occurrenceDateYmd?: string;
   } | undefined>();
   const [defaultDate, setDefaultDate] = useState<string | undefined>();
@@ -97,11 +101,13 @@ export function WeekPage(props: {
     setDefaultEndTime(undefined);
   }
 
+  const today = ymd(dayjs());
   const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs): PlannerCalendarEvent[] => {
     const baseEvents = toCalendarEventsForRange(
       tasks,
       rangeStart,
-      rangeEnd
+      rangeEnd,
+      today
     );
 
     return baseEvents.map((ev) => {
@@ -109,7 +115,9 @@ export function WeekPage(props: {
         taskById.get(ev.extendedProps.taskId) ?? ev.extendedProps.sourceTask;
       const occurrenceTask = ev.extendedProps.task;
       const displayTask = occurrenceTask ?? sourceTask;
-      const colors = getPriorityColors(displayTask);
+      const look = ev.extendedProps.look;
+      const colors = look === "open" || look === "missed"
+        ? getPriorityColors({ emergency: displayTask?.emergency }) : pastTaskColors;
 
       const dateYmd =
         typeof ev.start === "string"
@@ -119,7 +127,7 @@ export function WeekPage(props: {
       const startAt = dayjs(`${dateYmd}T${displayTask?.startTime}:00`);
       if (displayTask?.startTime && startAt.isValid()) {
         const implicitEndAt = startAt.add(1, "hour");
-        const endDateYmd = displayTask.endDate ?? dateYmd;
+        const endDateYmd = displayTask.endDate || dateYmd;
         const dayEndAt = dayjs(`${endDateYmd}T23:59:00`);
         const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
         const endAt = displayTask.endTime && givenEndAt.isValid()
@@ -151,17 +159,28 @@ export function WeekPage(props: {
         extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
       };
     });
-  }, [taskById, tasks]);
+  }, [taskById, tasks, today]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),
     [buildEventsForRange, desktopVisibleRange.end, desktopVisibleRange.start]
   );
 
+  function changedElsewhere() {
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    showToast?.(t("note.changedElsewhere"), "info");
+  }
+
   function upsert(task: Task, scope: TaskSaveScope = "series") {
-    const current = tasks;
+    const current = getTasks();
+    const source = editingSourceTask && (current.find(item => item.id === editingSourceTask.id) ?? editingSourceTask);
+    if (source && scope === "single" && !isRecurringTask(source)) {
+      changedElsewhere();
+      return false;
+    }
     const next = saveTaskCollection(current, task, {
-        editingSourceTask,
+        editingSourceTask: source,
         scope,
         occurrenceDateYmd: defaultDate,
       });
@@ -174,17 +193,24 @@ export function WeekPage(props: {
     closeTaskEditor();
   }
 
-  function remove(taskId: string, scope: TaskSaveScope = "series", sourceTask?: Task, occurrenceDateYmd?: string) {
+  function remove(taskId: string, scope: TaskSaveScope = "series", occurrenceDateYmd?: string) {
+    const current = getTasks();
+    const sourceTask = current.find(item => item.id === taskId);
+    if (sourceTask && scope === "single" && !isRecurringTask(sourceTask)) return changedElsewhere();
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    if (!sourceTask) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      return;
+    }
     setTasks(
-      removeTaskFromCollection(tasks, taskId, {
+      removeTaskFromCollection(current, taskId, {
         editingSourceTask: sourceTask,
         scope,
         occurrenceDateYmd,
         updatedAt: new Date().toISOString(),
       })
     );
-    setDeleteTask(undefined);
-    closeTaskEditor();
   }
 
   async function removeSyllabusBatch(batchId: string) {
@@ -404,7 +430,9 @@ export function WeekPage(props: {
         eventMaxStack={4}
         eventMinHeight={28}
         expandRows={true}
+        eventClassNames={info => info.event.extendedProps.look === "missed" ? ["calendar-missed"] : []}
         eventContent={(eventInfo) => {
+          const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
           const timeText = eventInfo.timeText;
 
@@ -420,12 +448,13 @@ export function WeekPage(props: {
                 overflow: "hidden",
                 borderRadius: "4px",
                 minHeight: "100%",
-                borderLeft: isTimed ? "3px solid rgba(255,255,255,0.45)" : "none",
+                borderLeft: isTimed && look !== "missed" ? "3px solid rgba(255,255,255,0.45)" : "none",
               }}
             >
               {isTimed ? (
                 <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-                  <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />
+                  {look === "done" ? <span aria-hidden="true">✓</span> :
+                    <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />}
                   <Typography
                     variant="caption"
                     sx={{ fontSize: 10, fontWeight: 700, lineHeight: 1.1, whiteSpace: "nowrap" }}
@@ -448,18 +477,20 @@ export function WeekPage(props: {
                   WebkitLineClamp: isTimed ? 2 : 1,
                 }}
               >
+                {look === "done" && !isTimed && <span aria-hidden="true">✓ </span>}
+                {(look === "done" || look === "missed") && <Box component="span" sx={visuallyHidden}>{t("today." + look)} </Box>}
                 <NoteMarkup source={eventInfo.event.extendedProps.task?.title ?? eventInfo.event.title} mode="title" />
               </Typography>
             </Box>
           );
         }}
         eventClick={(info) => {
-          const task = info.event.extendedProps.sourceTask as Task | undefined;
+          const task = getTasks().find(item => item.id === info.event.extendedProps.taskId);
           if (!task) return;
           const occurrenceDate =
             (info.event.extendedProps.occurrenceDate as string | undefined) ?? info.event.startStr.slice(0, 10);
           setEditingSourceTask(task);
-          setEditing(getTaskOccurrence(task, occurrenceDate) ?? task);
+          setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(task), occurrenceDate) ?? task);
           setDefaultDate(occurrenceDate);
           setDefaultStartTime(undefined);
           setDefaultEndTime(undefined);
@@ -486,6 +517,7 @@ export function WeekPage(props: {
     <Box
       sx={{
         width: "100%",
+        "& .fc-event.calendar-missed": missedTaskOutline,
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
@@ -780,12 +812,12 @@ export function WeekPage(props: {
         onClose={closeTaskEditor}
         onSave={upsert}
         onDelete={(id, scope = "series") => {
-          const task = tasks.find((item) => item.id === id);
+          const task = getTasks().find((item) => item.id === id);
           if (!task) return;
+          if (scope === "single" && !isRecurringTask(task)) return changedElsewhere();
           setDeleteTask({
             task,
             scope,
-            sourceTask: editingSourceTask,
             occurrenceDateYmd: defaultDate,
           });
         }}
@@ -799,7 +831,6 @@ export function WeekPage(props: {
             remove(
               deleteTask.task.id,
               deleteTask.scope,
-              deleteTask.sourceTask,
               deleteTask.occurrenceDateYmd
             );
           }

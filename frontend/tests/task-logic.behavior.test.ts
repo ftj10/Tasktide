@@ -11,6 +11,9 @@ import {
   productivityStatsForRollingWindow,
   productivityStatsSeries,
   tasksForDate,
+  taskLookForDate,
+  calendarTasksForDate,
+  toCalendarEventsForRange,
 } from "../src/app/taskLogic";
 import {
   applySingleOccurrenceEdit,
@@ -25,11 +28,69 @@ import {
 describe("task logic behavior", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-05-05T12:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-05-05T12:00:00"));
   });
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows yesterday's finished assignment as done and its unfinished version as missed", () => {
+    const task = normalizeTask({ id: "assignment", type: "ONCE", title: "Assignment", date: "2026-05-04",
+      createdAt: "2026-05-01", updatedAt: "2026-05-01" });
+    expect(taskLookForDate({ ...task, completedAt: "2026-05-05" }, "2026-05-04", "2026-05-05")).toBe("done");
+    expect(taskLookForDate(task, "2026-05-04", "2026-05-05")).toBe("missed");
+  });
+
+  it("accepts a stored one-time task without recurrence fields", () => {
+    const date = "2026-05-04";
+    expect(taskLookForDate({ id: "legacy", title: "Assignment", type: "TEMPORARY",
+      date, createdAt: date, updatedAt: date }, date, "2026-05-05")).toBe("missed");
+  });
+
+  it("uses the scheduled date when a stored one-time task has a blank end date", () => {
+    const day = "2026-05-05";
+    const task: Task = { id: "appointment", type: "ONCE", title: "Appointment",
+      date: day, endDate: "", createdAt: day, updatedAt: day };
+    expect(taskLookForDate(task, day, day)).toBe("open");
+    expect(taskLookForDate(task, "2026-05-06", day)).toBeNull();
+    expect(toCalendarEventsForRange([task], dayjs(day), dayjs(day).add(1, "day"))[0])
+      .toMatchObject({ start: day, end: undefined });
+  });
+
+  it.each([-1, 0, 1, 30, 31, 40])("classifies each kind of task by its last day at age %i", age => {
+    const today = "2026-05-05";
+    const end = dayjs(today).subtract(age, "day");
+    const endDate = end.format("YYYY-MM-DD");
+    for (const kind of ["once", "multi", "daily"]) {
+      const recurring = kind === "daily";
+      const start = end.subtract(kind === "multi" ? 2 : 0, "day");
+      const date = start.format("YYYY-MM-DD");
+      for (const tick of [false, true]) {
+        for (const scheduled of [false, true]) {
+          const completedAt = tick ? today : null;
+          const task = normalizeTask({ id: kind, title: kind, type: recurring ? "RECURRING" : "ONCE",
+            date, beginDate: date, endDate, createdAt: date, updatedAt: date, trackCompletion: !scheduled,
+            recurrence: { frequency: recurring ? "DAILY" : "NONE", interval: 1, until: endDate },
+            completedAt: recurring ? null : completedAt,
+            occurrenceOverrides: recurring ? { [date]: { completedAt } } : undefined });
+          const expected = age <= 0 ? (tick && !scheduled ? null : "open")
+            : recurring && age > 30 ? null : scheduled ? "scheduled" : tick ? "done" : age > 30 ? "old" : "missed";
+          for (let day = start; !day.isAfter(end); day = day.add(1, "day")) {
+            const key = day.format("YYYY-MM-DD");
+            expect(taskLookForDate(task, key, today)).toBe(expected);
+            expect(calendarTasksForDate([task], key, today).map(item => item.look)).toEqual(expected ? [expected] : []);
+          }
+          expect(toCalendarEventsForRange([task], start, end.add(1, "day")).map(event => event.extendedProps.look))
+            .toEqual(expected ? [expected] : []);
+          if (tick && !scheduled) expect(tasksForDate([task], date)).toEqual([]);
+          if (recurring) {
+            const skipped = { ...task, occurrenceOverrides: { [date]: { deleted: true } } };
+            expect(taskLookForDate(skipped, date, today)).toBeNull();
+          }
+        }
+      }
+    }
   });
 
   it.each([2.5, 0, 9])("uses the creation day for a legacy task with weekday %s", (weekday) => {

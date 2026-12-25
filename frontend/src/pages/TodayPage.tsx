@@ -39,7 +39,9 @@ import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlin
 import type { Task } from "../types";
 import {
   productivityStatsForDate,
-  tasksForDate,
+  calendarTasksForDate,
+  taskLookForDate,
+  type TaskLook,
 } from "../app/taskLogic";
 import { moveTask } from "../app/plan";
 import { toPlainText } from "../app/noteMarkup";
@@ -51,7 +53,7 @@ import {
   reopenTaskInCollection,
   getOverdueTasks,
   getRepeatFrequency,
-  getTaskOccurrence,
+  getTaskOccurrenceSnapshotFromNormalizedTask,
   isOneTimeTask,
   isRecurringTask,
   isScheduleOnly,
@@ -61,7 +63,8 @@ import {
   type TaskSaveScope,
 } from "../app/tasks";
 import { deleteSyllabusBatch } from "../app/storage";
-import { getPriorityAccent } from "../app/priorities";
+import { visuallyHidden } from "@mui/utils";
+import { getPriorityAccent, pastTaskColors } from "../app/priorities";
 import { mergeImportedTasks, parseIcsTasks } from "../app/ics";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -80,7 +83,8 @@ export function TodayPage(props: {
   const urlDate = searchParams.get("date");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
 
-  const selectedDay = toYmd(urlDate) || ymd(dayjs());
+  const todayYmd = ymd(dayjs());
+  const selectedDay = toYmd(urlDate) || todayYmd;
 
   function updateSelectedDay(nextDay: string) {
     setSearchParams((prev) => {
@@ -98,8 +102,7 @@ export function TodayPage(props: {
     }).format(dayjs(selectedDay).toDate());
   }, [currentLanguage, selectedDay]);
 
-  const isTodayView = selectedDay === ymd(dayjs());
-  const todayYmd = ymd(dayjs());
+  const isTodayView = selectedDay === todayYmd;
   const overdueTasks = useMemo(
     () => isTodayView
       ? getOverdueTasks(tasks.map(normalizeTask), todayYmd).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5))
@@ -109,7 +112,7 @@ export function TodayPage(props: {
   const overdueTaskIds = useMemo(() => new Set(overdueTasks.map((task) => task.id)), [overdueTasks]);
 
   const { allDayTasks, timedTasks } = useMemo(() => {
-    const raw = tasksForDate(tasks, selectedDay).filter((task) => !overdueTaskIds.has(task.id));
+    const raw = calendarTasksForDate(tasks, selectedDay, todayYmd).filter((task) => !overdueTaskIds.has(task.id));
     const allDay = raw
       .filter((t) => !t.startTime)
       .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
@@ -118,7 +121,7 @@ export function TodayPage(props: {
       .sort((a, b) => a.startTime!.localeCompare(b.startTime!));
 
     return { allDayTasks: allDay, timedTasks: timed };
-  }, [tasks, selectedDay, overdueTaskIds]);
+  }, [tasks, selectedDay, overdueTaskIds, todayYmd]);
 
   const completedTaskCount = useMemo(
     () => productivityStatsForDate(tasks, selectedDay).completedCount,
@@ -134,7 +137,8 @@ export function TodayPage(props: {
     return !task || !!override?.deleted || (!isScheduleOnly(task) && !!(task.completedAt || override?.completedAt));
   }, showToast);
 
-  const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
+  const activeCount = overdueTasks.length + [...allDayTasks, ...timedTasks]
+    .filter(task => task.look === "open" || task.look === "missed" || task.look === "old").length;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>();
   const [editingSourceTask, setEditingSourceTask] = useState<Task | undefined>();
@@ -158,12 +162,22 @@ export function TodayPage(props: {
     setEditingSourceTask(undefined);
   }
 
+  function changedElsewhere() {
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    showToast?.(t("note.changedElsewhere"), "info");
+  }
+
   function upsert(task: Task, scope: TaskSaveScope = "series") {
     const current = getTasks();
     const source = editingSourceTask && (current.find(item => item.id === editingSourceTask.id) ?? editingSourceTask);
+    if (source && scope === "single" && !isRecurringTask(source)) {
+      changedElsewhere();
+      return false;
+    }
     const next = saveTaskCollection(current, task, {
         editingSourceTask: source,
-        scope: source && isRecurringTask(source) ? scope : "series",
+        scope,
         occurrenceDateYmd: selectedDay,
       });
     if (next === current) {
@@ -187,6 +201,7 @@ export function TodayPage(props: {
     closeTaskEditor();
     const source = current.find(task => task.id === taskId);
     if (!source) return missing();
+    if (scope === "single" && !isRecurringTask(source)) return changedElsewhere();
     setTasks(
       removeTaskFromCollection(current, taskId, {
         editingSourceTask: source,
@@ -223,12 +238,18 @@ export function TodayPage(props: {
     nextFocus.current = [];
   });
 
-  function tick(id: string) {
+  function tick(id: string, look: TaskLook, overdue: boolean) {
     const current = getTasks();
     const task = current.find(item => item.id === id);
     if (!task) return missing();
     const occurrenceDateYmd = isRecurringTask(task) ? selectedDay : undefined;
-    if (document.activeElement?.id === "day-check-" + id) {
+    if (isScheduleOnly(task)) return;
+    if (!overdue && taskLookForDate(task, selectedDay, todayYmd) !== look) return;
+    if (look === "done") {
+      setTasks(reopenTaskInCollection(current, id, { occurrenceDateYmd }));
+      return;
+    }
+    if (look === "open" && document.activeElement?.id === "day-check-" + id) {
       const cards = [...overdueTasks, ...allDayTasks, ...timedTasks];
       const index = cards.findIndex(item => item.id === id);
       nextFocus.current = [...cards.slice(index + 1), ...cards.slice(0, index).reverse()]
@@ -284,7 +305,7 @@ export function TodayPage(props: {
     const sourceTask = getTasks().find((item) => item.id === task.id);
     if (!sourceTask) return missing();
     setEditingSourceTask(sourceTask);
-    setEditing(getTaskOccurrence(sourceTask, selectedDay) ?? normalizeTask(sourceTask));
+    setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), selectedDay) ?? normalizeTask(sourceTask));
     setDialogOpen(true);
   }
 
@@ -325,15 +346,16 @@ export function TodayPage(props: {
     }
   }
 
-  const renderTaskCard = (task: Task, options: { overdue?: boolean } = {}) => {
-    const color = getPriorityAccent(task.emergency ?? 5);
-    const isToday = selectedDay === ymd(dayjs());
+  const renderTaskCard = (task: Task & { look?: TaskLook }, options: { overdue?: boolean } = {}) => {
+    const look = task.look ?? "open";
+    const muted = look !== "open" && look !== "missed";
+    const color = muted ? pastTaskColors.text : getPriorityAccent(task.emergency ?? 5);
     const isTomorrow = selectedDay === ymd(dayjs().add(1, "day"));
 
     return (
       <Card
         key={task.id}
-        onDoubleClick={event => { if (!scopeRequest) editor.open(event, task.id, task.description ?? ""); }}
+        onDoubleClick={event => { if (look !== "done" && !scopeRequest) editor.open(event, task.id, task.description ?? ""); }}
         sx={{
           mb: 1.25,
           position: "relative",
@@ -353,7 +375,8 @@ export function TodayPage(props: {
             width: 6,
             background: `linear-gradient(180deg, ${color}, ${alpha(color, 0.6)})`,
           },
-          background: `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
+          border: look === "missed" ? "2px solid #881337" : undefined,
+          background: muted ? pastTaskColors.bg : `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
         }}
       >
         <CardContent sx={{ p: "16px !important", pl: "22px !important" }}>
@@ -364,8 +387,9 @@ export function TodayPage(props: {
             spacing={2}
           >
             <Box sx={{ position: "relative", pl: isScheduleOnly(task) ? 0 : "36px", maxWidth: "100%", minWidth: 0, flexGrow: 1, overflowWrap: "anywhere" }}>
-              {!isScheduleOnly(task) && <Checkbox checked={false} inputProps={{ id: "day-check-" + task.id, "aria-label": toPlainText(task.title) }}
-                onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task.id); }}
+              {!isScheduleOnly(task) && <Checkbox checked={look === "done"} inputProps={{ id: "day-check-" + task.id, "aria-label": toPlainText(task.title),
+                  "aria-describedby": look === "done" || look === "missed" ? "day-status-" + task.id : undefined }}
+                onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task.id, look, !!options.overdue); }}
                 sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />}
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography
@@ -389,6 +413,8 @@ export function TodayPage(props: {
                     fontSize: "0.7rem",
                   }}
                 />
+                {look === "missed" && <Chip size="small" id={"day-status-" + task.id} label={t("today.missed")} />}
+                {look === "done" && <Box component="span" id={"day-status-" + task.id} sx={visuallyHidden}>{t("today.done")}</Box>}
                 {options.overdue && (
                   <Chip
                     label={t("today.overdue")}
@@ -438,14 +464,14 @@ export function TodayPage(props: {
                     fontSize: { xs: "0.82rem", sm: "0.88rem" },
                   }}
                 >
-                  <EditableNote
+                  {look === "done" ? <NoteMarkup mode="note" source={task.description ?? ""} /> : <EditableNote
                     id={task.id}
                     source={task.description ?? ""}
                     editor={editor}
                     paused={!!scopeRequest}
                     onToggleCheckbox={offset => toggleCheckbox(task, offset)}
                     onSave={text => submitNote(task, text)}
-                  />
+                  />}
                 </Typography>
               )}
 
@@ -468,7 +494,7 @@ export function TodayPage(props: {
               spacing={1}
               flexWrap="wrap"
               useFlexGap
-              sx={{ mt: { xs: 1, sm: 0 }, flexShrink: 0 }}
+              sx={{ mt: { xs: 1, sm: 0 }, flexShrink: 0, maxWidth: "100%" }}
             >
               <Button
                 size="small"
@@ -479,7 +505,7 @@ export function TodayPage(props: {
               >
                 {t("today.modify")}
               </Button>
-              {isOneTimeTask(task) && !isToday && (
+              {look !== "done" && isOneTimeTask(task) && !isTodayView && (
                 <Button
                   size="small"
                   variant="outlined"
@@ -491,7 +517,7 @@ export function TodayPage(props: {
                   {t("today.toToday")}
                 </Button>
               )}
-              {isOneTimeTask(task) && !isTomorrow && (
+              {look !== "done" && isOneTimeTask(task) && !isTomorrow && (
                 <Button
                   size="small"
                   variant="outlined"
@@ -649,7 +675,7 @@ export function TodayPage(props: {
 
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
         <Chip
-          label={t("today.activeCount", { count: totalTasks })}
+          label={t("today.activeCount", { count: activeCount })}
           sx={{
             fontWeight: 700,
             bgcolor: alpha("#4f46e5", 0.08),
@@ -804,9 +830,10 @@ export function TodayPage(props: {
         onDelete={(id, scope = "series") => {
           const task = getTasks().find((item) => item.id === id);
           if (!task) return missing();
+          if (scope === "single" && !isRecurringTask(task)) return changedElsewhere();
           setDeleteTask({
             task,
-            scope: isRecurringTask(task) ? scope : "series",
+            scope,
             occurrenceDateYmd: selectedDay,
           });
         }}

@@ -221,6 +221,7 @@ export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, edi
       const before = previous[key as keyof TaskOccurrenceOverride];
       return before !== value && (typeof before !== "string" || before.trim() !== value);
     });
+  if (!changed.length && (edited.trackCompletion ?? source.trackCompletion) === source.trackCompletion) return sourceTask;
   const nextOverride = stripEmptyOverride({
     ...source.occurrenceOverrides?.[dateYmd],
     ...Object.fromEntries(changed),

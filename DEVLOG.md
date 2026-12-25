@@ -1,5 +1,14 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Past tasks in Day, Week and Month
+Update Date: 2026-12-24
+
+- `taskLogic.ts` classifies calendar occurrences by their last scheduled day and the local day of rendering. Day and Month share the same daily list. Week carries each look on the FullCalendar event. The reminder timer still uses the active occurrence filter.
+- `TodayPage.tsx` keeps past cards in section order across ticking and reopening. Finished cards retain focus, show read-only Note Markup and keep Modify and Map. Active counts open, missed and older unfinished cards.
+- `MonthPage.tsx` ranks the past looks before taking three previews and connects each date button to its task list. `WeekPage.tsx` draws the missed outline inside the event bounds and uses normal priority colors for upcoming Schedule-Only events with old ticks. `priorities.ts` supplies the higher-contrast gray palette and `i18n.ts` supplies English and Chinese status text.
+- Fixed an older data loss in `WeekPage.tsx`: saving and deleting used the task captured when the dialog opened, so a tick, a skip or a single-day note that arrived meanwhile was erased. Both now look the task up in the live collection first, as Day does. If the task stopped repeating meanwhile, "This day only" changes nothing in Week and Day and shows the changed-elsewhere message. Fields in the dialog itself still replace the live values (latest edit wins).
+- The Day and Week editors resolve the selected occurrence from the normalized live series. `App.tsx` supplies Week with the current collection. Week resolves the source again on save and deletion so a pending dialog preserves incoming completion ticks and occurrence overrides. `tasks.ts` preserves the source record, including its timestamp, for unchanged single-day edits. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Missed repeating tasks and scheduled items on Plan
 Update Date: 2026-12-24
 

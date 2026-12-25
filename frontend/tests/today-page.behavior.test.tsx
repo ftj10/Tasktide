@@ -12,13 +12,21 @@ import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vite
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
+import { buildPlan } from "../src/app/plan";
 import { TodayPage } from "../src/pages/TodayPage";
 import { renderWithProviders } from "./test-utils";
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-02T12:00:00"));
+});
+afterEach(() => vi.useRealTimers());
+
 describe("TodayPage behavior", () => {
   beforeEach(async () => {
+    vi.setSystemTime(new Date("2026-04-22T12:00:00"));
     await i18n.changeLanguage("en");
   });
 
@@ -532,6 +540,22 @@ it("keeps ticks that arrived while the editor was open", () => {
   expect(day.find("series").occurrenceOverrides?.["2026-04-29"]?.completedAt).toBeTruthy();
 });
 
+it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
+  const day = renderDay([noteSeries]);
+  const once = () => day.behind([{ ...noteSeries, type: "ONCE", date: noteDay, recurrence: undefined, completedAt: noteDay }]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  if (step !== "confirm") once();
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: step === "save" ? "Save" : "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  if (step === "confirm") {
+    once();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  }
+  expect(day.store.saves).toBe(0);
+  expect(day.toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
+});
+
 it("keeps a change that arrives while a calendar file is read", async () => {
   const day = renderDay([]);
   let finish!: (text: string) => void;
@@ -563,6 +587,9 @@ it("ticks an overdue task by keyboard, moves the focus on and undoes it", () => 
   const today = dayjs().format("YYYY-MM-DD"), past = dayjs().subtract(3, "day").format("YYYY-MM-DD");
   const on = (date: string) => ({ date, beginDate: date, endDate: date });
   const day = renderDay([dayTask("late", on(past)), dayTask("now", on(today))], "/day");
+  expect(screen.queryByText("Missed")).toBeNull();
+  expect(box("Task late").closest(".MuiCard-root")).not.toHaveStyle({ border: "2px solid #881337" });
+  expect(screen.getByText("Active 2")).toBeVisible();
   box("Task late").focus();
   fireEvent.click(box("Task late"));
   expect(day.find("late").completedAt).toBeTruthy();
@@ -646,6 +673,7 @@ it("changes only the series setting when a single-day edit leaves the fields unt
 });
 
 it("edits a note on a ticked Schedule-Only day", () => {
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
   const day = renderDay([{ ...noteSeries, trackCompletion: false, occurrenceOverrides: {
     [noteDay]: { completedAt: noteDay + "T09:00:00" },
   } }]);
@@ -702,4 +730,128 @@ it("shows a checkbox only on cards that need ticking", () => {
   expect(screen.getByText("Task lecture")).toBeVisible();
   expect(screen.getByText("Task talk")).toBeVisible();
   expect(screen.getAllByRole("checkbox")).toEqual([box("Task due")]);
+});
+
+it("retains yesterday's checkbox, focus and position across completion and reopening", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const day = renderDay([dayTask("a", { description: "Plain finished note\n- [ ] Checklist", emergency: 1, location: "Library" }),
+      dayTask("b", { trackCompletion: false })]);
+    const checkbox = box("Task a");
+    const card = checkbox.closest(".MuiCard-root") as HTMLElement;
+    expect(screen.getByText("Task b").closest(".MuiCard-root")).toHaveStyle({ backgroundColor: "#e5e7eb" });
+    const originalCards = Array.from(document.querySelectorAll(".MuiCard-root"));
+    expect(card).toHaveStyle({ border: "2px solid #881337" });
+    checkbox.focus();
+    expect(checkbox).toHaveAccessibleDescription("Missed");
+    expect(screen.getByText("Missed")).toBeVisible();
+    expect(screen.getByText("Active 1")).toBeVisible();
+    fireEvent.click(checkbox, { detail: 1 });
+    fireEvent.click(checkbox, { detail: 2 });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveAccessibleDescription("Done");
+    expect(card).toHaveStyle({ backgroundColor: "#e5e7eb" });
+    expect(Array.from(document.querySelectorAll(".MuiCard-root"))).toEqual(originalCards);
+    expect(within(card).getByRole("button", { name: "Modify" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Map" })).toBeVisible();
+    expect(within(card).queryByRole("button", { name: /To Today|To Tomorrow/ })).toBeNull();
+    expect(buildPlan(day.store.tasks, "2026-12-03").done.map(row => row.task.id)).toEqual(["a"]);
+    expect(checkbox).toHaveFocus();
+    expect(screen.getByText("Active 0")).toBeVisible();
+    expect(screen.queryByText("No tasks scheduled for this date.")).toBeNull();
+    expect(box("Checklist")).toBeDisabled();
+    day.toast.mockClear();
+    fireEvent.doubleClick(screen.getByText("Plain finished note"));
+    expect(day.toast).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(day.find("a").completedAt).toBeTruthy();
+    fireEvent.click(checkbox, { detail: 1 });
+    fireEvent.click(checkbox, { detail: 2 });
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toHaveFocus();
+    expect(day.find("a").completedAt).toBeNull();
+    expect(box("Checklist")).toBeEnabled();
+    expect(checkbox).toHaveAccessibleDescription("Missed");
+    expect(screen.getByText("Missed")).toBeVisible();
+  } finally { vi.useRealTimers(); }
+});
+
+it("opens and saves a finished day's fields without changing the series or its tick", async () => {
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  const override = { title: "Guest seminar", description: "Bring ID", startTime: "11:00",
+    location: "Library", completedAt: "2026-12-03T08:00:00" };
+  const series = { ...noteSeries, occurrenceOverrides: { [noteDay]: override } };
+  const day = renderDay([series]);
+  expect(box("Guest seminar")).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  for (const value of ["Guest seminar", "Bring ID", "11:00", "Library"]) expect(screen.getByDisplayValue(value)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  expect(day.find("series")).toEqual(series);
+  expect(await screen.findByRole("checkbox", { name: "Guest seminar" })).toBeChecked();
+});
+
+it("updates the same day after midnight and preserves a draft when the card is finished elsewhere", () => {
+  const tasks = [dayTask("a", { description: "Original note" })];
+  const day = renderDay(tasks);
+  expect(screen.queryByText("Missed")).toBeNull();
+  vi.setSystemTime(new Date("2026-12-03T00:01:00"));
+  fireEvent.doubleClick(screen.getByText("Original note"));
+  expect(screen.getByText("Missed")).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "My draft" } });
+  day.arrive([{ ...tasks[0], completedAt: "2026-12-03T00:02:00" }]);
+  expect(day.toast).toHaveBeenCalledWith(expect.any(String), "warning", expect.objectContaining({ copyFallbackText: "My draft" }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("reopens only the finished occurrence shown on the past day", () => {
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  const earlier = "2026-12-01";
+  const series = { ...noteSeries, occurrenceOverrides: {
+    [earlier]: { completedAt: earlier },
+    [noteDay]: { completedAt: noteDay, title: "Exam day" },
+  } };
+  const day = renderDay([series]);
+  fireEvent.click(box("Exam day"));
+  expect(day.find("series").occurrenceOverrides).toEqual({
+    [earlier]: { completedAt: earlier }, [noteDay]: { title: "Exam day" },
+  });
+  expect(box("Exam day")).toHaveAccessibleDescription("Missed");
+});
+
+it("shows the 40-day-old assignment in gray and omits expired daily occurrences", () => {
+  vi.setSystemTime(dayjs(noteDay).add(40, "day").hour(12).toDate());
+  renderDay([dayTask("assignment"), noteSeries, { ...noteSeries, id: "lecture", trackCompletion: false }]);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  const assignment = box("Task assignment");
+  expect(assignment).not.toBeChecked();
+  expect(assignment.closest(".MuiCard-root")).toHaveStyle({ backgroundColor: "#e5e7eb" });
+  expect(screen.queryByText("Exam day")).toBeNull();
+  expect(screen.queryByText("Missed")).toBeNull();
+  expect(screen.getByText("Active 1")).toBeVisible();
+  assignment.focus();
+  fireEvent.click(assignment);
+  expect(assignment).toBeChecked();
+  expect(assignment).toHaveFocus();
+});
+
+it.each([1, 40])("moves cards %i days in the past from both date buttons", age => {
+  vi.setSystemTime(dayjs(noteDay).add(age, "day").hour(12).toDate());
+  const day = renderDay([dayTask("a"), dayTask("b")]);
+  for (const [id, label, target] of [["a", "To Today", dayjs()], ["b", "To Tomorrow", dayjs(noteDay).add(1, "day")]] as const) {
+    const card = within(box("Task " + id).closest(".MuiCard-root") as HTMLElement);
+    expect(card.getByRole("button", { name: "To Today" })).toBeVisible();
+    expect(card.getByRole("button", { name: "To Tomorrow" })).toBeVisible();
+    fireEvent.click(card.getByRole("button", { name: label }));
+    expect(day.find(id).date).toBe(target.format("YYYY-MM-DD"));
+  }
+});
+
+it.each(["finished", "scheduled"])("ignores a stale tick after the live task became %s", state => {
+  const task = dayTask("a");
+  const day = renderDay([task]);
+  day.behind([{ ...task, completedAt: state === "finished" ? "earlier" : null, trackCompletion: state !== "scheduled" }]);
+  fireEvent.click(box("Task a"));
+  expect(day.store.saves).toBe(0);
 });

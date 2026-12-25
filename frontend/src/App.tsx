@@ -903,6 +903,7 @@ export default function App() {
                       element={
                         <WeekPage
                           tasks={tasks}
+                          getTasks={() => tasksRef.current}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
                           showToast={showToast}
