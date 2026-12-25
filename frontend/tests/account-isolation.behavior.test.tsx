@@ -222,6 +222,15 @@ it.each(["Settings", "Day"])("does not import on %s against a list that holds on
   await waitFor(() => expect(imported()).toMatchObject({ id: "ics-x", trackCompletion: false, completedAt: tick }));
 });
 
+it("sends no write from Settings when the only event would pass its deadline, and names the task", async () => {
+  stored = [{ ...buildTask("Exam"), id: "ics-x", date: "2026-04-01", beginDate: "2026-04-01", endDate: "2026-04-01", deadline: "2026-04-10" }];
+  const batches = intercept(() => undefined);
+  renderWithProviders(<App />, "/settings");
+  await pickCalendar();
+  expect(await screen.findByText(/Imported 0 tasks.*Not changed.*: Exam\./)).toBeInTheDocument();
+  expect(batches).toEqual([]);
+});
+
 async function logOutAndSignInAsBob() {
   fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
   cookie = "bob";

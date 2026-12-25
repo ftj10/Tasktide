@@ -423,7 +423,7 @@ function normalizeTaskWritePayload(taskPayload, userId) {
 }
 
 const TASK_HORIZONS = ['NEXT', 'HORIZON', 'DIRECTION'];
-const TASK_DATE_FIELDS = ['date', 'endDate', 'beginDate'];
+const TASK_DATE_FIELDS = ['date', 'endDate', 'beginDate', 'deadline'];
 
 function isCalendarDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -434,7 +434,7 @@ function isCalendarDate(value) {
 // INPUT: raw task payloads, and whether fields may be left out
 // OUTPUT: message for the first invalid task, or null
 // EFFECT: Lets the write routes refuse invalid tasks before anything is saved
-function findTaskError(tasks, { partial = false } = {}) {
+function findTaskError(tasks, { partial = false, id, isStored = () => false } = {}) {
   const hasText = value => typeof value === 'string' && value.trim().length > 0;
   for (const task of tasks) {
     if (!task || typeof task !== 'object' || Array.isArray(task)) return 'Invalid task';
@@ -443,7 +443,13 @@ function findTaskError(tasks, { partial = false } = {}) {
     if (!partial && !hasText(task.id)) return 'Invalid id';
     if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
     if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
-    const badDate = TASK_DATE_FIELDS.find(field => task[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
+    const recurring = task.type === 'RECURRING' || task.type === 'PERMANENT';
+    if (!recurring) {
+      if (task.parentId != null && (!hasText(task.parentId) || task.parentId === (id ?? task.id))) return 'Invalid parentId';
+      const undated = task.date === null || task.date === '';
+      if (task.deadline && !undated && ((task.date ?? task.beginDate) > task.deadline || task.endDate > task.deadline) && !isStored(task)) return 'Invalid deadline';
+    }
+    const badDate = TASK_DATE_FIELDS.find(field => !(recurring && field === 'deadline') && task[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
     if (badDate) return `Invalid ${badDate}`;
     if (task.type === 'RECURRING' && !(task.beginDate || task.date)) return 'Recurring tasks need a start date';
     const { weekday } = task;
@@ -456,6 +462,22 @@ function findTaskError(tasks, { partial = false } = {}) {
     }
   }
   return null;
+}
+
+// INPUT: raw task payloads, the signed-in user id, and the findTaskError options
+// OUTPUT: message for the first invalid task, or null
+// EFFECT: Accepts a tick or note on a task whose saved days already lie after its deadline
+async function findTaskWriteError(tasks, userId, options = {}) {
+  const error = findTaskError(tasks, options);
+  if (error !== 'Invalid deadline') return error;
+  const days = task => {
+    const start = task.date ?? task.beginDate;
+    return [start, task.endDate || start, task.deadline].join();
+  };
+  const ids = options.id ? [options.id] : tasks.map(task => task?.id).filter(value => typeof value === 'string');
+  const saved = await Task.find({ userId, id: { $in: ids }, deletedAt: null });
+  const known = new Map(saved.map(task => [task.id, days(task)]));
+  return findTaskError(tasks, { ...options, isStored: task => known.get(options.id ?? task.id) === days(task) });
 }
 
 function buildTaskUpdate(taskPayload, userId) {
@@ -483,7 +505,7 @@ function buildTaskUpdate(taskPayload, userId) {
     const start = nextTaskPayload.date === null ? null : nextTaskPayload.date ?? nextTaskPayload.beginDate;
     if (!start || !(nextTaskPayload.endDate > start)) unset.endDate = 1;
   } else if (taskType === 'RECURRING' || taskType === 'PERMANENT') {
-    Object.assign(unset, { date: 1, weekday: 1 });
+    Object.assign(unset, { date: 1, weekday: 1, parentId: 1, deadline: 1 });
     if (taskType === 'RECURRING') {
       unset.endDate = 1;
       nextTaskPayload.beginDate ??= nextTaskPayload.date;
@@ -961,7 +983,7 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 // EFFECT: Persists one task record for the signed-in user
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
-    const error = findTaskError([req.body]);
+    const error = await findTaskWriteError([req.body], req.user.userId);
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);
@@ -987,7 +1009,7 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
-    const error = findTaskError(tasks);
+    const error = await findTaskWriteError(tasks, req.user.userId);
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     await Promise.all(
@@ -1011,7 +1033,7 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 // EFFECT: Updates one persisted task record for the signed-in user
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
-    const error = findTaskError([req.body], { partial: true });
+    const error = await findTaskWriteError([req.body], req.user.userId, { partial: true, id: req.params.id });
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
     const update = buildTaskUpdate(req.body, req.user.userId);

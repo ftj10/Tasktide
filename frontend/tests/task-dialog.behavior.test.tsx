@@ -383,7 +383,7 @@ it("stays undated in its section when a repeat is tried and set back to none", a
 it("normalizes a loose default day when creating a task", () => {
   const { container } = renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-5-1" onClose={vi.fn()} onSave={vi.fn()}/>);
   const dates = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')];
-  expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01"]);
+  expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01", ""]);
 });
 
 it.each([["9:00 AM", "10:00 AM"], ["09:00 AM", "01:00 PM"]])("saves a task whose times %s and %s cannot be read, and keeps them as written", async (startTime, endTime) => {
@@ -569,4 +569,43 @@ it.each([["Save", 1280], ["Delete", 1280], ["Save", 390], ["Delete", 390]])("kee
   fireEvent.click(within(question).getByRole("button", { name: "Entire series" }), { detail: 1 });
   expect((name === "Save" ? save : remove).mock.lastCall?.[1]).toBe("series");
   now.mockRestore();
+});
+
+it("hides the deadline while a repeat is chosen, brings it back for a one-time task and saves none for a series", async () => {
+  await i18n.changeLanguage("en");
+  const save = vi.fn();
+  const user = userEvent.setup();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" task={{
+    id: "a", type: "ONCE", date: "2026-04-20", title: "Paper", deadline: "2026-04-24", parentId: "goal", createdAt: "", updatedAt: "",
+  }} onSave={save} onClose={vi.fn()} />);
+  async function repeat(name: string | RegExp) {
+    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  }
+  await repeat("Weekly");
+  expect(screen.queryByLabelText("Deadline (optional)")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ type: "RECURRING", deadline: null, parentId: null });
+  await repeat(/^None/);
+  expect(screen.getByLabelText("Deadline (optional)")).toHaveValue("2026-04-24");
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", deadline: "2026-04-24", parentId: "goal" });
+});
+
+it.each([["2026-04-20", "20261-04-24"], ["2026-04-20", "0026-04-24"], [null, "20261-04-24"], [null, "0026-04-24"]])("does not save a task dated %s with the unreadable deadline %s", async (planned, typed) => {
+  await i18n.changeLanguage("en");
+  const save = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" task={{
+    id: "a", type: "ONCE", date: planned, title: "Paper", deadline: "2026-04-24", createdAt: "", updatedAt: "",
+  }} onSave={save} onClose={vi.fn()} />);
+  const deadline = screen.getByLabelText("Deadline (optional)");
+  fireEvent.change(deadline, { target: { value: typed } });
+  expect(screen.getByText("Enter a valid date with a four-digit year.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(deadline, { target: { value: "2026-04-25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ deadline: "2026-04-25" });
 });

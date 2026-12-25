@@ -1,12 +1,14 @@
 // INPUT: raw ICS calendar text or planner tasks
 // OUTPUT: normalized planner tasks or RFC 5545 ICS calendar string
 // EFFECT: Converts between ICS VEVENT records and planner task records
+import type { TFunction } from "i18next";
 import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { isYmd, toYmd } from "./date";
 import { canSend } from "./storage";
-import { normalizeTask } from "./tasks";
+import { toPlainText } from "./noteMarkup";
+import { isAfterDeadline, normalizeTask } from "./tasks";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -32,6 +34,7 @@ type ParsedIcsEvent = {
 };
 
 export type IcsImportResult = {
+  keptTitles: string[];
   tasks: Task[];
   skippedCount: number;
 };
@@ -349,25 +352,37 @@ export function parseIcsTasks(source: string): IcsImportResult {
     if (!masterEvents.has(uid)) skippedCount += exceptions.length;
   }
 
-  return { tasks, skippedCount };
+  return { tasks, skippedCount, keptTitles: [] };
 }
 
-export function mergeImportedTasks(parsed: Task[], current: Task[]): Task[] {
+export function mergeImportedTasks(parsed: Task[], current: Task[], keptTitles: string[] = []): Task[] {
   const existing = new Map(current.map(task => [task.id, task]));
   const imported = new Map(parsed.map(task => [task.id, task]));
-  return Array.from(imported.values(), task => {
+  return Array.from(imported.values()).flatMap((task): Task | Task[] => {
     const previous = existing.get(task.id);
     if (!previous) return task;
     const saved = normalizeTask(previous);
     if (saved.type !== task.type) return task;
     const merged = { ...task, trackCompletion: saved.trackCompletion };
-    if (task.type === "ONCE") return { ...merged, completedAt: saved.completedAt };
+    if (task.type === "ONCE") {
+      const updated = { ...merged, deadline: saved.deadline, parentId: saved.parentId, completedAt: saved.completedAt };
+      if (!isAfterDeadline(updated)) return updated;
+      keptTitles.push(toPlainText(previous.title));
+      return [];
+    }
     const overrides = { ...task.occurrenceOverrides };
     for (const [day, override] of Object.entries(saved.occurrenceOverrides ?? {})) {
       if (override.completedAt) overrides[day] = { ...overrides[day], completedAt: override.completedAt };
     }
     return { ...merged, occurrenceOverrides: overrides };
   });
+}
+
+export function calendarImportMessage(t: TFunction, name: string, count: number, skipped: number, kept: string[]) {
+  const summary = t(skipped ? "today.importSuccessWithSkipped" : "today.importSuccess", { name, count, skipped });
+  if (!kept.length) return summary;
+  const details = kept.length > 3 ? t("plan.keptCount", { count: kept.length }) : t("plan.keptNames", { names: kept.join(", ") });
+  return summary + " " + details;
 }
 
 // INPUT: ICS file, the live task list, and a check that the list has loaded
@@ -380,7 +395,8 @@ export async function importTasksFromIcs(
   if (result.tasks.length === 0) return result;
   if (!await ensureTasksLoaded()) return null;
   if (!canSend()) throw new Error("Account changed");
-  result.tasks = mergeImportedTasks(result.tasks, getTasks());
+  result.tasks = mergeImportedTasks(result.tasks, getTasks(), result.keptTitles);
+  if (!result.tasks.length) return result;
 
   const response = await fetch(`${API_URL}/tasks/batch`, {
     method: "POST",

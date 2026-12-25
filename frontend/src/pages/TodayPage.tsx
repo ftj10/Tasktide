@@ -45,7 +45,7 @@ import {
 } from "../app/taskLogic";
 import { moveTask } from "../app/plan";
 import { toPlainText } from "../app/noteMarkup";
-import { formatTaskTime, toYmd, ymd } from "../app/date";
+import { formatPlanDate, formatTaskTime, toYmd, ymd } from "../app/date";
 import { TaskDialog } from "../components/TaskDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import {
@@ -57,6 +57,7 @@ import {
   isOneTimeTask,
   isRecurringTask,
   isScheduleOnly,
+  isAfterDeadline,
   normalizeTask,
   removeTaskFromCollection,
   saveTaskCollection,
@@ -65,7 +66,7 @@ import {
 import { deleteSyllabusBatch } from "../app/storage";
 import { visuallyHidden } from "@mui/utils";
 import { getPriorityAccent, pastTaskColors } from "../app/priorities";
-import { mergeImportedTasks, parseIcsTasks } from "../app/ics";
+import { calendarImportMessage, mergeImportedTasks, parseIcsTasks } from "../app/ics";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 export function TodayPage(props: {
@@ -273,6 +274,12 @@ export function TodayPage(props: {
     const source = normalizeTask(task);
     const moved = moveTask(source, { date }, ymd(dayjs()));
     if (moved === source) return;
+    if (isAfterDeadline(moved)) {
+      showToast?.(t("plan.moveRefused", { date: formatPlanDate(currentLanguage, ymd(dayjs()), moved.deadline!) }), "warning", {
+        durationMs: 5000, actionLabel: t("common.edit"), onAction: () => openTaskEditor(task),
+      });
+      return;
+    }
     setTasks(current.map(item => item.id === id ? { ...moved, updatedAt: new Date().toISOString() } : item));
   }
 
@@ -313,7 +320,7 @@ export function TodayPage(props: {
     if (!file) return;
 
     try {
-      const { tasks: importedTasks, skippedCount } = parseIcsTasks(await file.text());
+      const { tasks: importedTasks, skippedCount, keptTitles } = parseIcsTasks(await file.text());
       if (importedTasks.length === 0) {
         showToast?.(t("today.importEmpty", { name: file.name }), "error");
         return;
@@ -325,22 +332,10 @@ export function TodayPage(props: {
       }
 
       const current = getTasks();
-      const merged = mergeImportedTasks(importedTasks, current);
+      const merged = mergeImportedTasks(importedTasks, current, keptTitles);
       const importedIds = new Set(merged.map(task => task.id));
-      setTasks([...current.filter(task => !importedIds.has(task.id)), ...merged]);
-      showToast?.(
-        skippedCount > 0
-          ? t("today.importSuccessWithSkipped", {
-            count: importedTasks.length,
-            skipped: skippedCount,
-            name: file.name,
-          })
-          : t("today.importSuccess", {
-            count: importedTasks.length,
-            name: file.name,
-          }),
-        "success"
-      );
+      if (merged.length) setTasks([...current.filter(task => !importedIds.has(task.id)), ...merged]);
+      showToast?.(calendarImportMessage(t, file.name, merged.length, skippedCount, keptTitles), "success");
     } catch {
       showToast?.(t("today.importError", { name: file.name }), "error");
     }

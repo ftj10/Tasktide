@@ -10,7 +10,7 @@ import { CaptureField, PlanCapture } from "../components/PlanCapture";
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
-import { listReviewTasks, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
+import { isAfterDeadline, listReviewTasks, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
 import { deleteSyllabusBatch } from "../app/storage";
 import { PlanRow } from "../components/PlanRow";
@@ -137,8 +137,19 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     if (!source) return missing();
     if (source.completedAt || source.done || isRecurringTask(source)) return;
     const day = localDay();
+    if (source.deadline && (target === "NEXT" || target === "HORIZON" || target === "DIRECTION")) return;
     const moved = moveTask(source, target, day);
     if (moved === source) return;
+    if (isAfterDeadline(moved)) {
+      showToast?.(t("plan.moveRefused", { date: formatPlanDate(i18n.resolvedLanguage, day, moved.deadline!) }), "warning", {
+        durationMs: 5000, actionLabel: t("common.edit"), onAction: () => {
+          const task = getTasks().find(item => item.id === source.id);
+          if (!task) return missing();
+          setEditing({ row: { ...row, task }, day: localDay(), open: true });
+        },
+      });
+      return;
+    }
     const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "horizon", "trackCompletion"] as const;
     const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
     if ("horizon" in restore) restore.horizon ??= null;
@@ -148,7 +159,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     const destination = [t("plan." + sectionFor(buildPlan([moved], day))), moved.date && formatPlanDate(i18n.resolvedLanguage, day, moved.date)].filter(Boolean).join(" · ");
     showToast?.(t("plan.moved", { destination }), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
       const latest = getTasks();
-      if (!latest.some(task => task.id === source.id)) return missing();
+      const task = latest.find(item => item.id === source.id);
+      if (!task) return missing();
+      if (isAfterDeadline({ ...task, ...restore })) return showToast?.(t("note.changedElsewhere"), "info");
       setTasks(latest.map(task => task.id === source.id ? { ...task, ...restore, updatedAt: new Date().toISOString() } : task));
     } });
   }
@@ -217,7 +230,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     const snapshot = new Map(clearing.map(row => [row.task.id, row.task]));
     const eligible = buildPlan(current, localDay()).old.filter(({ task }) => {
       const before = snapshot.get(task.id);
-      return before && before.date === task.date && before.endDate === task.endDate;
+      return before && before.date === task.date && before.endDate === task.endDate && before.deadline === task.deadline;
     });
     const ids = new Set(eligible.map(row => row.task.id));
     if (ids.size) setTasks(current.filter(task => !ids.has(task.id)));
@@ -269,9 +282,10 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
         }}
         actions={group !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(row, group)}>{t("plan.skip")}</Button> : group !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.row.key === row.key}
           onClick={event => {
-            if (!getTasks().some(task => task.id === row.task.id)) return missing();
+            const task = getTasks().find(item => item.id === row.task.id);
+            if (!task) return missing();
             event.currentTarget.focus();
-            setMenu({ row, group, anchor: event.currentTarget });
+            setMenu({ row: { ...row, task }, group, anchor: event.currentTarget });
           }}>{t("plan.moveTo")}</Button>)}
         onEdit={() => {
           const latest = buildPlan(getTasks(), today)[group].find(item => item.key === row.key);
@@ -316,7 +330,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
       </DialogActions>
     </Dialog>}
     {menu && <Menu open sx={{ zIndex: theme => theme.zIndex.snackbar + 1 }} anchorEl={menu.anchor} onClose={() => setMenu(undefined)} MenuListProps={{ "aria-label": t("plan.moveTo") }}>
-      {([...dateChoices, "anytime", "horizon", "direction"] as const).map(key => <MenuItem key={key} sx={{ minHeight: "44px !important" }} onClick={() => {
+      {([...dateChoices, ...(menu.row.task.deadline ? (menu.row.task.date ? ["noPlannedDay"] as const : []) : ["anytime", "horizon", "direction"] as const)] as const).map(key => <MenuItem key={key} sx={{ minHeight: "44px !important" }} onClick={() => {
         setMenu(undefined);
         if (key === "pick") {
           const source = getTasks().find(task => task.id === menu.row.task.id);

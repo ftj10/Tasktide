@@ -1139,3 +1139,99 @@ it("waits for the scope question after ticking a repeating note checklist line",
   expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
   expect(screen.getByRole("switch", { name: "I need to tick this off: Rent" })).toBeEnabled();
 });
+
+it.each([["en", "May 4 · due May 6", "due today"], ["zh", "5月4日 · 5月6日截止", "今天截止"]])("shows planned and due dates in %s", async (lang, both, today) => {
+  await i18n.changeLanguage(lang);
+  mount([task("Dated", { deadline: "2026-05-06" }), task("Undated", { date: null, deadline: date })]);
+  expect(screen.getByText(both)).toBeVisible();
+  expect(screen.getByText(today)).toBeVisible();
+});
+
+it("refuses a move after the deadline and edits the latest task", () => {
+  const initial = [task("Paper", { deadline: "2026-05-08" })];
+  const view = mount(initial);
+  chooseMove("Paper", "Next week");
+  expect(view.current()).toBe(initial);
+  const [message, , action] = view.toast.mock.calls.at(-1)!;
+  expect(message).toBe("This is due on May 8. Change the deadline first.");
+  expect(action?.actionLabel).toBe("Edit");
+  view.storeWithoutRender([{ ...initial[0], title: "Changed" }]);
+  act(() => { void action?.onAction(); });
+  expect(screen.getByDisplayValue("Changed")).toBeVisible();
+});
+
+it("removes the planned day while keeping the deadline and stored horizon", () => {
+  const view = mount([task("Paper", { horizon: "DIRECTION", deadline: date, startTime: "10:00", endTime: "11:00" })]);
+  clickButton("Details for Paper");
+  clickButton("Move to");
+  for (const name of ["Anytime", "On the Horizon", "Long-Term Direction"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: "No planned day" }));
+  expect(view.current()[0]).toMatchObject({ date: null, endDate: "", startTime: "", endTime: "", deadline: date, horizon: "DIRECTION" });
+  clickButton("Details for Paper");
+  clickButton("Move to");
+  expect(screen.queryByRole("menuitem", { name: "No planned day" })).toBeNull();
+});
+
+it("validates the last planned day and restores the earlier placement after clearing the deadline", () => {
+  const view = mount([task("Paper", { horizon: "DIRECTION", deadline: date })]);
+  clickButton("Details for Paper");
+  clickButton("Edit");
+  fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-05-05" } });
+  expect(screen.getByText("The plan is after the deadline.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("No date"));
+  expect(screen.getByText("The deadline decides where this appears on Plan.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Long-Term Direction", pressed: true })).toBeNull();
+  clickButton("Clear deadline");
+  expect(screen.getByRole("button", { name: "Long-Term Direction" })).toHaveAttribute("aria-pressed", "true");
+  clickButton("Save");
+  expect(view.current()[0]).toMatchObject({ date: null, horizon: "DIRECTION", deadline: null });
+});
+
+it("refuses undo when a newly set deadline precedes the restored day", () => {
+  const view = mount([task("Paper", { date: "2026-05-06" })]);
+  chooseMove("Paper", "Today");
+  const undo = view.toast.mock.calls.at(-1)?.[2];
+  const latest = [{ ...view.current()[0], deadline: date }];
+  view.storeWithoutRender(latest);
+  act(() => { void undo?.onAction(); });
+  expect(view.current()).toBe(latest);
+  expect(view.toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
+});
+
+it("keeps an old item whose deadline changed during confirmation", () => {
+  const old = task("Paper", { date: null, deadline: "2026-04-01" });
+  const view = mount([old]);
+  clickButton("Old unfinished (1)");
+  clickButton("Clear all");
+  view.storeWithoutRender([{ ...old, deadline: "2026-04-02" }]);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  expect(view.current()).toHaveLength(1);
+});
+
+it("shows the day once when a task is planned on its deadline", () => {
+  mount([task("Same", { date: "2026-05-06", deadline: "2026-05-06" }), task("Now", { deadline: date })]);
+  expect(screen.getByText("due May 6")).toBeVisible();
+  expect(screen.getByText("due today")).toBeVisible();
+});
+
+it("moves an overdue task to its deadline but not past it, by menu and by a picked day", () => {
+  const view = mount([task("Late", { date: "2026-05-01", deadline: "2026-05-03" }), task("Fits", { date: "2026-05-01", deadline: "2026-05-05" })]);
+  chooseMove("Late", "Today");
+  expect(view.current()[0].date).toBe("2026-05-01");
+  expect(view.toast).toHaveBeenLastCalledWith("This is due on May 3. Change the deadline first.", "warning", expect.anything());
+  chooseMove("Fits", "Tomorrow");
+  expect(view.current()[1].date).toBe("2026-05-05");
+  view.toast.mockClear();
+  chooseMove("Fits", "Pick a date");
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Pick a date"), { target: { value: "2026-05-06" } });
+  clickButton("Move");
+  expect(view.current()[1].date).toBe("2026-05-05");
+  expect(view.toast).toHaveBeenLastCalledWith("This is due on May 5. Change the deadline first.", "warning", expect.anything());
+});
+
+it("keeps an undated task's deadline when it gets a planned day", () => {
+  const view = mount([task("Paper", { date: null, deadline: "2026-05-08" })]);
+  chooseMove("Paper", "Tomorrow");
+  expect(view.current()[0]).toMatchObject({ date: "2026-05-05", deadline: "2026-05-08" });
+});

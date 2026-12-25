@@ -19,7 +19,8 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, sche
   const title = toPlainText(task.title);
   const locale = i18n.resolvedLanguage;
   const lastDay = endDate ?? date;
-  const shortDate = date && lastDay && (date !== today || lastDay !== today) && formatPlanDate(locale, today, date, lastDay);
+  const due = task.deadline && (task.deadline === today ? t("plan.dueToday") : t("plan.due", { date: formatPlanDate(locale, today, task.deadline) }));
+  const shortDate = date && lastDay && (row.occurrenceDate || (task.date && !(date === task.deadline && lastDay === date))) && (due || date !== today || lastDay !== today) && formatPlanDate(locale, today, date, lastDay);
   const time = task.startTime && formatTaskTime(task.startTime, locale);
   const query = encodeURIComponent(task.location ?? "");
   const map = task.mapProvider === "baidu" ? "https://api.map.baidu.com/geocoder?output=html&address=" :
@@ -32,7 +33,7 @@ export function PlanRow({ row, date, endDate, today, open, done, direction, sche
         <Checkbox checked={done} onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) onTick(); }} inputProps={{ "aria-label": title, id: "check-" + row.key }} sx={{ width: 44, height: 44 }}/>}
       <Typography component="div" sx={{ flex: 1, minWidth: 0, py: 0.75, overflowWrap: "anywhere",
         lineHeight: 1.4, color: done ? "text.secondary" : "text.primary" }}><NoteMarkup source={task.title} mode="title"/></Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ ml: 1, textAlign: "right" }}>{[shortDate, time].filter(Boolean).join(" · ")}</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ ml: 1, maxWidth: { xs: "35%", sm: "45%" }, textAlign: "right" }}>{[shortDate, due, time].filter(Boolean).join(" · ")}</Typography>
       <IconButton id={"details-" + row.key} aria-label={t("plan.details", { title })} aria-expanded={open} aria-controls={id} onClick={onToggle}
         sx={{ width: 44, height: 44 }}><ExpandMoreIcon sx={{ transform: open ? "rotate(180deg)" : undefined }}/></IconButton>
     </Stack>
