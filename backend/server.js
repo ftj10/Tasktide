@@ -77,7 +77,12 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(express.json());
+const defaultJson = express.json();
+const batchJson = express.json({ limit: '1mb' });
+app.use((req, res, next) => {
+  const parser = req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path) ? batchJson : defaultJson;
+  return parser(req, res, next);
+});
 
 function verifyCsrfOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -1002,7 +1007,7 @@ app.post('/tasks', authenticateToken, async (req, res) => {
 // INPUT: authenticated user id plus an array of tasks
 // OUTPUT: { created: number }
 // EFFECT: Persists multiple task records for the signed-in user in a single request
-const BATCH_IMPORT_MAX = 200;
+const BATCH_IMPORT_MAX = 201;
 
 app.post('/tasks/batch', authenticateToken, async (req, res) => {
   try {

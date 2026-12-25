@@ -143,7 +143,11 @@ END:VCALENDAR`,
       { type: "text/calendar" }
     );
 
+    localStorage.setItem("tasktide_username", "student");
     await user.upload(screen.getByLabelText("Import ICS file"), importFile);
+    expect(await screen.findByRole("radiogroup", { name: "Put this item under a bigger one?" })).toBeVisible();
+    expect(setTasks).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Import" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const nextTasks = setTasks.mock.calls[0][0] as Task[];
@@ -181,7 +185,11 @@ END:VCALENDAR`,
       { type: "text/calendar" }
     );
 
+    localStorage.setItem("tasktide_username", "student");
     await user.upload(screen.getByLabelText("Import ICS file"), importFile);
+    expect(await screen.findByRole("radiogroup", { name: "Put this item under a bigger one?" })).toBeVisible();
+    expect(setTasks).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Import" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const nextTasks = setTasks.mock.calls[0][0] as Task[];
@@ -565,6 +573,8 @@ it("keeps a change that arrives while a calendar file is read", async () => {
   fireEvent.change(screen.getByLabelText("Import ICS file"), { target: { files: [file] } });
   day.behind([dayTask("late")]);
   await act(async () => finish("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Imported\r\nDTSTART;VALUE=DATE:20260422\r\nEND:VEVENT\r\nEND:VCALENDAR"));
+  localStorage.setItem("tasktide_username", "student");
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   expect(day.store.tasks.map(task => task.title)).toEqual(["Task late", "Imported"]);
 });
 
@@ -890,6 +900,8 @@ it("names a task that a calendar file would move past its deadline and imports t
   const day = renderDay([dayTask("ics-a", { deadline: "2026-12-05", parentId: "p" }), dayTask("ics-b", { deadline: "2026-12-30" })]);
   const file = new File(["BEGIN:VCALENDAR\r\n" + event("a", "20261210") + event("b", "20261210") + "END:VCALENDAR"], "a.ics", { type: "text/calendar" });
   fireEvent.change(screen.getByLabelText("Import ICS file"), { target: { files: [file] } });
+  localStorage.setItem("tasktide_username", "student");
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await vi.waitFor(() => expect(day.store.saves).toBe(1));
   expect(day.find("ics-a")).toEqual(dayTask("ics-a", { deadline: "2026-12-05", parentId: "p" }));
   expect(day.find("ics-b")).toMatchObject({ title: "New b", date: "2026-12-10", deadline: "2026-12-30" });

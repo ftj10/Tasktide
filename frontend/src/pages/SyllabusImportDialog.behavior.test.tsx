@@ -18,6 +18,7 @@ const noop = () => {};
 function renderSyllabusImportDialog() {
   return renderWithProviders(
     <SyllabusImportDialog
+      getTasks={() => []}
       open
       onClose={noop}
       onImportSuccess={noop}

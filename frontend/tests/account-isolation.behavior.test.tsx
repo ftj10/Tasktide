@@ -218,6 +218,7 @@ it.each(["Settings", "Day"])("does not import on %s against a list that holds on
 
   failing = false;
   await pickCalendar();
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   const imported = () => batches.flat().concat(JSON.parse(localStorage.getItem(CACHE + ":ann")!)).find(task => task.title === "Imported");
   await waitFor(() => expect(imported()).toMatchObject({ id: "ics-x", trackCompletion: false, completedAt: tick }));
 });
@@ -227,12 +228,13 @@ it("sends no write from Settings when the only event would pass its deadline, an
   const batches = intercept(() => undefined);
   renderWithProviders(<App />, "/settings");
   await pickCalendar();
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   expect(await screen.findByText(/Imported 0 tasks.*Not changed.*: Exam\./)).toBeInTheDocument();
   expect(batches).toEqual([]);
 });
 
 async function logOutAndSignInAsBob() {
-  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
   cookie = "bob";
   fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
@@ -265,6 +267,7 @@ it.each([200, 500])("does not show the next account the result of an import answ
   }));
   renderWithProviders(<App />, "/settings");
   await pickCalendar();
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(answerImport).toBeDefined());
   await logOutAndSignInAsBob();
   await act(async () => { answerImport!(); await new Promise(resolve => setTimeout(resolve, 50)); });
@@ -293,6 +296,7 @@ it("lets the next account import and see its own message", async () => {
   renderWithProviders(<App />, "/settings");
   await logOutAndSignInAsBob();
   await pickCalendar();
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   expect(await screen.findByText(/x\.ics/)).toBeInTheDocument();
   expect(batches).toHaveLength(1);
 });
@@ -310,8 +314,9 @@ it.each(["file", "answer"])("loads no tasks on the sign-in page when the %s of a
   const file = new File([CALENDAR], "x.ics");
   if (late === "file") file.text = () => new Promise<string>(resolve => { finish = () => resolve(CALENDAR); });
   fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }), { target: { files: [file] } });
+  if (late === "answer") fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(finish).toBeDefined());
-  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
   await screen.findByLabelText(/^Username/);
   reads = 0;
   await act(async () => { finish!(); await new Promise(resolve => setTimeout(resolve, 50)); });
@@ -345,6 +350,7 @@ it("still imports while offline into an account whose saved list is empty", asyn
   intercept(() => new Response(null, { status: 500 }));
   renderWithProviders(<App />, "/day");
   await pickCalendar();
+  fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(sent).toEqual(["ann:Imported"]));
   await settle();
 });

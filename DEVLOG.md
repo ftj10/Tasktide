@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Grouped imports
+Update Date: 2026-12-25
+
+- `importParent.ts` links the one-time items of an import to one parent: none, an existing item, or a new one. The new parent is undated in On the Horizon and is saved first in the same request or save. An imported item that is the chosen parent, or that the parent is linked below, keeps its own link, so an import cannot close a circle.
+- `useCalendarImport.tsx` holds the calendar import for Day and Settings, which had two copies before. It reads the file, asks only when there are one-time events, and merges with the live list when Import is pressed. `ImportParentChoice.tsx` is the question itself and is shared with the review step of the syllabus wizard.
+- One calendar file is handled at a time. The button is off from reading to saving, and a file that still arrives is refused with a message that names it, instead of replacing the first one. If the user leaves the page before the question can open, the same message is shown.
+- Closing the syllabus wizard aborts its running analysis. A late answer used to be able to reach the next wizard.
+- The merge runs before the parent is applied. An event left alone because of its deadline therefore keeps its old parent as well, and "No" keeps the parents of events imported before.
+- The account is checked right before saving, without a wait in between, on Day, Settings and in the syllabus wizard. Only the calendar import in Settings did this before.
+- The ids of the parent, the items and the syllabus batch are fixed when the question opens. If saving fails, the question stays open and trying again completes the same import. The choice is not written to the saved wizard draft, because that draft is not tied to an account.
+- A new parent from a syllabus carries the `syllabusImportBatchId`, so deleting the whole syllabus removes it. An existing parent is never stamped or written. "No" sends `parentId: null` for syllabus items, because the server keeps the stored value of a missing field.
+- `server.js`: the batch limit is 201, for 200 items and their parent. `/tasks/batch` accepts 1 MB, because 200 real calendar events with a parent are larger than the 100 kB default. The other routes keep the default.
+- Help Center in both languages: workflow text, the walkthroughs "Add a step to a bigger goal" and "Group imported assignments" (GIFs pending), and five questions about steps and deadlines. The glossary gains "Step".
+- Known limits: if a syllabus import is saved only in part and the user then switches from a new parent to something else, the first parent stays until the whole syllabus is deleted. Items are created again when the user goes back a step and generates them anew after a failed save, but they share one batch, so one delete removes all of them. After a reload the review starts a new batch. Leaving the page during a syllabus analysis drops its result without a message. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Parent items and next steps
 Update Date: 2026-12-25
 

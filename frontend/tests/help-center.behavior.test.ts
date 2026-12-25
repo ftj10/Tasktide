@@ -35,10 +35,10 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns twenty-one help-center items with required fields", () => {
+  it("returns twenty-three help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(21);
+    expect(items).toHaveLength(23);
     expect(items.find(item => item.id === "style-note")).toMatchObject({
       audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
     });
@@ -116,4 +116,16 @@ it.each([
 ])("explains defaults, Stats, missed days and appointment retention in %s", (language, ...phrases) => {
   const t = i18n.getFixedT(language);
   [1, 19, 28, 29].forEach((id, i) => expect(t("help.faq.q" + id + ".answer")).toContain(phrases[i]));
+});
+
+it.each(["en", "zh"])("guides readers through steps, grouped imports and deadlines in %s", language => {
+  const t = i18n.getFixedT(language);
+  const text = (id: string) => getHelpCenterData(t).find(item => item.id === id)?.steps[0].text;
+  expect(text("add-step")).toContain(t("plan.parent").replace(/ ?[(（].*/, ""));
+  for (const key of ["today.importIcs", "syllabus.importButton", "importParent.new"]) expect(text("group-import")).toContain(t(key));
+  expect(t("help.faq.q38.question")).toContain(t("plan.noNextStep"));
+  for (const id of [34, 35, 36, 37, 38]) {
+    expect(t("help.faq.q" + id + ".question")).toMatch(language === "zh" ? /？$/ : /\?$/);
+    expect(t("help.faq.q" + id + ".answer")).not.toContain("help.faq");
+  }
 });
