@@ -1,5 +1,12 @@
 # Development Log
 
+## Maintenance (no version change)
+Update Date: 2026-12-22
+
+- `backend/tests/email.behavior.test.js`: the forgot-password test set `EMAIL_HOST`, which the email service no longer reads, so the route returned 503. It now stubs `emailService.isEmailConfigured`, and the unused `EMAIL_HOST` save/restore is gone. No product code changed.
+- `backend/tests/agents-doc.behavior.test.js`: removed the test that matched exact phrases in `.claude/skills/tasktide-agent-workflow`. That folder is gitignored, so the test could never pass on a fresh clone, and it failed whenever the wording changed.
+- Root `npm test` stops at the first failing package, so these two failures had kept the frontend suite from running through it.
+
 ## Version 2.15.0
 Update Date: 2026-12-02
 
