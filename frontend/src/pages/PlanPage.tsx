@@ -1,16 +1,16 @@
 import dayjs from "dayjs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AddIcon from "@mui/icons-material/Add";
 import { Box, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
-import { buildPlan, dateChoices, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
-import { CaptureField, PlanCapture } from "../components/PlanCapture";
+import { buildPlan, dateChoices, findPlace, listParents, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
+import { CaptureField, PlanCapture, type CaptureDraft } from "../components/PlanCapture";
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
-import { isAfterDeadline, listReviewTasks, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
+import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
 import { deleteSyllabusBatch } from "../app/storage";
 import { PlanRow } from "../components/PlanRow";
@@ -38,6 +38,35 @@ function readFolds(): typeof defaults {
     }
     return result;
   } catch { return defaults; }
+}
+
+type Place = { row: PlanRowData; group: PlanGroup; path: string; siblings: PlanRowData[]; parentPath?: string };
+
+function rowPath(row: PlanRowData, group: PlanGroup, parentPath?: string) {
+  return parentPath ? parentPath + "/" + row.key : (group === "done" ? "done:" : "open:") + row.key;
+}
+function contains(path: string, detail?: string) { return !!detail && (detail === path || detail.startsWith(path + "/")); }
+function sectionOf(group: PlanGroup): Section { return group === "horizon" || group === "direction" ? group : "next"; }
+
+// INPUT: the rows on the page and the path of the opened row
+// OUTPUT: the longest part of that path that is still on the page
+// EFFECT: none
+function openPath(rows: PlanRowData[], detail: string | undefined, group: PlanGroup, parentPath?: string): string | undefined {
+  for (const row of rows) {
+    const path = rowPath(row, group, parentPath);
+    if (contains(path, detail)) return openPath(row.steps ?? [], detail, group, path) ?? path;
+  }
+}
+
+// INPUT: the rows on the page and the id of a task
+// OUTPUT: the path of the first row that shows it
+// EFFECT: none
+function pathOf(rows: PlanRowData[], id: string, group: PlanGroup, parentPath?: string): string | undefined {
+  for (const row of rows) {
+    const path = rowPath(row, group, parentPath);
+    const found = row.task.id === id ? path : pathOf(row.steps ?? [], id, group, path);
+    if (found) return found;
+  }
 }
 
 function localDay() { return dayjs().format("YYYY-MM-DD"); }
@@ -72,33 +101,64 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
   const [inline, setInline] = useState<Section>();
   const [drafts, setDrafts] = useState({ next: "", horizon: "", direction: "" });
   const [detail, setDetail] = useState<string>();
-  const [editing, setEditing] = useState<{ row: PlanRowData; day: string; open: boolean }>();
-  const [deleting, setDeleting] = useState<{ row: PlanRowData; scope: TaskSaveScope }>();
+  const [editing, setEditing] = useState<Place & { day: string; open: boolean }>();
+  const [deleting, setDeleting] = useState<Place & { scope: TaskSaveScope }>();
   const [clearing, setClearing] = useState<PlanRowData[]>();
-  const [menu, setMenu] = useState<{ row: PlanRowData; group: PlanGroup; anchor: HTMLElement }>();
-  const [picker, setPicker] = useState<{ row: PlanRowData; group: PlanGroup; date: string; anchor: HTMLElement }>();
+  const [menu, setMenu] = useState<Place & { anchor: HTMLElement }>();
+  const [picker, setPicker] = useState<Place & { date: string; anchor: HTMLElement }>();
   const focusTargets = useRef<string[]>([]);
-  useLayoutEffect(() => {
-    for (const id of focusTargets.current) {
+  const focusAfterDialog = useRef<string[]>([]);
+  function focusFirst(targets: string[]) {
+    for (const id of targets) {
       const element = document.getElementById(id);
-      if (element) { element.focus(); break; }
+      if (element) return element.focus();
     }
+  }
+  useLayoutEffect(() => {
+    focusFirst(focusTargets.current);
     focusTargets.current = [];
   });
-  const detailId = (row: PlanRowData, group: PlanGroup) => (group === "done" ? "done:" : "open:") + row.key;
-  const showsDetail = (open: typeof defaults) => (Object.keys(groups) as PlanGroup[]).some(group => {
-    if (group !== "horizon" && group !== "direction" && !open.next) return false;
-    if (group in open && !open[group as Fold]) return false;
-    return groups[group].some(row => detailId(row, group) === detail);
+  const shownPath = (Object.keys(groups) as PlanGroup[]).reduce<string | undefined>((found, group) => {
+    if (found || (group !== "horizon" && group !== "direction" && !folds.next) || (group in folds && !folds[group as Fold])) return found;
+    return openPath(groups[group], detail, group);
+  }, undefined);
+  const notes = useTaskNotes(getTasks, setTasks, today, id => !contains(id, shownPath), showToast);
+  useEffect(() => { if (shownPath !== detail) setDetail(current => current === detail ? shownPath : current); }, [shownPath, detail]);
+  const [stepDrafts, setStepDrafts] = useState<Record<string, CaptureDraft & { title: string }>>({});
+  const [aloneFocus, setAloneFocus] = useState<string>();
+  const typingStep = useRef<string | undefined>(undefined);
+  const drafting = Object.entries(stepDrafts).filter(([, draft]) => draft.text);
+  const hasDrafts = drafting.length > 0;
+  const parentIds = useMemo(() => new Set(hasDrafts ? listParents(tasks, today).map(task => task.id) : []), [tasks, today, hasDrafts]);
+  const alone = Object.entries(stepDrafts).filter(([id, draft]) => aloneFocus === id || (draft.text && !parentIds.has(id)));
+  useLayoutEffect(() => {
+    const id = typingStep.current;
+    if (!id || document.activeElement !== document.body) return;
+    typingStep.current = undefined;
+    if (alone.some(([key]) => key === id)) return focusFirst(["alone-" + id + "-input"]);
+    if (!stepDrafts[id]?.text) return;
+    for (const group of ["horizon", "direction"] as const) {
+      const path = pathOf(groups[group], id, group);
+      if (!path) continue;
+      if (!folds[group]) toggle(group);
+      setDetail(path);
+      focusTargets.current = ["step-" + path + "-input"];
+      return;
+    }
   });
-  const visibleDetail = showsDetail(folds);
-  const notes = useTaskNotes(getTasks, setTasks, today, id => id !== detail || !visibleDetail, showToast);
-  useEffect(() => { if (!visibleDetail) setDetail(undefined); }, [visibleDetail]);
+  useEffect(() => {
+    if (!aloneFocus) return;
+    const leave = (event: MouseEvent) => {
+      if (!document.getElementById("alone-" + aloneFocus)?.contains(event.target as Node)) setAloneFocus(undefined);
+    };
+    window.addEventListener("click", leave);
+    return () => window.removeEventListener("click", leave);
+  }, [aloneFocus]);
   const notesScope = notes.scopeRequest, editorOpen = !!editing?.open;
   const [review, setReview] = useState<Task[]>();
   const [captureBusy, setCaptureBusy] = useState(false);
   const busy = !!(editorOpen || deleting || clearing || menu || picker || notesScope || notes.editor.edit ||
-    (inline && folds[inline]) || captureBusy);
+    (inline && folds[inline]) || captureBusy || hasDrafts);
   useEffect(() => {
     if (review || busy || !reviewIsDue?.()) return;
     const rows = listReviewTasks(tasks, today, "undecided");
@@ -109,6 +169,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     return () => onTaskDialogVisibilityChange?.(false);
   }, [review, editorOpen, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
   function toggle(key: Fold) {
+    typingStep.current = undefined;
     const next = { ...folds, [key]: !folds[key] };
     setFolds(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { return; }
@@ -124,14 +185,15 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     if (!current.some(item => item.id === row.task.id)) return missing();
     setTasks(reopenTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
   }
-  function focusAfterRow(row: PlanRowData, group: PlanGroup) {
-    const rows = groups[group];
-    const index = rows.findIndex(item => item.key === row.key);
-    focusTargets.current = [...rows.slice(index + 1), ...rows.slice(0, index).reverse()]
-      .flatMap(item => ["check-" + item.key, "details-" + item.key])
-      .concat("heading-" + group, "heading-next");
+  function focusAfterRow(place: Place) { focusTargets.current = targetsAfterRow(place); }
+  function targetsAfterRow({ row, group, siblings, parentPath }: Place) {
+    const index = siblings.findIndex(item => item.key === row.key);
+    return [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()]
+      .map(item => rowPath(item, group, parentPath)).flatMap(path => ["check-" + path, "details-" + path])
+      .concat(parentPath ? "details-" + parentPath : [], "heading-" + group, "heading-next");
   }
-  function move(row: PlanRowData, group: PlanGroup, target: PlanTarget) {
+  function move(place: Place, target: PlanTarget) {
+    const { row } = place;
     const current = getTasks();
     const source = current.find(task => task.id === row.task.id);
     if (!source) return missing();
@@ -145,7 +207,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
         durationMs: 5000, actionLabel: t("common.edit"), onAction: () => {
           const task = getTasks().find(item => item.id === source.id);
           if (!task) return missing();
-          setEditing({ row: { ...row, task }, day: localDay(), open: true });
+          setEditing({ ...place, row: { ...row, task }, day: localDay(), open: true });
         },
       });
       return;
@@ -153,10 +215,11 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "horizon", "trackCompletion"] as const;
     const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
     if ("horizon" in restore) restore.horizon ??= null;
-    focusAfterRow(row, group);
-    setDetail(undefined);
-    setTasks(current.map(task => task === source ? { ...moved, updatedAt: new Date().toISOString() } : task));
-    const destination = [t("plan." + sectionFor(buildPlan([moved], day))), moved.date && formatPlanDate(i18n.resolvedLanguage, day, moved.date)].filter(Boolean).join(" · ");
+    focusAfterRow(place);
+    setDetail(place.parentPath);
+    const next = current.map(task => task === source ? { ...moved, updatedAt: new Date().toISOString() } : task);
+    setTasks(next);
+    const destination = [placeName(next, source.id, day), moved.date && formatPlanDate(i18n.resolvedLanguage, day, moved.date)].filter(Boolean).join(" · ");
     showToast?.(t("plan.moved", { destination }), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
       const latest = getTasks();
       const task = latest.find(item => item.id === source.id);
@@ -165,7 +228,8 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
       setTasks(latest.map(task => task.id === source.id ? { ...task, ...restore, updatedAt: new Date().toISOString() } : task));
     } });
   }
-  function skip(row: PlanRowData, group: PlanGroup) {
+  function skip(place: Place) {
+    const { row } = place;
     const day = row.occurrenceDate;
     if (!day) return;
     const current = getTasks();
@@ -173,8 +237,8 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     if (!source) return missing();
     if (!getTaskOccurrence(source, day) || !isRecurringTask(source)) return;
     const original = source.occurrenceOverrides?.[day];
-    focusAfterRow(row, group);
-    setDetail(undefined);
+    focusAfterRow(place);
+    setDetail(place.parentPath);
     setTasks(removeTaskFromCollection(current, source.id, { editingSourceTask: source, scope: "single", occurrenceDateYmd: day }));
     showToast?.(t(day === localDay() ? "plan.skippedToday" : "plan.skipped"), "info", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
       const latest = getTasks();
@@ -186,17 +250,18 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
       setTasks(latest.map(task => task === series ? { ...task, occurrenceOverrides: overrides, updatedAt: new Date().toISOString() } : task));
     } });
   }
-  function tick(row: PlanRowData, group: PlanGroup) {
+  function tick(place: Place) {
+    const { row, group, path, parentPath } = place;
     const current = getTasks();
     if (!current.some(item => item.id === row.task.id)) return missing();
-    if (document.activeElement?.id === "check-" + row.key) focusAfterRow(row, group);
+    if (document.getElementById("row-" + path)?.contains(document.activeElement)) focusAfterRow(place);
     if (group === "done") return reopen(row);
-    const wasOpen = detail === detailId(row, group);
+    const wasOpen = contains(path, detail);
     setTasks(completeTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
-    if (wasOpen) setDetail(undefined);
+    if (wasOpen) setDetail(parentPath);
     showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
       reopen(row);
-      if (wasOpen) setDetail(detailId(row, group));
+      if (wasOpen) setDetail(path);
     } });
   }
   function heading(key: Fold, level: "h2" | "h3", count?: number) {
@@ -238,18 +303,27 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     setClearing(undefined);
     showToast?.(t("plan.cleared", { count: ids.size }), "info");
   }
-  function sectionFor(plan: ReturnType<typeof buildPlan>): Section {
-    return plan.direction.length ? "direction" : plan.horizon.length ? "horizon" : "next";
+  function placeName(all: Task[], id: string, day: string) {
+    const place = findPlace(all, day, id);
+    const section = t("plan." + (place ? sectionOf(place.group) : "next"));
+    return place?.parent ? t("plan.under", { section, title: toPlainText(place.parent.title) }) : section;
   }
-  function add(title: string, target: PlanTarget, origin: Section = "next") {
+  function add(title: string, target: PlanTarget, origin: Section = "next", parent?: Task) {
     const day = localDay();
-    const task = moveTask(newOneTimeTask(null, title), target, day);
-    setTasks([...getTasks(), task]);
-    const plan = buildPlan([task], day);
-    const section = sectionFor(plan);
-    if (section !== origin || !folds[section] || (plan.old.length && !folds.old) || (plan.overdue.length && !folds.overdue)) {
-      showToast?.(t("plan.added", { section: t("plan." + section) }), "info");
+    const current = getTasks();
+    if (parent && !listParents(current, day).some(task => task.id === parent.id)) {
+      showToast?.(t("plan.stepRefused", { title: toPlainText(parent.title) }), "warning");
+      return false;
     }
+    const task = { ...moveTask(newOneTimeTask(null, title), target, day), ...(parent && { parentId: parent.id }) };
+    const next = [...current, task];
+    setTasks(next);
+    const group = findPlace(next, day, task.id)?.group ?? "anytime";
+    const section = sectionOf(group);
+    if (parent || section !== origin || !folds[section] || ((group === "old" || group === "overdue") && !folds[group])) {
+      showToast?.(t("plan.added", { section: placeName(next, task.id, day) }), "info");
+    }
+    return true;
   }
   function sectionHeading(section: Section, count?: number) {
     const label = t("plan.sectionAdd", { section: t("plan." + section) });
@@ -264,36 +338,62 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
       </Box>
       {inline === section && folds[section] && <Box id={"capture-" + section}><CaptureField autoFocus label={label}
         text={drafts[section]} change={value => setDrafts(previous => ({ ...previous, [section]: value }))}
-        add={title => { add(title, horizons[section], section); return true; }} close={escape => {
+        add={title => add(title, horizons[section], section)} close={escape => {
           setInline(current => current === section ? undefined : current);
           if (escape) document.getElementById("add-" + section)?.focus();
         }}/></Box>}
     </>;
   }
-  function renderRows(group: PlanGroup) {
-    return groups[group].map(row => {
-      const id = detailId(row, group);
+  function latestRow({ row, group }: Place) {
+    if (row.occurrenceDate) return buildPlan(getTasks(), today)[group].find(item => item.key === row.key);
+    const source = getTasks().find(task => task.id === row.task.id);
+    if (!source || isRecurringTask(source)) return;
+    const task = normalizeTask(source);
+    return isScheduleOnly(task) || !!task.completedAt === (group === "done") ? { ...row, task } : undefined;
+  }
+  function stepCapture(row: PlanRowData, path: string) {
+    const { id, title } = row.task;
+    return <Box sx={{ pr: 0.5, pb: 1 }} onFocus={() => { typingStep.current = id; }} onBlur={() => { typingStep.current = undefined; }}><PlanCapture id={"step-" + path} label={t("plan.addStep", { title: toPlainText(title) })} placeholder={t("plan.addStepHint")}
+      draft={{ value: stepDrafts[id] ?? { text: "", date: "" }, change: value => setStepDrafts(previous => ({ ...previous, [id]: { ...value, title } })) }}
+      add={(name, target) => add(name, target, "next", row.task)}/></Box>;
+  }
+  function renderRows(group: PlanGroup, siblings = groups[group], parentPath?: string, depth = 0): ReactNode {
+    return siblings.map(row => {
+      const rowGroup = parentPath ? row.group! : group;
+      const path = rowPath(row, group, parentPath);
+      const place: Place = { row, group: rowGroup, path, siblings, parentPath };
+      const open = contains(path, detail);
       const day = row.occurrenceDate ?? today;
-      return <PlanRow key={row.key} row={row} today={today} date={row.day} endDate={row.occurrenceDate ? undefined : row.task.endDate}
-        direction={group === "direction" && !row.task.date} scheduled={group === "scheduled"} done={group === "done"} open={id === detail}
-        onToggle={() => setDetail(id === detail ? undefined : id)} onTick={() => tick(row, group)}
+      const takesSteps = rowGroup === "horizon" || rowGroup === "direction";
+      return <PlanRow key={row.key} path={path} nested={!!parentPath} row={row} today={today} date={row.day} endDate={row.occurrenceDate ? undefined : row.task.endDate}
+        direction={rowGroup === "direction" && !row.task.date} scheduled={rowGroup === "scheduled"} done={rowGroup === "done"} open={open}
+        onToggle={() => {
+          typingStep.current = undefined;
+          setDetail(open ? parentPath : path);
+        }} onTick={() => tick(place)}
+        onAddStep={takesSteps ? () => { setDetail(path); focusTargets.current = ["step-" + path + "-input"]; } : undefined}
+        steps={(!!row.steps?.length || takesSteps) && <Box sx={depth < 3 ? { pl: 1.5, pr: 0.5 } : { "& > h4, & > :last-child:not(.MuiPaper-root)": { pl: 1.5 } }}>
+          {!!row.steps?.length && <><Typography component="h4" sx={{ ...groupHeading, mb: 0.5 }}>{t("plan.steps", { count: row.steps.length })}</Typography>
+            {renderRows(group, row.steps, path, depth + 1)}</>}
+          {takesSteps && stepCapture(row, path)}
+        </Box>}
         onDoubleClick={event => {
-          if (id === detail && group !== "done" && !notes.scopeRequest) notes.editor.open(event, id, row.task.description ?? "");
+          if (open && rowGroup !== "done" && !notes.scopeRequest) notes.editor.open(event, path, row.task.description ?? "");
         }}
-        actions={group !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(row, group)}>{t("plan.skip")}</Button> : group !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.row.key === row.key}
+        actions={rowGroup !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(place)}>{t("plan.skip")}</Button> : rowGroup !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.path === path}
           onClick={event => {
             const task = getTasks().find(item => item.id === row.task.id);
             if (!task) return missing();
             event.currentTarget.focus();
-            setMenu({ row: { ...row, task }, group, anchor: event.currentTarget });
+            setMenu({ ...place, row: { ...row, task }, anchor: event.currentTarget });
           }}>{t("plan.moveTo")}</Button>)}
         onEdit={() => {
-          const latest = buildPlan(getTasks(), today)[group].find(item => item.key === row.key);
-          if (latest) setEditing({ row: latest, day, open: true }); else missing();
+          const latest = latestRow(place);
+          if (latest) setEditing({ ...place, row: latest, day, open: true }); else missing();
         }}
-        onDelete={row.occurrenceDate ? undefined : () => setDeleting({ row, scope: "series" })}>
-        {group === "done" ? <NoteMarkup source={row.task.description ?? ""} mode="note"/> :
-          <EditableNote id={id} source={row.task.description ?? ""} editor={notes.editor} paused={!!notes.scopeRequest}
+        onDelete={row.occurrenceDate ? undefined : () => setDeleting({ ...place, scope: "series" })}>
+        {rowGroup === "done" ? <NoteMarkup source={row.task.description ?? ""} mode="note"/> :
+          <EditableNote id={path} source={row.task.description ?? ""} editor={notes.editor} paused={!!notes.scopeRequest}
             onToggleCheckbox={offset => notes.toggleCheckbox(row.task, offset, day)} onSave={text => notes.submitNote(row.task, text, day)}/>}
       </PlanRow>;
     });
@@ -305,6 +405,16 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
       showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
     <PlanCapture add={add} onBusyChange={setCaptureBusy}/>
+    {alone.map(([id, { title, ...value }]) => <Box key={id} sx={{ mt: 2 }} onFocus={() => setAloneFocus(id)} onBlur={event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAloneFocus(undefined);
+    }}>
+      <Typography color="text.secondary">{t("plan.stepAlone", { title: toPlainText(title) })}</Typography>
+      <PlanCapture id={"alone-" + id} label={t("plan.captureHint")} add={(name, target) => {
+        setAloneFocus(undefined);
+        focusTargets.current = ["plan-capture-input"];
+        return add(name, target);
+      }} draft={{ value, change: next => setStepDrafts(previous => ({ ...previous, [id]: { ...next, title } })) }}/>
+    </Box>)}
     {sectionHeading("next")}
     {folds.next && <>
       {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}
@@ -338,7 +448,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
           setPicker({ ...menu, date: source.date || localDay() });
         } else {
           const target = key === "anytime" ? "NEXT" : key === "horizon" || key === "direction" ? horizons[key] : key;
-          move(menu.row, menu.group, target);
+          move(menu, target);
         }
       }}>{t("plan." + key)}</MenuItem>)}
     </Menu>}
@@ -352,13 +462,13 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
           if (!isYmd(picker.date)) return;
           setPicker(undefined);
           picker.anchor.focus();
-          move(picker.row, picker.group, { date: picker.date });
+          move(picker, { date: picker.date });
         }}>{t("plan.move")}</Button>
       </DialogActions>
     </Dialog>}
     <RecurringScopeDialog open={!!notes.scopeRequest} occurrenceDateYmd={notes.scopeRequest?.date}
       onCancel={() => notes.setScopeRequest(undefined)} onChoose={scope => { notes.scopeRequest?.choose(scope); notes.setScopeRequest(undefined); }}/>
-    {editing && <TaskDialog open={editing.open} mode="edit" task={editing.row.task} defaultDateYmd={editing.day} occurrenceDateYmd={editing.row.occurrenceDate}
+    {editing && <TaskDialog open={editing.open} mode="edit" getTasks={getTasks} task={editing.row.task} defaultDateYmd={editing.day} occurrenceDateYmd={editing.row.occurrenceDate}
       onClose={() => setEditing({ ...editing, open: false })} onSave={(task, scope) => {
         const current = getTasks();
         const source = current.find(item => item.id === task.id);
@@ -367,25 +477,35 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
         setTasks(saveTaskCollection(current, task, { editingSourceTask: source, scope, occurrenceDateYmd: editing.row.occurrenceDate }));
         showToast?.(t("toast.taskUpdated"));
       }} onDelete={(id, scope = "series") => {
-        if (!stoppedRepeating(getTasks().find(item => item.id === id), scope)) setDeleting({ row: editing.row, scope });
+        if (!stoppedRepeating(getTasks().find(item => item.id === id), scope)) setDeleting({ ...editing, scope });
       }}/>}
-    <ConfirmDeleteDialog open={!!deleting} title={deleting?.row.task.title ?? ""} onCancel={() => setDeleting(undefined)}
+    <ConfirmDeleteDialog open={!!deleting} title={deleting?.row.task.title ?? ""} onCancel={() => {
+      focusAfterDialog.current = [];
+      setDeleting(undefined);
+    }}
+      onExited={() => {
+        focusFirst(focusAfterDialog.current);
+        focusAfterDialog.current = [];
+      }}
       onConfirm={() => {
         if (!deleting) return;
         const current = getTasks();
         const source = current.find(item => item.id === deleting.row.task.id);
+        focusAfterDialog.current = targetsAfterRow(deleting);
         setDeleting(undefined);
         if (!source) return missing();
         if (stoppedRepeating(source, deleting.scope)) return;
         setTasks(removeTaskFromCollection(current, source.id, { editingSourceTask: source, scope: deleting.scope, occurrenceDateYmd: deleting.row.occurrenceDate }));
         showToast?.(t("toast.taskDeleted"), "info");
-      }} syllabusTaskCount={batch ? tasks.filter(task => task.syllabusImportBatchId === batch).length : undefined}
+      }} stepCount={deleting ? findPlace(tasks, today, deleting.row.task.id)?.steps : undefined}
+      syllabusTaskCount={batch ? tasks.filter(task => task.syllabusImportBatchId === batch).length : undefined}
       onDeleteSyllabus={batch ? async () => {
         if (!getTasks().some(task => task.id === deleting?.row.task.id && task.syllabusImportBatchId === batch)) return missing();
         try {
           await deleteSyllabusBatch(batch);
           await reloadTasks?.();
-          setDeleting(undefined);
+          if (deleting) focusAfterDialog.current = targetsAfterRow(deleting);
+          setDeleting(open => open === deleting ? undefined : open);
           showToast?.(t("toast.syllabusDeleted"), "success");
         } catch { showToast?.(t("toast.syllabusDeleteFailed"), "error"); }
       } : undefined}/>

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Task } from "../src/types";
-import { buildPlan, moveTask } from "../src/app/plan";
+import { buildPlan, listParents, moveTask, type PlanRowData } from "../src/app/plan";
 
 function task(id: string, date: string | null, fields: Partial<Task> = {}): Task {
   return { id, date, type: "ONCE", title: id, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...fields };
@@ -182,4 +182,122 @@ it.each([["2026-12-29", "today"], ["2027-01-03", "later"], ["2027-01-04", "later
 
 it("lets the planned day decide the place when a task also has a deadline", () => {
   expect(shown(task("paper", "2026-12-28", { deadline: "2027-01-03" }), "2026-12-29")).toEqual({ overdue: ["2026-12-28"] });
+});
+
+const NOW = "2026-12-25";
+const goal = task("goal", null, { title: "Master's degree", horizon: "DIRECTION" });
+const project = task("project", null, { title: "Applications", horizon: "HORIZON", parentId: "goal" });
+const ids = (rows: PlanRowData[] = []) => rows.map(row => row.task.id);
+const placed = (tasks: Task[]) => {
+  const plan = buildPlan(tasks, at(NOW));
+  return Object.fromEntries(Object.entries(plan).filter(([, rows]) => rows.length).map(([group, rows]) => [group, ids(rows)]));
+};
+const find = (tasks: Task[], id: string) => Object.values(buildPlan(tasks, at(NOW))).flat().find(row => row.task.id === id);
+
+it("gives a step its own row in a nearer section and lists the whole chain under each parent", () => {
+  const step = task("step", "2026-12-28", { parentId: "project" });
+  const tasks = [goal, project, step];
+  expect(placed(tasks)).toEqual({ later: ["step"], horizon: ["project"], direction: ["goal"] });
+  expect(find(tasks, "step")?.parent?.title).toBe("Applications");
+  expect(find(tasks, "project")?.parent?.title).toBe("Master's degree");
+  expect(find(tasks, "goal")?.parent).toBeUndefined();
+  expect(ids(find(tasks, "goal")?.steps)).toEqual(["project"]);
+  expect(ids(find(tasks, "goal")?.steps?.[0].steps)).toEqual(["step"]);
+  expect(find(tasks, "goal")?.next).toMatchObject({ task: { id: "step" }, when: { value: 3, unit: "day" } });
+});
+
+it("hides a step only while its parent is in the same or a nearer far section", () => {
+  const parent = task("parent", null, { horizon: "HORIZON" });
+  const steps = [["same", "2027-01-20"], ["far", "2027-12-01"], ["edge", "2026-12-31"], ["late", "2026-12-20"]].map(([id, date]) => task(id, date, { parentId: "parent" }));
+  expect(placed([parent, ...steps])).toEqual({ later: ["edge"], overdue: ["late"], horizon: ["parent"] });
+  expect(ids(find([parent, ...steps], "parent")?.steps)).toEqual(["late", "edge", "same", "far"]);
+  expect(placed([{ ...parent, horizon: "NEXT" }, ...steps])).toEqual({ anytime: ["parent"], later: ["edge"], overdue: ["late"], horizon: ["same"], direction: ["far"] });
+  expect(ids(find([{ ...parent, horizon: "NEXT" }, ...steps], "parent")?.steps)).toHaveLength(4);
+});
+
+it("lists undated steps last, oldest first, and ignores finished and repeating ones", () => {
+  const more = { parentId: "goal" };
+  const tasks = [goal, task("new", null, { ...more, createdAt: "2026-03-01" }), task("old", null, { ...more, createdAt: "2026-02-01" }),
+    task("due", null, { ...more, deadline: "2027-02-01" }), task("day", "2027-01-20", more), task("ticked", "2026-12-26", { ...more, completedAt: "2026-12-20" }),
+    { ...weekly([1]), ...more }];
+  expect(ids(find(tasks, "goal")?.steps)).toEqual(["day", "due", "old", "new"]);
+});
+
+it.each([["finished", { completedAt: "2026-12-20" }], ["deleted", undefined], ["schedule-only", { date: "2027-02-01", trackCompletion: false }],
+  ["repeating", { type: "RECURRING" as const, beginDate: "2026-01-05", recurrence: { frequency: "WEEKLY" as const, weekdays: [1] } }]])("ignores the link to a %s parent", (_name, change) => {
+  const parent = task("parent", null, { horizon: "HORIZON" });
+  const step = task("step", "2027-01-20", { parentId: "parent" });
+  const tasks = [...(change ? [{ ...parent, ...change }] : []), step];
+  const own = find(tasks, "step");
+  expect(own).toBeDefined();
+  expect(own?.parent).toBeUndefined();
+});
+
+it("shows every member of a circle without its link, and keeps items below the circle", () => {
+  const a = task("a", "2027-01-20", { parentId: "b" }), b = task("b", "2027-01-21", { parentId: "a" });
+  const self = task("self", "2027-01-22", { parentId: "self" }), below = task("below", "2027-01-23", { parentId: "a" });
+  expect(placed([a, b, self, below])).toEqual({ horizon: ["a", "b", "self"] });
+  expect(placed([below, b, a, self])).toEqual({ horizon: ["a", "b", "self"] });
+  expect(find([a, b, self, below], "a")?.parent).toBeUndefined();
+  expect(ids(find([a, b, self, below], "a")?.steps)).toEqual(["below"]);
+  expect(ids(find([a, b, self, below], "b")?.steps)).toEqual([]);
+});
+
+it.each([
+  ["2026-12-24", "overdue"], ["2026-12-25", "today"], ["2026-12-26", { value: 1, unit: "day" }], ["2027-01-07", { value: 13, unit: "day" }],
+  ["2027-01-08", { value: 2, unit: "week" }], ["2027-02-18", { value: 8, unit: "week" }], ["2027-02-19", { value: 2, unit: "month" }],
+  ["2027-11-19", { value: 11, unit: "month" }], ["2027-11-20", { value: 1, unit: "year" }], ["2028-12-25", { value: 2, unit: "year" }],
+])("says when the nearest step %s is", (date, when) => {
+  expect(find([goal, task("later", "2030-01-01", { parentId: "goal" }), task("step", date, { parentId: "goal" })], "goal")?.next)
+    .toMatchObject({ task: { id: "step" }, when });
+});
+
+it("finds the nearest step by day, time and creation, and calls a running one today", () => {
+  const link = { parentId: "goal" };
+  const next = (...steps: Task[]) => find([goal, ...steps], "goal")?.next;
+  expect(next(task("a", "2027-01-01", { ...link, startTime: "12:00" }), task("b", "2027-01-01", { ...link, startTime: "08:00" }))?.task.id).toBe("b");
+  expect(next(task("newer", "2027-01-01", { ...link, createdAt: "2026-05-01" }), task("older", "2027-01-01", { ...link, createdAt: "2026-04-01" }))?.task.id).toBe("older");
+  expect(next(task("trip", "2026-12-20", { ...link, endDate: "2026-12-30" }))).toMatchObject({ when: "today" });
+  expect(next(task("trip", "2026-12-10", { ...link, endDate: "2026-12-24" }))).toMatchObject({ when: "overdue" });
+  expect(next(task("undated", null, link), task("paper", null, { ...link, deadline: "2026-12-30" }))).toMatchObject({ task: { id: "paper" }, when: { value: 5, unit: "day" } });
+  const undated = next(task("new", null, { ...link, createdAt: "2026-05-01" }), task("old", null, { ...link, createdAt: "2026-04-01" }));
+  expect(undated).toMatchObject({ task: { id: "old" } });
+  expect(undated?.when).toBeUndefined();
+});
+
+it("asks for a next step only on an undated long-term item without open steps", () => {
+  expect(find([goal], "goal")?.next).toBeNull();
+  expect(find([goal, task("ticked", null, { parentId: "goal", completedAt: "2026-12-20" })], "goal")?.next).toBeNull();
+  expect(find([project], "project")?.next).toBeUndefined();
+  expect(find([task("far", "2027-12-01")], "far")?.next).toBeUndefined();
+  expect(find([task("near", null), task("step", null, { parentId: "near" })], "near")?.next).toBeUndefined();
+});
+
+it("lists a schedule-only step until its last day has passed, without a row of its own", () => {
+  const exam = (date: string) => task("exam", date, { parentId: "goal", trackCompletion: false });
+  expect(placed([goal, exam("2027-01-20")])).toEqual({ direction: ["goal"] });
+  expect(find([goal, exam("2027-01-20")], "goal")).toMatchObject({ steps: [{ group: "scheduled" }], next: { task: { id: "exam" } } });
+  expect(placed([goal, exam("2026-12-25")])).toEqual({ scheduled: ["exam"], direction: ["goal"] });
+  expect(find([goal, exam("2026-12-24")], "goal")).toMatchObject({ steps: [], next: null });
+});
+
+it("offers open far items as parents, long-term first, without the item itself or anything below it", () => {
+  const tasks = [task("b", null, { title: "B", horizon: "HORIZON" }), task("a", "2027-01-20", { title: "A" }), goal, project,
+    task("step", "2027-01-20", { title: "Step", parentId: "project" }), task("near", "2026-12-26"), task("ticked", null, { horizon: "HORIZON", completedAt: "2026-12-20" }),
+    task("exam", "2027-01-20", { trackCompletion: false }), weekly([1])];
+  expect(listParents(tasks, NOW).map(item => item.id)).toEqual(["goal", "a", "project", "b", "step"]);
+  expect(listParents(tasks, NOW, "goal").map(item => item.id)).toEqual(["a", "b"]);
+  expect(listParents(tasks, NOW, "step").map(item => item.id)).toEqual(["goal", "a", "project", "b"]);
+});
+
+it("does not offer a parent that is linked below the item through a finished one", () => {
+  const tasks = [goal, { ...project, completedAt: "2026-12-20" }, task("step", "2027-01-20", { parentId: "project" })];
+  expect(listParents(tasks, NOW, "goal")).toEqual([]);
+});
+
+it("resolves a chain of thousands of items quickly", () => {
+  const chain = Array.from({ length: 5000 }, (_, i) => task("t" + i, "2027-01-20", { parentId: i ? "t" + (i - 1) : null }));
+  const start = performance.now();
+  expect(placed(chain)).toEqual({ horizon: ["t0"] });
+  expect(performance.now() - start).toBeLessThan(3000);
 });

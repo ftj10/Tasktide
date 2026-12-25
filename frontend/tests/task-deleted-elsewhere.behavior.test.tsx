@@ -52,3 +52,15 @@ it.each([["Today", TodayPage], ["Week", WeekPage]] as const)("%s keeps a task de
   expect(setTasks).not.toHaveBeenCalled();
   expect(showToast.mock.calls.map(([message]) => message)).toEqual(["This task was deleted."]);
 });
+
+it.each([["Today", TodayPage], ["Week", WeekPage]] as const)("%s offers a parent and says that steps are kept", async (name, Page) => {
+  const goal: Task = { ...task, id: "goal", title: "Goal", date: null, beginDate: undefined, horizon: "DIRECTION" };
+  const step: Task = { ...task, id: "step", title: "Step", date: "2099-01-01", beginDate: "2099-01-01", parentId: "gone" };
+  const setTasks = vi.fn();
+  renderWithProviders(<Page tasks={[task, goal, step]} setTasks={setTasks} />);
+  fireEvent.click(await screen.findByRole("button", { name: name === "Today" ? "Modify" : "Deleted elsewhere" }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Supports (optional)" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Goal" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete", hidden: false }));
+  expect(await screen.findByText("If you delete only this item, its 1 step is kept.")).toBeVisible();
+});

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
+import type { Task } from "../src/types";
 import { TaskDialog } from "../src/components/TaskDialog";
 import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
@@ -608,4 +609,96 @@ it.each([["2026-04-20", "20261-04-24"], ["2026-04-20", "0026-04-24"], [null, "20
   fireEvent.change(deadline, { target: { value: "2026-04-25" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save.mock.lastCall?.[0]).toMatchObject({ deadline: "2026-04-25" });
+});
+
+describe("Supports", () => {
+  const item = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: id, type: "ONCE", date: null, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...fields });
+  const goal = item("Goal", { horizon: "DIRECTION" }), project = item("Project", { horizon: "HORIZON" });
+  const field = () => screen.getByRole("combobox", { name: "Supports (optional)" });
+  function mountDialog(tasks: Task[], task?: Task) {
+    let current = tasks;
+    const onSave = vi.fn(), onClose = vi.fn();
+    renderWithProviders(<TaskDialog open mode={task ? "edit" : "create"} task={task} defaultDateYmd="2026-05-04" getTasks={() => current} onSave={onSave} onClose={onClose}/>);
+    return { onSave, onClose, store: (next: Task[]) => { current = next; } };
+  }
+  const pick = async (name: string) => {
+    fireEvent.mouseDown(field());
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  beforeEach(async () => { await i18n.changeLanguage("en"); });
+
+  it("lists long-term items first, without the item or its own steps, and saves the choice", async () => {
+    const child = item("Child", { parentId: "Project", horizon: "HORIZON" });
+    const { onSave } = mountDialog([project, goal, child, item("Near")], project);
+    fireEvent.mouseDown(field());
+    expect((await screen.findAllByRole("option")).map(option => option.textContent)).toEqual(["None", "Goal"]);
+    fireEvent.click(screen.getByRole("option", { name: "Goal" }));
+    expect(field()).toHaveTextContent("Goal");
+    save();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ id: "Project", parentId: "Goal" });
+  });
+
+  it("keeps a parent that moved to Up Next selectable, and removes it with None", async () => {
+    const near = item("Near", { horizon: "NEXT" });
+    const child = item("Child", { parentId: "Near" });
+    const { onSave } = mountDialog([near, child], child);
+    expect(field()).toHaveTextContent("Near");
+    await pick("None");
+    fireEvent.mouseDown(field());
+    expect(await screen.findByRole("option", { name: "Near" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "None" }));
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBeNull();
+  });
+
+  it("saves the parent it shows when another device changed it while the editor was open", () => {
+    const child = item("Child", { parentId: "Goal" });
+    const onSave = vi.fn();
+    let current = [goal, project, child];
+    function Editor() {
+      const [, refresh] = useState(0);
+      return <><button onClick={() => refresh(1)}>refresh</button>
+        <TaskDialog open mode="edit" task={child} defaultDateYmd="2026-05-04" getTasks={() => current} onSave={onSave} onClose={vi.fn()}/></>;
+    }
+    renderWithProviders(<Editor/>);
+    current = [goal, project, { ...child, parentId: "Project" }];
+    fireEvent.click(screen.getByText("refresh"));
+    expect(field()).toHaveTextContent("Project");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Project");
+  });
+
+  it("shows None for a link that does not count, and keeps it until it is changed", () => {
+    const child = item("Child", { parentId: "Goal" });
+    const { onSave } = mountDialog([{ ...goal, completedAt: "2026-05-01" }, child], child);
+    expect(field()).toHaveTextContent("None");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Goal");
+  });
+
+  it.each([["deleted", []], ["ticked", [{ ...goal, completedAt: "2026-05-01" }]], ["linked below the task", [{ ...goal, parentId: "Child" }]]])("refuses a parent that was just %s and stays open", async (_name, change) => {
+    const child = item("Child");
+    const { onSave, onClose, store } = mountDialog([goal, project, child], child);
+    await pick("Goal");
+    store([...change, project, child]);
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("This item can't be chosen any more. Choose another one or None.")).toBeVisible();
+    await pick("Project");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Project");
+  });
+
+  it("is not offered for repeating or finished tasks, or without a task list", () => {
+    const repeating = item("Gym", { type: "RECURRING", date: undefined, beginDate: "2026-05-04", recurrence: { frequency: "DAILY", interval: 1, until: null } });
+    for (const task of [repeating, item("Done", { completedAt: "2026-05-01" })]) {
+      const view = renderWithProviders(<TaskDialog open mode="edit" task={task} defaultDateYmd="2026-05-04" getTasks={() => [goal, task]} onSave={vi.fn()} onClose={vi.fn()}/>);
+      expect(screen.queryByLabelText("Supports (optional)")).toBeNull();
+      view.unmount();
+    }
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-05-04" onSave={vi.fn()} onClose={vi.fn()}/>);
+    expect(screen.queryByLabelText("Supports (optional)")).toBeNull();
+  });
 });

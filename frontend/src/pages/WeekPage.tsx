@@ -40,6 +40,7 @@ import {
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
+import { findPlace } from "../app/plan";
 import { visuallyHidden } from "@mui/utils";
 import { getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
 import { deleteSyllabusBatch } from "../app/storage";
@@ -804,6 +805,7 @@ export function WeekPage(props: {
         open={dialogOpen}
         mode={editing ? "edit" : "create"}
         task={editing}
+        getTasks={getTasks}
         occurrenceDateYmd={editing ? defaultDate : undefined}
         defaultDateYmd={defaultDate || ""}
         defaultEndDateYmd={defaultEndDate}
@@ -825,6 +827,7 @@ export function WeekPage(props: {
       <ConfirmDeleteDialog
         open={!!deleteTask}
         title={deleteTask?.task.title || ""}
+        stepCount={deleteTask && findPlace(tasks, dayjs().format("YYYY-MM-DD"), deleteTask.task.id)?.steps}
         onCancel={() => setDeleteTask(undefined)}
         onConfirm={() => {
           if (deleteTask) {

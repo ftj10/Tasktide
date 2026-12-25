@@ -7,8 +7,8 @@ import { dateChoices, type PlanTarget } from "../app/plan";
 
 const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "background.paper", color: "text.primary", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, fontSize: 16 } as const;
 
-export function CaptureField({ label, text, change, add, close, autoFocus, placeholder }: {
-  label: string; text: string; change: (text: string) => void; add: (title: string) => boolean;
+export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId }: {
+  inputId?: string; label: string; text: string; change: (text: string) => void; add: (title: string) => boolean;
   close?: (escape: boolean) => void; autoFocus?: boolean; placeholder?: string;
 }) {
   const { t } = useTranslation();
@@ -53,7 +53,7 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
       };
     } else close(false);
   }}>
-    <InputBase autoFocus={autoFocus} inputRef={input} value={text} placeholder={placeholder ?? label} inputProps={{ "aria-label": label }}
+    <InputBase autoFocus={autoFocus} inputRef={input} value={text} placeholder={placeholder ?? label} inputProps={{ "aria-label": label, id: inputId }}
       sx={{ ...fieldStyle, flex: 1 }}
       onChange={event => change(event.target.value)} onPaste={event => {
         const pasted = event.clipboardData.getData("text");
@@ -74,27 +74,31 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
   </Box>;
 }
 
-export function PlanCapture({ add, onBusyChange }: { onBusyChange?: (busy: boolean) => void; add: (title: string, target: PlanTarget) => void }) {
+export type CaptureDraft = { text: string; choice?: typeof dateChoices[number]; date: string };
+
+export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, placeholder, draft }: {
+  onBusyChange?: (busy: boolean) => void; add: (title: string, target: PlanTarget) => boolean;
+  id?: string; label?: string; placeholder?: string; draft?: { value: CaptureDraft; change: (value: CaptureDraft) => void };
+}) {
   const { t } = useTranslation();
-  const [text, setText] = useState("");
-  const [choice, setChoice] = useState<typeof dateChoices[number]>();
-  const [date, setDate] = useState("");
+  const [own, setOwn] = useState<CaptureDraft>({ text: "", date: "" });
+  const { value, change } = draft ?? { value: own, change: setOwn };
+  const { text, choice, date } = value;
   const busy = !!text || choice === "pick";
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const picker = useRef<HTMLInputElement>(null);
-  return <Box id="plan-capture" sx={{ mt: 1.5 }}>
-    <CaptureField label={t("plan.capture")} placeholder={t("plan.captureHint")} text={text} change={setText} add={title => {
+  return <Box id={id} sx={{ mt: 1.5 }}>
+    <CaptureField inputId={id + "-input"} label={label ?? t("plan.capture")} placeholder={placeholder ?? t("plan.captureHint")} text={text} change={text => change({ ...value, text })} add={title => {
       if (choice === "pick" && !isYmd(date)) { picker.current?.focus(); return false; }
-      add(title, choice === "pick" ? { date } : choice ?? "NEXT");
-      return true;
+      return add(title, choice === "pick" ? { date } : choice ?? "NEXT");
     }}/>
     <Box role="group" aria-label={t("plan.dates")} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", mt: 1, rowGap: 1, columnGap: 0.5 }}>
-      {dateChoices.map(key => <Button key={key} aria-pressed={choice === key} onClick={() => setChoice(choice === key ? undefined : key)}
+      {dateChoices.map(key => <Button key={key} aria-pressed={choice === key} onClick={() => change({ ...value, choice: choice === key ? undefined : key })}
         variant="outlined" sx={{ minHeight: 44, minWidth: 0, px: 1, py: 0, borderRadius: 6, textTransform: "none", fontSize: "0.85rem",
           color: choice === key ? "primary.main" : "text.primary", borderColor: choice === key ? "primary.main" : "divider",
           bgcolor: theme => choice === key ? alpha(theme.palette.primary.main, 0.08) : theme.palette.background.paper }}>
         {choice === key && <span aria-hidden="true">✓&nbsp;</span>}{t("plan." + key)}</Button>)}
-      {choice === "pick" && <InputBase inputRef={picker} inputProps={{ "aria-label": t("plan.pick") }} type="date" value={date} onChange={e => setDate(e.target.value)}
+      {choice === "pick" && <InputBase inputRef={picker} inputProps={{ "aria-label": t("plan.pick") }} type="date" value={date} onChange={e => change({ ...value, date: e.target.value })}
         sx={fieldStyle}/>}
     </Box>
   </Box>;
