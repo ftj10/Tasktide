@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { useLocation, useNavigationType } from "react-router-dom";
+import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
 import App from "../src/App";
 import { renderWithProviders } from "./test-utils";
@@ -71,6 +71,31 @@ describe("App behavior", () => {
     storageMocks.logoutUser.mockReset();
     storageMocks.addSavedAccount.mockReset();
     await i18n.changeLanguage("en");
+  });
+
+  it("waits for the tour, release announcement and history before asking once", async () => {
+    localStorage.removeItem("release-notes-seen:tom");
+    storageMocks.loadTasks.mockResolvedValue([{ id: "class", title: "Class", type: "RECURRING",
+      beginDate: "2020-01-01", recurrence: { frequency: "WEEKLY" } }]);
+    const view = renderWithProviders(<App />);
+    const title = "Which repeating tasks do you need to tick off?";
+    const skip = await screen.findByRole("button", { name: "Skip" });
+    expect(screen.queryByText(title)).toBeNull();
+    fireEvent.click(skip);
+    const history = (await screen.findAllByRole("button", { name: /view.*history/i }))[0];
+    expect(screen.queryByText(title)).toBeNull();
+    fireEvent.click(history);
+    const close = await screen.findByRole("button", { name: "Close" });
+    expect(screen.queryByText(title)).toBeNull();
+    fireEvent.click(close);
+    const dialog = await screen.findByRole("dialog", { name: title });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(localStorage.getItem("tasktide_routine_review_v1:tom")).toBe("1");
+    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    view.unmount();
+    renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(screen.queryByText(title)).toBeNull();
   });
 
   it("supplies Week with access to the live task collection", async () => {
@@ -268,7 +293,11 @@ describe("App behavior", () => {
     storageMocks.updateReminder.mockImplementation(() => new Promise((_, reject) => {
       conflict = () => reject(new Error("Sync conflict"));
     }));
-    renderWithProviders(<App />, "/reminders");
+    storageMocks.loadTasks.mockResolvedValue([{ id: "class", title: "Class", type: "RECURRING",
+      beginDate: "2020-01-01", recurrence: { frequency: "WEEKLY" } }]);
+    let navigate!: ReturnType<typeof useNavigate>;
+    function History() { navigate = useNavigate(); return null; }
+    renderWithProviders(<><History/><App/></>, "/reminders");
     fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
     fireEvent.doubleClick(screen.getByText("Pack"));
     const text = "带证件\n**Bring ID**";
@@ -295,8 +324,13 @@ describe("App behavior", () => {
       expect(recovery).toHaveValue(text);
       expect(recovery).toHaveAttribute("readonly");
       expect(screen.getByText("Copy failed. Select your text and copy it manually.")).toBeVisible();
+      act(() => navigate("/"));
+      await screen.findByRole("heading", { name: "Plan", hidden: true });
+      expect(screen.queryByText("Which repeating tasks do you need to tick off?")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       await waitFor(() => expect(recovery).not.toBeInTheDocument());
+      expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
+      expect(screen.getByRole("switch", { name: "I need to tick this off: Class" })).toBeEnabled();
     } finally {
       if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
       else Reflect.deleteProperty(navigator, "clipboard");

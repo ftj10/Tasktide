@@ -258,7 +258,7 @@ describe("offline mode behavior", () => {
       id, title: id, date: id === "old" ? "2026-04-03" : day, description: "- [ ] Read", type: "ONCE",
       createdAt: "2026-01-01", updatedAt: "2026-01-01",
     });
-    Object.assign(server.get("series")!, { type: "RECURRING", beginDate: day, recurrence: { frequency: "DAILY" } });
+    Object.assign(server.get("series")!, { trackCompletion: true, type: "RECURRING", beginDate: day, recurrence: { frequency: "DAILY" } });
     let online = true;
     vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
       if (!online) throw new TypeError("offline");
@@ -305,6 +305,70 @@ describe("offline mode behavior", () => {
     await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
     expect(server.get("series")?.occurrenceOverrides).toEqual({});
     expect((await actual.loadTasks()).find(task => task.id === "series")?.occurrenceOverrides).toEqual({});
+  });
+
+  it("waits for a complete list, saves the review offline, and syncs decisions for another browser", async () => {
+    setupBaseAuth();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    let server: Task = { id: "weekly", title: "Lesson", type: "RECURRING", beginDate: "2026-01-01",
+      recurrence: { frequency: "WEEKLY" }, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
+    let online = false;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    let readsFail = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (!online || (readsFail && url.endsWith("/tasks"))) throw new TypeError("offline");
+      if (options?.method === "PUT") server = { ...server, ...JSON.parse(String(options.body)) };
+      return Response.json(url.endsWith("/tasks") ? [server] : []);
+    }));
+    saveCachedTasks([server], false);
+    const partial = renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(screen.queryByRole("switch")).toBeNull();
+    partial.unmount();
+    saveCachedTasks([server]);
+    const complete = renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Review repeating tasks" }));
+    expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "I need to tick this off: Lesson" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    await screen.findByRole("heading", { name: "Plan" });
+    online = true;
+    await act(async () => { fireEvent(window, new Event("online")); });
+    expect(screen.queryByRole("switch")).toBeNull();
+    readsFail = false;
+    server = { ...server, title: "New lesson", occurrenceOverrides: { "2026-04-27": { completedAt: "2026-04-27T12:00:00Z" } } };
+    fireEvent(window, new Event("focus"));
+    await screen.findByRole("switch", { name: /New lesson/ });
+    online = false;
+    fireEvent(window, new Event("offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain("weekly"));
+    expect(loadCachedTasks()[0].trackCompletion).toBe(false);
+    complete.unmount();
+    const reloaded = renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(server.trackCompletion).toBe(false));
+    expect(server.occurrenceOverrides?.["2026-04-27"]?.completedAt).toBe("2026-04-27T12:00:00Z");
+    reloaded.unmount();
+    localStorage.clear();
+    setupBaseAuth();
+    renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    expect(loadCachedTasks()[0].trackCompletion).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens Plan directly with cached undated tasks when all requests fail", async () => {

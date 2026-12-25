@@ -415,6 +415,13 @@ Ensure:
 * no TypeScript errors
 * no broken lint-critical behavior
 
+## No Browser In The Sandbox
+
+When running in a sandbox, never launch Chrome or any other browser, including headless mode, Playwright, or Puppeteer. Chrome crashes at startup there and shows the user a crash window.
+
+* Verify with the automated tests and the production build
+* List anything that needs a browser check in the final report as not checked. Claude runs browser checks outside the sandbox
+
 ---
 
 # Architecture Constraints

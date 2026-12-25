@@ -55,6 +55,7 @@ import {
   rolloverIfNeeded,
   saveCachedTasks,
   isTaskCachePartial,
+  routineReviewKey,
   hasSavedTaskList,
   updateReminder,
   updateTask,
@@ -73,6 +74,7 @@ import {
 import { areTasksEqual } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
 import { PlanPage } from "./pages/PlanPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -195,9 +197,11 @@ export default function App() {
   const remindersRef = useRef<Reminder[]>([]);
   const taskSyncQueue = useRef(Promise.resolve());
   const taskReadVersion = useRef(0);
+  const reconnectCount = useRef(0);
   const hasRefusedChanges = useRef(false);
   const sessionGeneration = useRef(0);
   const loadedGeneration = useRef(-1);
+  const reviewLoadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderSyncQueue = useRef(Promise.resolve());
   const lastNotificationCheckRef = useRef<number | null>(null);
@@ -219,7 +223,23 @@ export default function App() {
   }, [session, showToast]);
   const canUseBackgroundPush = supportsPushNotifications();
   const onboardingSteps = getOnboardingSteps(t);
-  const shouldSuppressReleaseNotes = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
+  const [tourDone, setTourDone] = useState(() => localStorage.getItem(ONBOARDING_STORAGE_KEY) === "done");
+  const finishTour = useCallback(() => setTourDone(true), []);
+  const shouldSuppressReleaseNotes = !tourDone;
+  const [phoneReleaseOpen, setPhoneReleaseOpen] = useState(false);
+  const [desktopReleaseOpen, setDesktopReleaseOpen] = useState(false);
+  const [closedReviews, setClosedReviews] = useState<ReadonlySet<string>>(() => new Set());
+  const reviewKey = routineReviewKey(username);
+  function reviewIsDue() {
+    if (!tourDone || phoneReleaseOpen || desktopReleaseOpen || copyFallback !== undefined ||
+      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
+    if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
+    try { return !localStorage.getItem(reviewKey); } catch { return true; }
+  }
+  function closeReview() {
+    setClosedReviews(previous => new Set(previous).add(reviewKey));
+    try { localStorage.setItem(reviewKey, "1"); } catch { return; }
+  }
 
   useEffect(() => {
     if (currentView) {
@@ -267,13 +287,17 @@ export default function App() {
         const version = taskReadVersion.current;
         const isCurrent = () => generation === sessionGeneration.current && writes === taskSyncQueue.current && version === taskReadVersion.current;
         if (!isCurrent()) continue;
-        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent).catch(error => {
+        const reconnectsAtStart = reconnectCount.current;
+        let fromCache = false;
+        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
           if (generation === sessionGeneration.current && hasSavedTaskList()) loadedGeneration.current = generation;
           throw error;
         }));
-        if (!isCurrent()) continue;
+        if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
         tasksRef.current = serverTasks;
-        if (!isTaskCachePartial()) loadedGeneration.current = generation;
+        const complete = !isTaskCachePartial();
+        if (complete) loadedGeneration.current = generation;
+        reviewLoadedGeneration.current = complete && !fromCache && navigator.onLine !== false ? generation : -1;
         setTasks(serverTasks);
         if (hasRefusedChanges.current) {
           hasRefusedChanges.current = false;
@@ -441,19 +465,31 @@ export default function App() {
       });
     }
 
+    function invalidateReviewRead() {
+      reviewLoadedGeneration.current = -1;
+    }
+
+    function onOnline() {
+      reconnectCount.current++;
+      invalidateReviewRead();
+      syncOfflineTaskChanges();
+    }
+
     function onVisible() {
       if (document.visibilityState === "visible") syncOfflineTaskChanges();
     }
 
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", syncOfflineTaskChanges);
-    window.addEventListener("online", syncOfflineTaskChanges);
+    window.addEventListener("offline", invalidateReviewRead);
+    window.addEventListener("online", onOnline);
     const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload());
 
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", syncOfflineTaskChanges);
-      window.removeEventListener("online", syncOfflineTaskChanges);
+      window.removeEventListener("offline", invalidateReviewRead);
+      window.removeEventListener("online", onOnline);
       stopWatchingAccount();
     };
   }, [isAuthenticated, reloadTasksFromServer]);
@@ -714,7 +750,7 @@ export default function App() {
           </Box>
           {username ? (
             <Suspense fallback={null}>
-              <ReleaseNotesCenter username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+              <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
             </Suspense>
           ) : null}
         </Toolbar>
@@ -828,7 +864,7 @@ export default function App() {
               <Stack spacing={1}>
                 {username ? (
                   <Suspense fallback={null}>
-                    <ReleaseNotesCenter username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+                    <ReleaseNotesCenter onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
                   </Suspense>
                 ) : null}
               </Stack>
@@ -888,11 +924,11 @@ export default function App() {
                     <Route
                       path="/"
                       element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
-                        <PlanPage
+                        <PlanPage reviewIsDue={reviewIsDue} onReviewClose={closeReview}
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
                           setTasks={handleSetTasks}
-                          onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
+                          onTaskDialogVisibilityChange={setTaskDialogOpen}
                           showToast={showToast}
                           reloadTasks={reloadChangedTasks}
                         />
@@ -922,6 +958,8 @@ export default function App() {
                       path="/settings"
                       element={
                         <SettingsPage
+                          setTasks={handleSetTasks}
+                          onTaskDialogVisibilityChange={setTaskDialogOpen}
                           ensureTasksLoaded={ensureTasksLoaded}
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
@@ -1012,7 +1050,7 @@ export default function App() {
           ))}
         </BottomNavigation>
       </Paper>
-      <OnboardingTooltip steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal} />
+      <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal} />
       {[toast, draftNotices[0]].map(notice => {
         if (!notice) return null;
         const { options } = notice;

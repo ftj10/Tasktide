@@ -36,6 +36,9 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
+import dayjs from "dayjs";
+import { isRecurringTask, listReviewTasks } from "../app/tasks";
 import type { Task } from "../types";
 import {
   type SavedAccount,
@@ -60,6 +63,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 type SettingsPageProps = {
   tasks: Task[];
+  setTasks: (tasks: Task[]) => void;
+  onTaskDialogVisibilityChange?: (open: boolean) => void;
   getTasks: () => Task[];
   ensureTasksLoaded: () => Promise<boolean>;
   onImportSuccess: () => void;
@@ -76,6 +81,8 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 export function SettingsPage({
   tasks,
   getTasks,
+  setTasks,
+  onTaskDialogVisibilityChange,
   ensureTasksLoaded,
   onImportSuccess,
   showToast,
@@ -86,6 +93,12 @@ export function SettingsPage({
   onAvatarChange,
 }: SettingsPageProps) {
   const { t, i18n } = useTranslation();
+  const [review, setReview] = useState<Task[]>();
+  const hasRepeats = tasks.some(isRecurringTask);
+  useEffect(() => {
+    onTaskDialogVisibilityChange?.(!!review);
+    return () => onTaskDialogVisibilityChange?.(false);
+  }, [review, onTaskDialogVisibilityChange]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [installFallback, setInstallFallback] = useState<string | null>(null);
@@ -421,6 +434,8 @@ export function SettingsPage({
 
   return (
     <Box sx={{ px: { xs: 2, md: 0 }, pb: 3 }}>
+      {review && <RoutineReviewDialog tasks={review} mode="all" getTasks={getTasks} setTasks={setTasks} showToast={showToast}
+        onExited={() => setReview(undefined)}/>}
       <Stack spacing={2.5}>
         <Typography variant="h4" fontWeight={800}>
           {t("settings.title")}
@@ -594,6 +609,16 @@ export function SettingsPage({
                 </Button>
               </Stack>
             </Box>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1} alignItems="flex-start">
+              <Typography variant="h6">{t("routineReview.card")}</Typography>
+              <Typography>{t(hasRepeats ? "routineReview.description" : "routineReview.empty")}</Typography>
+              <Button variant="outlined" disabled={!hasRepeats} onClick={() => setReview(listReviewTasks(getTasks(), dayjs().format("YYYY-MM-DD"), "all"))}>{t("routineReview.review")}</Button>
+            </Stack>
           </CardContent>
         </Card>
 

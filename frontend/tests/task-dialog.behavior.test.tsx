@@ -127,6 +127,18 @@ describe("TaskDialog behavior", () => {
     expect(document.querySelectorAll(".MuiDialog-paperFullScreen")).toHaveLength(2);
   });
 
+  it.each([
+    ["DAILY", "每 2 天"], ["WEEKLY", "每 2 周"], ["MONTHLY", "每 2 个月"], ["YEARLY", "每 2 年"],
+  ] as const)("shows the selected Chinese interval for %s", async (frequency, interval) => {
+    await i18n.changeLanguage("zh");
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()}
+      task={{ id: "test", title: "Test", type: "RECURRING", beginDate: "2026-04-20", createdAt: "", updatedAt: "",
+        recurrence: { frequency, interval: 2 } }}/>);
+    fireEvent.click(screen.getByRole("button", { name: /编辑/ }));
+    expect(screen.getByText(interval, { selector: '[role="combobox"]' })).toBeVisible();
+    await i18n.changeLanguage("en");
+  });
+
   it("keeps the repeat selector label fully visible in the repeat dialog", async () => {
     const user = userEvent.setup();
 
