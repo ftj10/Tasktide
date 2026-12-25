@@ -2,11 +2,12 @@
 // OUTPUT: A responsive recurring edit scope dialog
 // EFFECT: Reports the selected scope or cancellation
 import {
-  Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  Button, Checkbox, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, Stack, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { TaskSaveScope } from "../app/tasks";
+import { QuestionDialog } from "./QuestionDialog";
 
 export function RecurringScopeDialog({ open, onChoose, onCancel, occurrenceDateYmd }: {
   open: boolean;
@@ -19,7 +20,7 @@ export function RecurringScopeDialog({ open, onChoose, onCancel, occurrenceDateY
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   return (
-    <Dialog open={open} onClose={onCancel} fullScreen={isMobile} fullWidth maxWidth="sm">
+    <QuestionDialog open={open} onClose={onCancel} fullScreen={isMobile} fullWidth maxWidth="sm">
       <DialogTitle>{t("dialog.editSeriesTitle")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -38,6 +39,6 @@ export function RecurringScopeDialog({ open, onChoose, onCancel, occurrenceDateY
         <Button fullWidth={isMobile} onClick={() => onChoose("single")}>{t("dialog.thisDayOnly")}</Button>
         <Button fullWidth={isMobile} variant="contained" onClick={() => onChoose("series")}>{t("dialog.entireSeries")}</Button>
       </DialogActions>
-    </Dialog>
+    </QuestionDialog>
   );
 }

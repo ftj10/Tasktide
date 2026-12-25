@@ -1,13 +1,14 @@
 // INPUT: task dialog and invalid time input
 // OUTPUT: behavior coverage for task validation
 // EFFECT: Verifies the task editor blocks invalid timed-task saves
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { TaskDialog } from "../src/components/TaskDialog";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 describe("TaskDialog behavior", () => {
@@ -176,6 +177,7 @@ describe("TaskDialog behavior", () => {
     await user.clear(screen.getByLabelText("Task name"));
     await user.type(screen.getByLabelText("Task name"), "Updated weekly review");
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -213,6 +215,7 @@ describe("TaskDialog behavior", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -489,4 +492,69 @@ it.each([undefined, false])("keeps the setting %s of a finished task whose repea
   expect(screen.queryByLabelText("I need to tick this off")).not.toBeInTheDocument();
   expect(onSave.mock.calls[0][0]).toMatchObject({ type: "ONCE", completedAt: date });
   expect(onSave.mock.calls[0][0].trackCompletion).toBe(original);
+});
+
+const dialogDay = "2026-04-20";
+const onceTask = { id: "a", title: "Report", type: "ONCE" as const, date: dialogDay, beginDate: dialogDay, createdAt: dialogDay, updatedAt: dialogDay };
+const dailyTask = { ...onceTask, type: "RECURRING" as const, date: undefined, recurrence: { frequency: "DAILY" as const } };
+
+it.each([
+  ["Add for a new task", undefined, ["Add"], "save"],
+  ["Save for a one-time task", onceTask, ["Save"], "save"],
+  ["Entire series after Save", dailyTask, ["Save", "Entire series"], "save"],
+  ["This day only after Save", dailyTask, ["Save", "This day only"], "save"],
+  ["Delete for a one-time task", onceTask, ["Delete"], "remove"],
+  ["Entire series after Delete", dailyTask, ["Delete", "Entire series"], "remove"],
+  ["This day only after Delete", dailyTask, ["Delete", "This day only"], "remove"],
+])("acts once on a double click on %s, also after opening again", async (_name, task, buttons, action) => {
+  const save = vi.fn(), remove = vi.fn();
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return <>
+      <button onClick={() => setOpen(true)}>Open again</button>
+      <TaskDialog open={open} mode={task ? "edit" : "create"} task={task} defaultDateYmd={dialogDay} occurrenceDateYmd={dialogDay}
+        onClose={() => setOpen(false)} onSave={save} onDelete={remove} />
+    </>;
+  }
+  renderWithProviders(<Harness />);
+  const called = action === "save" ? save : remove;
+  const run = () => {
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Report" } });
+    for (const name of buttons.slice(0, -1)) fireEvent.click(screen.getByRole("button", { name }));
+    const last = screen.getByRole("button", { name: buttons[buttons.length - 1] });
+    fireEvent.click(last);
+    fireEvent.click(last);
+  };
+  run();
+  expect(called).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByText("Open again"));
+  run();
+  expect(called).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls.length + remove.mock.calls.length).toBe(2);
+  expect(called.mock.calls.map(call => call[1])).toEqual(Array(2).fill(buttons[buttons.length - 1] === "This day only" ? "single" : "series"));
+});
+
+it.each([["Save", 1280], ["Delete", 1280], ["Save", 390], ["Delete", 390]])("keeps the question open when the double click on %s reaches it at %i px", (name, width) => {
+  setScreenWidth(width);
+  const now = vi.spyOn(performance, "now").mockReturnValue(20_000);
+  const save = vi.fn(), remove = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" task={dailyTask} defaultDateYmd={dialogDay} occurrenceDateYmd={dialogDay}
+    onClose={vi.fn()} onSave={save} onDelete={remove} />);
+  fireEvent.click(screen.getByRole("button", { name }));
+  const question = screen.getByRole("dialog", { name: name === "Save" ? "Update repeating task" : "Delete repeating task" });
+  const backdrop = question.closest(".MuiDialog-container")!;
+  const press = () => {
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop, { detail: 1 });
+  };
+  now.mockReturnValue(20_499);
+  for (const choice of ["Entire series", "This day only", "Cancel"]) fireEvent.click(within(question).getByRole("button", { name: choice }), { detail: 2 });
+  press();
+  expect(save.mock.calls.length + remove.mock.calls.length).toBe(0);
+  expect(question).toBeVisible();
+  now.mockReturnValue(20_500);
+  fireEvent.click(within(question).getByRole("button", { name: "Entire series" }), { detail: 1 });
+  expect((name === "Save" ? save : remove).mock.lastCall?.[1]).toBe("series");
+  now.mockRestore();
 });

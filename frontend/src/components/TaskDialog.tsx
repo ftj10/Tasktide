@@ -27,6 +27,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
@@ -230,6 +231,7 @@ export function TaskDialog(props: {
   // OUTPUT: saved task plus persisted map-provider preference
   // EFFECT: Completes the task editor flow and opens recurring scope selection when needed
   function save() {
+    if (!props.open) return;
     localStorage.setItem("defaultMapProvider", mapProvider);
     if (isRecurringEdit) {
       setScopeDialogOpen(true);
@@ -240,6 +242,7 @@ export function TaskDialog(props: {
   }
 
   function saveWithScope(scope: TaskSaveScope) {
+    if (!props.open) return;
     const task = buildTask();
     const settingChanged = trackingTouched && trackCompletion !== base.trackCompletion;
     props.onSave(scope === "single" && !settingChanged ? { ...task, trackCompletion: undefined } : task, scope);
@@ -248,7 +251,7 @@ export function TaskDialog(props: {
   }
 
   function remove() {
-    if (!props.onDelete) return;
+    if (!props.open || !props.onDelete) return;
     if (isRecurringEdit) {
       setDeleteScopeDialogOpen(true);
       return;
@@ -258,6 +261,7 @@ export function TaskDialog(props: {
   }
 
   function removeWithScope(scope: TaskSaveScope) {
+    if (!props.open) return;
     props.onDelete?.(base.id, scope);
     setDeleteScopeDialogOpen(false);
     props.onClose();
@@ -614,7 +618,7 @@ export function TaskDialog(props: {
         occurrenceDateYmd={props.occurrenceDateYmd}
       />
 
-      <Dialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
+      <QuestionDialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
         <DialogTitle>{t("dialog.deleteSeriesTitle")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -633,7 +637,7 @@ export function TaskDialog(props: {
           <Button fullWidth={isMobile} color="error" onClick={() => removeWithScope("single")}>{t("dialog.thisDayOnly")}</Button>
           <Button fullWidth={isMobile} color="error" variant="contained" onClick={() => removeWithScope("series")}>{t("dialog.entireSeries")}</Button>
         </DialogActions>
-      </Dialog>
+      </QuestionDialog>
     </>
   );
 }

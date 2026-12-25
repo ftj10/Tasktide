@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { PlanPage } from "../src/pages/PlanPage";
 import i18n from "../src/i18n";
 import * as storage from "../src/app/storage";
 import { setScreenWidth } from "./setup";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import type { ShowToast } from "../src/app/toast";
 
 const date = "2026-05-04";
@@ -80,7 +80,7 @@ it("regroups on focus after midnight", () => {
   expect(screen.getByText("Coming")).toBeVisible();
 });
 
-it("edits an undated direction and offers achievement with Undo", () => {
+it("edits an undated direction and offers achievement with Undo", async () => {
   const view = mount([task("Learn", { date: null, horizon: "DIRECTION" })]);
   fireEvent.click(screen.getByRole("button", { name: "Long-Term Direction (1)" }));
   expect(screen.queryByRole("checkbox")).toBeNull();
@@ -91,7 +91,7 @@ it("edits an undated direction and offers achievement with Undo", () => {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
   expect(view.visibility).toHaveBeenLastCalledWith(false);
   expect(view.current()[0]).toMatchObject({ date: null, horizon: "DIRECTION" });
-  fireEvent.click(screen.getByRole("button", { name: "Mark as achieved" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mark as achieved" }));
   act(() => { void view.toast.mock.calls.at(-1)?.[2]?.onAction(); });
   expect(screen.getByText("Learn")).toBeVisible();
 });
@@ -208,7 +208,7 @@ it.each([["en","Details for Read","Edit","Cancel","Save"],["zh","Read的详情",
   const view = mount([task("Read")]);
   fireEvent.click(screen.getByRole("button", { name: details }));
   for (const action of [cancel, save]) {
-    fireEvent.click(screen.getByRole("button", { name: edit }));
+    fireEvent.click(await screen.findByRole("button", { name: edit }));
     expect(view.visibility).toHaveBeenLastCalledWith(true);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: action }));
     expect(view.visibility).toHaveBeenLastCalledWith(false);
@@ -369,6 +369,7 @@ it.each(["single", "series"])("saves the typed note before Edit opens on a %s ro
   await user.click(button);
   if (recurring) {
     expect(screen.queryByLabelText("Task name")).toBeNull();
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "Entire series" }));
   } else expect(screen.getByLabelText("Description (Optional)")).toHaveValue("New");
   expect(view.current()[0].description).toBe("New");
@@ -397,6 +398,7 @@ it.each(["B", "Class"])("asks which days a typed note is for before ticking %s",
   fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "New" } });
   await user.click(screen.getByRole("checkbox", { name }));
   expect(view.current().map(item => [item.completedAt, item.occurrenceOverrides?.[date]?.completedAt])).toEqual([[undefined, undefined], [undefined, undefined]]);
+  await readQuestion();
   await user.click(screen.getByRole("button", { name: "Entire series" }));
   expect(view.current()[0].description).toBe("New");
 });
@@ -583,6 +585,7 @@ it("saves an occurrence note before skipping and restores it on Undo", async () 
   await user.dblClick(screen.getByText("Old"));
   fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Keep" } });
   await user.click(screen.getByRole("button", { name: "Skip this one" }));
+  await readQuestion();
   await user.click(screen.getByRole("button", { name: "This day only" }));
   fireEvent.click(await screen.findByRole("button", { name: "Skip this one" }));
   act(() => { void view.toast.mock.calls.at(-1)?.[2]?.onAction(); });
@@ -1006,4 +1009,91 @@ it("removes a checklist line of a missed row from that row's own day", async () 
   clickButton("This day only");
   expect(view.current()[0].occurrenceOverrides).toEqual({ "2026-05-01": { description: "" } });
   expect(view.toast.mock.lastCall?.[0]).toBe("Item removed");
+});
+
+const weeklyGym = () => task("Gym", { date: null, type: "RECURRING", beginDate: date, recurrence: { frequency: "WEEKLY", weekdays: [1] } });
+
+it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
+  const once = task("Gym", { completedAt: date });
+  const view = mount([weeklyGym()]);
+  clickButton("Details for Gym");
+  clickButton("Edit");
+  if (step !== "confirm") view.storeWithoutRender([once]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  clickButton(step === "save" ? "Save" : "Delete");
+  clickButton("This day only");
+  if (step === "confirm") {
+    view.storeWithoutRender([once]);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  }
+  expect(view.current()).toEqual([once]);
+  expect(view.toast).toHaveBeenCalledTimes(1);
+  expect(view.toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+});
+
+it("deletes one day of a series that still repeats", () => {
+  const view = mount([weeklyGym()]);
+  clickButton("Details for Gym");
+  clickButton("Edit");
+  clickButton("Delete");
+  clickButton("This day only");
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  expect(view.current()).toHaveLength(1);
+  expect(view.current()[0].occurrenceOverrides?.[date]).toMatchObject({ deleted: true });
+});
+
+it.each(["save", "delete", "confirm"])("reports a series that was deleted on another device while its editor was open, at %s", step => {
+  const view = mount([weeklyGym()]);
+  clickButton("Details for Gym");
+  clickButton("Edit");
+  if (step !== "confirm") view.storeWithoutRender([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  clickButton(step === "save" ? "Save" : "Delete");
+  clickButton("This day only");
+  view.storeWithoutRender([]);
+  if (step !== "save") fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  expect(view.current()).toEqual([]);
+  expect(view.toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+});
+
+it("deletes a one-time task from its editor", () => {
+  const view = mount([task("Report"), task("Keep")]);
+  clickButton("Details for Report");
+  clickButton("Edit");
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  expect(view.current().map(item => item.id)).toEqual(["Keep"]);
+});
+
+it("keeps the closing editor on top for the second click of a double click on Save", async () => {
+  const view = mount([task("Report")]);
+  clickButton("Details for Report");
+  for (const title of ["First", "Second"]) {
+    clickButton("Edit");
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
+    expect(save).toBeInTheDocument();
+    expect(view.visibility).toHaveBeenLastCalledWith(false);
+    const saved = view.current();
+    fireEvent.click(save);
+    expect(view.current()).toBe(saved);
+    expect(saved.map(item => item.title)).toEqual([title]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+  expect(view.toast).toHaveBeenCalledTimes(2);
+});
+
+it("shows each task's own values when another one is edited right after", async () => {
+  const view = mount([task("First", { location: "Room 1" }), task("Second")]);
+  for (const [name, location] of [["First", "Room 1"], ["Second", ""]]) {
+    fireEvent.click(await screen.findByRole("button", { name: "Details for " + name }));
+    clickButton("Edit");
+    expect(screen.getByLabelText("Task name")).toHaveValue(name);
+    expect(screen.getByLabelText(/Location/)).toHaveValue(location);
+    clickButton("Save");
+  }
+  expect(view.current().map(item => [item.title, item.location])).toEqual([["First", "Room 1"], ["Second", ""]]);
 });

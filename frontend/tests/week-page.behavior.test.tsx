@@ -13,7 +13,7 @@ import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
 import { weekdayISO, weekStartMonday } from "../src/app/date";
 import type { Task } from "../src/types";
 import { WeekPage } from "../src/pages/WeekPage";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
@@ -163,6 +163,7 @@ describe("WeekPage behavior", () => {
     expect(setTasks).not.toHaveBeenCalled();
 
     const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
+    await readQuestion();
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(setTasks).toHaveBeenCalledWith([]);
@@ -191,9 +192,11 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Weekly review" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
+    await readQuestion();
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
@@ -608,4 +611,18 @@ it.each(["save", "delete", "confirm"])("changes nothing for this day only once t
   }
   expect(save).not.toHaveBeenCalled();
   expect(toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
+});
+
+it("keeps one series after a double click on Entire series", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  let live: Task[] = [{ id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date }];
+  renderWithProviders(<WeekPage tasks={live} getTasks={() => live} setTasks={next => { live = next; }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Series" }));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const series = screen.getByRole("button", { name: "Entire series" });
+  fireEvent.click(series);
+  fireEvent.click(series);
+  expect(live.map(task => task.title)).toEqual(["Edited"]);
 });

@@ -1,7 +1,7 @@
 // INPUT: reminder dialog mode and optional existing reminder
 // OUTPUT: behavior coverage for reminder creation and editing
 // EFFECT: Verifies reminder saves validate titles and preserve existing record metadata
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -86,4 +86,20 @@ describe("ReminderDialog behavior", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("saves once on a double click on Save, also after opening again", async () => {
+  await i18n.changeLanguage("en");
+  const save = vi.fn();
+  const dialog = (open: boolean) => <ReminderDialog open={open} mode="create" onClose={vi.fn()} onSave={save} />;
+  const view = renderWithProviders(dialog(true));
+  save.mockImplementation(() => view.rerender(dialog(false)));
+  for (const times of [1, 2]) {
+    view.rerender(dialog(true));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Call home" } });
+    const button = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledTimes(times);
+  }
 });

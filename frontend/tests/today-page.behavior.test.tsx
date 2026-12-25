@@ -14,7 +14,7 @@ import i18n from "../src/i18n";
 import type { Task } from "../src/types";
 import { buildPlan } from "../src/app/plan";
 import { TodayPage } from "../src/pages/TodayPage";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
 
@@ -361,6 +361,7 @@ it("restores editor focus when a click-away scope prompt is canceled", async () 
   const field = screen.getByRole("textbox");
   await user.type(field, " draft");
   await user.tab();
+  await readQuestion();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(field).toHaveFocus();
   expect(save).not.toHaveBeenCalled();
@@ -854,4 +855,15 @@ it.each(["finished", "scheduled"])("ignores a stale tick after the live task bec
   day.behind([{ ...task, completedAt: state === "finished" ? "earlier" : null, trackCompletion: state !== "scheduled" }]);
   fireEvent.click(box("Task a"));
   expect(day.store.saves).toBe(0);
+});
+
+it("keeps one series after a double click on Entire series", () => {
+  const day = renderDay([noteSeries]);
+  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const series = screen.getByRole("button", { name: "Entire series" });
+  fireEvent.click(series);
+  fireEvent.click(series);
+  expect(day.store.tasks.map(task => task.title)).toEqual(["Edited"]);
 });

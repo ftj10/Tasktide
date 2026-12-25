@@ -1,5 +1,16 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Double clicks in the editors and "This day only" on Plan
+Update Date: 2026-12-24
+
+- `TaskDialog.tsx` stays on screen while it fades out, so the second click of a double click on Save, Add, Delete or a scope button ran again after the page had forgotten which task was edited, and the page saved a second copy. `save`, `saveWithScope`, `remove` and `removeWithScope` now do nothing once `open` is false.
+- `ReminderDialog.tsx` had the same problem and saved a second reminder; `handleSave` has the same guard.
+- `QuestionDialog.tsx` is a new wrapper around the MUI dialog that ignores pointer clicks, also on the backdrop, for 500 ms after it opens. The delete confirmation and both "This day only / Entire series" questions use it. At phone width their buttons lie exactly on those of the window before, so the second click of a double click on Save changed the whole series, and one on "Entire series" confirmed a deletion, without the question being read. On a desktop the second click hit the backdrop and closed the question. Keyboard activation (`event.detail` 0) is accepted at once. Tests that click such a window like a mouse call `readQuestion` first.
+- `PlanPage.tsx` keeps the editor mounted while it fades out, as Week and Day do. Before, it vanished at once and the second tap on Save hit the phone navigation, which opened Reminders.
+- `SyllabusImportDialog.tsx` keeps its item editor mounted during the fade for the same reason: at phone width the second tap on Save hit "Add N to Planner" and imported the whole list.
+- Known limits: a second click later than the fade of a closing editor (about 195 ms) still reaches the page below. The question "Delete N old unfinished items?" and the repeat window are plain dialogs, so a double click opens and closes them.
+- `PlanPage.tsx`: when a series became a one-time task on another device while its editor was open, "This day only" turned it back into a series without its tick, or deleted it. Saving, deleting and confirming now look at the live task first, change nothing and show the changed-elsewhere message, as Week and Day do.
+
 ## Unreleased (planned for 2.16.0): Past tasks in Day, Week and Month
 Update Date: 2026-12-24
 
