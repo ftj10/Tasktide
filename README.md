@@ -27,11 +27,12 @@ Deployed Web: TaskTide
 - Project, web-app, install, notification, storage, and backup identifiers now use the TaskTide name.
 - Login and registration screens support an `EN` / `中文` switch before authentication.
 - Plan, the home page, for everything from today's errands to long-term goals. Its three sections are Up Next, On the Horizon (7 to 90 days away) and Long-Term Direction. A task needs only a title. Tasks can be ticked with a 5-second Undo, moved to another day or section, and added from the top of the page or inside a section. Tasks more than 30 days overdue are listed under Old unfinished.
+- One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
 - Calendar with Day, Week, and Month views for one-time and recurring tasks, with a flatter visual system, larger touch targets, and safer mobile spacing.
 - Plan and Day are part of the first download, so both open offline. Week, Month, Help Center, Reminders, and Updates are loaded only when needed so the first app screen downloads less JavaScript.
 - If a page has not loaded on the current device before and the browser is offline, the app shows a clear offline message instead of a blank screen.
 - The reschedule shortcuts in Day follow the selected day in the header, so moving a one-time task to `Today` or `Tomorrow` works correctly even while you are browsing future dates.
-- Day and Settings can import `.ics` calendar files into planner tasks, including multi-day all-day events, timed events, and supported daily, weekly, monthly, and yearly repeats.
+- Day and Settings can import `.ics` calendar files into planner tasks, including multi-day all-day events, timed events, and supported daily, weekly, monthly, and yearly repeats. Calendar and syllabus imports can put all their one-time tasks under one bigger task, existing or new.
 - Settings can export tasks as a `.ics` calendar file compatible with Apple Calendar, Google Calendar, Outlook, and any standard calendar app. Export options include all tasks, incomplete tasks only, or tasks within a specified date range. The file is generated entirely in the browser with no backend request.
 - New repeating tasks and imported classes appear on the calendar without a checkbox. Plan summarizes today's scheduled tasks in one line. Use **Tasks I need to tick** in Settings to choose which repeats need a checkbox. Plan shows at most one open row per repeating task, including its latest missed day within 30 days.
 - Past calendar dates outline recent missed tasks in red. Finished tasks are gray with a check, and past appointments are gray without one.

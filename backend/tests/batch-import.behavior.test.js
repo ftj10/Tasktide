@@ -77,10 +77,10 @@ test('behavior: tasks/batch - missing tasks field returns 400', async () => {
   assert.equal(result.statusCode, 400);
 });
 
-test('behavior: tasks/batch - batch exceeding 200 tasks returns 400', async () => {
+test('behavior: tasks/batch - batch exceeding 201 tasks returns 400', async () => {
   stubAuth();
 
-  const oversizedBatch = Array.from({ length: 201 }, (_, i) => ({ ...SAMPLE_TASK, id: `task-${i}` }));
+  const oversizedBatch = Array.from({ length: 202 }, (_, i) => ({ ...SAMPLE_TASK, id: `task-${i}` }));
   const result = await invokeApp(app, '/tasks/batch', {
     method: 'POST',
     body: { tasks: oversizedBatch },
@@ -88,7 +88,7 @@ test('behavior: tasks/batch - batch exceeding 200 tasks returns 400', async () =
   });
 
   assert.equal(result.statusCode, 400);
-  assert.ok(result.json.error.includes('200'));
+  assert.ok(result.json.error.includes('201'));
 });
 
 test('behavior: tasks/batch - valid tasks returns 201 with created count', async () => {
@@ -104,6 +104,30 @@ test('behavior: tasks/batch - valid tasks returns 201 with created count', async
 
   assert.equal(result.statusCode, 201);
   assert.deepEqual(result.json, { created: 2 });
+});
+
+test('behavior: tasks/batch accepts 200 assignments with their new parent', async () => {
+  stubAuth();
+  Task.deleteMany = async () => ({ deletedCount: 0 });
+  Task.updateOne = async () => ({ upsertedCount: 1, modifiedCount: 0 });
+  const parent = { ...SAMPLE_TASK, id: 'course', date: null, horizon: 'HORIZON' };
+  const assignments = Array.from({ length: 200 }, (_, i) => ({
+    ...SAMPLE_TASK, id: String(i).padStart(50, '0'), title: `Assignment ${i} [CPSC 340 101 2026W2]`,
+    parentId: parent.id, endDate: SAMPLE_TASK.date, horizon: null, trackCompletion: true,
+    location: '', description: '', startTime: '', endTime: '', mapProvider: 'google',
+    recurrence: { frequency: 'NONE', interval: 1, until: null }, occurrenceOverrides: {},
+  }));
+  const body = { tasks: [parent, ...assignments] };
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) > 100 * 1024);
+  assert.equal((await invokeApp(app, '/tasks', { method: 'POST', body })).statusCode, 413);
+  const result = await invokeApp(app, '/tasks/batch', {
+    method: 'POST', body, headers: { Authorization: 'Bearer valid-token' },
+  });
+  assert.equal(result.statusCode, 201);
+  assert.equal(result.json.created, 201);
+  assert.equal((await invokeApp(app, '/tasks/batch', { method: 'POST', body })).statusCode, 401);
+  const oversized = { tasks: [{ ...parent, description: 'a'.repeat(1024 * 1024) }] };
+  assert.equal((await invokeApp(app, '/tasks/batch', { method: 'POST', body: oversized })).statusCode, 413);
 });
 
 test('behavior: tasks/batch - syllabusImportBatchId is forwarded to each task payload', async () => {

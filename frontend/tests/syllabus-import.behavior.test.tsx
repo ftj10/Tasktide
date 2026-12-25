@@ -1,7 +1,10 @@
+import type { Task } from "../src/types";
 // INPUT: SyllabusImportDialog rendered in test providers
 // OUTPUT: behavior coverage for the full wizard — upload → method select → manual/auto paths → review
 // EFFECT: mocks fetch and extract to simulate API responses; mocks clipboard API
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { newOneTimeTask } from "../src/app/tasks";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,15 +18,23 @@ vi.mock("../src/app/syllabusExtraction", () => ({
 
 const noop = () => {};
 
-function renderSyllabusImportDialog() {
+function renderSyllabusImportDialog(tasks: Task[] = []) {
   return renderWithProviders(
     <SyllabusImportDialog
+      getTasks={() => tasks}
       open
       onClose={noop}
       onImportSuccess={noop}
       showToast={noop}
     />
   );
+}
+
+function Wizard() {
+  const [open, setOpen] = useState(true);
+  return <><button onClick={() => setOpen(true)}>Open syllabus</button>
+    <SyllabusImportDialog getTasks={() => []} open={open} onClose={() => setOpen(false)}
+      onImportSuccess={noop} showToast={noop} /></>;
 }
 
 async function goToConsent(user: ReturnType<typeof userEvent.setup>) {
@@ -50,6 +61,7 @@ describe("SyllabusImportDialog behavior", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     localStorage.clear();
+    localStorage.setItem("tasktide_username", "student");
   });
 
   afterEach(() => {
@@ -170,6 +182,129 @@ describe("SyllabusImportDialog behavior", () => {
         }),
       })
     );
+  });
+
+  it("retries the same syllabus batch and explicitly clears links when the answer changes to No", async () => {
+    const user = userEvent.setup();
+    const answers = [{ questions: [] }, [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]];
+    const batches: Task[][] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (url !== "/api/tasks/batch") return Response.json(answers.shift());
+      batches.push(JSON.parse(String(init?.body)).tasks);
+      return Response.json({}, { status: batches.length < 3 ? 500 : 201 });
+    });
+    renderSyllabusImportDialog();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
+    await analyzeWithConsent(user);
+    const draft = localStorage.getItem("syllabus_wizard_draft");
+    expect(draft).toBeTruthy();
+    await user.click(await screen.findByRole("radio", { name: "A new one" }));
+    const add = screen.getByRole("button", { name: "Add 1 to Planner" });
+    expect(add).toBeDisabled();
+    await user.type(screen.getByLabelText("Name of the new item"), "Course");
+    expect(localStorage.getItem("syllabus_wizard_draft")).toBe(draft);
+    await user.click(add);
+    await screen.findByRole("alert");
+    await user.click(add);
+    expect(batches[1]).toEqual(batches[0]);
+    const [parent, exam] = batches[0];
+    expect(parent).toMatchObject({ title: "Course", syllabusImportBatchId: expect.any(String) });
+    expect(exam).toMatchObject({ parentId: parent.id, syllabusImportBatchId: parent.syllabusImportBatchId });
+    await user.click(screen.getByRole("radio", { name: "No" }));
+    await user.click(add);
+    expect(batches[2]).toEqual([{ ...exam, parentId: null }]);
+  });
+
+  it("keeps the parent and batch when a failed review is generated again", async () => {
+    const user = userEvent.setup();
+    const batches: Task[][] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (url === "/api/tasks/batch") {
+        batches.push(JSON.parse(String(init?.body)).tasks);
+        return Response.json({}, { status: batches.length === 1 ? 500 : 201 });
+      }
+      return Response.json(url === "/api/syllabus/generate-drafts"
+        ? [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]
+        : { questions: [] });
+    });
+    renderSyllabusImportDialog();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
+    await analyzeWithConsent(user);
+    await user.click(await screen.findByRole("radio", { name: "A new one" }));
+    await user.type(screen.getByLabelText("Name of the new item"), "Course");
+    await user.click(screen.getByRole("button", { name: "Add 1 to Planner" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: /send to claude/i }));
+    expect(await screen.findByRole("radio", { name: "A new one" })).toBeChecked();
+    expect(screen.getByLabelText("Name of the new item")).toHaveValue("Course");
+    await user.click(screen.getByRole("button", { name: "Add 1 to Planner" }));
+    expect(batches[1][0]).toEqual(batches[0][0]);
+    expect(batches[1][1]).toMatchObject({ syllabusImportBatchId: batches[0][1].syllabusImportBatchId, parentId: batches[0][0].id });
+  });
+
+  it.each([
+    ["ambiguity", "questions"], ["ambiguity", "empty"], ["ambiguity", "failure"],
+    ["consent drafts", "success"], ["consent drafts", "failure"],
+    ["clarified drafts", "success"], ["clarified drafts", "failure"],
+  ])("ignores the late %s %s after closing a regenerated review", async (stage, outcome) => {
+    const user = userEvent.setup();
+    const draft = { title: "Old exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" };
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ questions: [] }))
+      .mockResolvedValueOnce(Response.json([draft]));
+    renderWithProviders(<Wizard />);
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "Old syllabus");
+    await analyzeWithConsent(user);
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    if (stage !== "ambiguity") {
+      fetch.mockResolvedValueOnce(Response.json({ questions: stage === "clarified drafts" ? ["Which day?"] : [] }));
+    }
+    let finish!: (value: Response) => void;
+    let fail!: () => void;
+    fetch.mockImplementationOnce(() => new Promise<Response>((resolve, reject) => {
+      finish = resolve;
+      fail = () => reject(new Error("Failed analysis"));
+    }));
+    await user.click(screen.getByRole("button", { name: /send to claude/i }));
+    if (stage === "clarified drafts") await user.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(screen.getByRole("button", { name: "Analyzing…" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await user.click(await screen.findByRole("button", { name: "Open syllabus" }));
+    const requests = fetch.mock.calls.length;
+    fetch.mockResolvedValue(Response.json([]));
+    await act(async () => {
+      if (outcome === "failure") fail();
+      else finish(Response.json(stage === "ambiguity" ? { questions: outcome === "questions" ? ["Old question"] : [] } : [draft]));
+    });
+    expect(fetch).toHaveBeenCalledTimes(requests);
+    expect(screen.getByLabelText(/paste syllabus text/i)).toHaveValue("");
+    expect(localStorage.getItem("syllabus_wizard_draft")).toBeNull();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "New syllabus");
+    await goToConsent(user);
+    expect(screen.queryByText(i18n.t("syllabus.analyzeError"))).toBeNull();
+  });
+
+  it("keeps the next analysis loading when the previous analysis ends first", async () => {
+    const user = userEvent.setup();
+    let finishOld!: (value: Response) => void;
+    let finishNew!: (value: Response) => void;
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }))
+      .mockResolvedValueOnce(Response.json([]));
+    renderWithProviders(<Wizard />);
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "Old syllabus");
+    await analyzeWithConsent(user);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await user.click(await screen.findByRole("button", { name: "Open syllabus" }));
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "New syllabus");
+    await analyzeWithConsent(user);
+    await act(async () => finishOld(Response.json({ questions: [] })));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Analyzing…" })).toBeDisabled();
+    await act(async () => finishNew(Response.json({ questions: [] })));
+    expect(await screen.findByRole("heading", { name: /tasks found/i })).toBeVisible();
   });
 
   it("keeps a lecture off the to-tick list when its draft is edited for this day only", async () => {
@@ -574,6 +709,45 @@ describe("SyllabusImportDialog behavior", () => {
         ).toBeInTheDocument()
       );
       expect(screen.getByText(/1 task/i)).toBeInTheDocument();
+    });
+
+    it.each(["A new one", "An existing one"])("keeps the batch, parent and %s answer after importing pasted JSON again", async answer => {
+      const user = userEvent.setup();
+      const course = newOneTimeTask(null, "Existing course");
+      const batches: Task[][] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+        batches.push(JSON.parse(String(init?.body)).tasks);
+        return Response.json({}, { status: batches.length === 1 ? 500 : 201 });
+      });
+      renderSyllabusImportDialog([{ ...course, horizon: "HORIZON" }]);
+      await goToManualPaste(user);
+      const draft = { title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" };
+      fireEvent.change(screen.getByLabelText(/paste the json array/i), { target: { value: JSON.stringify([draft]) } });
+      const click = (name: string | RegExp) => user.click(screen.getByRole("button", { name }));
+      await click(/import tasks/i);
+      await user.click(screen.getByRole("radio", { name: answer }));
+      if (answer === "A new one") await user.type(screen.getByLabelText("Name of the new item"), "New course");
+      else {
+        await user.click(screen.getByRole("combobox", { name: "Bigger item" }));
+        await user.click(screen.getByRole("option", { name: course.title }));
+      }
+      await click("Add 1 to Planner");
+      await screen.findByRole("alert");
+      await click("Back");
+      await click(/import tasks/i);
+      expect(screen.getByRole("radio", { name: answer })).toBeChecked();
+      if (answer === "A new one") expect(screen.getByLabelText("Name of the new item")).toHaveValue("New course");
+      else expect(screen.getByRole("combobox", { name: "Bigger item" })).toHaveTextContent(course.title);
+      await click("Add 1 to Planner");
+      const parentId = answer === "A new one" ? batches[0][0].id : course.id;
+      const batchId = batches[0].at(-1)!.syllabusImportBatchId;
+      expect(batchId).toEqual(expect.any(String));
+      for (const batch of batches) {
+        expect(batch).toHaveLength(answer === "A new one" ? 2 : 1);
+        expect(batch.at(-1)).toMatchObject({ parentId, syllabusImportBatchId: batchId });
+      }
+      expect(batches).toHaveLength(2);
+      if (answer === "A new one") expect(batches[1][0]).toEqual(batches[0][0]);
     });
 
     it("Back from review (manual path) returns to paste step", async () => {

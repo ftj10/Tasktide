@@ -39,6 +39,10 @@ import { validatePastedJson } from "../app/syllabusJson";
 import { buildSyllabusPrompt } from "../app/syllabusPrompt";
 import { serializePreferences } from "../app/syllabusPrefs";
 import type { StructuredPrefs } from "../app/syllabusPrefs";
+import { applyImportParent, hasParentChoice, type ParentChoice } from "../app/importParent";
+import { newOneTimeTask } from "../app/tasks";
+import { canSend } from "../app/storage";
+import { ImportParentChoice } from "../components/ImportParentChoice";
 import { TaskDialog } from "../components/TaskDialog";
 
 export type WizardStep =
@@ -94,10 +98,12 @@ function clearDraft() {
 
 async function callGenerateDrafts(
   extractedText: string,
-  studyPreferences: string
+  studyPreferences: string,
+  signal: AbortSignal
 ): Promise<SyllabusTaskDraft[]> {
   const res = await fetch("/api/syllabus/generate-drafts", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ extractedText, studyPreferences }),
   });
@@ -105,9 +111,10 @@ async function callGenerateDrafts(
   return res.json() as Promise<SyllabusTaskDraft[]>;
 }
 
-async function callDetectAmbiguities(extractedText: string): Promise<string[]> {
+async function callDetectAmbiguities(extractedText: string, signal: AbortSignal): Promise<string[]> {
   const res = await fetch("/api/syllabus/detect-ambiguities", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ extractedText }),
   });
@@ -163,6 +170,7 @@ const STEP_TITLE_KEY: Record<WizardStep, string> = {
 export function SyllabusImportDialog(props: {
   open: boolean;
   onClose: () => void;
+  getTasks: () => Task[];
   onImportSuccess: () => void;
   showToast: (
     message: string,
@@ -193,6 +201,8 @@ export function SyllabusImportDialog(props: {
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [ambiguityQuestions, setAmbiguityQuestions] = useState<string[]>([]);
   const [clarificationAnswer, setClarificationAnswer] = useState("");
+  const analysis = useRef<AbortController | null>(null);
+  useEffect(() => () => analysis.current?.abort(), []);
   const [loading, setLoading] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -201,6 +211,8 @@ export function SyllabusImportDialog(props: {
   const [pendingResume, setPendingResume] = useState<SavedDraft | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [review, setReview] = useState<{ batchId: string; parent: Task }>();
+  const [choice, setChoice] = useState<ParentChoice>({ kind: "none" });
   const today = dayjs().format("YYYY-MM-DD");
 
   useEffect(() => {
@@ -209,6 +221,12 @@ export function SyllabusImportDialog(props: {
       if (saved) setPendingResume(saved);
     }
   }, [props.open]);
+
+  function startReview() {
+    if (!review) setReview({ batchId: crypto.randomUUID(), parent: newOneTimeTask(null) });
+    setConfirmError(null);
+    setWizardStep("review");
+  }
 
   function applyResume(saved: SavedDraft) {
     setPasteText(saved.pasteText);
@@ -222,7 +240,7 @@ export function SyllabusImportDialog(props: {
           deleted: false,
         }))
       );
-      setWizardStep("review");
+      startReview();
     }
     setPendingResume(null);
   }
@@ -233,6 +251,11 @@ export function SyllabusImportDialog(props: {
   }
 
   function handleClose() {
+    if (analysis.current) {
+      analysis.current.abort();
+      analysis.current = null;
+      setLoading(false);
+    }
     clearDraft();
     setWizardStep("upload");
     setPasteText("");
@@ -250,6 +273,8 @@ export function SyllabusImportDialog(props: {
     setJsonErrors([]);
     setFileError(null);
     setReviewItems([]);
+    setReview(undefined);
+    setChoice({ kind: "none" });
     setAmbiguityQuestions([]);
     setClarificationAnswer("");
     setAnalyzeError(null);
@@ -364,55 +389,30 @@ export function SyllabusImportDialog(props: {
       drafts,
       savedAt: Date.now(),
     });
-    setWizardStep("review");
+    startReview();
   }
 
-  async function handleConsentConfirm() {
+  async function handleAnalyze(clarifying: boolean) {
+    const controller = new AbortController();
+    analysis.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setAnalyzeError(null);
     try {
-      try {
-        const questions = await callDetectAmbiguities(extractedText);
-        if (questions.length > 0) {
-          setAmbiguityQuestions(questions);
+      if (!clarifying) {
+        const questions = await callDetectAmbiguities(extractedText, signal).catch(() => []);
+        if (signal.aborted) return;
+        setAmbiguityQuestions(questions);
+        if (questions.length) {
           setWizardStep("clarify");
           return;
         }
-      } catch {
-        setAmbiguityQuestions([]);
       }
-      const drafts = await callGenerateDrafts(extractedText, studyPreferences);
-      setReviewItems(
-        drafts.map((draft) => ({
-          draft,
-          task: transformDraft(draft),
-          deleted: false,
-        }))
-      );
-      saveDraft({
-        wizardStep: "review",
-        pasteText,
-        extractedText,
-        studyPreferences,
-        drafts,
-        savedAt: Date.now(),
-      });
-      setWizardStep("review");
-    } catch {
-      setAnalyzeError(t("syllabus.analyzeError"));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleClarifyConfirm() {
-    setLoading(true);
-    setAnalyzeError(null);
-    try {
-      const nextPreferences = clarificationAnswer.trim()
+      const nextPreferences = clarifying && clarificationAnswer.trim()
         ? `${studyPreferences}\n\nClarifications: ${clarificationAnswer.trim()}`
         : studyPreferences;
-      const drafts = await callGenerateDrafts(extractedText, nextPreferences);
+      const drafts = await callGenerateDrafts(extractedText, nextPreferences, signal);
+      if (signal.aborted) return;
       setReviewItems(
         drafts.map((draft) => ({
           draft,
@@ -428,11 +428,14 @@ export function SyllabusImportDialog(props: {
         drafts,
         savedAt: Date.now(),
       });
-      setWizardStep("review");
+      startReview();
     } catch {
-      setAnalyzeError(t("syllabus.analyzeError"));
+      if (!signal.aborted) setAnalyzeError(t("syllabus.analyzeError"));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) {
+        analysis.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -481,16 +484,27 @@ export function SyllabusImportDialog(props: {
     const raw = reviewItems
       .filter((item) => !item.deleted)
       .map((item) => item.task);
-    if (raw.length === 0) return;
-    const batchId = crypto.randomUUID();
-    const tasksToImport = stampBatchId(raw, batchId);
+    if (!review || loading || raw.length === 0) return;
+    const answer: ParentChoice = oneTimeCount ? choice : { kind: "none" };
+    const linked = applyImportParent(raw, props.getTasks(), answer, dayjs().format("YYYY-MM-DD"));
+    if (!canSend()) {
+      setConfirmError(t("importParent.accountChanged"));
+      return;
+    }
+    if (!linked) {
+      setConfirmError(t("plan.parentGone"));
+      return;
+    }
+    const tasksToImport = stampBatchId(linked.map(task =>
+      answer.kind === "none" && task.type === "ONCE" ? { ...task, parentId: null } : task
+    ), review.batchId);
     setLoading(true);
     setConfirmError(null);
     try {
       await callBatchImport(tasksToImport);
       clearDraft();
       props.showToast(
-        t("syllabus.importSuccess", { count: tasksToImport.length }),
+        t("syllabus.importSuccess", { count: raw.length }),
         "success"
       );
       props.onImportSuccess();
@@ -504,6 +518,7 @@ export function SyllabusImportDialog(props: {
   }
 
   const activeCount = reviewItems.filter((item) => !item.deleted).length;
+  const oneTimeCount = reviewItems.filter(item => !item.deleted && item.task.type === "ONCE").length;
   const editingItem = editingIdx !== null ? reviewItems[editingIdx] : null;
   const skipOptions = [
     t("syllabus.preferencesSkipLectures"),
@@ -829,6 +844,8 @@ export function SyllabusImportDialog(props: {
               <Typography variant="body2" color="text.secondary">
                 {t("syllabus.reviewHeader", { count: reviewItems.length })}
               </Typography>
+              {review && oneTimeCount > 0 && <ImportParentChoice count={oneTimeCount} mixed={oneTimeCount < activeCount}
+                current={props.getTasks()} today={today} parent={review.parent} choice={choice} onChange={answer => { setChoice(answer); setConfirmError(null); }} disabled={loading} />}
               {reviewItems.map((item, idx) => (
                 <Card
                   key={`${item.draft.sourceText}-${idx}`}
@@ -920,14 +937,12 @@ export function SyllabusImportDialog(props: {
                   </CardContent>
                 </Card>
               ))}
-              {confirmError && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
-                  {confirmError}
-                </Alert>
-              )}
             </Stack>
           )}
         </DialogContent>
+        {wizardStep === "review" && confirmError && (
+          <Alert severity="error" sx={{ mx: 3, borderRadius: 2 }}>{confirmError}</Alert>
+        )}
         <DialogActions
           sx={{
             flexDirection: { xs: "column", sm: "row" },
@@ -987,7 +1002,7 @@ export function SyllabusImportDialog(props: {
               </Button>
               <Button
                 variant="contained"
-                onClick={() => void handleConsentConfirm()}
+                onClick={() => void handleAnalyze(false)}
                 disabled={loading}
                 startIcon={loading ? <CircularProgress size={16} /> : undefined}
               >
@@ -1003,7 +1018,7 @@ export function SyllabusImportDialog(props: {
               </Button>
               <Button
                 variant="contained"
-                onClick={() => void handleClarifyConfirm()}
+                onClick={() => void handleAnalyze(true)}
                 disabled={loading}
                 startIcon={loading ? <CircularProgress size={16} /> : undefined}
               >
@@ -1020,7 +1035,7 @@ export function SyllabusImportDialog(props: {
               <Button
                 variant="contained"
                 onClick={() => void handleConfirm()}
-                disabled={loading || activeCount === 0}
+                disabled={loading || activeCount === 0 || (oneTimeCount > 0 && !hasParentChoice(choice))}
                 startIcon={loading ? <CircularProgress size={16} /> : undefined}
               >
                 {loading

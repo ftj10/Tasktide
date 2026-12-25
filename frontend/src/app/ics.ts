@@ -6,7 +6,6 @@ import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { isYmd, toYmd } from "./date";
-import { canSend } from "./storage";
 import { toPlainText } from "./noteMarkup";
 import { isAfterDeadline, normalizeTask } from "./tasks";
 
@@ -385,31 +384,17 @@ export function calendarImportMessage(t: TFunction, name: string, count: number,
   return summary + " " + details;
 }
 
-// INPUT: ICS file, the live task list, and a check that the list has loaded
-// OUTPUT: imported task count and skipped event count, or null when no list could be loaded
-// EFFECT: Parses calendar events and saves them to the authenticated planner account
-export async function importTasksFromIcs(
-  file: File, getTasks: () => Task[], ensureTasksLoaded: () => Promise<boolean>
-): Promise<IcsImportResult | null> {
-  const result = parseIcsTasks(await file.text());
-  if (result.tasks.length === 0) return result;
-  if (!await ensureTasksLoaded()) return null;
-  if (!canSend()) throw new Error("Account changed");
-  result.tasks = mergeImportedTasks(result.tasks, getTasks(), result.keptTitles);
-  if (!result.tasks.length) return result;
-
+export async function saveCalendarBatch(tasks: Task[]) {
   const response = await fetch(`${API_URL}/tasks/batch`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tasks: result.tasks }),
+    body: JSON.stringify({ tasks }),
   });
 
   if (!response.ok) {
     throw new Error("ICS import failed");
   }
-
-  return result;
 }
 
 function buildOccurrenceOverrides(

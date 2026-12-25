@@ -52,7 +52,8 @@ import {
   resumeTaskSync,
   saveSwitchedProfile,
 } from "../app/storage";
-import { calendarImportMessage, importTasksFromIcs } from "../app/ics";
+import { useCalendarImport } from "../components/useCalendarImport";
+import { saveCalendarBatch } from "../app/ics";
 import { ExportIcsDialog } from "../components/ExportIcsDialog";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -95,10 +96,18 @@ export function SettingsPage({
   const { t, i18n } = useTranslation();
   const [review, setReview] = useState<Task[]>();
   const hasRepeats = tasks.some(isRecurringTask);
+  const importButtonRef = useRef<HTMLButtonElement>(null);
+  const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded, showToast,
+    async save(items) {
+      await saveCalendarBatch(items);
+      onImportSuccess();
+    },
+  });
+
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(!!review);
+    onTaskDialogVisibilityChange?.(!!review || calendar.open);
     return () => onTaskDialogVisibilityChange?.(false);
-  }, [review, onTaskDialogVisibilityChange]);
+  }, [review, calendar.open, onTaskDialogVisibilityChange]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [installFallback, setInstallFallback] = useState<string | null>(null);
@@ -164,27 +173,6 @@ export function SettingsPage({
         ? t("nav.installFallback.ios")
         : t("nav.installFallback.other")
     );
-  }
-
-  async function handleIcsFile(file: File | null) {
-    if (!file) return;
-
-    try {
-      const result = await importTasksFromIcs(file, getTasks, ensureTasksLoaded);
-      if (!result) {
-        showToast(t("today.importNotLoaded"), "error");
-        return;
-      }
-      if (result.tasks.length === 0 && !result.keptTitles.length) {
-        showToast(t("today.importEmpty", { name: file.name }), "error");
-        return;
-      }
-
-      if (result.tasks.length) onImportSuccess();
-      showToast(calendarImportMessage(t, file.name, result.tasks.length, result.skippedCount, result.keptTitles), "success");
-    } catch {
-      showToast(t("today.importError", { name: file.name }), "error");
-    }
   }
 
   async function handleChangePassword(event: FormEvent) {
@@ -643,7 +631,7 @@ export function SettingsPage({
             <Stack spacing={2}>
               <Typography variant="h6">{t("settings.import.title")}</Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
+                <Button variant="outlined" ref={importButtonRef} disabled={calendar.busy} startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
                   {t("today.importIcs")}
                 </Button>
                 <Button variant="outlined" startIcon={<MenuBookRoundedIcon />} onClick={() => setSyllabusImportOpen(true)}>
@@ -657,7 +645,7 @@ export function SettingsPage({
                 accept=".ics,text/calendar"
                 aria-label={t("today.importIcsInput")}
                 onChange={(event) => {
-                  void handleIcsFile(event.currentTarget.files?.[0] ?? null);
+                  void calendar.read(event.currentTarget.files?.[0] ?? null);
                   event.currentTarget.value = "";
                 }}
               />
@@ -677,7 +665,9 @@ export function SettingsPage({
         </Card>
       </Stack>
 
+      {calendar.dialog}
       <SyllabusImportDialog
+        getTasks={getTasks}
         open={syllabusImportOpen}
         onClose={() => setSyllabusImportOpen(false)}
         onImportSuccess={onImportSuccess}

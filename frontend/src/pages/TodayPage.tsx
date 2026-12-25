@@ -66,7 +66,7 @@ import {
 import { deleteSyllabusBatch } from "../app/storage";
 import { visuallyHidden } from "@mui/utils";
 import { getPriorityAccent, pastTaskColors } from "../app/priorities";
-import { calendarImportMessage, mergeImportedTasks, parseIcsTasks } from "../app/ics";
+import { useCalendarImport } from "../components/useCalendarImport";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 export function TodayPage(props: {
@@ -150,12 +150,20 @@ export function TodayPage(props: {
   } | undefined>();
   const [syllabusDialogOpen, setSyllabusDialogOpen] = useState(false);
 
+  const importButtonRef = useRef<HTMLLabelElement>(null);
+  const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded: props.ensureTasksLoaded, showToast,
+    save(items, current) {
+      const ids = new Set(items.map(item => item.id));
+      setTasks([...current.filter(item => !ids.has(item.id)), ...items]);
+    },
+  });
+
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(dialogOpen);
+    onTaskDialogVisibilityChange?.(dialogOpen || calendar.open);
     return () => {
       onTaskDialogVisibilityChange?.(false);
     };
-  }, [dialogOpen, onTaskDialogVisibilityChange]);
+  }, [dialogOpen, calendar.open, onTaskDialogVisibilityChange]);
 
   function closeTaskEditor() {
     setDialogOpen(false);
@@ -314,31 +322,6 @@ export function TodayPage(props: {
     setEditingSourceTask(sourceTask);
     setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), selectedDay) ?? normalizeTask(sourceTask));
     setDialogOpen(true);
-  }
-
-  async function importIcsFile(file: File | null) {
-    if (!file) return;
-
-    try {
-      const { tasks: importedTasks, skippedCount, keptTitles } = parseIcsTasks(await file.text());
-      if (importedTasks.length === 0) {
-        showToast?.(t("today.importEmpty", { name: file.name }), "error");
-        return;
-      }
-
-      if (props.ensureTasksLoaded && !await props.ensureTasksLoaded()) {
-        showToast?.(t("today.importNotLoaded"), "error");
-        return;
-      }
-
-      const current = getTasks();
-      const merged = mergeImportedTasks(importedTasks, current, keptTitles);
-      const importedIds = new Set(merged.map(task => task.id));
-      if (merged.length) setTasks([...current.filter(task => !importedIds.has(task.id)), ...merged]);
-      showToast?.(calendarImportMessage(t, file.name, merged.length, skippedCount, keptTitles), "success");
-    } catch {
-      showToast?.(t("today.importError", { name: file.name }), "error");
-    }
   }
 
   const renderTaskCard = (task: Task & { look?: TaskLook }, options: { overdue?: boolean } = {}) => {
@@ -627,6 +610,8 @@ export function TodayPage(props: {
             </Button>
             <Button
               component="label"
+              ref={importButtonRef}
+              disabled={calendar.busy}
               variant="outlined"
               startIcon={<UploadFileRoundedIcon />}
               sx={{ borderRadius: 2.5 }}
@@ -634,11 +619,12 @@ export function TodayPage(props: {
               {t("today.importIcs")}
               <input
                 hidden
+                disabled={calendar.busy}
                 type="file"
                 accept=".ics,text/calendar"
                 aria-label={t("today.importIcsInput")}
                 onChange={(event) => {
-                  void importIcsFile(event.currentTarget.files?.[0] ?? null);
+                  void calendar.read(event.currentTarget.files?.[0] ?? null);
                   event.currentTarget.value = "";
                 }}
               />
@@ -860,7 +846,9 @@ export function TodayPage(props: {
             : undefined
         }
       />
+      {calendar.dialog}
       <SyllabusImportDialog
+        getTasks={getTasks}
         open={syllabusDialogOpen}
         onClose={() => setSyllabusDialogOpen(false)}
         onImportSuccess={() => void reloadTasks?.()}

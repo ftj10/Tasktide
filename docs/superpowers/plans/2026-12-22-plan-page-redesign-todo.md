@@ -1,6 +1,6 @@
 # Plan Page Redesign: To-Do List
 
-Updated: 2026-12-24
+Updated: 2026-12-25
 Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-redesign-design.md). Section numbers below refer to it.
 
 ## Where we are
@@ -10,6 +10,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Phase 1, step 1 (offline saving) built, tested and committed locally (2026-12-23)
 - [x] Phase 1 finished and committed locally (2026-12-24)
 - [x] Phase 2 finished and pushed to the feature branch (2026-12-24)
+- [x] Phase 3 finished on the feature branch (2026-12-25)
 - [ ] Phase 0 deployed: the live site keeps deleting unfinished tasks until this happens
 
 ## A. Prepare the redesign
@@ -57,10 +58,10 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 
 ## D. Phase 3: Parent items and deadlines
 
-- [ ] Link an item to a parent, from the parent or from the item, and refuse circular links (5.6)
-- [ ] Show supporting items under their parent, and a parent label on items in a nearer section (5.6)
-- [ ] Ask for a parent once during syllabus and ICS import, with new, existing or skip (5.6)
-- [ ] Nearest step and its time on long-term items, or "No next step yet", with an Add button (5.6)
+- [x] Link an item to a parent, from the parent or from the item, and refuse circular links (5.6)
+- [x] Show supporting items under their parent, and a parent label on items in a nearer section (5.6)
+- [x] Ask for a parent once during syllabus and ICS import, with new, existing or skip (5.6)
+- [x] Nearest step and its time on long-term items, or "No next step yet", with an Add button (5.6)
 - [x] Deadlines (5.1, 7)
 
 ## E. Phase 4: Paste a plan
@@ -127,8 +128,12 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
 - [ ] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24)
+- [ ] Syllabus window, found in review (2026-12-25), to be fixed together:
+  - Leaving the page with the browser's Back button while a syllabus is analyzed drops the result without a message. Before the grouped imports it was offered again as an unfinished import
+  - Closing the window while a large file is still being read: the late text can reach the next window
+  - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] Record 13 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, and from Phase 2: choose which repeating tasks need ticking
+- [ ] Record 15 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, and from Phase 3: add a step to a bigger goal, group imported assignments
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
@@ -170,6 +175,10 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Fixed: If a repeating task becomes one-time on another device, choosing This day only leaves it alone.
 - Fixed: Double-clicking Save or Add saves a task or reminder only once.
 - Fixed: A second tap cannot answer a newly opened edit or delete question, or finish a syllabus import while you close its editor.
+- Added: Break a big goal into steps. The goal shows your next step and how long you have, and finishing or deleting the goal keeps its steps.
+- Added: Give a task a deadline. Plan shows when it is due and stops you from planning it later than that.
+- Added: Put imported assignments and exams under one bigger task, so a whole course takes one line on Plan until something is close.
+- Improved: Importing the same calendar again keeps your deadlines and the bigger tasks you chose.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -201,6 +210,10 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 修复：如果另一台设备已将任务改为一次性任务，选择「仅这一天」会保留该任务。
 - 修复：双击「保存」或「添加」只会保存一份任务或提醒。
 - 修复：连续点击时，第二下不会误答刚打开的编辑或删除提示，也不会在关闭课程编辑窗口时误导入整个大纲。
+- 新增：可以把大目标拆成步骤。目标会显示下一步是什么、还有多久。完成或删除目标后，步骤会保留。
+- 新增：可以为任务设置截止日期。「计划」会显示何时截止，并避免把任务安排到截止日期之后。
+- 新增：导入的作业和考试可以放到一个大任务下。整门课在「计划」中只占一行，临近的任务会单独显示。
+- 改进：再次导入同一日历会保留您设置的截止日期和选择的大任务。
 
 ## Not planned
 

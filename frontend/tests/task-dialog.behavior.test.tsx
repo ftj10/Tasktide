@@ -685,7 +685,7 @@ describe("Supports", () => {
     save();
     expect(onSave).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText("This item can't be chosen any more. Choose another one or None.")).toBeVisible();
+    expect(screen.getByText("This item can't be chosen any more. Please choose again.")).toBeVisible();
     await pick("Project");
     save();
     expect(onSave.mock.calls[0][0].parentId).toBe("Project");

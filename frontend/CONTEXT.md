@@ -111,8 +111,12 @@ The most recent scheduled Occurrence, if missed within the last 30 days, of a Re
 _Avoid_: Overdue recurring task, missed task
 
 **Parent Item**:
-A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 assignments" is the Parent Item of "Assignment 1". Planned for Phase 3 of the Plan redesign.
+A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 assignments" is the Parent Item of "Assignment 1". It is an open One-Time Task that needs ticking. When it is finished or deleted, its Steps stay.
 _Avoid_: Goal (as a record), project, course, category
+
+**Step**:
+A One-Time Task that supports a Parent Item. It may be undated or Schedule-Only, and may have Steps of its own. Not a checkbox line in a Note, which has no date and is not a record.
+_Avoid_: Subtask, child, milestone
 
 **Deadline**:
 The last day a One-Time Task may be planned for, set by the user and stored in `deadline`. It is separate from the scheduled date, never changes by itself, and shows only on Plan. A Recurring Task has none.
@@ -145,7 +149,7 @@ _Avoid_: Grace period, cleanup window
 
 ## Flagged ambiguities
 
-- "Course" was used informally to mean a group of related tasks — resolved: Course is not a domain entity in MVP. Tasks are grouped implicitly by shared title prefix (e.g., `CPSC 110 101 - Lecture`).
+- "Course" was used informally to mean a group of related tasks — resolved: Course is not a domain entity in MVP. Tasks are grouped by a shared title prefix (e.g., `CPSC 110 101 - Lecture`), and One-Time Tasks can be put under a **Parent Item** the user names during an import. That item is an ordinary Task, not a course record.
 - "Term summary" was proposed as an AI-generated artifact — resolved: no term summary exists. Course-level info (professor, TA, syllabus link) lives in the `description` of the relevant recurring lecture/lab/tutorial Draft.
 - "Study preferences" could mean user profile settings — resolved: Study Preferences are wizard-session scoped only. No backend storage, no User model field.
 - "Manual mode" was initially scoped as an API-failure fallback only — resolved: Manual Copy-Paste Generation is a first-class user choice from the start of the wizard. It remains available as a recovery path if automatic generation fails, but is not exclusively a fallback.

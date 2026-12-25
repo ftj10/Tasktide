@@ -156,6 +156,7 @@ describe("offline mode behavior", () => {
       renderWithProviders(<App />, route);
       const input = await screen.findByLabelText("Import ICS file");
       fireEvent.change(input, { target: { files: [new File(["BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20260420T090000\r\nSUMMARY:Imported\r\nEND:VEVENT\r\nEND:VCALENDAR"], "x.ics")] } });
+      if (recovers) fireEvent.click(await screen.findByRole("button", { name: "Import" }));
       if (recovers) await waitFor(() => expect(writes[0]).toMatchObject({ trackCompletion: false, completedAt: tick }));
       else {
         expect(await screen.findByText("Your tasks could not be loaded, so nothing was imported. Try again.")).toBeVisible();
@@ -182,6 +183,7 @@ describe("offline mode behavior", () => {
     }));
     renderWithProviders(<App />, route);
     fireEvent.change(await screen.findByLabelText("Import ICS file"), { target: { files: [new File(["BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20260420T090000\r\nSUMMARY:Imported\r\nEND:VEVENT\r\nEND:VCALENDAR"], "x.ics")] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Import" }));
     await waitFor(() => expect(writes[0]).toMatchObject({ title: "Imported", trackCompletion: false, completedAt: tick }));
   });
 
@@ -231,6 +233,7 @@ describe("offline mode behavior", () => {
     fireEvent(window, new Event("online"));
     await waitFor(() => expect(loadCachedTasks().find(task => task.id === "ics-lecture")?.trackCompletion).toBe(true));
     await act(async () => finish(calendar));
+    fireEvent.click(await screen.findByRole("button", { name: "Import" }));
     await waitFor(() => expect(written).toHaveLength(4));
     expect(written.find(task => task.id === "ics-undecided")).not.toHaveProperty("trackCompletion");
     expect(written.find(task => task.id === "ics-new")?.trackCompletion).toBe(false);
@@ -241,6 +244,39 @@ describe("offline mode behavior", () => {
     view.unmount();
     await actual.loadTasks();
     expect(loadCachedTasks().find(task => task.id === "ics-lecture")?.occurrenceOverrides?.[day]?.completedAt).toBe(tick);
+  });
+
+  it("queues a new calendar parent with its assignment on Day and replays both after reconnect", async () => {
+    setupBaseAuth();
+    saveCachedTasks([], true);
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+    let online = false;
+    const saved: Task[] = [];
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!online) throw new TypeError("offline");
+      if (url.endsWith("/tasks") && init?.method === "POST") saved.push(JSON.parse(String(init.body)));
+      return Response.json(saved);
+    }));
+    renderWithProviders(<App />, "/day");
+    const file = new File([["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:exam", "SUMMARY:Exam",
+      "DTSTART;VALUE=DATE:20261230", "END:VEVENT", "END:VCALENDAR"].join("\r\n")], "course.ics");
+    fireEvent.change(await screen.findByLabelText("Import ICS file"), { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole("radio", { name: "A new one" }));
+    fireEvent.change(screen.getByLabelText("Name of the new item"), { target: { value: "Course" } });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    const queue = "tasktide_tasks_sync_queue_v1:tom";
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(queue) ?? "[]")).toHaveLength(2));
+    const cached = loadCachedTasks();
+    expect(cached[1].parentId).toBe(cached[0].id);
+    expect(saved).toHaveLength(0);
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(localStorage.getItem(queue)).toBeNull());
+    expect(saved.map(item => [item.id, item.parentId])).toEqual(cached.map(item => [item.id, item.parentId]));
   });
 
   it("replays Plan capture, move, tick, clear and skip after reconnect and persists skip Undo", async () => {

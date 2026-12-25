@@ -149,28 +149,32 @@ Older misses are ignored, so a neglected daily habit never becomes a pile. Ticki
 
 - An item can have one parent, the item it supports. When the link is made, the parent must be an open, non-recurring item in Long-Term Direction or On the Horizon. The link stays if the parent later moves to Up Next. Stored as the parent's id.
 - A link is always optional. It can be made from the parent (Add creates an item already linked to it) or from the item (a "Supports" field when creating or editing).
-- Links can form a chain, such as this week's step → a project → a long-term goal. An item cannot support itself or anything that already supports it, directly or through a chain.
+- Links can form a chain, such as this week's step → a project → a long-term goal. An item cannot support itself or anything that already supports it, directly or through a chain. If two devices still create such a circle, every link in it is ignored and all items stay visible.
+- A step can be a one-time Schedule-Only Task. A parent must need ticking.
+- "Supports" is not shown for a finished item. A recurring item has no parent; when an item becomes recurring its link is removed.
+- Deleting a parent says how many steps are kept.
 - If the parent is completed or deleted, the link is ignored. The supporting items stay. A parent is never completed automatically.
 - Items with their own date are full Tasks with a parent. Checkbox lines in a Note have no date and stay part of that Note.
 
 **Showing them**
 
 - Opening a parent lists all its open supporting items, earliest date first.
-- An item in the same section as its parent, or a farther one, appears only under the parent. An item in a nearer section has its own row there, with the parent's title as a small label. "Assignment 1" is therefore under "CPSC 340 assignments" until it is 6 days away, then has its own row in Up Next.
+- When the parent is in On the Horizon or Long-Term Direction, an item in the same section as its parent, or a farther one, appears only under the parent. An item in a nearer section has its own row there, with the parent's title as a small label. When the parent is in Up Next, every item keeps its own row. "Assignment 1" is therefore under "CPSC 340 assignments" until it is 6 days away, then has its own row in Up Next.
 - Section counts include only rows shown directly in the section.
 
 **Imports**
 
 - Before saving a syllabus or ICS import that contains one-time items, the app asks once for their parent: choose an existing one, type a new title, or skip.
-- A new parent is an undated item in On the Horizon. It is saved together with the items. For a syllabus it carries the same `syllabusImportBatchId`, so undoing the import removes it too.
+- A new parent is an undated item in On the Horizon. It is saved together with the items and always created, even when the title exists already. Reusing an item is done by choosing it. For a syllabus it carries the same `syllabusImportBatchId`, so undoing the import removes it too.
 - The title is not filled in, because imports do not store a course name.
 - Recurring items, such as lectures, get no parent.
 - If the question is skipped, the items are listed individually.
-- Importing the same calendar file again keeps the parent each item already has, unless a parent is chosen that time.
+- Importing the same calendar file again keeps the parent each item already has, unless a parent is chosen that time. It also keeps the deadline. An event that would now end after the deadline is left exactly as it was, and the message names it.
+- If saving fails, trying again completes the same import without a second parent. This holds until the import window is closed or the page is reloaded.
 
 **Missing steps**
 
-- An item in Long-Term Direction that has open supporting items shows its nearest step and when it is, such as "Next: Finish my applications · in 3 months".
+- A closed item in On the Horizon or Long-Term Direction that has open supporting items shows its nearest step and when it is, such as "Next: Finish my applications · in 3 months".
 - The nearest step is the one with the earliest `planDate` anywhere in the chain below the item. If it is in the past, the line says "overdue". If no step has a date, the oldest undated one is shown without a time.
 - An undated Long-Term Direction item with no open supporting item shows a quiet "No next step yet".
 - Both lines have an Add button that creates an item already linked. There are no warnings, no notifications and no separate section.
@@ -244,7 +248,8 @@ New optional fields on Task. No database migration.
 
 - `date` becomes optional for one-time tasks. Recurring tasks still require a start date.
 - Clearing any of these fields, including `date`, sends `null`. Retention and queries treat `null` and missing the same way.
-- If both are set, `date` must not be after `deadline`.
+- If both are set, the last planned day must not be after `deadline`. The app refuses the change and never moves the deadline by itself.
+- An undated item with a deadline is placed on Plan by the deadline. Its stored `horizon` applies again when the deadline is removed.
 - The server rejects unknown `horizon` values and malformed dates with a 400. The app checks the same rules before saving, and a refused change must not block later ones in the offline queue.
 - `normalizeTask` must keep a cleared `date` as `null` for undated tasks.
 - Pruning of recurring ticks waits one extra day, so a tick on the 30-day edge is not shown as missed in any time zone.

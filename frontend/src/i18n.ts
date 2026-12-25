@@ -38,6 +38,14 @@ const resources = {
         locationOptional: "Location (Optional)",
         mapProvider: "Map Provider"
       },
+      importParent: {
+        question_one: "Put this item under a bigger one?",
+        question_other: "Put these {{count}} items under one bigger item?",
+        none: "No", existing: "An existing one", new: "A new one",
+        parent: "Bigger item", title: "Name of the new item", hint: "For example: CPSC 340 assignments",
+        repeats: "Repeating items, such as lectures, are not included.", import: "Import",
+        accountChanged: "The account changed, so nothing was imported.",
+      },
       plan: {
         due: "due {{date}}",
         dueToday: "due today",
@@ -53,7 +61,7 @@ const resources = {
         supports: "Supports {{title}}",
         parent: "Supports (optional)", noParent: "None",
         parentHint: "Choose a bigger item from On the Horizon or Long-Term Direction that this helps with.",
-        parentGone: "This item can't be chosen any more. Choose another one or None.",
+        parentGone: "This item can't be chosen any more. Please choose again.",
         nextStep: "Next: {{title}}", noNextStep: "No next step yet", stepOverdue: "overdue", stepToday: "today",
         steps: "Steps ({{count}})", addStep: "Add a step to {{title}}", addStepHint: "Add a step",
         under: "{{section}} · under {{title}}",
@@ -381,6 +389,8 @@ const resources = {
           "quick-capture": { title: "Add a task on Plan", text: "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name." },
           "choose-routines": { title: "Choose which repeating tasks need ticking", text: "What it does:\nLets you choose which tasks need a tick each time.\n\nHow to use:\n1. Open Settings and find Tasks I need to tick.\n2. Choose Review repeating tasks. Leave classes off and switch on things you need to finish, like paying rent.\n3. Choose Confirm." },
           "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there." },
+          "add-step": { title: "Add a step to a bigger goal", text: "What it does:\nLinks a small task to a bigger one, such as an application to a degree.\n\nHow to use:\n1. On Plan, open On the Horizon or Long-Term Direction.\n2. Open the bigger task with the arrow on its right.\n3. In Add a step, choose a date if it has one and type the step.\n4. Press Enter or choose Add. When you fold the bigger task, it shows its next step.\n\nTo link a task you already have, choose Edit and pick the bigger task under Supports." },
+          "group-import": { title: "Group imported assignments", text: "What it does:\nPuts the assignments and exams from one import under one bigger task.\n\nHow to use:\n1. In Day or Settings, choose Import ICS or Import Syllabus.\n2. When asked about a bigger item, choose A new one and type a name, such as CPSC 340 assignments. You can also pick one you already have.\n3. Finish the import. On Plan, open that task to see everything under it.\n\nClasses and other repeating tasks are not included." },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
             question: "Style a note",
@@ -500,9 +510,9 @@ const resources = {
         guides: {
           title: "How To Use This Website",
           step0: "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first.",
-          step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s scheduled tasks in one line.",
-          step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to.",
-          step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day.",
+          step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. If a goal is big, add smaller steps to it: the goal then shows the next step and when it is. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s scheduled tasks in one line.",
+          step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to. In Edit you can also set a deadline, the last day it can be done.",
+          step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day. You can put all its assignments and exams under one bigger task, so Plan stays short.",
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
           step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
           step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
@@ -602,7 +612,7 @@ const resources = {
           },
           q11: {
             question: "What does the ICS importer support?",
-            answer: "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules."
+            answer: "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules. If the file has one-time events, you can put them all under one bigger task. Importing the same file again keeps the deadlines and bigger tasks you chose, unless you pick another one."
           },
           q18: {
             question: "How do I export my tasks to a calendar app?",
@@ -667,6 +677,26 @@ const resources = {
           q33: {
             question: "Why did a past appointment disappear?",
             answer: "A one-time appointment without a checkbox is removed 30 days after its last day. For a repeating appointment the calendar hides dates more than 30 days ago. Future dates stay on the calendar."
+          },
+          q34: {
+            question: "Where did my imported assignment go?",
+            answer: "If you put your assignments under a bigger task, open that task on Plan to see all of them. An assignment also gets its own row in Up Next when it is six days away, with the bigger task's name beside it. Every assignment with a date is also in Calendar."
+          },
+          q35: {
+            question: "What happens to the steps when I finish or delete the bigger task?",
+            answer: "The steps stay on Plan as normal tasks. If you reopen the bigger task, they go back under it. Deleting a whole syllabus is different: it removes everything from that import, including a bigger task the import created."
+          },
+          q36: {
+            question: "What is the difference between a date and a deadline?",
+            answer: "The date is the day you plan to do a task. The deadline is the last day it can be done. You can set one, both or neither. A task with only a deadline is placed on Plan by its deadline and does not appear in Calendar. Repeating tasks have no deadline."
+          },
+          q37: {
+            question: "Why can't I move a task past its deadline?",
+            answer: "TaskTide never changes a deadline by itself. Choose Edit in the message, change or clear the deadline, then move the task. For the same reason, importing a calendar again leaves a task alone if its new day is after your deadline, and the message names it."
+          },
+          q38: {
+            question: "What does “No next step yet” mean?",
+            answer: "It is a long-term goal without a date and without any steps. Choose the + beside the line to add a first step. You can also leave it as it is."
           }
         },
         ask: {
@@ -977,6 +1007,13 @@ const resources = {
         locationOptional: "地点（可选）",
         mapProvider: "地图提供商"
       },
+      importParent: {
+        question_other: "把这 {{count}} 个任务放到一个大任务下吗？",
+        none: "不用", existing: "选一个已有的", new: "新建一个",
+        parent: "大任务", title: "新任务的名称", hint: "例如：CPSC 340 作业",
+        repeats: "上课等重复任务不包括在内。", import: "导入",
+        accountChanged: "账号已切换，没有导入任何任务。",
+      },
       plan: {
         due: "{{date}}截止",
         dueToday: "今天截止",
@@ -992,7 +1029,7 @@ const resources = {
         supports: "属于「{{title}}」",
         parent: "属于哪个大任务（可选）", noParent: "无",
         parentHint: "从「近期计划」或「长期方向」中选择它所属的大任务。",
-        parentGone: "该任务已不能选择，请另选一个或选「无」。",
+        parentGone: "该任务已不能选择，请重新选择。",
         nextStep: "下一步：{{title}}", noNextStep: "还没有下一步", stepOverdue: "已逾期", stepToday: "今天",
         steps: "步骤（{{count}}）", addStep: "为「{{title}}」添加步骤", addStepHint: "添加步骤",
         under: "{{section}} · 在「{{title}}」下",
@@ -1319,6 +1356,8 @@ const resources = {
           "quick-capture": { title: "在计划中添加任务", text: "功能说明：\n几秒钟就能记下一项任务。\n\n使用方法：\n1. 打开「计划」。\n2. 需要日期时，先选「今天」「明天」「下周」或「选择日期」。\n3. 在顶部的输入框输入任务，按回车或点「添加」。\n4. 想直接加到某个部分，请用该部分名称旁的 +。" },
           "choose-routines": { title: "选择哪些重复任务需要勾选", text: "功能说明：\n选择每次做完后需要勾选的任务。\n\n使用方法：\n1. 打开「设置」，找到「需要勾选的任务」。\n2. 点「查看重复任务」。上课可以保持关闭，交房租等必须完成的事请打开开关。\n3. 点「确认」。" },
           "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。" },
+          "add-step": { title: "为大任务添加步骤", text: "功能说明：\n把小任务关联到大任务，比如把「申请学校」放到「读硕士」下面。\n\n使用方法：\n1. 在「计划」中展开「近期计划」或「长期方向」。\n2. 点大任务右侧的箭头，展开它。\n3. 在「添加步骤」中输入步骤。需要日期时，先选日期。\n4. 按回车或点「添加」。收起大任务后，会显示它的下一步。\n\n已有的任务也可以关联：点「编辑」，在「属于哪个大任务」中选择。" },
+          "group-import": { title: "把导入的作业放在一起", text: "功能说明：\n把一次导入的作业和考试放到同一个大任务下。\n\n使用方法：\n1. 在日视图或「设置」中，点「导入 ICS」或「导入课程大纲」。\n2. 询问大任务时，选「新建一个」并输入名称，例如「CPSC 340 作业」。也可以选一个已有的。\n3. 完成导入。在「计划」中展开这个大任务，就能看到其中的全部内容。\n\n上课等重复任务不包括在内。" },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
             question: "设置备注样式",
@@ -1438,9 +1477,9 @@ const resources = {
         guides: {
           title: "网站使用说明",
           step0: "TaskTide 把要做的事都放在一处，从今天的杂事到几年后的目标都可以。「计划」是首页。在顶部的输入框输入任务，按回车即可添加。任务不一定要有日期，也可以先选今天、明天、下周或其他日期。",
-          step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。新建的重复任务（例如课程）默认只显示在日历上。如果需要勾选，请打开「我需要勾选完成」。「计划」用一行汇总今天不用勾选的安排。",
-          step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。",
-          step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。",
+          step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。目标比较大时，可以为它添加小步骤，它会显示下一步是什么、还有多久。新建的重复任务（例如课程）默认只显示在日历上。如果需要勾选，请打开「我需要勾选完成」。「计划」用一行汇总今天不用勾选的安排。",
+          step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。编辑时还可以设置截止日期，也就是最晚要完成的那一天。",
+          step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。可以把其中的作业和考试都放到一个大任务下，让「计划」保持简洁。",
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
           step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
           step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
@@ -1540,7 +1579,7 @@ const resources = {
           },
           q11: {
             question: "ICS 导入功能支持什么？",
-            answer: "在日视图或「设置」中点「导入 ICS」，可以把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。"
+            answer: "在日视图或「设置」中点「导入 ICS」，可以把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。文件中有一次性事件时，可以把它们都放到一个大任务下。再次导入同一个文件会保留你设置的截止日期和大任务，除非你另选一个。"
           },
           q18: {
             question: "如何把任务导出到日历应用？",
@@ -1605,6 +1644,26 @@ const resources = {
           q33: {
             question: "为什么以前的预约不见了？",
             answer: "不用勾选的一次性预约会在最后一天过后 30 天移除。重复预约只隐藏超过 30 天的旧日期，以后的安排仍在日历上。"
+          },
+          q34: {
+            question: "导入的作业去哪了？",
+            answer: "如果把作业放到了大任务下，请在「计划」中展开那个大任务，就能看到全部作业。离日期还有六天时，作业也会在「接下来」中单独显示一行，并标明属于哪个大任务。有日期的作业在「日历」中也能看到。"
+          },
+          q35: {
+            question: "完成或删除大任务后，它的步骤会怎样？",
+            answer: "步骤会作为普通任务留在「计划」中。重新打开大任务后，它们会回到它下面。删除整个课程大纲则不同：那次导入的所有内容都会删除，包括导入时新建的大任务。"
+          },
+          q36: {
+            question: "日期和截止日期有什么区别？",
+            answer: "日期是你打算做这件事的那一天，截止日期是最晚要完成的那一天。可以只设一个、两个都设，或者都不设。只有截止日期的任务，会按截止日期排在「计划」中，不会出现在「日历」里。重复任务没有截止日期。"
+          },
+          q37: {
+            question: "为什么不能把任务移到截止日期之后？",
+            answer: "TaskTide 不会自动更改截止日期。请点提示中的「编辑」，修改或清除截止日期后再移动。同样，再次导入日历时，如果某个任务的新日期晚于你设的截止日期，它会保持原样，提示中会列出它的名称。"
+          },
+          q38: {
+            question: "「还没有下一步」是什么意思？",
+            answer: "这是一个没有日期、也没有步骤的长期目标。点这行字旁边的 + 就能添加第一步，也可以保持不变。"
           }
         },
         ask: {
