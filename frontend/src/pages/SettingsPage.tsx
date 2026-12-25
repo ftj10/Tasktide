@@ -52,7 +52,7 @@ import {
   resumeTaskSync,
   saveSwitchedProfile,
 } from "../app/storage";
-import { importTasksFromIcs } from "../app/ics";
+import { calendarImportMessage, importTasksFromIcs } from "../app/ics";
 import { ExportIcsDialog } from "../components/ExportIcsDialog";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -175,25 +175,13 @@ export function SettingsPage({
         showToast(t("today.importNotLoaded"), "error");
         return;
       }
-      if (result.tasks.length === 0) {
+      if (result.tasks.length === 0 && !result.keptTitles.length) {
         showToast(t("today.importEmpty", { name: file.name }), "error");
         return;
       }
 
-      onImportSuccess();
-      showToast(
-        result.skippedCount > 0
-          ? t("today.importSuccessWithSkipped", {
-              count: result.tasks.length,
-              skipped: result.skippedCount,
-              name: file.name,
-            })
-          : t("today.importSuccess", {
-              count: result.tasks.length,
-              name: file.name,
-            }),
-        "success"
-      );
+      if (result.tasks.length) onImportSuccess();
+      showToast(calendarImportMessage(t, file.name, result.tasks.length, result.skippedCount, result.keptTitles), "success");
     } catch {
       showToast(t("today.importError", { name: file.name }), "error");
     }

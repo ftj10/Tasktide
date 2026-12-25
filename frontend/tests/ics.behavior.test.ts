@@ -3,7 +3,8 @@
 // EFFECT: Verifies ICS events convert into planner tasks and planner tasks produce valid ICS output
 import { describe, expect, it } from "vitest";
 
-import { parseIcsTasks, tasksToIcs } from "../src/app/ics";
+import i18n from "../src/i18n";
+import { calendarImportMessage, mergeImportedTasks, parseIcsTasks, tasksToIcs } from "../src/app/ics";
 import type { Task } from "../src/types";
 
 describe("ICS import behavior", () => {
@@ -217,8 +218,7 @@ describe("ICS export behavior", () => {
   });
 });
 
-it("merges calendar content with current decisions and completion history", async () => {
-  const { mergeImportedTasks } = await import("../src/app/ics");
+it("merges calendar content with current decisions and completion history", () => {
   const source = ["BEGIN:VCALENDAR", ...["class", "new", "undecided", "once"].flatMap(uid => [
     "BEGIN:VEVENT", "UID:" + uid, "SUMMARY:New title", "DTSTART:20260420T090000",
     ...(uid === "once" ? [] : ["RRULE:FREQ=DAILY", "EXDATE:20260422T090000"]), "END:VEVENT",
@@ -243,4 +243,33 @@ it("merges calendar content with current decisions and completion history", asyn
   for (const [from, to] of [[current[0], parsed[3]], [current[2], parsed[0]]]) {
     expect(mergeImportedTasks([to], [{ ...from, id: to.id }])).toEqual([to]);
   }
+});
+
+it("excludes conflicting events from calendar writes and preserves valid planning fields", () => {
+  const tasks = parseIcsTasks(["BEGIN:VCALENDAR", ...["A", "B"].flatMap(id => ["BEGIN:VEVENT", "UID:"+id, "SUMMARY:"+id,
+    "DTSTART;VALUE=DATE:20261230", "DTEND;VALUE=DATE:20270102", "END:VEVENT"]), "END:VCALENDAR"].join("\r\n")).tasks;
+  const previous = tasks.map((task, i) => ({ ...task, parentId: "p", deadline: i ? "2027-01-01" : "2026-12-31" }));
+  const kept: string[] = [];
+  const accepted = mergeImportedTasks(tasks, previous, kept);
+  expect(kept).toEqual(["A"]);
+  expect(accepted).toHaveLength(1);
+  expect(accepted[0]).toMatchObject({ id: "ics-B", deadline: "2027-01-01", parentId: "p" });
+});
+
+it.each([["en", "A, B, C", "4 tasks were not changed"], ["zh", "A, B, C", "4 个任务保持不变"]])("names up to three unchanged tasks and counts more in %s", async (lang, names, counted) => {
+  await i18n.changeLanguage(lang);
+  const message = (kept: string[]) => calendarImportMessage(i18n.t, "a.ics", 2, 0, kept);
+  expect(message([])).not.toContain("A");
+  expect(message(["A", "B", "C"])).toContain(names);
+  expect(message(["A", "B", "C", "D"])).toContain(counted);
+  expect(message(["A", "B", "C", "D"])).not.toContain("A, B");
+});
+
+it("clears the deadline and the parent when an imported event starts repeating", () => {
+  const calendar = (rule: string[]) => ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", "SUMMARY:Lab", "DTSTART;VALUE=DATE:20260420", ...rule, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const once = { ...parseIcsTasks(calendar([])).tasks[0], deadline: "2026-04-21", parentId: "p" };
+  const kept: string[] = [];
+  const [weekly] = mergeImportedTasks(parseIcsTasks(calendar(["RRULE:FREQ=WEEKLY"])).tasks, [once], kept);
+  expect(weekly).toMatchObject({ id: once.id, type: "RECURRING", deadline: null, parentId: null });
+  expect(kept).toEqual([]);
 });

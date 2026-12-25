@@ -43,6 +43,7 @@ export function buildPlan(tasks: Task[], todayYmd: string) {
   const doneToday = (stamp?: string | null) => stamp && dayjs(stamp).format("YYYY-MM-DD") === todayYmd;
   for (const source of tasks) {
     const task = normalizeTask(source);
+    const planDate = task.date ?? task.deadline;
     const recurring = task.type === "RECURRING";
     if (isScheduleOnly(task) && (recurring || task.date)) {
       const occurrence = getTaskOccurrence(task, todayYmd);
@@ -55,14 +56,14 @@ export function buildPlan(tasks: Task[], todayYmd: string) {
       }
     } else if (task.completedAt) {
       if (doneToday(task.completedAt)) groups.done.push(row(task));
-    } else if (!task.date) {
+    } else if (!planDate) {
       const group = task.horizon === "HORIZON" ? "horizon" : task.horizon === "DIRECTION" ? "direction" : "anytime";
       groups[group].push(row(task));
     } else {
-      const start = daysAway(task.date);
-      const end = daysAway(task.endDate ?? task.date);
+      const start = daysAway(planDate);
+      const end = daysAway(task.endDate ?? planDate);
       const group = end < -30 ? "old" : end < 0 ? "overdue" : start <= 0 ? "today" : start <= 6 ? "later" : start <= 90 ? "horizon" : "direction";
-      groups[group].push(row(task, undefined, end < 0 ? task.endDate : task.date));
+      groups[group].push(row(task, undefined, end < 0 ? task.endDate ?? planDate : planDate));
     }
   }
   for (const rows of Object.values(groups)) rows.sort(compareRows);
@@ -71,12 +72,13 @@ export function buildPlan(tasks: Task[], todayYmd: string) {
 
 export const dateChoices = ["today", "tomorrow", "nextWeek", "pick"] as const;
 
-export type PlanTarget = "today" | "tomorrow" | "nextWeek" | { date: string } | TaskHorizon;
+export type PlanTarget = "today" | "tomorrow" | "nextWeek" | { date: string } | TaskHorizon | "noPlannedDay";
 
 export function moveTask(task: Task, target: PlanTarget, todayYmd: string): Task {
-  if (target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
+  if (target === "noPlannedDay" || target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
+    if (target === "noPlannedDay" && (!task.date || !task.deadline)) return task;
     if (!task.date && (task.horizon ?? "NEXT") === target) return task;
-    return { ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target };
+    return { ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target === "noPlannedDay" ? task.horizon : target };
   }
   const today = dayjs(todayYmd);
   const date = typeof target === "object" ? target.date : ymd(today.add(

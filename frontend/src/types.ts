@@ -34,6 +34,8 @@ export type Task = {
 
   weekday?: number;
   date?: string | null;
+  parentId?: string | null;
+  deadline?: string | null;
   horizon?: TaskHorizon | null;
   beginDate?: string;
   endDate?: string;

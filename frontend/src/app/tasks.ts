@@ -6,6 +6,12 @@ import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { toYmd, weekdayISO, ymd } from "./date";
 
+export function isAfterDeadline(task: Pick<Task, "deadline" | "date" | "beginDate" | "endDate">) {
+  const undated = task.date === null || task.date === "";
+  const start = task.date ?? task.beginDate ?? "";
+  return !!task.deadline && !undated && (start > task.deadline || (task.endDate || "") > task.deadline);
+}
+
 export function isScheduleOnly(task: Pick<Task, "trackCompletion">) {
   return task.trackCompletion === false;
 }
@@ -58,6 +64,8 @@ export function normalizeTask(task: Task): Task {
 
   return {
     ...task,
+    deadline: type === "ONCE" ? task.deadline || null : null,
+    parentId: type === "ONCE" ? task.parentId || null : null,
     trackCompletion: undated && isScheduleOnly(task) ? true : task.trackCompletion ?? undefined,
     ...(undated ? { startTime: "", endTime: "" } : {}),
     done: undefined,
@@ -82,6 +90,7 @@ export function normalizeTasks(tasks: Task[]): Task[] {
 function repairTaskDates(task: Task): Task {
   return {
     ...task,
+    deadline: task.deadline ? toYmd(task.deadline) : task.deadline,
     date: task.date ? toYmd(task.date) ?? undefined : task.date,
     beginDate: task.beginDate ? toYmd(task.beginDate) ?? undefined : task.beginDate,
     endDate: task.endDate ? toYmd(task.endDate) ?? undefined : task.endDate,
@@ -428,6 +437,8 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     source.title === target.title &&
     source.type === target.type &&
     source.trackCompletion === target.trackCompletion &&
+    source.deadline === target.deadline &&
+    source.parentId === target.parentId &&
     source.weekday === target.weekday &&
     source.date === target.date &&
     source.beginDate === target.beginDate &&
@@ -732,6 +743,8 @@ function pickEditableFields(task: Task) {
     title: task.title,
     emergency: task.emergency,
     trackCompletion: task.trackCompletion,
+    deadline: task.deadline,
+    parentId: task.parentId,
     horizon: task.horizon ?? null,
     endDate: task.endDate ?? task.beginDate,
     location: task.location ?? "",

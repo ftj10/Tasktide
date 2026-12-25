@@ -1,5 +1,16 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Deadlines
+Update Date: 2026-12-25
+
+- `Task.js` and `types.ts` gain `deadline` and `parentId`, both optional and only for one-time tasks. `parentId` is stored and checked but has no interface yet; it comes with parent items. `normalizeTask` returns null for both on a repeating task, so the change reaches the server.
+- `server.js`: `findTaskError` refuses a malformed deadline, a deadline before the last planned day of the same request, and a `parentId` that is empty, not text or the task's own id (for PUT the id in the address). `buildTaskUpdate` removes both fields when a task repeats. A request without the fields leaves the stored values, so an older open app does not erase them.
+- `plan.ts` places an undated task by its deadline. `date` stays null, so Day, Week, Month, Stats, notifications and the exported calendar file are unchanged. The stored `horizon` is kept and applies again once the deadline is removed.
+- `isAfterDeadline` in `tasks.ts` is shared by the editor, Plan, Day and the calendar import. Moving a task past its deadline is refused with a message that opens the editor. Undo of a move is refused if a deadline set meanwhile lies before the old day. "Move to" replaces the three undated choices with "No planned day" for a task with a deadline, because the deadline would put it back at once.
+- `ics.ts`: importing a calendar file again keeps the deadline and the parent. An event that would now end after the deadline is left exactly as saved, the rest is imported, and the message names it. The alternative, moving the deadline, would change a value the user typed; saving it anyway would make the server refuse the whole file.
+- `PlanRow.tsx` shows the deadline next to the planned day, and only once when both are the same day.
+- Known limits: the server compares the deadline only with the days in the same request, because the app always sends the whole task. An app left open from before the update can therefore still save a day after the deadline. `findTaskWriteError` then accepts ticks and notes on that task as long as its days and deadline stay the same. The server must be deployed before or together with the app, otherwise it drops the new fields. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Choose which repeating tasks need ticking
 Update Date: 2026-12-24
 

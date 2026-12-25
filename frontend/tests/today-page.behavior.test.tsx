@@ -867,3 +867,32 @@ it("keeps one series after a double click on Entire series", () => {
   fireEvent.click(series);
   expect(day.store.tasks.map(task => task.title)).toEqual(["Edited"]);
 });
+
+it.each([["en", "To Tomorrow", "This is due on Dec 2. Change the deadline first.", "Edit"],
+  ["zh", "移到明天", "此任务于12月2日截止，请先修改截止日期。", "编辑"]])("does not move a task past its deadline on Day in %s", async (lang, button, message, edit) => {
+  await i18n.changeLanguage(lang);
+  const day = renderDay([dayTask("a", { deadline: noteDay })]);
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  expect(day.store.saves).toBe(0);
+  expect(day.toast).toHaveBeenLastCalledWith(message, "warning", expect.objectContaining({ actionLabel: edit }));
+  day.undo();
+  expect(within(screen.getByRole("dialog")).getByDisplayValue("Task a")).toBeVisible();
+});
+
+it("leaves undated tasks with a deadline out of Day", () => {
+  renderDay([dayTask("a", { date: null, beginDate: undefined, endDate: undefined, deadline: noteDay })]);
+  expect(screen.queryByText("Task a")).toBeNull();
+});
+
+it("names a task that a calendar file would move past its deadline and imports the rest", async () => {
+  await i18n.changeLanguage("en");
+  const event = (id: string, date: string) => `BEGIN:VEVENT\r\nUID:${id}\r\nSUMMARY:New ${id}\r\nDTSTART;VALUE=DATE:${date}\r\nEND:VEVENT\r\n`;
+  const day = renderDay([dayTask("ics-a", { deadline: "2026-12-05", parentId: "p" }), dayTask("ics-b", { deadline: "2026-12-30" })]);
+  const file = new File(["BEGIN:VCALENDAR\r\n" + event("a", "20261210") + event("b", "20261210") + "END:VCALENDAR"], "a.ics", { type: "text/calendar" });
+  fireEvent.change(screen.getByLabelText("Import ICS file"), { target: { files: [file] } });
+  await vi.waitFor(() => expect(day.store.saves).toBe(1));
+  expect(day.find("ics-a")).toEqual(dayTask("ics-a", { deadline: "2026-12-05", parentId: "p" }));
+  expect(day.find("ics-b")).toMatchObject({ title: "New b", date: "2026-12-10", deadline: "2026-12-30" });
+  expect(day.store.tasks).toHaveLength(2);
+  expect(day.toast.mock.lastCall?.[0]).toMatch(/Imported 1 .*Not changed, because the new date is after the deadline: Task ics-a\.$/);
+});

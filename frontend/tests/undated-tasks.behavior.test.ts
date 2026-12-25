@@ -15,6 +15,7 @@ import {
   toCalendarEventsForRange,
 } from "../src/app/taskLogic";
 import {
+  isAfterDeadline,
   areTasksEqual,
   completeTaskInCollection,
   getOverdueTasks,
@@ -78,8 +79,8 @@ describe("undated tasks", () => {
   });
 
   it("stays out of the day, the calendar, the overdue list and the calendar file", () => {
-    const tasks = [normalizeTask(undated)];
     const today = dayjs().format("YYYY-MM-DD");
+    const tasks = [normalizeTask(undated), normalizeTask({ ...undated, id: "due", deadline: today })];
     expect(tasksForDate(tasks, today)).toEqual([]);
     expect(toCalendarEventsForRange(tasks, dayjs().subtract(1, "year"), dayjs().add(1, "year"))).toEqual([]);
     expect(getOverdueTasks(tasks, "2030-01-01")).toEqual([]);
@@ -238,4 +239,36 @@ it("preserves a one-time task's current setting when saving only its note", () =
     editingSourceTask: dated, occurrenceDateYmd: dated.date!, noteEdit: { occurrenceDescription: "Bring ID" },
   });
   expect(saved).toMatchObject({ description: "Bring ID", trackCompletion: false });
+});
+
+it("round-trips one-time planning fields and clears them on conversion to a series", () => {
+  const linked = { ...undated, deadline: "2026-5-1", parentId: "parent" };
+  expect(normalizeTasks([linked])[0]).toMatchObject({ date: null, deadline: "2026-05-01", parentId: "parent" });
+  for (const field of ["deadline", "parentId"] as const) {
+    expect(areTasksEqual(undated, { ...undated, [field]: "2026-05-01" })).toBe(false);
+    expect(areTasksEqual(undated, { ...undated, [field]: null })).toBe(true);
+    expect(normalizeTask({ ...undated, [field]: "" })[field]).toBeNull();
+  }
+  expect(normalizeTask({ ...linked, type: "RECURRING", beginDate: "2026-04-30", recurrence: { frequency: "DAILY" } }))
+    .toMatchObject({ deadline: null, parentId: null });
+});
+
+it("clears the deadline and the parent when a one-time task starts repeating, and never stores them for one day", () => {
+  const paper = normalizeTask({ ...undated, date: "2026-05-04", deadline: "2026-05-08", parentId: "p" });
+  const [series] = saveTaskCollection([paper], { ...paper, type: "RECURRING", recurrence: { frequency: "DAILY" } }, { editingSourceTask: paper });
+  expect(sent(series)).toMatchObject({ type: "RECURRING", deadline: null, parentId: null });
+  const [saved] = saveTaskCollection([series], { ...series, title: "Changed" },
+    { editingSourceTask: series, occurrenceDateYmd: "2026-05-05", scope: "single" });
+  const override = saved.occurrenceOverrides?.["2026-05-05"];
+  expect(override?.title).toBe("Changed");
+  for (const field of ["deadline", "parentId"]) expect(override).not.toHaveProperty(field);
+});
+
+it.each([
+  [{ date: "2026-05-02" }, true], [{ date: "2026-05-01" }, false], [{ beginDate: "2026-05-02" }, true],
+  [{ date: "2026-05-01", endDate: "2026-05-02" }, true],
+  [{ date: null, beginDate: "2026-05-02", endDate: "2026-05-03" }, false], [{ date: "", beginDate: "2026-05-02" }, false],
+])("compares the last planned day of %j with the deadline", (days, late) => {
+  expect(isAfterDeadline({ ...days, deadline: "2026-05-01" })).toBe(late);
+  expect(isAfterDeadline(days)).toBe(false);
 });

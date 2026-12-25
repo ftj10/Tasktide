@@ -99,7 +99,7 @@ The home view: one checklist of the user's Tasks in three Horizons. A way of loo
 _Avoid_: Plan item (as a record), agenda, backlog
 
 **Horizon**:
-One of the three time ranges of Plan: Up Next (up to 6 days away, or past), On the Horizon (7 to 90 days) and Long-Term Direction (more than 90 days). Computed from the Task's date; stored in `horizon` only for a Task without one.
+One of the three time ranges of Plan: Up Next (up to 6 days away, or past), On the Horizon (7 to 90 days) and Long-Term Direction (more than 90 days). Computed from the Task's date, or from its Deadline when it has no date; stored in `horizon` for a Task without a date and used when it has no Deadline either.
 _Avoid_: Section, bucket, priority
 
 **Schedule-Only Task**:
@@ -114,8 +114,12 @@ _Avoid_: Overdue recurring task, missed task
 A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 assignments" is the Parent Item of "Assignment 1". Planned for Phase 3 of the Plan redesign.
 _Avoid_: Goal (as a record), project, course, category
 
+**Deadline**:
+The last day a One-Time Task may be planned for, set by the user and stored in `deadline`. It is separate from the scheduled date, never changes by itself, and shows only on Plan. A Recurring Task has none.
+_Avoid_: Due date (as the scheduled day), end date
+
 **Overdue Task**:
-A Task that needs ticking and has missed its scheduled day. Plan shows an unfinished One-Time Task after its last scheduled day or a Carried-Over Occurrence under Overdue. After 30 days the One-Time Task moves to Old unfinished. Day shows only overdue One-Time Tasks at the top of today.
+A Task that needs ticking and has missed its scheduled day, or its Deadline when it has no scheduled day. Plan shows an unfinished One-Time Task after its last scheduled day or a Carried-Over Occurrence under Overdue. After 30 days the One-Time Task moves to Old unfinished. Day shows only overdue One-Time Tasks at the top of today.
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:

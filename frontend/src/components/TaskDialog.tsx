@@ -31,7 +31,7 @@ import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
-import { isScheduleOnly, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { isAfterDeadline, isScheduleOnly, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
@@ -77,6 +77,7 @@ export function TaskDialog(props: {
   const [horizon, setHorizon] = useState<TaskHorizon>("NEXT");
   const [title, setTitle] = useState(base.title);
   const [beginDate, setBeginDate] = useState(base.beginDate ?? props.defaultDateYmd);
+  const [deadline, setDeadline] = useState(base.deadline || "");
   const [endDate, setEndDate] = useState(base.endDate ?? base.beginDate ?? props.defaultDateYmd);
   const [emergency, setEmergency] = useState<number>(base.emergency ?? 5);
   const [location, setLocation] = useState(base.location || "");
@@ -124,6 +125,7 @@ export function TaskDialog(props: {
     setTrackingTouched(false);
     setUndated(normalized.date === null);
     setUndatedBeforeRepeat(false);
+    setDeadline(normalized.deadline || "");
     setHorizon(normalized.horizon ?? "NEXT");
     const fallbackDate = normalized.date === null ? dayjs().format("YYYY-MM-DD") : props.defaultDateYmd;
     setTitle(normalized.title);
@@ -156,7 +158,9 @@ export function TaskDialog(props: {
     }
   }, [beginDate, repeatFrequency, repeatMonthDays.length, repeatWeekdays.length]);
 
-  const canSave =
+  const afterDeadline = isAfterDeadline(buildPreviewTask());
+  const badDeadline = repeatFrequency === "NONE" && !!deadline && !isYmd(deadline);
+  const canSave = !badDeadline && !afterDeadline &&
     title.trim().length > 0 &&
     (undated || (isYmd(beginDate) &&
     (repeatFrequency !== "NONE" || isYmd(endDate)) &&
@@ -200,6 +204,8 @@ export function TaskDialog(props: {
       type: isRecurring ? "RECURRING" : "ONCE",
       beginDate: undated ? undefined : beginDate,
       horizon: undated ? horizon : null,
+      deadline: isRecurring ? null : deadline || null,
+      parentId: isRecurring ? null : base.parentId ?? null,
       endDate: undated || isRecurring ? undefined : endDate,
       recurrence,
       date: undated ? null : isRecurring ? undefined : beginDate,
@@ -358,7 +364,8 @@ export function TaskDialog(props: {
                   if (!endDate) setEndDate(today);
                 }
               }} />} />}
-            {undated && <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
+            {undated && deadline && <Typography variant="body2">{t("plan.deadlinePlacement")}</Typography>}
+            {undated && !deadline && <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
               <ToggleButton value="NEXT">{t("plan.anytime")}</ToggleButton>
               <ToggleButton value="HORIZON">{t("plan.horizon")}</ToggleButton>
               <ToggleButton value="DIRECTION">{t("plan.direction")}</ToggleButton>
@@ -384,6 +391,13 @@ export function TaskDialog(props: {
                   fullWidth
                 />
               ) : null}
+            </Stack>}
+
+            {repeatFrequency === "NONE" && <Stack direction="row" alignItems="center" spacing={1}>
+              <TextField type="date" fullWidth label={t("plan.deadline")} value={deadline}
+                onChange={event => setDeadline(event.target.value)} InputLabelProps={{ shrink: true }}
+                error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
+              {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => setDeadline("")}>{t("plan.clearDeadline")}</Button>}
             </Stack>}
 
             <FormControl>

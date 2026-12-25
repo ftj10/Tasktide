@@ -795,7 +795,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
   ['batch updates an existing weekly task', 'POST', '/tasks/batch', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
   ['PUT changes weekly to multi-day', 'PUT', '/tasks/task-2', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
   ['PUT changes multi-day to weekly', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, ...weeklySchedule },
-    weeklySchedule, { date: 1, endDate: 1, done: 1, weekday: 1 }],
+    weeklySchedule, { date: 1, endDate: 1, done: 1, weekday: 1, deadline: 1, parentId: 1 }],
   ['PUT shortens multi-day to one day', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, endDate: onceSchedule.date },
     { type: 'ONCE', date: onceSchedule.date }, { ...unsetOnce, endDate: 1 }],
 ]) {
@@ -869,6 +869,7 @@ function stubTaskWrites() {
     writes.push('cleanup');
     return { deletedCount: 0 };
   };
+  Task.find = async () => [];
   Task.updateOne = record({ upsertedCount: 1 });
   Task.findOneAndUpdate = record({ id: 'task-2' });
   return writes;
@@ -886,6 +887,10 @@ function writeTask(method, path, task) {
 
 for (const [name, task, error] of [
   ...['no', 1].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, 'Invalid trackCompletion']),
+  ...['2026-02-30', '2026-1-1'].map(deadline => [deadline, { deadline }, 'Invalid deadline']),
+  ...[{ date: '2027-01-01' }, { beginDate: '2027-01-01' }, { date: '2026-12-15', endDate: '2027-01-01' }].map(days =>
+    [JSON.stringify(days), { ...days, deadline: '2026-12-31' }, 'Invalid deadline']),
+  ...[5, '', 'task-2'].map(parentId => [`invalid parent ${parentId}`, { parentId }, 'Invalid parentId']),
   ['an unknown horizon', { type: 'ONCE', date: null, horizon: 'SOON' }, 'Invalid horizon'],
   ['an empty horizon', { type: 'ONCE', date: null, horizon: '' }, 'Invalid horizon'],
   ['a horizon that is not text', { type: 'ONCE', date: null, horizon: ['NEXT'] }, 'Invalid horizon'],
@@ -911,10 +916,14 @@ for (const [name, task, error] of [
 
 for (const [name, task, set] of [
   ...[false, true, null].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, { trackCompletion: value }]),
+  ['no parent', { date: '2026-12-31', parentId: null }, { parentId: null }],
+  ...['', null, '2026-12-31'].map(deadline => [`deadline ${deadline}`, { date: '2026-12-31', deadline, parentId: 'x' }, { deadline: deadline || null, parentId: 'x' }]),
   ['an undated task with a horizon', { type: 'ONCE', date: null, horizon: 'DIRECTION' }, { date: null, horizon: 'DIRECTION' }],
+  ...[null, ''].map(date => [`an undated task with old days after its deadline, date ${JSON.stringify(date)}`,
+    { type: 'ONCE', date, beginDate: '2027-01-01', endDate: '2027-01-02', deadline: '2026-12-31' }, { date: null, deadline: '2026-12-31' }]),
   ['an empty date as no date', { type: 'ONCE', date: '', beginDate: '2026-05-01', endDate: '2026-05-03' }, { date: null }],
   ['a cleared horizon', { type: 'ONCE', date: '2026-05-01', horizon: null }, { date: '2026-05-01', horizon: null }],
-  ['a recurring task that has its start in date', { ...weeklySchedule, beginDate: undefined, date: '2026-05-01' }, { beginDate: '2026-05-01' }],
+  ['a recurring task that has its start in date', { ...weeklySchedule, deadline: 'invalid', parentId: 5, beginDate: undefined, date: '2026-05-01' }, { beginDate: '2026-05-01' }],
   ['a legacy permanent task without a start', { type: 'PERMANENT', weekday: 3 }, { type: 'PERMANENT' }],
   ['a legacy temporary task without a start', { type: 'TEMPORARY' }, { type: 'TEMPORARY' }],
 ]) {
@@ -925,6 +934,14 @@ for (const [name, task, set] of [
       assert.ok(result.statusCode < 300);
       const { $set, $unset } = writes.at(-1);
       for (const [field, value] of Object.entries(set)) assert.equal($set[field], value);
+      for (const field of ['deadline', 'parentId']) {
+        if (['RECURRING', 'PERMANENT'].includes(task.type)) {
+          assert.equal($unset[field], 1);
+          assert.equal(Object.hasOwn($set, field), false);
+        } else if (!Object.hasOwn(task, field)) {
+          assert.equal(Object.hasOwn($set, field) || Object.hasOwn($unset, field), false);
+        }
+      }
       if (!Object.hasOwn(task, 'trackCompletion')) {
         assert.equal(Object.hasOwn($set, 'trackCompletion'), false);
         assert.equal(Object.hasOwn($unset, 'trackCompletion'), false);
@@ -933,6 +950,56 @@ for (const [name, task, set] of [
     });
   }
 }
+
+for (const [method, path] of [['POST', '/tasks'], ['POST', '/tasks/batch'], ['PUT', '/tasks/task-2']]) {
+  for (const [name, change, accepted] of [
+    ['a tick', { completedAt: '2026-05-21T10:00:00.000Z' }, true],
+    ['one more day', { endDate: '2026-05-21' }, false],
+    ['another late day', { date: '2026-05-21', endDate: '2026-05-21' }, false],
+    ['another early deadline', { deadline: '2026-05-11' }, false],
+  ]) {
+    test(`${method} ${path} on a task saved after its deadline: ${name}`, async () => {
+      const writes = stubTaskWrites();
+      const filters = [];
+      Task.find = async filter => {
+        filters.push(filter);
+        return [{ id: 'task-2', date: '2026-05-20', deadline: '2026-05-10' }];
+      };
+      const result = await writeTask(method, path, { type: 'ONCE', date: '2026-05-20', endDate: '2026-05-20', deadline: '2026-05-10', ...change });
+      assert.equal(result.statusCode < 300, accepted);
+      assert.equal(writes.length > 0, accepted);
+      assert.equal(filters[0].userId, 'user-1');
+      assert.equal(filters[0].deletedAt, null);
+    });
+  }
+}
+
+for (const broken of [null, { id: { $ne: null }, title: 'B' }]) {
+  test(`a batch with a late task and ${JSON.stringify(broken)} is refused as invalid`, async () => {
+    const writes = stubTaskWrites();
+    let asked;
+    Task.find = async filter => { asked = filter.id.$in; return []; };
+    const result = await invokeApp(app, '/tasks/batch', { method: 'POST', headers: { Authorization: 'Bearer token' },
+      body: { tasks: [{ id: 'a', title: 'A', type: 'ONCE', date: '2026-05-20', deadline: '2026-05-10' }, broken] } });
+    assert.equal(result.statusCode, 400);
+    assert.deepEqual(asked, ['a']);
+    assert.deepEqual(writes, []);
+  });
+}
+
+test('PUT checks the parent against the address', async () => {
+  const writes = stubTaskWrites();
+  const result = await writeTask('PUT', '/tasks/task-2', { id: 'different', parentId: 'task-2' });
+  assert.equal(result.statusCode, 400);
+  assert.deepEqual(writes, []);
+});
+
+test('the task model keeps optional deadline and parent fields', () => {
+  for (const field of ['deadline', 'parentId']) {
+    assert.equal(new Task({ [field]: 'x' }).toObject()[field], 'x');
+    assert.equal(Object.hasOwn(new Task().toObject(), field), false);
+  }
+});
 
 test('behavior: the task model keeps a horizon and a cleared date', () => {
   const task = new Task({ id: 'task-2', title: 'Learn to sail', type: 'ONCE', date: null, horizon: 'DIRECTION' });

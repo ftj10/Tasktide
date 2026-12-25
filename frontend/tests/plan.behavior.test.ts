@@ -172,3 +172,14 @@ it("lists tasks that need no ticking only under scheduled, and only while they r
   expect(shown({ ...trip, ...ticked }, "2026-03-04")).toEqual({ scheduled: ["2026-03-03"] });
   expect(shown(task("undated", null, off), "2026-03-04")).toEqual({ anytime: [null] });
 });
+
+it.each([["2026-12-29", "today"], ["2027-01-03", "later"], ["2027-01-04", "later"], ["2027-01-05", "horizon"], ["2027-03-30", "direction"],
+  ["2026-12-28", "overdue"], ["2026-11-28", "old"]])("places an undated task due %s in %s, and by its stored place without the deadline", (deadline, group) => {
+  const paper = task("paper", null, { horizon: "DIRECTION", deadline });
+  expect(shown(paper, "2026-12-29")).toEqual({ [group]: [deadline] });
+  expect(shown({ ...paper, deadline: null }, "2026-12-29")).toEqual({ direction: [null] });
+});
+
+it("lets the planned day decide the place when a task also has a deadline", () => {
+  expect(shown(task("paper", "2026-12-28", { deadline: "2027-01-03" }), "2026-12-29")).toEqual({ overdue: ["2026-12-28"] });
+});
