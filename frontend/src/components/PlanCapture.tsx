@@ -74,11 +74,13 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
   </Box>;
 }
 
-export function PlanCapture({ add }: { add: (title: string, target: PlanTarget) => void }) {
+export function PlanCapture({ add, onBusyChange }: { onBusyChange?: (busy: boolean) => void; add: (title: string, target: PlanTarget) => void }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<typeof dateChoices[number]>();
   const [date, setDate] = useState("");
+  const busy = !!text || choice === "pick";
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const picker = useRef<HTMLInputElement>(null);
   return <Box id="plan-capture" sx={{ mt: 1.5 }}>
     <CaptureField label={t("plan.capture")} placeholder={t("plan.captureHint")} text={text} change={setText} add={title => {

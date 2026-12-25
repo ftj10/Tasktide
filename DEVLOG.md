@@ -1,5 +1,13 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Choose which repeating tasks need ticking
+Update Date: 2026-12-24
+
+- Plan and Settings share `RoutineReviewDialog.tsx`. Each opening snapshots the rows and choices. Rows use plain titles, localized recurrence details (including month-day labels and Chinese list punctuation) and start times. The opening click guard cancels native checkbox activation as well as event propagation. Actions sit below the scrolling content, and the page keeps the phone navigation hidden through the exit transition.
+- `tasks.ts` selects undecided repeating tasks through 30 days after their end, inclusive. Settings includes ended and decided tasks. Confirmation reads the live collection, changes only the setting and timestamp, and leaves concurrent decisions alone unless the user touched that switch in Settings. An unchanged collection bypasses the save path. Offline confirmations use the existing per-account task queue.
+- `App.tsx` checks the loaded session, cache completeness, tour completion, release acknowledgement and both release centers. Automatic review requires an online server read for the current session. Cached fallback reads and disconnects clear review eligibility until the next successful read. If a reconnect happens during a read, App accepts a successful server response and retries a cached fallback immediately. Settings and an already-open review can still save offline. `PlanPage.tsx` waits for local editing, capture, menus and questions to finish. Dismissal uses the normalized task-cache account suffix and a memory fallback. Leaving Plan unmounts the review without acknowledging it. Settings does not acknowledge the automatic review.
+- `OnboardingTooltip.tsx` reports completion on all exit paths and when it mounts with a completed tour, including after another tab finishes onboarding before login. The release announcement can now appear immediately after the tour. English and Chinese Help Center workflows, the review walkthrough, retention answers, README, glossary and release draft cover all four runs. The walkthrough GIF is pending. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Double clicks in the editors and "This day only" on Plan
 Update Date: 2026-12-24
 

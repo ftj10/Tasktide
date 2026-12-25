@@ -8,6 +8,9 @@ export function QuestionDialog(props: DialogProps) {
   const openedAt = useRef(0);
   useLayoutEffect(() => { if (props.open) openedAt.current = performance.now(); }, [props.open]);
   return <Dialog {...props} onClickCapture={event => {
-    if (event.detail > 0 && performance.now() - openedAt.current < 500) event.stopPropagation();
+    if (event.detail > 0 && performance.now() - openedAt.current < 500) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }}/>;
 }

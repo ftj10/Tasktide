@@ -794,3 +794,23 @@ function removeSingleOccurrenceFromSeries(sourceTask: Task, dateYmd: string, upd
     updatedAt,
   };
 }
+
+export type ReviewMode = "undecided" | "all";
+
+export function listReviewTasks(tasks: Task[], today: string, mode: ReviewMode) {
+  const cutoff = dayjs(today).subtract(30, "day").format("YYYY-MM-DD");
+  return tasks.filter(task => isRecurringTask(task) && (mode === "all" ||
+    (task.trackCompletion == null && (!task.recurrence?.until || task.recurrence.until >= cutoff))));
+}
+
+export function applyReviewChoices(tasks: Task[], choices: ReadonlyMap<string, { value: boolean; touched: boolean }>, mode: ReviewMode, updatedAt: string) {
+  let changed = false;
+  const next = tasks.map(task => {
+    const choice = choices.get(task.id);
+    if (!choice || choice.value === task.trackCompletion || !isRecurringTask(task)) return task;
+    if (task.trackCompletion != null && (mode === "undecided" || !choice.touched)) return task;
+    changed = true;
+    return { ...task, trackCompletion: choice.value, updatedAt };
+  });
+  return changed ? next : tasks;
+}

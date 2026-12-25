@@ -34,6 +34,7 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
   const props = {
     tasks: [],
     getTasks: () => [],
+    setTasks: vi.fn(),
     ensureTasksLoaded: async () => true,
     onImportSuccess: vi.fn(),
     showToast: vi.fn(),
@@ -66,6 +67,53 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it.each([["en", "No repeating tasks to show.", "Review repeating tasks"], ["zh", "没有可显示的重复任务。", "查看重复任务"]])("describes the empty review list in %s", async (lang, empty, review) => {
+    await i18n.changeLanguage(lang);
+    renderSettingsPage();
+    expect(screen.getByText(empty)).toBeVisible();
+    expect(screen.getByRole("button", { name: review })).toBeDisabled();
+  });
+
+  it("reviews even ended repeating tasks by keyboard and saves the live selection", async () => {
+    const user = userEvent.setup();
+    const task = { id: "rent", title: "**Rent**", type: "RECURRING" as const, beginDate: "2020-01-01",
+      recurrence: { frequency: "MONTHLY" as const, until: "2021-01-01" }, createdAt: "", updatedAt: "" };
+    const props = renderSettingsPage({ tasks: [task], getTasks: () => [task] });
+    fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
+    const toggle = screen.getByRole("switch", { name: /Rent/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText("Not chosen yet")).toBeVisible();
+    toggle.focus();
+    await user.keyboard(" ");
+    expect(toggle).toBeChecked();
+    expect(screen.getByText("I need to tick this off")).toBeVisible();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Not now" })).toHaveFocus();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(props.setTasks).toHaveBeenCalledWith([expect.objectContaining({ id: "rent", trackCompletion: true })]);
+    expect(props.showToast).toHaveBeenCalledWith("Your choices are saved.", "success");
+  });
+
+  it("keeps live decisions unless their switch was touched, even if switched back", async () => {
+    const base = { id: "class", title: "Class", type: "RECURRING" as const, beginDate: "2020-01-01",
+      recurrence: { frequency: "WEEKLY" as const }, createdAt: "", updatedAt: "" };
+    const tasks = [base, { ...base, id: "rent", title: "Rent", trackCompletion: true },
+      { ...base, id: "walk", title: "Walk", trackCompletion: false }];
+    let live = tasks;
+    const props = renderSettingsPage({ tasks, getTasks: () => live });
+    fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
+    const rent = screen.getByRole("switch", { name: /Rent/ });
+    expect(rent).toBeChecked();
+    fireEvent.click(rent);
+    fireEvent.click(rent);
+    live = [{ ...base, trackCompletion: true }, { ...tasks[1], trackCompletion: false },
+      { ...tasks[2], trackCompletion: true }];
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(props.setTasks).toHaveBeenCalledWith([live[0], expect.objectContaining({ id: "rent", trackCompletion: true }), live[2]]);
+    expect(localStorage.getItem("tasktide_routine_review_v1:tom")).toBeNull();
   });
 
   it("renders all five sections", () => {

@@ -9,7 +9,8 @@ import { buildPlan, dateChoices, moveTask, type PlanTarget, type PlanGroup, type
 import { CaptureField, PlanCapture } from "../components/PlanCapture";
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
-import { newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
+import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
+import { listReviewTasks, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
 import { deleteSyllabusBatch } from "../app/storage";
 import { PlanRow } from "../components/PlanRow";
@@ -59,10 +60,11 @@ function useMinute() {
 
 type Props = {
   tasks: Task[]; getTasks: () => Task[]; setTasks: (next: Task[]) => void; showToast?: ShowToast;
+  reviewIsDue?: () => boolean; onReviewClose?: () => void;
   reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
 };
 
-export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, onTaskDialogVisibilityChange }: Props) {
+export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const [today, time] = useMinute().split(" ");
   const groups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
@@ -93,10 +95,19 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
   const notes = useTaskNotes(getTasks, setTasks, today, id => id !== detail || !visibleDetail, showToast);
   useEffect(() => { if (!visibleDetail) setDetail(undefined); }, [visibleDetail]);
   const notesScope = notes.scopeRequest, editorOpen = !!editing?.open;
+  const [review, setReview] = useState<Task[]>();
+  const [captureBusy, setCaptureBusy] = useState(false);
+  const busy = !!(editorOpen || deleting || clearing || menu || picker || notesScope || notes.editor.edit ||
+    (inline && folds[inline]) || captureBusy);
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(editorOpen || !!picker || !!deleting || !!notesScope || !!clearing);
+    if (review || busy || !reviewIsDue?.()) return;
+    const rows = listReviewTasks(tasks, today, "undecided");
+    if (rows.length) setReview(rows);
+  }, [reviewIsDue, review, busy, tasks, today]);
+  useEffect(() => {
+    onTaskDialogVisibilityChange?.(!!review || editorOpen || !!picker || !!deleting || !!notesScope || !!clearing);
     return () => onTaskDialogVisibilityChange?.(false);
-  }, [editorOpen, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
+  }, [review, editorOpen, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
   function toggle(key: Fold) {
     const next = { ...folds, [key]: !folds[key] };
     setFolds(next);
@@ -277,7 +288,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
   return <Box {...notes.noteEvents} sx={{ maxWidth: "lg", mx: "auto", px: { xs: 1, sm: 2, md: 3 }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
     <Typography component="h1" sx={{ fontSize: { xs: "1.5rem", sm: "1.9rem" }, fontWeight: 800, pt: { md: 3 } }}>{t("plan.title")}</Typography>
     <Typography color="text.secondary">{new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}</Typography>
-    <PlanCapture add={add}/>
+    {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
+      showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
+    <PlanCapture add={add} onBusyChange={setCaptureBusy}/>
     {sectionHeading("next")}
     {folds.next && <>
       {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}

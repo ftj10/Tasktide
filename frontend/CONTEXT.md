@@ -103,11 +103,11 @@ One of the three time ranges of Plan: Up Next (up to 6 days away, or past), On t
 _Avoid_: Section, bucket, priority
 
 **Schedule-Only Task**:
-A Task the user does not need to tick, such as a lecture. Shown in the calendar views without a checkbox, never overdue and not counted in Stats. Planned for Phase 2 of the Plan redesign.
+A Task the user does not need to tick, such as a lecture. It appears on the calendar without a checkbox and never becomes overdue. If the user switches an existing Task to schedule-only, earlier ticks still count in Stats.
 _Avoid_: Routine, event, no-tick task
 
 **Carried-Over Occurrence**:
-The most recent missed Occurrence of a Recurring Task that needs ticking, shown once in Overdue under its original date. Planned for Phase 2 of the Plan redesign.
+The most recent scheduled Occurrence, if missed within the last 30 days, of a Recurring Task that needs ticking, shown once in Overdue under its original date.
 _Avoid_: Overdue recurring task, missed task
 
 **Parent Item**:
@@ -115,7 +115,7 @@ A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 as
 _Avoid_: Goal (as a record), project, course, category
 
 **Overdue Task**:
-An unfinished One-Time Task whose last scheduled day (`endDate ?? date`) is before today. Plan lists it under Overdue, or under Old unfinished after 30 days. Day shows it at the top of today. It remains visible on its scheduled dates in Week and Month views.
+A Task that needs ticking and has missed its scheduled day. Plan shows an unfinished One-Time Task after its last scheduled day or a Carried-Over Occurrence under Overdue. After 30 days the One-Time Task moves to Old unfinished. Day shows only overdue One-Time Tasks at the top of today.
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
@@ -123,7 +123,7 @@ A Task that the user has explicitly deleted but which remains in the database wi
 _Avoid_: Trashed task, archived task
 
 **Task Retention Window**:
-The 30 days after completion or soft-deletion during which a Task is retained before permanent removal. Unfinished Tasks have no age limit. The scheduler runs every 6 hours and also prunes Occurrence Overrides older than 30 days.
+The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
 
 ## Relationships

@@ -12,7 +12,7 @@ import type { ShowToast } from "../src/app/toast";
 
 const date = "2026-05-04";
 const task = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: id, date, type: "ONCE", createdAt: date, updatedAt: date, ...fields });
-function mount(initial: Task[]) {
+function mount(initial: Task[], reviewDue = false) {
   const toast = vi.fn<ShowToast>();
   const visibility = vi.fn();
   const reload = vi.fn().mockResolvedValue(undefined);
@@ -27,7 +27,7 @@ function mount(initial: Task[]) {
       render(next);
     };
     store = next => { current = latest.current = next; };
-    return <PlanPage tasks={tasks} getTasks={() => latest.current} setTasks={replace} reloadTasks={reload} showToast={toast} onTaskDialogVisibilityChange={visibility}/>;
+    return <PlanPage reviewIsDue={() => reviewDue} tasks={tasks} getTasks={() => latest.current} setTasks={replace} reloadTasks={reload} showToast={toast} onTaskDialogVisibilityChange={visibility}/>;
   }
   return { ...renderWithProviders(<Harness/>), toast, visibility, reload, replace: (tasks: Task[]) => act(() => replace(tasks)), current: () => current,
     storeWithoutRender: (tasks: Task[]) => store(tasks) };
@@ -1096,4 +1096,46 @@ it("shows each task's own values when another one is edited right after", async 
     clickButton("Save");
   }
   expect(view.current().map(item => [item.title, item.location])).toEqual([["First", "Room 1"], ["Second", ""]]);
+});
+
+it.each(["quick capture", "inline capture", "capture date", "move menu", "move date", "edit", "delete", "note", "clear"])(
+  "waits for %s when a task becomes eligible for review", async surface => {
+    const item = task("Read", { date: "2026-01-01", description: "A note" });
+    const view = mount([item], true);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Old unfinished (1)");
+    if (surface === "quick capture") {
+      fireEvent.change(screen.getByRole("textbox", { name: "Quick capture" }), { target: { value: "Typing" } });
+    } else if (surface === "inline capture") click("Add to Up Next");
+    else if (surface === "capture date") click("Pick a date");
+    else if (surface === "clear") click("Clear all");
+    else {
+      click("Details for Read");
+      if (surface === "move menu" || surface === "move date") {
+        click("Move to");
+        if (surface === "move date") fireEvent.click(screen.getByRole("menuitem", { name: "Pick a date" }));
+      } else if (surface === "note") fireEvent.doubleClick(screen.getByText("A note"));
+      else click(surface === "edit" ? "Edit" : "Delete");
+    }
+    view.replace([item, daily()]);
+    expect(screen.queryByText("Which repeating tasks do you need to tick off?")).toBeNull();
+    if (surface === "quick capture") fireEvent.change(screen.getByRole("textbox", { name: "Quick capture" }), { target: { value: "" } });
+    else if (surface === "capture date") click("Pick a date");
+    else if (surface === "edit" || surface === "clear" || surface === "delete" || surface === "move date") click("Cancel");
+    else await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("switch", { name: "I need to tick this off: Class" })).toBeEnabled();
+  });
+
+it("waits for the scope question after ticking a repeating note checklist line", async () => {
+  const item = daily({ trackCompletion: true, description: "- [ ] Bring ID" });
+  const view = mount([item], true);
+  clickButton("Details for Class");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Bring ID" }));
+  const choose = screen.getByRole("button", { name: "This day only" });
+  expect(screen.getByRole("button", { name: "Entire series" })).toBeVisible();
+  view.replace([item, daily({ id: "rent", title: "Rent" })]);
+  expect(screen.queryByText("Which repeating tasks do you need to tick off?")).toBeNull();
+  fireEvent.click(choose);
+  expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
+  expect(screen.getByRole("switch", { name: "I need to tick this off: Rent" })).toBeEnabled();
 });

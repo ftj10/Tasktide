@@ -35,10 +35,10 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns twenty help-center items with required fields", () => {
+  it("returns twenty-one help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(20);
+    expect(items).toHaveLength(21);
     expect(items.find(item => item.id === "style-note")).toMatchObject({
       audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
     });
@@ -94,4 +94,26 @@ it.each(["en", "zh"])("names no removed button or tab anywhere in %s", language 
 it("points Week's help button at walkthroughs that exist", () => {
   const ids = getHelpCenterData(t).map(item => item.id);
   expect(ids).toEqual(expect.arrayContaining(["quick-add-week-browser", "add-task-week-mobile"]));
+});
+
+it.each(["en", "zh"])("guides readers through choosing repeating tasks in %s", language => {
+  const t = i18n.getFixedT(language);
+  const steps = getHelpCenterData(t).find(item => item.id === "choose-routines")?.steps;
+  expect(steps?.[0].mediaSrc).toBe("/help-walkthroughs/choose-routines.gif");
+  expect(steps?.[0].text).toContain(t("routineReview.card"));
+  expect(steps?.[0].text).toContain(t("common.confirm"));
+  expect(t("help.guides.step1")).toContain(t("dialog.trackCompletion"));
+  expect(t("help.guides.step1")).toContain(language === "zh" ? "新建的重复任务" : "New repeating tasks");
+  for (const id of [30, 31, 32, 33]) {
+    expect(t("help.faq.q" + id + ".question")).toMatch(language === "zh" ? /？$/ : /\?$/);
+    expect(t("help.faq.q" + id + ".answer")).not.toContain("help.faq");
+  }
+});
+
+it.each([
+  ["en", "imported classes", "ticks you made before", "one row per repeating task", "30 days after its last scheduled day"],
+  ["zh", "导入的课程", "更改设置前", "每项最多显示一行", "最后一天过后保留 30 天"],
+])("explains defaults, Stats, missed days and appointment retention in %s", (language, ...phrases) => {
+  const t = i18n.getFixedT(language);
+  [1, 19, 28, 29].forEach((id, i) => expect(t("help.faq.q" + id + ".answer")).toContain(phrases[i]));
 });

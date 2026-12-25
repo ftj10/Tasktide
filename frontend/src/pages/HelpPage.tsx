@@ -129,6 +129,10 @@ export function HelpPage() {
       { question: t("help.faq.q27.question"), answer: t("help.faq.q27.answer"), audience: "all" },
       { question: t("help.faq.q28.question"), answer: t("help.faq.q28.answer"), audience: "all" },
       { question: t("help.faq.q29.question"), answer: t("help.faq.q29.answer"), audience: "all" },
+      { question: t("help.faq.q30.question"), answer: t("help.faq.q30.answer"), audience: "all" },
+      { question: t("help.faq.q31.question"), answer: t("help.faq.q31.answer"), audience: "all" },
+      { question: t("help.faq.q32.question"), answer: t("help.faq.q32.answer"), audience: "all" },
+      { question: t("help.faq.q33.question"), answer: t("help.faq.q33.answer"), audience: "all" },
     ],
     [t]
   ).filter((item) => item.audience === "all" || item.audience === deviceAudience);

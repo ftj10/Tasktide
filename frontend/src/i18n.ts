@@ -359,6 +359,7 @@ const resources = {
         submitError: "We couldn't post your question. Your draft is still here.",
         walkthroughs: {
           "quick-capture": { title: "Add a task on Plan", text: "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name." },
+          "choose-routines": { title: "Choose which repeating tasks need ticking", text: "What it does:\nLets you choose which tasks need a tick each time.\n\nHow to use:\n1. Open Settings and find Tasks I need to tick.\n2. Choose Review repeating tasks. Leave classes off and switch on things you need to finish, like paying rent.\n3. Choose Confirm." },
           "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there." },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
@@ -479,7 +480,7 @@ const resources = {
         guides: {
           title: "How To Use This Website",
           step0: "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first.",
-          step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there.",
+          step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s scheduled tasks in one line.",
           step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to.",
           step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day.",
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
@@ -513,7 +514,7 @@ const resources = {
           title: "Common Q&A",
           q1: {
             question: "How does repeat work for tasks?",
-            answer: "Choose a begin date, then choose how often the task repeats. You can keep it once, or repeat it daily, weekly, monthly, or yearly."
+            answer: "Choose a begin date, then choose how often the task repeats. You can keep it once, or repeat it daily, weekly, monthly, or yearly. New repeating tasks, including imported classes, start without a checkbox. Turn on “I need to tick this off” if you need one."
           },
           q2: {
             question: "How do reminders differ from tasks?",
@@ -589,7 +590,7 @@ const resources = {
           },
           q19: {
             question: "What does the Stats page show?",
-            answer: "Stats shows your task activity for the past 30 days. You can see how many tasks you completed, created, and left overdue, your overall completion rate, and how these compare with the previous 30 days. The page also shows daily trend bars, behaviour insights, and your most and least productive days of the week."
+            answer: "Stats shows your task activity for the past 30 days. You can see how many tasks you completed, created, and left overdue, your overall completion rate, and how these compare with the previous 30 days. The page also shows daily trend bars, behaviour insights, and your most and least productive days of the week. Tasks that need no ticking are left out. Any ticks you made before changing the setting still count."
           },
           q20: {
             question: "How does syllabus import work?",
@@ -625,11 +626,27 @@ const resources = {
           },
           q28: {
             question: "What are overdue tasks and where do they appear?",
-            answer: "An unfinished one-time task becomes overdue the day after its last scheduled day. For example, a task scheduled Monday through Wednesday becomes overdue on Thursday. It appears under Overdue on Plan, which you can fold, and at the top of today's page in Day until you finish, move or delete it. After 30 days, Plan shows it under Old unfinished instead."
+            answer: "If a one-time task needs a tick, it becomes overdue the day after its last scheduled day. Find it under Overdue on Plan or at the top of today in Day. After 30 days, Plan moves it to Old unfinished. Plan also shows the latest missed day of a repeating task for up to 30 days, with at most one row per repeating task."
           },
           q29: {
             question: "Does TaskTide automatically delete old tasks?",
-            answer: "Only completed and deleted tasks are permanently removed, 30 days after you complete or delete them. Unfinished tasks stay in your planner whether or not they have a date, however long they are overdue. Recurring tasks stay until you delete them. After 30 days, TaskTide clears only the records for individual dates, such as completion marks, skipped dates you deleted and edits to a single date."
+            answer: "Completed and deleted tasks are removed after 30 days. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
+          },
+          q30: {
+            question: "Why does my class have no checkbox?",
+            answer: "New repeating tasks, including imported classes, start without one. Open Tasks I need to tick in Settings and turn on the class if you want to tick it after each lesson."
+          },
+          q31: {
+            question: "Why is a repeating task under Overdue?",
+            answer: "It needs a tick and you missed its latest scheduled day within the last 30 days. Plan shows one row. Tick it to finish that day, or choose Skip this one. On its next scheduled day, today’s task takes its place."
+          },
+          q32: {
+            question: "What do the red outline and the gray tasks mean in the calendar?",
+            answer: "A red outline marks a task missed in the last 30 days. Gray with a check means you finished it. Gray without a check means it needed no tick, or it is a one-time task left unfinished for more than 30 days."
+          },
+          q33: {
+            question: "Why did a past appointment disappear?",
+            answer: "A one-time appointment without a checkbox is removed 30 days after its last day. For a repeating appointment the calendar hides dates more than 30 days ago. Future dates stay on the calendar."
           }
         },
         ask: {
@@ -647,6 +664,23 @@ const resources = {
           empty: "No questions yet.",
           meta: "Asked by {{username}} on {{createdAt}}"
         }
+      },
+      routineReview: {
+        card: "Tasks I need to tick",
+        description: "Choose which repeating tasks need a tick when you finish them.",
+        listSeparator: ", ",
+        monthDay: "{{day}}",
+        monthDays_one: "day {{days}}",
+        monthDays_other: "days {{days}}",
+        empty: "No repeating tasks to show.",
+        review: "Review repeating tasks",
+        title: "Which repeating tasks do you need to tick off?",
+        instructions: "Leave a switch off for things that just happen, like a class. Turn it on for things you have to do, like paying rent. If you miss it, it shows under Overdue.",
+        later: "You can change this later in Settings.",
+        calendar: "Just show it on my calendar",
+        undecided: "Not chosen yet",
+        notNow: "Not now",
+        saved: "Your choices are saved.",
       },
       dialog: {
         deleteMessage: "Delete \"{{title}}\"?",
@@ -1242,6 +1276,7 @@ const resources = {
         submitError: "问题发布失败，草稿会保留在输入框中。",
         walkthroughs: {
           "quick-capture": { title: "在计划中添加任务", text: "功能说明：\n几秒钟就能记下一项任务。\n\n使用方法：\n1. 打开「计划」。\n2. 需要日期时，先选「今天」「明天」「下周」或「选择日期」。\n3. 在顶部的输入框输入任务，按回车或点「添加」。\n4. 想直接加到某个部分，请用该部分名称旁的 +。" },
+          "choose-routines": { title: "选择哪些重复任务需要勾选", text: "功能说明：\n选择每次做完后需要勾选的任务。\n\n使用方法：\n1. 打开「设置」，找到「需要勾选的任务」。\n2. 点「查看重复任务」。上课可以保持关闭，交房租等必须完成的事请打开开关。\n3. 点「确认」。" },
           "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。" },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
@@ -1362,7 +1397,7 @@ const resources = {
         guides: {
           title: "网站使用说明",
           step0: "TaskTide 把要做的事都放在一处，从今天的杂事到几年后的目标都可以。「计划」是首页。在顶部的输入框输入任务，按回车即可添加。任务不一定要有日期，也可以先选今天、明天、下周或其他日期。",
-          step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。",
+          step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。新建的重复任务（例如课程）默认只显示在日历上。如果需要勾选，请打开「我需要勾选完成」。「计划」用一行汇总今天不用勾选的安排。",
           step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。",
           step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。",
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
@@ -1396,7 +1431,7 @@ const resources = {
           title: "常见问答",
           q1: {
             question: "任务的重复设置怎么用？",
-            answer: "先选开始日期，再选择重复方式。你可以设为一次、每天、每周、每月或每年。"
+            answer: "先选开始日期，再选择重复方式。你可以设为一次、每天、每周、每月或每年。新建的重复任务，包括导入的课程，默认不用勾选。需要时可打开「我需要勾选完成」。"
           },
           q2: {
             question: "提醒和任务有什么不同？",
@@ -1472,7 +1507,7 @@ const resources = {
           },
           q19: {
             question: "统计页面显示什么？",
-            answer: "统计页面展示你过去 30 天的任务活动情况，包括已完成、已创建和逾期的任务数量，以及整体完成率，并与前 30 天进行对比。页面还包含每日趋势柱状图、行为洞察，以及一周中效率最高和最低的日期。"
+            answer: "统计页面展示你过去 30 天的任务活动情况，包括已完成、已创建和逾期的任务数量，以及整体完成率，并与前 30 天进行对比。页面还包含每日趋势柱状图、行为洞察，以及一周中效率最高和最低的日期。不用勾选的任务不计入统计，但更改设置前已经勾选的记录仍然计入。"
           },
           q20: {
             question: "课程大纲导入功能是如何工作的？",
@@ -1508,11 +1543,27 @@ const resources = {
           },
           q28: {
             question: "逾期任务是什么？它们显示在哪里？",
-            answer: "未完成的一次性任务从最后一个计划日期的次日开始算作逾期。例如，从周一持续到周三的任务会在周四逾期。它会显示在「计划」中可以收起的「已逾期」里，也会显示在日视图中今天的顶部，直到完成、移动或删除。超过 30 天后，它会改为显示在「计划」的「很久前未完成」中。"
+            answer: "需要勾选的一次性任务到了最后一天仍未完成，次日就会逾期。它会显示在「计划」的「已逾期」中，也会显示在日视图中今天的顶部。超过 30 天后，「计划」会将它列在「很久前未完成」中。「计划」还会显示过去 30 天内最近一次错过的重复任务，每项最多显示一行。"
           },
           q29: {
             question: "TaskTide 会自动删除旧任务吗？",
-            answer: "只有已完成或已删除的任务会在完成或删除 30 天后被永久移除。未完成的任务无论是否有日期、逾期多久，都会保留。重复任务会一直保留，直到您将其删除。系统只会清理超过 30 天的单日记录，例如某一天的完成标记、单独删除的日期或仅对某一天所做的修改。"
+            answer: "已完成或已删除的任务在完成或删除 30 天后移除。不用勾选的一次性任务在最后一天过后保留 30 天。需要勾选但未完成的任务会保留。重复任务会保留到您删除为止，但各天的勾选、跳过和修改记录只保留 30 天。"
+          },
+          q30: {
+            question: "为什么我的课没有勾选框？",
+            answer: "新建的重复任务和导入的课程默认不用勾选。如果想在每次下课后勾选，请打开「设置」中的「需要勾选的任务」，打开这门课的开关。"
+          },
+          q31: {
+            question: "为什么重复任务会显示在「已逾期」中？",
+            answer: "这项任务需要勾选，而您错过了最近一次安排，距今不超过 30 天。「计划」只显示一行。勾选可完成那一天，也可以跳过那一次。下次要做时，会显示当天的任务。"
+          },
+          q32: {
+            question: "日历里的红色边框和灰色任务是什么意思？",
+            answer: "红框表示最近 30 天错过的任务。灰色带勾表示已经完成。灰色不带勾表示不用勾选，或者一次性任务已经逾期超过 30 天。"
+          },
+          q33: {
+            question: "为什么以前的预约不见了？",
+            answer: "不用勾选的一次性预约会在最后一天过后 30 天移除。重复预约只隐藏超过 30 天的旧日期，以后的安排仍在日历上。"
           }
         },
         ask: {
@@ -1531,6 +1582,22 @@ const resources = {
           meta: "{{username}} 提问于 {{createdAt}}"
         }
       },
+      routineReview: {
+        card: "需要勾选的任务",
+        description: "选择哪些重复任务需要在完成后勾选。",
+        listSeparator: "、",
+        monthDay: "{{day}} 日",
+        monthDays_other: "{{days}}",
+        empty: "没有可显示的重复任务。",
+        review: "查看重复任务",
+        title: "哪些重复任务需要您勾选完成？",
+        instructions: "像上课这样到时间就会发生的事，请保持关闭。像交房租这样必须由您完成的事，请打开开关；错过后会显示在「已逾期」中。",
+        later: "以后可以在「设置」中更改。",
+        calendar: "只显示在日历上",
+        undecided: "尚未选择",
+        notNow: "以后再说",
+        saved: "您的选择已保存。",
+      },
       dialog: {
         deleteMessage: "删除“{{title}}”？",
         deleteSyllabusHint: "此任务由课程大纲批量导入。",
@@ -1546,7 +1613,7 @@ const resources = {
         scheduleRetention: "最后一天过后 30 天自动删除。",
         editRepeat: "编辑",
         repeatEvery: "重复间隔",
-        repeatIntervalValue: "每 {{value}} 个{{unit}}",
+        repeatIntervalValue: "每 {{value}} {{unit}}",
         onDays: "在这些星期",
         onMonthDays: "在每月这些日期",
         until: "结束方式",

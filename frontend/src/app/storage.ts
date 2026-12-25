@@ -90,6 +90,10 @@ function accountKey(key: string, owner: string) {
   return key + ":" + owner;
 }
 
+export function routineReviewKey(username: string) {
+  return accountKey("tasktide_routine_review_v1", normalizeAccount(username));
+}
+
 function showLegacyCache(owner: string) {
   const cache = localStorage.getItem(TASK_CACHE_KEY);
   if (cache === null || localStorage.getItem(LEGACY_SEEN_KEY) !== null) return;
@@ -544,7 +548,7 @@ export async function logoutUser() {
 // INPUT: none
 // OUTPUT: task list from the backend
 // EFFECT: Hydrates the signed-in planner with the user's saved tasks
-export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true): Promise<Task[]> {
+export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true, onCacheFallback?: () => void): Promise<Task[]> {
   const owner = account();
   const refused = await flushPendingTaskSync();
   if (account() !== owner) throw new Error("Account changed");
@@ -563,6 +567,7 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
   } catch (error) {
     const cachedTasks = loadCachedTasks();
     if (account() === owner && cachedTasks.length) {
+      onCacheFallback?.();
       return cachedTasks;
     }
     console.error("Failed to load from server", error);

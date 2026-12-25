@@ -93,8 +93,8 @@ describe("HelpPage behavior", () => {
   }, 15000);
 
   it.each([
-    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "Only completed and deleted tasks"],
-    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "只有已完成或已删除的任务"],
+    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "Completed and deleted tasks"],
+    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "已完成或已删除的任务"],
   ])("opens the task retention FAQ in %s", async (language, overdue, retention, answer) => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);
@@ -307,7 +307,7 @@ it.each([
       fireEvent.click(screen.getByRole("button", { name: i18n.t("help.faq." + key + ".question") }));
       expect(screen.getByText(i18n.t("help.faq." + key + ".answer"))).toBeVisible();
     }
-    for (const id of ["quick-capture", "tick-undo", "move-item"]) expect(screen.getByText(i18n.t("help.walkthroughs." + id + ".title"))).toBeVisible();
+    for (const id of ["quick-capture", "tick-undo", "move-item", "choose-routines"]) expect(screen.getByText(i18n.t("help.walkthroughs." + id + ".title"))).toBeVisible();
     const texts = JSON.stringify(i18n.getResourceBundle(language, "translation").help);
     expect(texts).not.toMatch(/mark all done|main task view|主任务视图|Import Syllabus \(AI\)/i);
     expect(texts).not.toMatch(/\b([Oo]pen|[Ff]rom|[Oo]n|[Ii]n) Today\b|(在|打开|从|今日) ?(Today|Week|Month|页面|视图)/);

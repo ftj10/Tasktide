@@ -1,6 +1,6 @@
 # Plan Page Redesign: To-Do List
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-redesign-design.md). Section numbers below refer to it.
 
 ## Where we are
@@ -9,6 +9,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Phase 0 built, tested and committed locally (2026-12-23)
 - [x] Phase 1, step 1 (offline saving) built, tested and committed locally (2026-12-23)
 - [x] Phase 1 finished and committed locally (2026-12-24)
+- [x] Phase 2 finished (2026-12-24), Run 4 not yet committed
 - [ ] Phase 0 deployed: the live site keeps deleting unfinished tasks until this happens
 
 ## A. Prepare the redesign
@@ -41,18 +42,18 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 
 ## C. Phase 2: Routines and past tasks
 
-- [ ] "I need to tick this off" setting; off by default for new recurring tasks (5.3)
-- [ ] Imported recurring classes start as Schedule-Only (5.3)
-- [ ] One-time screen to choose which existing recurring tasks need ticking (5.3)
-- [ ] One collapsed "scheduled today" line in Plan (5.3)
-- [ ] Count a multi-day task once in Stats, not once per day (5.3)
-- [ ] Leave routines out of completion rate, overdue count and streaks (5.3)
-- [ ] Show the next occurrence of non-daily recurring tasks in Later this week (5.1)
-- [ ] Carry over a missed recurring task as one row (5.4)
-- [ ] Remove one-time routine items 30 days after their last day (5.7)
-- [ ] Past tasks: missed in red outline, done in gray with a check, routines in gray (5.9)
-- [ ] Remove the check mark Month puts on every past day (5.9)
-- [ ] Stop showing recurring tasks ticked over 30 days ago as unfinished (5.9)
+- [x] "I need to tick this off" setting; off by default for new recurring tasks (5.3)
+- [x] Imported recurring classes start as Schedule-Only (5.3)
+- [x] One-time screen to choose which existing recurring tasks need ticking (5.3)
+- [x] One collapsed "scheduled today" line in Plan (5.3)
+- [x] Count a multi-day task once in Stats, not once per day (5.3)
+- [x] Leave routines out of completion rate, overdue count and streaks (5.3)
+- [x] Show the next occurrence of non-daily recurring tasks in Later this week (5.1)
+- [x] Carry over a missed recurring task as one row (5.4)
+- [x] Remove one-time routine items 30 days after their last day (5.7)
+- [x] Past tasks: missed in red outline, done in gray with a check, routines in gray (5.9)
+- [x] Remove the check mark Month puts on every past day (5.9)
+- [x] Stop showing recurring tasks ticked over 30 days ago as unfinished (5.9)
 
 ## D. Phase 3: Parent items and deadlines
 
@@ -75,6 +76,18 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [ ] 21:00 message only when items in Today are still open (5.8)
 - [ ] Same rules for browsers without push (5.8)
 - [ ] Shared test data so the app and the server agree on what is in Today (7)
+
+## G. Documents cleanup, after Phase 5 and before the 2.16.0 release
+
+Tommy asked for this on 2026-12-24: every update keeps the documents in sync, files with the same purpose are merged, and each file has a clear reason to exist.
+
+- [ ] Show Tommy the list of files to delete, merge or archive, and wait for a yes
+- [ ] README: short overview and setup. Move feature history that `DEVLOG.md` does not have yet there, so nothing is lost
+- [ ] README shows the right version, and an automatic test fails when README, the app and the release notes disagree
+- [ ] One place for the rules shared by `AGENTS.md` and `CLAUDE.md`, including which file to update for which kind of change
+- [ ] `DEVLOG.md` and `RELEASENOTES.md`: sort out versions listed twice, such as 2.13.0 to 2.15.0
+- [ ] Archive the designs and plans of finished features
+- [ ] Check, then remove: `task_plan.md`, `findings.md` and `progress.md` from September, and `frontend/README.md`
 
 ## Every phase also needs
 
@@ -115,7 +128,12 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
 - [ ] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24)
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] Record 12 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task
+- [ ] Record 13 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, and from Phase 2: choose which repeating tasks need ticking
+- [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
+- [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
+  - Saved tasks stay behind the loading screen until the repeated read ends. Show the saved copy first, then read again. New with the repeating-tasks screen
+  - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
+  - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
 
 ## Release notes draft for 2.16.0
 
@@ -129,7 +147,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: Day, Week and Month are now together under Calendar, which opens the view you used last. The old Today page is now Day.
 - Improved: The quick tour and the Help Center now start with Plan.
 - Improved: The Help Center explains when a task becomes overdue and which tasks are removed after 30 days.
-- Fixed: Unfinished tasks now stay in your planner, even after 30 days. This includes overdue tasks, tasks without a date and recurring tasks.
+- Fixed: Unfinished tasks that need ticking now stay in your planner, even after 30 days. This includes overdue tasks, tasks without a date and recurring tasks.
 - Fixed: Deleting a task stops its upcoming start notifications.
 - Fixed: Multi-day tasks keep their end date and send a start notification only on the first day. If unfinished after the last day, they count once in Stats as overdue.
 - Fixed: When you change a recurring task to a one-time task, it stays one-time after you reload.
@@ -137,6 +155,20 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Fixed: If you change the same task on two devices, the latest change is kept. A task you deleted stays deleted.
 - Fixed: Your saved tasks still show when you open the app offline.
 - Fixed: A task with a time that cannot be read no longer stops the day from opening.
+
+- Added: Keep classes and appointments on your calendar without a checkbox. New repeating tasks and imported classes start this way. Review older repeating tasks on Plan or change your choices in Settings.
+- Added: See today’s scheduled tasks in one line on Plan, with the next start time. Open the line for the full list.
+- Improved: Plan shows a repeating task once. See today’s task, the latest missed day within 30 days, or the next non-daily repeat later this week.
+- Improved: Past calendar days outline missed work in red and show finished tasks in gray with a check. Past appointments are gray without a check. Month shows missed work first.
+- Improved: Stats counts multi-day work once and leaves out tasks that need no ticking. Your earlier ticks still count.
+- Improved: One-time appointments without a checkbox are cleared 30 days after their last day. Calendar dates for repeating tasks older than 30 days stay hidden.
+- Fixed: Importing the same calendar again keeps your ticks. If your tasks cannot be loaded, nothing is imported and you can try again later.
+- Fixed: If you switch accounts or sign out during a calendar import, the import and its messages never appear in the other account.
+- Fixed: Editing a task keeps the map service you chose for it.
+- Fixed: Changes arriving from another device while you edit in Week keep their ticks, skips and notes for individual days.
+- Fixed: If a repeating task becomes one-time on another device, choosing This day only leaves it alone.
+- Fixed: Double-clicking Save or Add saves a task or reminder only once.
+- Fixed: A second tap cannot answer a newly opened edit or delete question, or finish a syllabus import while you close its editor.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -146,7 +178,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 改进：日、周、月视图现在都在「日历」中，并会打开您上次使用的视图。原来的今天页面现在叫日视图。
 - 改进：快速引导和帮助中心现在从「计划」开始介绍。
 - 改进：帮助中心现已说明任务何时逾期，以及哪些任务会在 30 天后被移除。
-- 修复：未完成的任务即使超过 30 天也会保留，包括逾期任务、没有日期的任务和重复任务。
+- 修复：需要勾选但未完成的任务即使超过 30 天也会保留，包括逾期任务、没有日期的任务和重复任务。
 - 修复：删除任务后，您不会再收到该任务即将开始的通知。
 - 修复：跨日任务保存后会保留结束日期，仅在首日发送开始提醒。最后一天过后仍未完成的任务，在统计中只计为一项逾期任务。
 - 修复：将重复任务改为一次性任务后，重新加载页面也会保留这一设置。
@@ -154,6 +186,20 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 修复：在两台设备上修改同一任务时，会保留最后一次修改。已删除的任务不会再出现。
 - 修复：离线打开应用时，仍会显示已保存的任务。
 - 修复：任务时间无法识别时，不再导致当天页面无法打开。
+
+- 新增：课程和预约可以只显示在日历上，不用勾选。新建的重复任务和导入的课程默认如此。可在「计划」中检查旧任务，也可随时在「设置」中更改。
+- 新增：「计划」用一行汇总今天的安排，并显示下一个开始时间。展开即可查看全部安排。
+- 改进：每项重复任务只列一次。优先显示今天要做的事，其次显示过去 30 天内最近错过的一次，或未来几天内下一次非每日安排。
+- 改进：日历用红框标出近期错过的任务。已完成的任务为灰色带勾，过去的预约为灰色不带勾。月视图优先显示错过的任务。
+- 改进：统计中，跨日任务只算一次，不用勾选的任务不计入。以前的勾选记录仍然计入。
+- 改进：不用勾选的一次性预约在最后一天过后保留 30 天。日历不再显示重复任务超过 30 天的旧日期。
+- 修复：再次导入同一日历会保留勾选记录。如果无法读取您的任务，则不会导入，可以稍后再试。
+- 修复：导入日历时退出或切换账号，导入内容和提示不会出现在另一个账号。
+- 修复：编辑任务时会保留为该任务选择的地图服务。
+- 修复：在周视图编辑时，会保留其他设备刚保存的单日勾选、跳过和备注。
+- 修复：如果另一台设备已将任务改为一次性任务，选择「仅这一天」会保留该任务。
+- 修复：双击「保存」或「添加」只会保存一份任务或提醒。
+- 修复：连续点击时，第二下不会误答刚打开的编辑或删除提示，也不会在关闭课程编辑窗口时误导入整个大纲。
 
 ## Not planned
 
