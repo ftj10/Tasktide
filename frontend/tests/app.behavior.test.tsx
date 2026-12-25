@@ -10,6 +10,7 @@ import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useLocation, useNavigationType } from "react-router-dom";
+import { WeekPage } from "../src/pages/WeekPage";
 import App from "../src/App";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
@@ -48,6 +49,11 @@ vi.mock("../src/app/storage", async () => {
   };
 });
 
+vi.mock("../src/pages/WeekPage", async importOriginal => {
+  const actual = await importOriginal<typeof import("../src/pages/WeekPage")>();
+  return { WeekPage: vi.fn(actual.WeekPage) };
+});
+
 describe("App behavior", () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -65,6 +71,15 @@ describe("App behavior", () => {
     storageMocks.logoutUser.mockReset();
     storageMocks.addSavedAccount.mockReset();
     await i18n.changeLanguage("en");
+  });
+
+  it("supplies Week with access to the live task collection", async () => {
+    const task = { id: "live", type: "ONCE", title: "Live task", date: dayjs().format("YYYY-MM-DD") };
+    storageMocks.loadTasks.mockResolvedValue([task]);
+    renderWithProviders(<App />, "/week");
+    await waitFor(() => expect(vi.mocked(WeekPage).mock.lastCall?.[0].getTasks?.()).toEqual([
+      expect.objectContaining({ id: "live" }),
+    ]));
   });
 
   it.each([
@@ -739,6 +754,9 @@ describe("App behavior", () => {
 
   it.each([
     ["one-time", {}, 1],
+    ["finished one-time", { completedAt: "2026-04-26T09:00:00Z" }, 0],
+    ["finished occurrence", { recurrence: { frequency: "DAILY" },
+      occurrenceOverrides: { "2026-04-26": { completedAt: "2026-04-26T09:00:00Z" } } }, 0],
     ["scheduled", { trackCompletion: false, recurrence: { frequency: "DAILY" } }, 1],
     ["ticked", { trackCompletion: false, recurrence: { frequency: "DAILY" },
       occurrenceOverrides: { "2026-04-26": { completedAt: "2026-04-26T09:00:00Z" } } }, 1],
@@ -761,8 +779,8 @@ describe("App behavior", () => {
         type: "ONCE",
         date: "2026-04-26",
         startTime: "14:15",
-        ...schedule,
         completedAt: null,
+        ...schedule,
         createdAt: "2026-04-26T08:00:00.000Z",
         updatedAt: "2026-04-26T08:00:00.000Z",
       },

@@ -222,6 +222,8 @@ const resources = {
         taskStartingSoonBody: "Starts at {{time}}"
       },
       today: {
+        missed: "Missed",
+        done: "Done",
         allDay: "All-Day Tasks",
         scheduled: "Scheduled Tasks",
         overdue: "Overdue",
@@ -1103,6 +1105,8 @@ const resources = {
         taskStartingSoonBody: "开始时间：{{time}}"
       },
       today: {
+        missed: "未完成",
+        done: "已完成",
         allDay: "全天任务",
         scheduled: "日程安排",
         overdue: "已逾期",

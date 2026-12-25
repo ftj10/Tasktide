@@ -5,7 +5,7 @@ import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
@@ -131,8 +131,10 @@ vi.mock("@fullcalendar/react", () => ({
 }));
 
 describe("WeekPage behavior", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(async () => {
-    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00"));
     setScreenWidth(1024);
     navigateMock.mockReset();
     calendarRenderProps.length = 0;
@@ -475,4 +477,135 @@ it("keeps every day of a multi-day task whose time cannot be read", () => {
   renderWithProviders(<WeekPage tasks={[{ id: "trip", title: "Trip", type: "ONCE", date: day, beginDate: day, endDate: last, startTime: "9:00 AM", createdAt: day, updatedAt: day }]} setTasks={vi.fn()} />);
   expect(calendarRenderProps[calendarRenderProps.length - 1].events.find(event => event.title === "Trip"))
     .toMatchObject({ allDay: true, start: day, end: dayjs().add(3, "day").format("YYYY-MM-DD") });
+});
+
+it.each([1280, 390, 320])("renders the look on timed and all-day events at %i px", width => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  setScreenWidth(width);
+  try {
+    const date = "2026-12-02";
+    const tasks: Task[] = ["Timed", "All day", "Finished", "Lecture"].map((title, i) => ({
+      type: "ONCE", date: i === 3 ? "2026-12-04" : date, id: title, title, emergency: 1,
+      startTime: i === 0 ? "10:00" : "", completedAt: i >= 2 ? date : null,
+      trackCompletion: i !== 3, createdAt: date, updatedAt: date,
+    }));
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    for (const title of ["Timed", "All day"]) {
+      expect(screen.getByRole("button", { name: new RegExp("Missed.*" + title) })).toBeVisible();
+    }
+    expect(screen.getByRole("button", { name: /Done.*Finished/ })).toBeVisible();
+    const events = calendarRenderProps.flatMap(calendar => calendar.events);
+    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe("#ef4444");
+    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe("#e5e7eb");
+  } finally { vi.useRealTimers(); }
+});
+
+it("opens the finished Week occurrence and saves this day untouched", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const date = "2026-12-02";
+    const series: Task = { id: "series", title: "Base", type: "RECURRING", beginDate: date,
+      recurrence: { frequency: "DAILY", interval: 1 }, createdAt: date, updatedAt: date,
+      occurrenceOverrides: { [date]: { title: "Guest", startTime: "11:00", location: "Library",
+        description: "Bring ID", completedAt: date } } };
+    const save = vi.fn();
+    renderWithProviders(<WeekPage tasks={[series]} setTasks={save} />);
+    fireEvent.click(screen.getByRole("button", { name: /Done.*Guest/ }));
+    for (const value of ["Guest", "Bring ID", "11:00", "Library"]) expect(screen.getByDisplayValue(value)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    expect(save).toHaveBeenCalledWith([series]);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([false, true])("preserves a live completion while saving from Week, repeating=%s", recurring => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const tomorrow = dayjs().add(1, "day").format("YYYY-MM-DD");
+  const task: Task = { id: "a", title: "Calendar title", type: recurring ? "RECURRING" : "ONCE",
+    date, beginDate: date, createdAt: date, updatedAt: date,
+    recurrence: { frequency: recurring ? "DAILY" : "NONE", interval: 1, until: date } };
+  let live = [{ ...task, title: "Latest title" }];
+  const save = vi.fn();
+  renderWithProviders(<WeekPage tasks={[task]} getTasks={() => live} setTasks={save} />);
+  fireEvent.click(screen.getByRole("button", { name: "Calendar title" }));
+  expect(screen.getByDisplayValue("Latest title")).toBeVisible();
+  live = [{ ...live[0], ...(recurring ? { occurrenceOverrides: { [tomorrow]: { completedAt: date } } } : { completedAt: date }) }];
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited title" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  if (recurring) fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
+  expect(save.mock.lastCall![0][0]).toMatchObject({ title: "Edited title", ...(recurring
+    ? { occurrenceOverrides: { [tomorrow]: { completedAt: date } } } : { completedAt: date }) });
+});
+
+it("refreshes Week looks after midnight and keeps the end time with a blank end date", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setScreenWidth(1280);
+  vi.setSystemTime(new Date("2026-12-02T23:59:00"));
+  try {
+    const date = "2026-12-02";
+    const task: Task = { id: "a", title: "Seminar", type: "ONCE", date, endDate: "",
+      startTime: "10:00", endTime: "12:00", createdAt: date, updatedAt: date };
+    const tasks = [task];
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    expect(calendarRenderProps.at(-1)?.events[0].end).toBe(date + "T12:00:00");
+    const event = screen.getByRole("button", { name: "Seminar" });
+    vi.setSystemTime(new Date("2026-12-03T00:01:00"));
+    fireEvent.click(event);
+    expect(event).toHaveTextContent("Missed");
+  } finally { vi.useRealTimers(); }
+});
+
+it("deletes one day from the live series and reports a task that is already gone", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const series: Task = { id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date };
+  let live: Task[] = [series];
+  const save = vi.fn();
+  const toast = vi.fn();
+  const open = () => renderWithProviders(<WeekPage tasks={[series]} getTasks={() => live} setTasks={save} showToast={toast} />);
+  const first = open();
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Series" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  };
+  const confirm = () => fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  remove();
+  live = [{ ...series, title: "Renamed" }, { ...series, id: "new" }];
+  confirm();
+  expect(save).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ title: "Renamed", occurrenceOverrides: { [date]: expect.objectContaining({ deleted: true }) } }), live[1],
+  ]);
+  first.unmount();
+  live = [series];
+  open();
+  remove();
+  live = [];
+  confirm();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(toast).toHaveBeenLastCalledWith("This task was deleted.", "info");
+});
+
+it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const series: Task = { id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date };
+  let live: Task[] = [series];
+  const save = vi.fn();
+  const toast = vi.fn();
+  renderWithProviders(<WeekPage tasks={[series]} getTasks={() => live} setTasks={save} showToast={toast} />);
+  const once = () => { live = [{ ...series, type: "ONCE", date, recurrence: undefined, completedAt: date }]; };
+  fireEvent.click(screen.getByRole("button", { name: "Series" }));
+  if (step !== "confirm") once();
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: step === "save" ? "Save" : "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  if (step === "confirm") {
+    once();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  }
+  expect(save).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
 });

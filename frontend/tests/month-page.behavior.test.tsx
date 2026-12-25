@@ -147,3 +147,66 @@ it("renders title markup in a month calendar cell", () => {
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
   expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
 });
+
+it("describes yesterday's missed task before three higher priority tasks still running", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const date = "2026-12-02";
+    const tasks = ["A", "B", "C", "Missed assignment"].map((title, index) => ({
+      id: title, title, type: "ONCE" as const, date, endDate: index === 3 ? date : "2026-12-04",
+      emergency: index === 3 ? 5 : 1, createdAt: date, updatedAt: date,
+    }));
+    renderWithProviders(<MonthPage tasks={tasks} />, "/month?date=" + date);
+    const cell = screen.getByRole("button", { name: date });
+    expect(cell).toHaveAccessibleDescription(/Missed.*Missed assignment.*A.*B.*\+1 more/);
+    const chip = cell.querySelector(".MuiTypography-caption");
+    expect(chip).toHaveStyle({ outline: "2px solid #881337", outlineOffset: "-2px", boxShadow: "inset 0 0 0 3px #fff" });
+    expect(cell.querySelector("svg")).toBeNull();
+    expect(cell.firstElementChild?.childElementCount).toBe(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("ranks all five looks, preserving priority and title order within a look", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const date = "2026-10-24";
+    const tasks = [
+      { title: "Old" }, { title: "Lecture", trackCompletion: false },
+      { title: "Finished", completedAt: date }, { title: "Running", endDate: "2026-12-04" },
+      { title: "Miss Z", endDate: "2026-12-02", emergency: 4 },
+      { title: "Miss A", endDate: "2026-12-02", emergency: 4 },
+      { title: "Urgent", endDate: "2026-12-02", emergency: 1 },
+    ].map(task => ({ id: task.title, type: "ONCE" as const, date, createdAt: date, updatedAt: date, ...task }));
+    const expected = ["Urgent", "Miss A", "Miss Z", "Running", "Finished", "Lecture", "Old"];
+    for (let i = 0; i < expected.length; i++) {
+      const remaining = tasks.filter(task => expected.slice(i).includes(task.title));
+      const { unmount } = renderWithProviders(<MonthPage tasks={remaining} />, "/month?date=" + date);
+      const cell = screen.getByRole("button", { name: date });
+      expect(cell).toHaveAccessibleDescription(new RegExp(expected.slice(i, i + 3).join(".*")));
+      if (remaining.length > 3) expect(cell).toHaveTextContent("+" + (remaining.length - 3) + " more");
+      unmount();
+    }
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([["2026-12-02", "done"], ["2026-12-02", "lecture"], ["2026-10-24", "old"]])(
+  "renders the gray Month chip and completion mark for %s %s", (date, kind) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+    try {
+      renderWithProviders(<MonthPage tasks={[{ id: kind, title: kind, type: "ONCE", date,
+        completedAt: kind === "done" ? date : null, trackCompletion: kind !== "lecture",
+        createdAt: date, updatedAt: date }]} />, "/month?date=" + date);
+      const chip = screen.getByText(kind, { exact: true, selector: "[data-src-start]" }).closest(".MuiTypography-caption")!;
+      expect(chip).toHaveStyle({ backgroundColor: "#e5e7eb" });
+      if (kind === "done") {
+        expect(chip.querySelector('[aria-hidden=true]')).toHaveTextContent("✓");
+        expect(screen.getByText("Done", { exact: true })).toHaveStyle({ position: "absolute", width: "1px" });
+      } else {
+        expect(chip).toHaveTextContent(new RegExp("^" + kind + "$"));
+      }
+    } finally { vi.useRealTimers(); }
+  }
+);

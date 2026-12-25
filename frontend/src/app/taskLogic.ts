@@ -23,6 +23,39 @@ export type DailyProductivityStats = ProductivityStats & {
   dateYmd: string;
 };
 
+export type TaskLook = "open" | "missed" | "done" | "scheduled" | "old";
+
+function calendarOccurrence(task: Task, day: string, today: string) {
+  const lastDay = task.type === "ONCE" ? task.endDate || task.date : day;
+  if (!lastDay || day > lastDay) return null;
+  const occurrence = getTaskOccurrenceSnapshotFromNormalizedTask(task, day);
+  if (!occurrence) return null;
+
+  const scheduled = isScheduleOnly(task);
+  let look: TaskLook = "open";
+  if (lastDay < today) {
+    const older = dayjs(today).diff(dayjs(lastDay), "day") > 30;
+    if (older && task.type !== "ONCE") return null;
+    if (scheduled) look = "scheduled";
+    else if (occurrence.completedAt) look = "done";
+    else look = older ? "old" : "missed";
+  } else if (!scheduled && occurrence.completedAt) {
+    return null;
+  }
+  return { ...occurrence, look };
+}
+
+export function taskLookForDate(task: Task, day: string, today: string): TaskLook | null {
+  return calendarOccurrence(normalizeTask(task), day, today)?.look ?? null;
+}
+
+export function calendarTasksForDate(tasks: Task[], day: string, today: string) {
+  return tasks.flatMap(task => {
+    const occurrence = calendarOccurrence(normalizeTask(task), day, today);
+    return occurrence ? [occurrence] : [];
+  }).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5) || a.title.localeCompare(b.title));
+}
+
 export type PlannerCalendarEvent = {
   id: string;
   title: string;
@@ -30,6 +63,7 @@ export type PlannerCalendarEvent = {
   end?: string;
   allDay: boolean;
   extendedProps: {
+    look: TaskLook;
     taskId: string;
     occurrenceDate?: string;
     task?: Task;
@@ -152,7 +186,8 @@ export function productivityStatsSeries(all: Task[], dateYmd: string, windowDays
 export function toCalendarEventsForRange(
   all: Task[],
   rangeStart: dayjs.Dayjs,
-  rangeEnd: dayjs.Dayjs
+  rangeEnd: dayjs.Dayjs,
+  today = ymd(dayjs())
 ) {
   const events: PlannerCalendarEvent[] = [];
   const normalizedTasks = all.map(normalizeTask);
@@ -176,11 +211,11 @@ export function toCalendarEventsForRange(
   for (const task of normalizedTasks) {
     if (task.recurrence?.frequency !== "NONE") continue;
 
-    const occurrence = getTaskOccurrenceFromNormalizedTask(task, task.beginDate ?? "");
+    const occurrence = calendarOccurrence(task, task.beginDate ?? "", today);
     if (!occurrence?.beginDate) continue;
 
     const d = dayjs(occurrence.beginDate);
-    const endDate = occurrence.endDate ?? occurrence.beginDate;
+    const endDate = occurrence.endDate || occurrence.beginDate;
     const endDay = dayjs(endDate);
     if (endDay.isBefore(rangeStart, "day")) continue;
     if (d.isAfter(rangeEnd.subtract(1, "day"), "day")) continue;
@@ -197,7 +232,7 @@ export function toCalendarEventsForRange(
           ? undefined
           : endDay.add(1, "day").format("YYYY-MM-DD"),
       allDay: true,
-      extendedProps: { taskId: task.id },
+      extendedProps: { look: occurrence.look, taskId: task.id },
       backgroundColor: col.bg,
       borderColor: col.border,
       textColor: col.text,
@@ -208,7 +243,7 @@ export function toCalendarEventsForRange(
     if (task.recurrence?.frequency === "NONE") continue;
 
     for (const dateStr of listRecurringOccurrenceDatesForNormalizedTask(task, rangeStart, rangeEnd)) {
-      const occurrence = getTaskOccurrenceFromNormalizedTask(task, dateStr);
+      const occurrence = calendarOccurrence(task, dateStr, today);
       if (!occurrence) continue;
 
       const level = occurrence.emergency ?? 5;
@@ -219,7 +254,7 @@ export function toCalendarEventsForRange(
         title: occurrence.title,
         start: dateStr,
         allDay: true,
-        extendedProps: { taskId: task.id, occurrenceDate: dateStr, task: occurrence },
+        extendedProps: { look: occurrence.look, taskId: task.id, occurrenceDate: dateStr, task: occurrence },
         backgroundColor: col.bg,
         borderColor: col.border,
         textColor: col.text,
