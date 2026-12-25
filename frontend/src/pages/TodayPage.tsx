@@ -43,7 +43,7 @@ import {
   taskLookForDate,
   type TaskLook,
 } from "../app/taskLogic";
-import { moveTask } from "../app/plan";
+import { findPlace, moveTask } from "../app/plan";
 import { toPlainText } from "../app/noteMarkup";
 import { formatPlanDate, formatTaskTime, toYmd, ymd } from "../app/date";
 import { TaskDialog } from "../components/TaskDialog";
@@ -816,6 +816,7 @@ export function TodayPage(props: {
         open={dialogOpen}
         mode={editing ? "edit" : "create"}
         task={editing}
+        getTasks={getTasks}
         occurrenceDateYmd={editing ? selectedDay : undefined}
         defaultDateYmd={selectedDay}
         onClose={() => {
@@ -837,6 +838,7 @@ export function TodayPage(props: {
       <ConfirmDeleteDialog
         open={!!deleteTask}
         title={deleteTask?.task.title || ""}
+        stepCount={deleteTask && findPlace(tasks, dayjs().format("YYYY-MM-DD"), deleteTask.task.id)?.steps}
         onCancel={() => setDeleteTask(undefined)}
         onConfirm={() => {
           if (deleteTask) {

@@ -1,9 +1,22 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Parent items and next steps
+Update Date: 2026-12-25
+
+- `plan.ts`: `buildPlan` first places every open task, then `linkRows` resolves the `parentId` links and fills in each row's `parent`, `steps` and `next`. A step is left out of its own section only when its parent is in On the Horizon or Long-Term Direction and the step is in the same or a farther section. Section counts are therefore the rows shown directly.
+- A link counts when the parent is in the list, open, one-time and needs ticking. Links that are part of a circle are ignored for every member, so two devices linking two items to each other offline can never hide them. Links that do not count stay stored: reopening a ticked parent brings its steps back, and saving a step's title does not erase them.
+- The nearest step is searched through the whole chain below an item, by planned day or deadline, then start time, then creation. Undated steps are used only when no step has a day. The time is shown with `Intl.RelativeTimeFormat`.
+- `listParents` offers the parents a task may be given. It follows the stored links, also through finished items, so that reopening one cannot close a circle.
+- `PlanPage` tracks the open row by its path (parent, step, and so on), because the same step can be listed under a parent and in its own section. Focus and note editing use the path; every action finds the task by id.
+- `PlanCapture` is reused for "Add a step". Its text and date are kept by the page per parent, so they survive a refresh and closing the row, and they are offered on its own when the parent disappears. Unfinished text holds back the repeating-tasks screen.
+- `TaskDialog` shows "Supports" when it is given `getTasks` (Plan, Day, Week), for one-time tasks that are not finished, and not in the syllabus review. The chosen parent is checked again when saving; if it is gone, the editor stays open. An untouched field saves the latest stored parent, so a link made on another device while the editor was open is kept.
+- After a delete, focus moves on only once the confirmation has closed, because the closing dialog pulls focus back.
+- Known limits: the server stores links without checking them against the other tasks, because offline changes can arrive in any order. Ignoring bad links while drawing is what keeps the page safe.
+
 ## Unreleased (planned for 2.16.0): Deadlines
 Update Date: 2026-12-25
 
-- `Task.js` and `types.ts` gain `deadline` and `parentId`, both optional and only for one-time tasks. `parentId` is stored and checked but has no interface yet; it comes with parent items. `normalizeTask` returns null for both on a repeating task, so the change reaches the server.
+- `Task.js` and `types.ts` gain `deadline` and `parentId`, both optional and only for one-time tasks. `parentId` is stored and checked here; its interface is described above. `normalizeTask` returns null for both on a repeating task, so the change reaches the server.
 - `server.js`: `findTaskError` refuses a malformed deadline, a deadline before the last planned day of the same request, and a `parentId` that is empty, not text or the task's own id (for PUT the id in the address). `buildTaskUpdate` removes both fields when a task repeats. A request without the fields leaves the stored values, so an older open app does not erase them.
 - `plan.ts` places an undated task by its deadline. `date` stays null, so Day, Week, Month, Stats, notifications and the exported calendar file are unchanged. The stored `horizon` is kept and applies again once the deadline is removed.
 - `isAfterDeadline` in `tasks.ts` is shared by the editor, Plan, Day and the calendar import. Moving a task past its deadline is refused with a message that opens the editor. Undo of a move is refused if a deadline set meanwhile lies before the old day. "Move to" replaces the three undated choices with "No planned day" for a task with a deadline, because the deadline would put it back at once.

@@ -24,19 +24,26 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { isYmd, weekdayISO } from "../app/date";
+import { toPlainText } from "../app/noteMarkup";
+import { findPlace, listParents } from "../app/plan";
 import { isAfterDeadline, isScheduleOnly, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
 const INTERVAL_OPTIONS = Array.from({ length: 10 }, (_, index) => index + 1);
 const MONTH_DAY_OPTIONS = Array.from({ length: 31 }, (_, index) => index + 1);
+
+function findParents(tasks: Task[], id: string) {
+  const today = dayjs().format("YYYY-MM-DD");
+  return { current: findPlace(tasks, today, id)?.link, options: listParents(tasks, today, id) };
+}
 
 export function TaskDialog(props: {
   open: boolean;
@@ -46,6 +53,7 @@ export function TaskDialog(props: {
   defaultStartTime?: string;
   defaultEndTime?: string;
   task?: Task;
+  getTasks?: () => Task[];
   occurrenceDateYmd?: string;
   onClose: () => void;
   onSave: (task: Task, scope?: TaskSaveScope) => void;
@@ -75,6 +83,9 @@ export function TaskDialog(props: {
   const [trackingTouched, setTrackingTouched] = useState(false);
   const [undatedBeforeRepeat, setUndatedBeforeRepeat] = useState(false);
   const [horizon, setHorizon] = useState<TaskHorizon>("NEXT");
+  const [chosenParent, setChosenParent] = useState<Task | null>();
+  const [parentGone, setParentGone] = useState(false);
+  const parentFieldId = useId();
   const [title, setTitle] = useState(base.title);
   const [beginDate, setBeginDate] = useState(base.beginDate ?? props.defaultDateYmd);
   const [deadline, setDeadline] = useState(base.deadline || "");
@@ -90,6 +101,11 @@ export function TaskDialog(props: {
   const [deleteScopeDialogOpen, setDeleteScopeDialogOpen] = useState(false);
   const [repeatFrequency, setRepeatFrequency] = useState<RepeatFrequency>(getRepeatFrequency(base));
   const finishedOnce = base.type === "ONCE" && !!base.completedAt && repeatFrequency === "NONE";
+  const showsParent = !!props.getTasks && repeatFrequency === "NONE" && !finishedOnce;
+  const allTasks = props.open && showsParent ? props.getTasks?.() : undefined;
+  const parents = useMemo(() => findParents(allTasks ?? [], base.id), [allTasks, base.id]);
+  const selectedParent = chosenParent === undefined ? parents.current : chosenParent;
+  const parentOptions = [...new Map([parents.current, selectedParent, ...parents.options].flatMap(task => task ? [[task.id, task]] : [])).values()];
   const [repeatInterval, setRepeatInterval] = useState<number>(base.recurrence?.interval ?? 1);
   const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>(base.recurrence?.weekdays ?? [weekdayISO(dayjs(base.beginDate))]);
   const [repeatMonthDays, setRepeatMonthDays] = useState<number[]>(base.recurrence?.monthDays ?? [dayjs(base.beginDate).date()]);
@@ -127,6 +143,8 @@ export function TaskDialog(props: {
     setUndatedBeforeRepeat(false);
     setDeadline(normalized.deadline || "");
     setHorizon(normalized.horizon ?? "NEXT");
+    setChosenParent(undefined);
+    setParentGone(false);
     const fallbackDate = normalized.date === null ? dayjs().format("YYYY-MM-DD") : props.defaultDateYmd;
     setTitle(normalized.title);
     setBeginDate(normalized.beginDate ?? fallbackDate);
@@ -205,7 +223,7 @@ export function TaskDialog(props: {
       beginDate: undated ? undefined : beginDate,
       horizon: undated ? horizon : null,
       deadline: isRecurring ? null : deadline || null,
-      parentId: isRecurring ? null : base.parentId ?? null,
+      parentId: isRecurring ? null : chosenParent !== undefined ? chosenParent?.id ?? null : (allTasks?.find(task => task.id === base.id) ?? base).parentId ?? null,
       endDate: undated || isRecurring ? undefined : endDate,
       recurrence,
       date: undated ? null : isRecurring ? undefined : beginDate,
@@ -238,6 +256,10 @@ export function TaskDialog(props: {
   // EFFECT: Completes the task editor flow and opens recurring scope selection when needed
   function save() {
     if (!props.open) return;
+    if (showsParent && chosenParent && props.getTasks) {
+      const { current, options } = findParents(props.getTasks(), base.id);
+      if (current?.id !== chosenParent.id && !options.some(task => task.id === chosenParent.id)) return setParentGone(true);
+    }
     localStorage.setItem("defaultMapProvider", mapProvider);
     if (isRecurringEdit) {
       setScopeDialogOpen(true);
@@ -399,6 +421,17 @@ export function TaskDialog(props: {
                 error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
               {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => setDeadline("")}>{t("plan.clearDeadline")}</Button>}
             </Stack>}
+
+            {showsParent && <TextField select id={parentFieldId} label={t("plan.parent")} value={selectedParent?.id ?? ""} error={parentGone}
+              helperText={t(parentGone ? "plan.parentGone" : "plan.parentHint")} InputLabelProps={{ shrink: true }}
+              SelectProps={{ displayEmpty: true, renderValue: () => selectedParent ? toPlainText(selectedParent.title) : t("plan.noParent") }}
+              onChange={event => {
+                setChosenParent(parentOptions.find(task => task.id === event.target.value) ?? null);
+                setParentGone(false);
+              }}>
+              <MenuItem value="" sx={{ minHeight: 44 }}>{t("plan.noParent")}</MenuItem>
+              {parentOptions.map(task => <MenuItem key={task.id} value={task.id} sx={{ minHeight: 44, whiteSpace: "normal", overflowWrap: "anywhere" }}>{toPlainText(task.title)}</MenuItem>)}
+            </TextField>}
 
             <FormControl>
               <InputLabel>{t("common.emergency")}</InputLabel>

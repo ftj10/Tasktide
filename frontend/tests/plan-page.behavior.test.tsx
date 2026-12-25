@@ -1235,3 +1235,371 @@ it("keeps an undated task's deadline when it gets a planned day", () => {
   chooseMove("Paper", "Tomorrow");
   expect(view.current()[0]).toMatchObject({ date: "2026-05-05", deadline: "2026-05-08" });
 });
+
+const goal = task("Goal", { date: null, horizon: "DIRECTION" });
+const project = task("Project", { date: null, horizon: "HORIZON" });
+const step = (title: string, day: string | null, fields: Partial<Task> = {}) => task(title, { date: day, parentId: "Project", ...fields });
+const openDetails = (title: string) => fireEvent.click(screen.getByRole("button", { name: "Details for " + title }));
+const openSection = (name: string) => fireEvent.click(screen.getByRole("button", { name: new RegExp("^" + name) }));
+const lastToast = (view: ReturnType<typeof mount>) => view.toast.mock.calls.at(-1)?.[0];
+
+it.each([["en", "On the Horizon (1)", "Next: Essay · in 9 days", "Details for Project", "Steps (2)"], ["zh", "近期计划 (1)", "下一步：Essay · 9天后", "Project的详情", "步骤（2）"]])("shows steps only under a farther parent, with its next one, in %s", async (lang, section, next, details, steps) => {
+  await i18n.changeLanguage(lang);
+  mount([project, step("Essay", "2026-05-13"), step("Exam", "2026-06-01")]);
+  fireEvent.click(screen.getByRole("button", { name: section }));
+  expect(screen.getByText(next)).toBeVisible();
+  expect(screen.queryByText("Essay")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: details }));
+  expect(screen.getByRole("heading", { name: steps })).toBeVisible();
+  expect(screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-label"))).toEqual(["Project", "Essay", "Exam"]);
+  expect(screen.queryByText(next)).toBeNull();
+});
+
+it("labels a step in a nearer section with its parent, but not under the parent", () => {
+  mount([project, step("Soon", "2026-05-06")]);
+  expect(screen.getByText("Supports Project")).toBeVisible();
+  openSection("On the Horizon");
+  openDetails("Project");
+  expect(screen.getAllByText("Soon")).toHaveLength(2);
+  expect(screen.getAllByText("Supports Project")).toHaveLength(1);
+});
+
+it("keeps every parent open while a step deep in the chain is used", () => {
+  const view = mount([goal, { ...project, parentId: "Goal" }, step("Essay", "2026-07-01", { description: "Outline" }), step("Exam", "2026-07-02")]);
+  openSection("Long-Term Direction");
+  openDetails("Goal");
+  openDetails("Project");
+  openDetails("Essay");
+  expect(screen.getByText("Outline")).toBeVisible();
+  const box = screen.getByRole("checkbox", { name: "Essay" });
+  box.focus();
+  fireEvent.click(box);
+  expect(view.current().find(item => item.id === "Essay")?.completedAt).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "Essay" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Exam" })).toHaveFocus();
+  act(() => { void view.toast.mock.calls.at(-1)![2]?.onAction(); });
+  expect(screen.getByText("Outline")).toBeVisible();
+  openDetails("Essay");
+  expect(screen.queryByText("Outline")).toBeNull();
+  expect(screen.getByText("Exam")).toBeVisible();
+});
+
+it("adds a step from the empty line and says where it went", () => {
+  const view = mount([goal]);
+  openSection("Long-Term Direction");
+  expect(screen.getByText("No next step yet")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Add a step to Goal" }));
+  const field = screen.getByRole("textbox", { name: "Add a step to Goal" });
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "Ask about it" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()[1]).toMatchObject({ title: "Ask about it", parentId: "Goal", date: null, horizon: "NEXT" });
+  expect(lastToast(view)).toBe("Added to Up Next.");
+  expect(field).toHaveValue("");
+  expect(field).toHaveFocus();
+  const capture = within(document.querySelector<HTMLElement>('[id^="step-open:"]')!);
+  fireEvent.change(field, { target: { value: "Next year" } });
+  fireEvent.click(capture.getByRole("button", { name: "Pick a date" }));
+  fireEvent.change(capture.getByLabelText("Pick a date", { selector: "input" }), { target: { value: "2027-05-04" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()[2]).toMatchObject({ parentId: "Goal", date: "2027-05-04" });
+  expect(lastToast(view)).toBe("Added to Long-Term Direction · under Goal.");
+  openDetails("Goal");
+  expect(screen.getByText("Next: Next year · in 1 year")).toBeVisible();
+});
+
+it.each([["ticked", { completedAt: date }], ["repeating", { type: "RECURRING" as const, beginDate: date, recurrence: { frequency: "WEEKLY" as const, weekdays: [1] } }]])("keeps the text when the parent was just %s elsewhere", (_name, change) => {
+  const view = mount([project]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  const field = screen.getByRole("textbox", { name: "Add a step to Project" });
+  fireEvent.change(field, { target: { value: "Draft" } });
+  view.storeWithoutRender([{ ...project, ...change }]);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()).toHaveLength(1);
+  expect(lastToast(view)).toBe('"Project" can\'t take new steps any more. Your text is still here.');
+  expect(field).toHaveValue("Draft");
+});
+
+it("offers unfinished step text on its own once the parent is gone", () => {
+  const next = mount([project]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  fireEvent.change(screen.getByRole("textbox", { name: "Add a step to Project" }), { target: { value: "Draft" } });
+  next.replace([]);
+  expect(screen.getByText('"Project" can\'t take new steps any more. You can add this on its own:')).toBeVisible();
+  const field = screen.getByDisplayValue("Draft");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(next.current()).toEqual([expect.objectContaining({ title: "Draft", date: null })]);
+  expect(next.current()[0].parentId ?? null).toBeNull();
+  expect(screen.queryByDisplayValue("Draft")).toBeNull();
+});
+
+it("does not open the repeating-tasks screen over unfinished step text", async () => {
+  const undecided = task("Gym", { type: "RECURRING", date: undefined, beginDate: date, recurrence: { frequency: "WEEKLY", interval: 1, weekdays: [1], until: null } });
+  const view = mount([project], true);
+  openSection("On the Horizon");
+  openDetails("Project");
+  const field = screen.getByRole("textbox", { name: "Add a step to Project" });
+  fireEvent.change(field, { target: { value: "Draft" } });
+  view.replace([project, undecided]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.change(field, { target: { value: "" } });
+  expect(await screen.findByRole("dialog")).toBeVisible();
+});
+
+it("moves a step under its parent, says so, and undoes it", () => {
+  const view = mount([project, step("Soon", "2026-05-06")]);
+  openDetails("Soon");
+  fireEvent.click(screen.getByRole("button", { name: "Move to" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Long-Term Direction" }));
+  expect(lastToast(view)).toBe("Moved to Long-Term Direction · under Project.");
+  expect(view.current()[1]).toMatchObject({ parentId: "Project", horizon: "DIRECTION", date: null });
+  expect(screen.queryByText("Soon")).toBeNull();
+  act(() => { void view.toast.mock.calls.at(-1)![2]?.onAction(); });
+  expect(screen.getByText("Soon")).toBeVisible();
+});
+
+it("edits a step under its parent and says that steps stay when the parent is deleted", async () => {
+  const view = mount([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  openDetails("Essay");
+  fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+  fireEvent.change(await screen.findByLabelText("Task name"), { target: { value: "Long essay" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(view.current().find(item => item.id === "Essay")).toMatchObject({ title: "Long essay", parentId: "Project" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("If you delete only this item, its 2 steps are kept.")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(view.current().map(item => item.id)).toEqual(expect.arrayContaining(["Essay", "Exam"]));
+  await waitFor(() => expect(screen.getByRole("button", { name: "On the Horizon (2)" })).toBeVisible());
+});
+
+it("checks off a note line on a step without losing its parent", () => {
+  const view = mount([project, step("Essay", "2026-06-01", { description: "- [ ] Outline\n- [ ] Draft" })]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  openDetails("Essay");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Outline/ }));
+  expect(view.current().find(item => item.id === "Essay")).toMatchObject({ description: "- [ ] Draft", parentId: "Project" });
+});
+
+it("keeps the text and the date of an unfinished step, separately for each parent", () => {
+  const view = mount([goal, project]);
+  openSection("On the Horizon");
+  openSection("Long-Term Direction");
+  openDetails("Project");
+  fireEvent.change(screen.getByRole("textbox", { name: "Add a step to Project" }), { target: { value: "Draft" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Tomorrow" }).at(-1)!);
+  openDetails("Goal");
+  expect(screen.getByRole("textbox", { name: "Add a step to Goal" })).toHaveValue("");
+  openDetails("Project");
+  const field = screen.getByRole("textbox", { name: "Add a step to Project" });
+  expect(field).toHaveValue("Draft");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()[2]).toMatchObject({ title: "Draft", date: "2026-05-05", parentId: "Project" });
+});
+
+it("moves focus and the date along when the parent disappears while a step is typed", () => {
+  const view = mount([project]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  const step = screen.getByRole("textbox", { name: "Add a step to Project" });
+  fireEvent.click(screen.getAllByRole("button", { name: "Tomorrow" }).at(-1)!);
+  act(() => step.focus());
+  fireEvent.change(step, { target: { value: "Draft" } });
+  view.replace([{ ...project, completedAt: date }]);
+  const field = screen.getByDisplayValue("Draft");
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "" } });
+  expect(field).toBeInTheDocument();
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "Reworded" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()[1]).toMatchObject({ title: "Reworded", date: "2026-05-05" });
+  expect(field).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Quick capture" })).toHaveFocus();
+});
+
+it.each([["the next step", ["Essay", "Exam"], "check"], ["the parent", ["Essay"], "details"]])("focuses %s after a step is deleted or ticked", async (_name, titles, target) => {
+  const steps = titles.map(title => step(title, "2026-06-01"));
+  for (const action of ["delete", "tick"]) {
+    const view = mount([project, ...steps]);
+    openSection("On the Horizon");
+    openDetails("Project");
+    if (action === "delete") {
+      openDetails("Essay");
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    } else {
+      act(() => screen.getByRole("checkbox", { name: "Essay" }).focus());
+      fireEvent.click(screen.getByRole("checkbox", { name: "Essay" }));
+    }
+    const expected = target === "check" ? screen.getByRole("checkbox", { name: "Exam", hidden: true }) : screen.getByRole("button", { name: "Details for Project", hidden: true });
+    await waitFor(() => expect(expected).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(expected).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Details for Project", hidden: true })).toHaveAttribute("aria-expanded", "true");
+    view.unmount();
+    localStorage.clear();
+  }
+});
+
+it("moves focus on after an undated long-term step is marked as achieved", () => {
+  mount([goal, step("Dream", null, { parentId: "Goal", horizon: "DIRECTION" })]);
+  openSection("Long-Term Direction");
+  openDetails("Goal");
+  openDetails("Dream");
+  const achieve = screen.getAllByRole("button", { name: "Mark as achieved" })[1];
+  act(() => achieve.focus());
+  fireEvent.click(achieve);
+  expect(screen.getByRole("button", { name: "Details for Goal" })).toHaveFocus();
+});
+
+it("keeps the parent open when the opened step is moved here or removed on another device", () => {
+  const view = mount([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  openDetails("Essay");
+  fireEvent.click(screen.getAllByRole("button", { name: "Move to" })[1]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Long-Term Direction" }));
+  expect(screen.getByRole("button", { name: "Details for Project" })).toHaveAttribute("aria-expanded", "true");
+  openDetails("Exam");
+  view.replace(view.current().filter(item => item.id !== "Exam"));
+  expect(screen.getByRole("button", { name: "Details for Project" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("Essay")).toBeVisible();
+});
+
+it("opens one copy of a step and its own note on a double click", () => {
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query.includes("hover"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(), onchange: null }) as unknown as MediaQueryList);
+  const view = mount([{ ...project, description: "Parent note" }, step("Soon", "2026-05-06", { description: "Step note" })]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  const copies = () => screen.getAllByRole("button", { name: "Details for Soon" });
+  fireEvent.click(copies()[1]);
+  expect(copies().map(button => button.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+  fireEvent.doubleClick(screen.getByText("Step note"));
+  const editor = screen.getByDisplayValue("Step note");
+  fireEvent.change(editor, { target: { value: "New note" } });
+  fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
+  expect(view.current().map(item => item.description)).toEqual(expect.arrayContaining(["Parent note", "New note"]));
+});
+
+it("lists an appointment under its parent without a checkbox or a move", () => {
+  mount([project, step("Interview", "2026-06-01", { trackCompletion: false })]);
+  openSection("On the Horizon");
+  expect(screen.getByText("Next: Interview · in 4 weeks")).toBeVisible();
+  openDetails("Project");
+  openDetails("Interview");
+  expect(screen.queryByRole("checkbox", { name: "Interview" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Move to" })).toHaveLength(1);
+  expect(screen.queryByRole("textbox", { name: "Add a step to Interview" })).toBeNull();
+});
+
+it.each([["en", "2026-05-01", "Next: Essay · overdue"], ["en", date, "Next: Essay · today"], ["en", null, "Next: Essay"], ["zh", "2026-05-01", "下一步：Essay · 已逾期"], ["zh", date, "下一步：Essay · 今天"]])("words the next step in %s for %s", async (lang, day, text) => {
+  await i18n.changeLanguage(lang);
+  mount([project, step("Essay", day)]);
+  fireEvent.click(document.getElementById("heading-horizon")!);
+  expect(screen.getByText(text)).toBeVisible();
+});
+
+it("gives steps their own rows while the parent is ticked, and takes them back on Undo", () => {
+  const view = mount([project, step("Essay", "2026-06-01")]);
+  openSection("On the Horizon");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Project" }));
+  expect(screen.getByText("Essay")).toBeVisible();
+  expect(screen.queryByText("Supports Project")).toBeNull();
+  act(() => { void view.toast.mock.calls.at(-1)![2]?.onAction(); });
+  expect(screen.queryByText("Essay")).toBeNull();
+});
+
+it("links a task from its editor", async () => {
+  const view = mount([project, task("Essay")]);
+  openDetails("Essay");
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Supports (optional)" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Project" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(view.current().find(item => item.id === "Essay")?.parentId).toBe("Project");
+});
+
+it("reopens the parent with its text when an item above it disappears while a step is typed", async () => {
+  const view = mount([goal, { ...project, parentId: "Goal" }]);
+  openSection("Long-Term Direction");
+  openDetails("Goal");
+  openDetails("Project");
+  const field = screen.getByRole("textbox", { name: "Add a step to Project" });
+  act(() => field.focus());
+  fireEvent.change(field, { target: { value: "Draft" } });
+  view.replace([{ ...project, parentId: "Goal" }]);
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Add a step to Project" })).toHaveFocus());
+  expect(screen.getByRole("textbox", { name: "Add a step to Project" })).toHaveValue("Draft");
+  expect(screen.getByRole("button", { name: "On the Horizon (1)" })).toHaveAttribute("aria-expanded", "true");
+});
+
+it("keeps the separate field while its own date buttons are used, and drops it when left empty", () => {
+  const view = mount([project]);
+  openSection("On the Horizon");
+  openDetails("Project");
+  const step = screen.getByRole("textbox", { name: "Add a step to Project" });
+  act(() => step.focus());
+  fireEvent.change(step, { target: { value: "Draft" } });
+  view.replace([]);
+  const field = screen.getByDisplayValue("Draft");
+  fireEvent.change(field, { target: { value: "" } });
+  const tomorrow = screen.getAllByRole("button", { name: "Tomorrow" })[1];
+  fireEvent.blur(field, { relatedTarget: tomorrow });
+  expect(field).toBeInTheDocument();
+  fireEvent.click(tomorrow);
+  expect(field).toBeInTheDocument();
+  fireEvent.blur(tomorrow, { relatedTarget: null });
+  expect(field).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("heading", { name: "Plan" }));
+  expect(field).not.toBeInTheDocument();
+});
+
+it("returns to the Delete button on Cancel, also after a slow syllabus delete was cancelled", async () => {
+  let finish!: () => void;
+  vi.spyOn(storage, "deleteSyllabusBatch").mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  mount([task("A", { syllabusImportBatchId: "batch" }), task("B"), task("C")]);
+  openDetails("A");
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: /syllabus/ }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await act(async () => finish());
+  openDetails("C");
+  const remove = screen.getByRole("button", { name: "Delete" });
+  act(() => remove.focus());
+  fireEvent.click(remove);
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(remove).toHaveFocus();
+});
+
+it.each([["another row", () => openDetails("Goal")], ["the parent itself", () => openDetails("Project")], ["its section", () => openSection("On the Horizon")]])("lets the user close a step field that still has focus by using %s", async (_name, close) => {
+  mount([goal, project]);
+  openSection("Long-Term Direction");
+  openSection("On the Horizon");
+  openDetails("Project");
+  const field = screen.getByRole("textbox", { name: "Add a step to Project" });
+  act(() => field.focus());
+  fireEvent.change(field, { target: { value: "Draft" } });
+  close();
+  await act(async () => {});
+  expect(screen.queryByRole("textbox", { name: "Add a step to Project" })).toBeNull();
+});
+
+it("leaves the sections as they are when an item above an empty step field disappears", async () => {
+  const view = mount([goal, { ...project, parentId: "Goal" }]);
+  openSection("Long-Term Direction");
+  openDetails("Goal");
+  openDetails("Project");
+  act(() => screen.getByRole("textbox", { name: "Add a step to Project" }).focus());
+  view.replace([{ ...project, parentId: "Goal" }]);
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "On the Horizon (1)" })).toHaveAttribute("aria-expanded", "false");
+});
