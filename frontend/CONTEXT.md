@@ -55,7 +55,7 @@ Default `emergency` mapping during transformation (1 = most urgent, 5 = least ur
 | `office_hour`, `reading` | 5 |
 
 **Wizard Draft**:
-The full localStorage state for an in-progress syllabus import session. Contains the current wizard step, generated prompt text, pasted AI JSON, study preferences, and the list of `SyllabusTaskDraft` items. Expires after 24 hours or on confirm/cancel.
+The unfinished syllabus import of one account in one browser: either the reviewed `SyllabusTaskDraft` items, or only the syllabus text when the analysis had questions or failed. Expires after 24 hours, on confirm and on closing the window.
 _Avoid_: Import session, draft state
 
 **Study Preferences**:
@@ -136,7 +136,7 @@ _Avoid_: Grace period, cleanup window
 
 ## Relationships
 
-- A **Wizard Draft** contains the current **Generation Method**, one set of **Study Preferences**, the generated prompt text, any pasted JSON, and the **SyllabusImportDraftResult**
+- A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one
 - A **SyllabusImportDraftResult** is a validated `SyllabusTaskDraft[]` produced by either generation method through the **SyllabusTaskDraft Schema**
 - A **SyllabusImportDraftResult** is presented as a list of **Review Items** on the review screen
 - A **Review Item** pairs one **SyllabusTaskDraft** (display-only) with one transformed **Task** (editable) and a `deleted` flag

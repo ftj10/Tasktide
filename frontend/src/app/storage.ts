@@ -94,6 +94,10 @@ export function routineReviewKey(username: string) {
   return accountKey("tasktide_routine_review_v1", normalizeAccount(username));
 }
 
+export function syllabusDraftKey(username: string) {
+  return accountKey("syllabus_wizard_draft", normalizeAccount(username));
+}
+
 function showLegacyCache(owner: string) {
   const cache = localStorage.getItem(TASK_CACHE_KEY);
   if (cache === null || localStorage.getItem(LEGACY_SEEN_KEY) !== null) return;

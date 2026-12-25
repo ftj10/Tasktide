@@ -60,6 +60,7 @@ import {
   updateReminder,
   updateTask,
 } from "./app/storage";
+import { clearExpiredImports } from "./app/syllabusUnfinished";
 import { tasksForDate } from "./app/taskLogic";
 import {
   hasNotificationFired,
@@ -175,6 +176,7 @@ export default function App() {
   const location = useLocation();
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
+  useEffect(clearExpiredImports, []);
   useEffect(() => {
     if (!currentView) return;
     try {

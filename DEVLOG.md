@@ -1,5 +1,16 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Syllabus window starts fresh
+Update Date: 2026-12-25
+
+- `SyllabusImportDialog` is now a thin shell that mounts `SyllabusWizard` with a new key for every opening. All state starts empty, so the long list of resets in `handleClose` is gone and late file text can only reach the closed window.
+- The window cannot be closed while tasks are being saved, and Edit and Remove are off during that time. If the user leaves the page anyway, the result is shown as a message, and the app does not jump to Week.
+- Leaving the page no longer stops an analysis. Its result is kept as the unfinished import if the same account is still signed in; after signing out, no further request is sent. If the AI has questions, or the analysis fails, the text is kept and offered in the first step, unless the window already has a review of the same import. Closing the window still stops the analysis and discards the import.
+- Only one analysis runs at a time. Starting a new one, or pasting an answer by hand, stops one that was left behind.
+- `syllabusUnfinished.ts` stores one unfinished import per account. Copies older than 24 hours are deleted for every account when the app starts and when the window opens. The old copy without an account is deleted too, because nobody can tell whose it is. An import that is being saved is not offered again until the save has failed, because resuming it would create every task a second time. A result that arrives while an untouched window is open is offered there; a window in use is not interrupted, and closing it keeps a result it never showed.
+- Resuming puts the whole text back into the first step, also when it came from files.
+- Known limits: study preferences are not restored, and closing or reloading the browser during an analysis still loses it. After a failed save, Resume starts from the original list, so earlier edits and removals in the review are gone. "Being saved" is only known to the open page: after a reload during a save the import is offered again, and adding it then can create the tasks twice if the first save did succeed.
+
 ## Unreleased (planned for 2.16.0): Grouped imports
 Update Date: 2026-12-25
 
@@ -13,7 +24,7 @@ Update Date: 2026-12-25
 - A new parent from a syllabus carries the `syllabusImportBatchId`, so deleting the whole syllabus removes it. An existing parent is never stamped or written. "No" sends `parentId: null` for syllabus items, because the server keeps the stored value of a missing field.
 - `server.js`: the batch limit is 201, for 200 items and their parent. `/tasks/batch` accepts 1 MB, because 200 real calendar events with a parent are larger than the 100 kB default. The other routes keep the default.
 - Help Center in both languages: workflow text, the walkthroughs "Add a step to a bigger goal" and "Group imported assignments" (GIFs pending), and five questions about steps and deadlines. The glossary gains "Step".
-- Known limits: if a syllabus import is saved only in part and the user then switches from a new parent to something else, the first parent stays until the whole syllabus is deleted. Items are created again when the user goes back a step and generates them anew after a failed save, but they share one batch, so one delete removes all of them. After a reload the review starts a new batch. Leaving the page during a syllabus analysis drops its result without a message. No migration is required.
+- Known limits: if a syllabus import is saved only in part and the user then switches from a new parent to something else, the first parent stays until the whole syllabus is deleted. Items are created again when the user goes back a step and generates them anew after a failed save, but they share one batch, so one delete removes all of them. After a reload the review starts a new batch. No migration is required.
 
 ## Unreleased (planned for 2.16.0): Parent items and next steps
 Update Date: 2026-12-25
