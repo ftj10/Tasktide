@@ -1039,7 +1039,6 @@ export function SyllabusImportDialog(props: {
           defaultDateYmd={editingItem.task.beginDate ?? today}
           onClose={() => {
             setTaskDialogOpen(false);
-            setEditingIdx(null);
           }}
           onSave={(updatedTask) => {
             if (editingIdx === null) return;
@@ -1051,7 +1050,6 @@ export function SyllabusImportDialog(props: {
               )
             );
             setTaskDialogOpen(false);
-            setEditingIdx(null);
           }}
         />
       )}

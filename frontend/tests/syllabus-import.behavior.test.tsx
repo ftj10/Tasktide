@@ -1,13 +1,13 @@
 // INPUT: SyllabusImportDialog rendered in test providers
 // OUTPUT: behavior coverage for the full wizard — upload → method select → manual/auto paths → review
 // EFFECT: mocks fetch and extract to simulate API responses; mocks clipboard API
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { SyllabusImportDialog } from "../src/pages/SyllabusImportDialog";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 
 vi.mock("../src/app/syllabusExtraction", () => ({
   extract: vi.fn().mockResolvedValue("extracted pdf text"),
@@ -182,11 +182,32 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.change(await screen.findByLabelText("Task name"), { target: { value: "Lecture A" } });
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "This day only" });
+    await readQuestion();
     await user.click(await screen.findByRole("button", { name: "This day only" }));
     await user.click(await screen.findByRole("button", { name: "Add 1 to Planner" }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/tasks/batch", expect.anything()));
     const body = fetchSpy.mock.calls.find(call => call[0] === "/api/tasks/batch")![1]!.body;
     expect(JSON.parse(String(body)).tasks[0]).toMatchObject({ title: "Lecture A", trackCompletion: false });
+  });
+
+  it.each(["Save", "Cancel"])("keeps the closing editor on top of the review for the second click of a double click on %s", async name => {
+    const user = userEvent.setup();
+    const answers = [{ questions: [] }, ["Quiz", "Essay"].map(title => ({ title, sourceType: "quiz", type: "once", date: "2026-10-05", confidence: "high", sourceText: title }))];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(answers.shift()));
+    renderSyllabusImportDialog();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "CSCI 101 syllabus");
+    await analyzeWithConsent(user);
+    for (const [index, title] of ["Quiz", "Essay"].entries()) {
+      fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[index]);
+      expect(await screen.findByLabelText("Task name")).toHaveValue(title);
+      const button = within(screen.getByRole("dialog", { name: "Edit task" })).getByRole("button", { name });
+      fireEvent.click(button);
+      expect(button).toBeInTheDocument();
+      fireEvent.click(button);
+      expect(await screen.findByRole("button", { name: "Add 2 to Planner" })).toBeVisible();
+      await waitFor(() => expect(button).not.toBeInTheDocument());
+    }
   });
 
   it("shows error message when auto API call fails", async () => {

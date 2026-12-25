@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { HelpPage } from "../src/pages/HelpPage";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 const storageMocks = vi.hoisted(() => ({
@@ -285,6 +285,7 @@ describe("HelpPage behavior", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
     const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
+    await readQuestion();
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {

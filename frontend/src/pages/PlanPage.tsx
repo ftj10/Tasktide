@@ -70,7 +70,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
   const [inline, setInline] = useState<Section>();
   const [drafts, setDrafts] = useState({ next: "", horizon: "", direction: "" });
   const [detail, setDetail] = useState<string>();
-  const [editing, setEditing] = useState<{ row: PlanRowData; day: string }>();
+  const [editing, setEditing] = useState<{ row: PlanRowData; day: string; open: boolean }>();
   const [deleting, setDeleting] = useState<{ row: PlanRowData; scope: TaskSaveScope }>();
   const [clearing, setClearing] = useState<PlanRowData[]>();
   const [menu, setMenu] = useState<{ row: PlanRowData; group: PlanGroup; anchor: HTMLElement }>();
@@ -92,17 +92,22 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
   const visibleDetail = showsDetail(folds);
   const notes = useTaskNotes(getTasks, setTasks, today, id => id !== detail || !visibleDetail, showToast);
   useEffect(() => { if (!visibleDetail) setDetail(undefined); }, [visibleDetail]);
-  const notesScope = notes.scopeRequest;
+  const notesScope = notes.scopeRequest, editorOpen = !!editing?.open;
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(!!editing || !!picker || !!deleting || !!notesScope || !!clearing);
+    onTaskDialogVisibilityChange?.(editorOpen || !!picker || !!deleting || !!notesScope || !!clearing);
     return () => onTaskDialogVisibilityChange?.(false);
-  }, [editing, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
+  }, [editorOpen, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
   function toggle(key: Fold) {
     const next = { ...folds, [key]: !folds[key] };
     setFolds(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { return; }
   }
   function missing() { showToast?.(t("toast.taskAlreadyDeleted"), "info"); }
+  function stoppedRepeating(source: Task | undefined, scope?: TaskSaveScope) {
+    if (scope !== "single" || !source || isRecurringTask(source)) return false;
+    showToast?.(t("note.changedElsewhere"), "info");
+    return true;
+  }
   function reopen(row: PlanRowData) {
     const current = getTasks();
     if (!current.some(item => item.id === row.task.id)) return missing();
@@ -259,7 +264,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
           }}>{t("plan.moveTo")}</Button>)}
         onEdit={() => {
           const latest = buildPlan(getTasks(), today)[group].find(item => item.key === row.key);
-          if (latest) setEditing({ row: latest, day }); else missing();
+          if (latest) setEditing({ row: latest, day, open: true }); else missing();
         }}
         onDelete={row.occurrenceDate ? undefined : () => setDeleting({ row, scope: "series" })}>
         {group === "done" ? <NoteMarkup source={row.task.description ?? ""} mode="note"/> :
@@ -326,14 +331,17 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
     </Dialog>}
     <RecurringScopeDialog open={!!notes.scopeRequest} occurrenceDateYmd={notes.scopeRequest?.date}
       onCancel={() => notes.setScopeRequest(undefined)} onChoose={scope => { notes.scopeRequest?.choose(scope); notes.setScopeRequest(undefined); }}/>
-    {editing && <TaskDialog open mode="edit" task={editing.row.task} defaultDateYmd={editing.day} occurrenceDateYmd={editing.row.occurrenceDate}
-      onClose={() => setEditing(undefined)} onSave={(task, scope) => {
+    {editing && <TaskDialog open={editing.open} mode="edit" task={editing.row.task} defaultDateYmd={editing.day} occurrenceDateYmd={editing.row.occurrenceDate}
+      onClose={() => setEditing({ ...editing, open: false })} onSave={(task, scope) => {
         const current = getTasks();
         const source = current.find(item => item.id === task.id);
         if (!source) return missing();
+        if (stoppedRepeating(source, scope)) return;
         setTasks(saveTaskCollection(current, task, { editingSourceTask: source, scope, occurrenceDateYmd: editing.row.occurrenceDate }));
         showToast?.(t("toast.taskUpdated"));
-      }} onDelete={(_, scope = "series") => setDeleting({ row: editing.row, scope })}/>}
+      }} onDelete={(id, scope = "series") => {
+        if (!stoppedRepeating(getTasks().find(item => item.id === id), scope)) setDeleting({ row: editing.row, scope });
+      }}/>}
     <ConfirmDeleteDialog open={!!deleting} title={deleting?.row.task.title ?? ""} onCancel={() => setDeleting(undefined)}
       onConfirm={() => {
         if (!deleting) return;
@@ -341,6 +349,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, on
         const source = current.find(item => item.id === deleting.row.task.id);
         setDeleting(undefined);
         if (!source) return missing();
+        if (stoppedRepeating(source, deleting.scope)) return;
         setTasks(removeTaskFromCollection(current, source.id, { editingSourceTask: source, scope: deleting.scope, occurrenceDateYmd: deleting.row.occurrenceDate }));
         showToast?.(t("toast.taskDeleted"), "info");
       }} syllabusTaskCount={batch ? tasks.filter(task => task.syllabusImportBatchId === batch).length : undefined}
