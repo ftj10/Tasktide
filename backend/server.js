@@ -13,7 +13,7 @@ const Task = require('./models/Task');
 const User = require('./models/User');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
-const { getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
+const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
 const { startNotificationScheduler } = require('./notificationScheduler');
 const syllabusAnalysis = require('./syllabusAnalysis');
@@ -579,7 +579,7 @@ const authenticateToken = (req, res, next) => {
   if (!token) return res.status(401).json({ error: "Access denied" });
 
   jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err) return res.status(403).json({ error: "Invalid token" });
+    if (err || decodedUser?.type === "switch") return res.status(403).json({ error: "Invalid token" });
     req.user = toSessionUser(decodedUser);
     next();
   });
@@ -600,7 +600,7 @@ const optionalAuthenticateToken = (req, res, next) => {
   }
 
   jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err) return res.status(403).json({ error: "Invalid token" });
+    if (err || decodedUser?.type === "switch") return res.status(403).json({ error: "Invalid token" });
     req.user = toSessionUser(decodedUser);
     next();
   });
@@ -989,6 +989,110 @@ app.post('/logout', (req, res) => {
   clearSessionCookie(req, res);
   res.status(200).json({ message: 'Logged out' });
 });
+
+const restoreHour = 60 * 60 * 1000;
+const nonemptyString = value => typeof value === 'string' && Boolean(value.trim());
+
+async function restoreDeleted(filter, now, username) {
+  const result = await Task.updateMany(filter, {
+    $set: { deletedAt: null, restoredAt: now, updatedAt: now, restoredBy: username },
+    $unset: { deletionId: 1 },
+  }, { timestamps: false });
+  return result.modifiedCount;
+}
+
+function restoreHandler(handler) {
+  return async (req, res, next) => {
+    try {
+      await handler(req, res, next);
+    } catch {
+      res.status(500).json({ error: 'Task recovery failed' });
+    }
+  };
+}
+
+app.post('/tasks/restore', authenticateToken, restoreHandler(async (req, res) => {
+  const keys = Object.keys(req.body ?? {});
+  const key = keys[0];
+  if (keys.length !== 1 || !['id', 'deletionId'].includes(key) ||
+      !nonemptyString(req.body[key]) || (key === 'deletionId' && req.body[key].length > 200)) {
+    return res.status(400).json({ error: 'Invalid restore request' });
+  }
+  const now = new Date();
+  const cutoff = new Date(now - restoreHour);
+  const filter = { userId: req.user.userId, [key]: req.body[key] };
+  const restored = await restoreDeleted({ ...filter, deletedAt: { $gt: cutoff, $lte: now } }, now, req.user.username);
+  let tooLate = 0;
+  try {
+    tooLate = await Task.countDocuments({ ...filter, deletedAt: { $ne: null, $lte: cutoff } });
+  } catch (error) {
+    if (!restored) throw error;
+  }
+  if (restored) return res.json({ restored, tooLate });
+  return tooLate ? res.status(410).json({ error: 'Too late' }) : res.status(404).json({ error: 'Nothing to restore' });
+}));
+
+async function listDeleted(filter, limit) {
+  const query = Task.find(filter, 'id title date beginDate deletedAt deletionId -_id').sort({ deletedAt: -1, id: 1 });
+  if (limit) query.limit(limit);
+  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId }) => ({
+    id, title, date: date || beginDate || null, deletedAt, deletionId: deletionId ?? null,
+  }));
+}
+
+app.get('/tasks/deleted', authenticateToken, restoreHandler(async (req, res) => {
+  const now = new Date();
+  const cutoff = new Date(now - restoreHour);
+  const userId = req.user.userId;
+  const [rows, older] = await Promise.all([
+    listDeleted({ userId, deletedAt: { $gt: cutoff, $lte: now } }),
+    Task.countDocuments({ userId, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: cutoff } }),
+  ]);
+  res.json({ now, older, tasks: rows.map(task => ({
+    ...task, restorableUntil: new Date(task.deletedAt.getTime() + restoreHour),
+  })) });
+}));
+
+async function requireCurrentAdmin(req, res, next) {
+  const admin = await User.findById(req.user.userId);
+  if (!admin || resolveUserRole(admin) !== 'ADMIN') return res.status(403).json({ error: 'Forbidden' });
+  req.adminUsername = admin.username;
+  next();
+}
+
+async function findRestoreUser(req, res, next) {
+  if (!nonemptyString(req.body?.username)) return res.status(400).json({ error: 'Invalid username' });
+  if (req.body.username.includes('\0')) return res.status(404).json({ error: 'No such user' });
+  const user = await User.findOne(buildUsernameLookup(req.body.username));
+  if (!user) return res.status(404).json({ error: 'No such user' });
+  req.restoreUser = user;
+  next();
+}
+
+const adminRestoreAccess = [authenticateToken, restoreHandler(requireCurrentAdmin)];
+
+app.post('/admin/deleted-tasks', adminRestoreAccess, restoreHandler(findRestoreUser), restoreHandler(async (req, res) => {
+  const now = new Date();
+  const filter = { userId: req.restoreUser._id, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: now } };
+  const [tasks, total] = await Promise.all([listDeleted(filter, 1000), Task.countDocuments(filter)]);
+  res.json({ username: req.restoreUser.username, now, tasks, total });
+}));
+
+function validateRestoreIds(req, res, next) {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(nonemptyString))
+    return res.status(400).json({ error: 'Invalid ids' });
+  next();
+}
+
+app.post('/admin/restore', adminRestoreAccess, validateRestoreIds, restoreHandler(findRestoreUser), restoreHandler(async (req, res) => {
+  const ids = req.body.ids;
+  const now = new Date();
+  const restored = await restoreDeleted({
+    userId: req.restoreUser._id, id: { $in: ids }, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: now },
+  }, now, req.adminUsername);
+  res.json({ restored });
+}));
 
 // INPUT: authenticated user id
 // OUTPUT: saved task records for that user

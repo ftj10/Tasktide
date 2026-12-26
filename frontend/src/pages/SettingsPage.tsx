@@ -1,7 +1,7 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -36,6 +36,8 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
+import { AdminRestore } from "../components/AdminRestore";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
 import dayjs from "dayjs";
 import { isRecurringTask, listReviewTasks } from "../app/tasks";
@@ -46,6 +48,7 @@ import {
   getSavedAccounts,
   getSwitchToken,
   getUsername,
+  getRecoveryUsername,
   isAdminUser,
   removeSavedAccount,
   pauseTaskSync,
@@ -78,6 +81,15 @@ type SettingsPageProps = {
 };
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
+
+function subscribeToProfileChanges(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  window.addEventListener("tasktide-profile-cleared", refresh);
+  return () => {
+    window.removeEventListener("storage", refresh);
+    window.removeEventListener("tasktide-profile-cleared", refresh);
+  };
+}
 
 export function SettingsPage({
   tasks,
@@ -136,8 +148,16 @@ export function SettingsPage({
   const [broadcastHtml, setBroadcastHtml] = useState("");
   const [broadcastStatus, setBroadcastStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
-  const username = getUsername() || t("settings.account.unknownUser");
+  const signedInUsername = useSyncExternalStore(subscribeToProfileChanges, getUsername);
+  const username = signedInUsername || t("settings.account.unknownUser");
+  const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername);
+  const recoveryUsername = recoveryOwner || username;
   const isAdmin = isAdminUser();
+  const [lastAdmin, setLastAdmin] = useState<string | null>(null);
+  useEffect(() => {
+    if (signedInUsername || !recoveryOwner) setLastAdmin(isAdmin ? signedInUsername : null);
+  }, [signedInUsername, recoveryOwner, isAdmin]);
+  const showAdminRestore = signedInUsername ? isAdmin : !!recoveryOwner && recoveryOwner === lastAdmin;
 
   function handleLanguageToggle() {
     void i18n.changeLanguage(currentLanguage === "en" ? "zh" : "en");
@@ -549,9 +569,12 @@ export function SettingsPage({
                   </AccordionDetails>
                 </Accordion>
               )}
+              {showAdminRestore && <AdminRestore key={recoveryUsername} username={recoveryUsername} reload={onImportSuccess}/>}
             </Stack>
           </CardContent>
         </Card>
+
+        <RecentlyDeletedCard username={recoveryUsername} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
 
         <Card variant="outlined">
           <CardContent>
