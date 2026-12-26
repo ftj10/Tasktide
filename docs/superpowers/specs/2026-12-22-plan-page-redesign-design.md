@@ -196,6 +196,8 @@ This replaces the "Forgotten Task" rule from the 2026-09-06 retention spec.
 
 ### 5.8 Notifications
 
+> Replaced on 2026-12-26 by [Useful notifications](2026-12-26-useful-notifications-design.md).
+
 The 10:00 and 21:00 messages are the same generic text every day. Replace them:
 
 - **10:00:** the number of items in Today and the first three titles, plus the number overdue, if any. Not sent when Today is empty, so forgotten ticks do not cause a daily message.

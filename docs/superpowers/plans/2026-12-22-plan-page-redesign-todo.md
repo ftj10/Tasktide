@@ -1,6 +1,6 @@
 # Plan Page Redesign: To-Do List
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-redesign-design.md). Section numbers below refer to it.
 
 ## Where we are
@@ -11,6 +11,7 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 - [x] Phase 1 finished and committed locally (2026-12-24)
 - [x] Phase 2 finished and pushed to the feature branch (2026-12-24)
 - [x] Phase 3 finished on the feature branch (2026-12-25)
+- [x] Phase 4 finished on the feature branch (2026-12-26)
 - [ ] Phase 0 deployed: the live site keeps deleting unfinished tasks until this happens
 
 ## A. Prepare the redesign
@@ -79,14 +80,23 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 
 ## F. Phase 5: Useful notifications
 
-- [ ] Turning off notifications on a device lasts. Today they are turned on again the next time TaskTide opens, because the browser still allows them (found 2026-12-26)
-- [ ] A reminder added or changed without a connection is not lost without a word. Today it looks saved and disappears after the list is loaded again (found 2026-12-26)
-- [ ] 10:00 message names real items; nothing is sent when Today is empty (5.8)
-- [ ] 21:00 message only when items in Today are still open (5.8)
-- [ ] Same rules for browsers without push (5.8)
-- [ ] Shared test data so the app and the server agree on what is in Today (7)
+Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-notifications-design.md), approved 2026-12-26.
 
-## G. Documents cleanup, after Phase 5 and before the 2.16.0 release
+- [ ] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
+- [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
+- [ ] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
+- [ ] Run 4: a reminder added or changed without a connection is kept and sent later (8)
+
+## F2. Phase 6: Your own API key, after Phase 5 and still in 2.16.0
+
+Tommy decided this on 2026-12-26, from the ideas list. It gets its own design and security review.
+
+- [ ] A page in Settings where a user can enter, test, replace and delete an API key. Nobody has to have one: copying and pasting stays
+- [ ] With a key, "Add or change with AI" sends the text and gets the answer by itself. The review and "Are you sure" stay the same
+- [ ] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
+- [ ] To decide in the design: which AI companies come first, and whether the syllabus import uses the user's key too
+
+## G. Documents cleanup, after Phase 6 and before the 2.16.0 release
 
 Tommy asked for this on 2026-12-24: every update keeps the documents in sync, files with the same purpose are merged, and each file has a clear reason to exist.
 
