@@ -264,6 +264,7 @@ const resources = {
         importSuccessWithSkipped: "Imported {{count}} tasks from {{name}} and skipped {{skipped}} unsupported entries.",
         importEmpty: "No importable events were found in {{name}}.",
         importError: "We couldn't import {{name}}.",
+        importPartly: "Some events in {{name}} were deleted in the meantime, so they were not imported. Choose the file again to bring them back.",
         importNotLoaded: "Your tasks could not be loaded, so nothing was imported. Try again.",
         activeCount: "Active {{count}}",
         completedCount: "Completed {{count}}",
@@ -361,8 +362,8 @@ const resources = {
         reminderCreated: "Reminder created",
         reminderUpdated: "Reminder updated",
         reminderDone: "Reminder completed",
-        syllabusDeleted: "All syllabus tasks deleted",
-        syllabusDeleteFailed: "Failed to delete syllabus tasks"
+        syllabusDeleted: "All syllabus tasks deleted.",
+        syllabusDeleteFailed: "We couldn't confirm that the syllabus tasks were deleted. Check your connection and try again."
       },
       release: {
         toolbar: "Updates",
@@ -524,7 +525,7 @@ const resources = {
         faq: {
           "whereDay": { question: "Where did Today go?", answer: "Plan is now the home page, and Up Next starts with today's tasks. The old Today page is now called Day. To open it, choose Calendar, then Day. Calendar opens the view you used last on this device." },
           "whyMove": { question: "Why did an item move by itself?", answer: "Tasks with a date move closer by themselves as time passes. A task in On the Horizon moves to Up Next when it is six days away. A task without a date stays where you put it." },
-          "oldTasks": { question: "Where are my very old tasks?", answer: "One-time tasks more than 30 days overdue are under Old unfinished, near the bottom of Up Next on Plan. You can tick, move or delete them one by one. Clear all deletes all of them. It asks first, but it cannot be undone." },
+          "oldTasks": { question: "Where are my very old tasks?", answer: "One-time tasks more than 30 days overdue are under Old unfinished, near the bottom of Up Next on Plan. You can tick, move or delete them one by one. Clear all deletes all of them. It asks first, and you can choose Undo in the message within five seconds." },
           noteStyles: {
             question: "What text styles can I use in notes and titles?",
             answer: "In titles and notes, try **bold**, *italic*, ~~strike~~ or :red[text]. Replace red with orange, green, blue, purple or gray. Keep both markers together on one line: a style must start and end on the same line.\nIn notes only, use [course site](https://example.org) or a bare https://example.org link. Start a line with - Read or * Read for a bullet, or - [ ] Pack ID for a checkbox. Ticking it removes the line. Choose Undo within five seconds to bring it back.\nIn the desktop card editor, select text and press Ctrl+B or Cmd+B for bold, Ctrl+I or Cmd+I for italic. Other formatting appears exactly as typed.",
@@ -660,7 +661,7 @@ const resources = {
           },
           q29: {
             question: "Does TaskTide automatically delete old tasks?",
-            answer: "Completed and deleted tasks are removed after 30 days. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
+            answer: "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo in the message within five seconds. It is removed for good 30 days after you deleted it. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
           },
           q30: {
             question: "Why does my class have no checkbox?",
@@ -684,7 +685,7 @@ const resources = {
           },
           q35: {
             question: "What happens to the steps when I finish or delete the bigger task?",
-            answer: "The steps stay on Plan as normal tasks. If you reopen the bigger task, they go back under it. Deleting a whole syllabus is different: it removes everything from that import, including a bigger task the import created."
+            answer: "The steps stay on Plan as normal tasks. If you reopen the bigger task, they go back under it. Deleting a whole syllabus is different: it removes everything from that import, including a bigger task the import created. Undo in the message brings all of it back."
           },
           q36: {
             question: "What is the difference between a date and a deadline?",
@@ -1231,6 +1232,7 @@ const resources = {
         importSuccessWithSkipped: "已从 {{name}} 导入 {{count}} 个任务，并跳过 {{skipped}} 个暂不支持的条目。",
         importEmpty: "{{name}} 中没有可导入的事件。",
         importError: "无法导入 {{name}}。",
+        importPartly: "{{name}} 中的部分事件刚刚被删除，因此没有导入。再次选择该文件即可恢复。",
         importNotLoaded: "无法加载你的任务，因此没有导入任何内容。请重试。",
         activeCount: "进行中 {{count}}",
         completedCount: "已完成 {{count}}",
@@ -1328,8 +1330,8 @@ const resources = {
         reminderCreated: "提醒已创建",
         reminderUpdated: "提醒已更新",
         reminderDone: "提醒已完成",
-        syllabusDeleted: "所有课程任务已删除",
-        syllabusDeleteFailed: "课程任务删除失败"
+        syllabusDeleted: "所有课程任务已删除。",
+        syllabusDeleteFailed: "无法确认课程任务是否已删除。请检查网络后重试。"
       },
       release: {
         toolbar: "更新",
@@ -1491,7 +1493,7 @@ const resources = {
         faq: {
           "whereDay": { question: "原来的今天页面去哪了？", answer: "首页现在是「计划」，「接下来」最先显示今天的任务。原来的今天页面现在叫日视图：打开「日历」，选择「日」。「日历」会打开这台设备上次使用的视图。" },
           "whyMove": { question: "为什么任务自己换了位置？", answer: "有日期的任务会随着时间自动靠近。「近期计划」中的任务，离日期还有六天时会移到「接下来」。没有日期的任务会留在你放的位置。" },
-          "oldTasks": { question: "很久以前的任务在哪里？", answer: "逾期超过 30 天的一次性任务在「计划」的「很久前未完成」中，位于「接下来」靠下的位置。可以逐项勾选、移动或删除。「全部清除」会删除其中所有任务，删除前会先询问，但不能撤销。" },
+          "oldTasks": { question: "很久以前的任务在哪里？", answer: "逾期超过 30 天的一次性任务在「计划」的「很久前未完成」中，位于「接下来」靠下的位置。可以逐项勾选、移动或删除。「全部清除」会删除其中所有任务，删除前会先询问，五秒内还可以点提示中的「撤销」。" },
           noteStyles: {
             question: "备注和标题支持哪些文字样式？",
             answer: "标题和备注均支持 **粗体**、*斜体*、~~删除线~~ 和 :red[文字]。颜色名可用 red、orange、green、blue、purple、gray。每种样式必须在同一行开始并结束。\n仅备注支持 [课程网站](https://example.org) 或直接输入 https://example.org。行首输入 - 阅读 或 * 阅读 可创建项目符号，输入 - [ ] 带证件 可创建复选框。勾选后会移除整行，五秒内可点「撤销」恢复。\n在电脑卡片编辑器中选中文字，按 Ctrl+B 或 Cmd+B 加粗，按 Ctrl+I 或 Cmd+I 设为斜体。其他格式按原样显示。",
@@ -1627,7 +1629,7 @@ const resources = {
           },
           q29: {
             question: "TaskTide 会自动删除旧任务吗？",
-            answer: "已完成或已删除的任务在完成或删除 30 天后移除。不用勾选的一次性任务在最后一天过后保留 30 天。需要勾选但未完成的任务会保留。重复任务会保留到您删除为止，但各天的勾选、跳过和修改记录只保留 30 天。"
+            answer: "已完成的任务会在完成 30 天后移除。删除任务后，五秒内可以点提示中的「撤销」；删除 30 天后会彻底移除。不用勾选的一次性任务在最后一天过后保留 30 天。需要勾选但未完成的任务会保留。重复任务会保留到您删除为止，但各天的勾选、跳过和修改记录只保留 30 天。"
           },
           q30: {
             question: "为什么我的课没有勾选框？",
@@ -1651,7 +1653,7 @@ const resources = {
           },
           q35: {
             question: "完成或删除大任务后，它的步骤会怎样？",
-            answer: "步骤会作为普通任务留在「计划」中。重新打开大任务后，它们会回到它下面。删除整个课程大纲则不同：那次导入的所有内容都会删除，包括导入时新建的大任务。"
+            answer: "步骤会作为普通任务留在「计划」中。重新打开大任务后，它们会回到它下面。删除整个课程大纲则不同：那次导入的所有内容都会删除，包括导入时新建的大任务。点提示中的「撤销」可以全部恢复。"
           },
           q36: {
             question: "日期和截止日期有什么区别？",

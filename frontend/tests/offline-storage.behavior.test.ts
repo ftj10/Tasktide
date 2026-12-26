@@ -115,7 +115,7 @@ describe("offline storage behavior", () => {
   });
 
   it.each([
-    ["deletes it when it was deleted here", async (task: Task) => { await deleteTask(task.id); }, 0, ["DELETE"]],
+    ["deletes it when it was deleted here", async (task: Task) => { await deleteTask(task.id); }, 0, ["POST", "DELETE"]],
     ["keeps a later edit from another device", async () => {}, 1, []],
   ] as const)("a new task whose reply was lost: %s", async (_name, change, minutesLater, sent) => {
     const task = buildTask();
@@ -174,7 +174,7 @@ describe("offline storage behavior", () => {
   it.each([
     ["update", "edit", ["PUT Third"]],
     ["create", "edit", ["POST Third"]],
-    ["update", "delete", ["DELETE"]],
+    ["update", "delete", ["PUT Second", "DELETE"]],
   ] as const)("keeps the last change when a slow %s fails and an %s follows", async (first, last, sent) => {
     const at = (title: string, minute: number) => buildTask({ title, updatedAt: `2026-04-30T12:0${minute}:00.000Z` });
     let fail!: (error: Error) => void;
@@ -270,7 +270,7 @@ describe("offline storage behavior", () => {
     await createTask(task);
     let finish!: () => void;
     const fetchMock = vi.fn().mockImplementation(async (url: string, options: RequestInit = {}) => {
-      if (options.method === "POST" && url.endsWith("/tasks")) await new Promise<void>(resolve => { finish = resolve; });
+      if (options.method === "POST" && url.split("?")[0].endsWith("/tasks")) await new Promise<void>(resolve => { finish = resolve; });
       return options.method ? new Response() : Response.json([]);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -339,7 +339,7 @@ describe("offline storage behavior", () => {
   });
 
   it.each([
-    ["delete", ["DELETE"], []],
+    ["delete", ["POST Added", "DELETE"], []],
     ["edit", ["POST Edited"], ["Edited"]],
   ] as const)("applies an %s made before the old new task could be checked", async (change, sent, titles) => {
     const known = buildTask({ id: "known", title: "Known" });
@@ -352,7 +352,7 @@ describe("offline storage behavior", () => {
     const server = new Map([[known.id, known]]);
     const fetchMock = vi.fn().mockImplementation(async (url: string, options: RequestInit = {}) => {
       if (!options.method) return Response.json([...server.values()]);
-      const id = options.method === "POST" ? added.id : url.split("/").pop()!;
+      const id = options.method === "POST" ? added.id : url.split("?")[0].split("/").pop()!;
       if (options.method !== "POST" && !server.has(id)) return Response.json({ error: "Task not found" }, { status: 404 });
       if (options.method === "DELETE") server.delete(id);
       else server.set(id, JSON.parse(String(options.body)));
@@ -494,7 +494,7 @@ describe("offline storage behavior", () => {
   });
 
   it("queues offline task creation and replays it when sync is available", async () => {
-    const task = buildTask();
+    const task = buildTask({ id: "never-deleted" });
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new TypeError("offline"))
@@ -653,7 +653,7 @@ describe("offline storage behavior", () => {
       .mockResolvedValueOnce(Response.json([{ ...task, updatedAt: year + "-01-01" }]))
       .mockResolvedValueOnce(new Response());
     vi.stubGlobal("fetch", fetchMock);
-    await deleteTask(task.id, task);
+    await deleteTask(task.id);
     await flushPendingTaskSync();
     expect(fetchMock).toHaveBeenCalledTimes(sends ? 3 : 2);
     if (sends) expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
@@ -664,7 +664,7 @@ describe("offline storage behavior", () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("offline"))
       .mockResolvedValueOnce(Response.json([]));
     vi.stubGlobal("fetch", fetchMock);
-    await deleteTask(task.id, task);
+    await deleteTask(task.id);
     expect(await flushPendingTaskSync()).toBe(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull();

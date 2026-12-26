@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { isYmd, toYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
+import { getUndoneDeletions } from "./storage";
 import { isAfterDeadline, normalizeTask } from "./tasks";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
@@ -384,17 +385,21 @@ export function calendarImportMessage(t: TFunction, name: string, count: number,
   return summary + " " + details;
 }
 
+// INPUT: imported tasks
+// OUTPUT: false when an event was left out because it was deleted later
+// EFFECT: Saves the tasks in one request and names the deletions made on this page
 export async function saveCalendarBatch(tasks: Task[]) {
   const response = await fetch(`${API_URL}/tasks/batch`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tasks }),
+    body: JSON.stringify({ tasks, undo: getUndoneDeletions(tasks).join(",") }),
   });
 
   if (!response.ok) {
     throw new Error("ICS import failed");
   }
+  return (await response.json()).stored !== false;
 }
 
 function buildOccurrenceOverrides(

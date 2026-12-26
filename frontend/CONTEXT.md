@@ -127,7 +127,7 @@ A Task that needs ticking and has missed its scheduled day, or its Deadline when
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
-A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed by the retention scheduler 30 days after `deletedAt`. The 30-day window exists solely for manual database recovery — there is no UI recovery flow.
+A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline.
 _Avoid_: Trashed task, archived task
 
 **Task Retention Window**:

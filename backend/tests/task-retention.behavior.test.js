@@ -9,6 +9,7 @@ const {
   DEFAULT_TASK_RETENTION_INTERVAL_MS,
   TASK_RETENTION_DAYS,
   cleanupTaskRetention,
+  getExpiredTaskFilter,
   getTaskRetentionCutoff,
   pruneExpiredOccurrenceOverrides,
   startTaskRetentionScheduler,
@@ -143,19 +144,7 @@ test('behavior: cleanupTaskRetention deletes expired completed tasks and updates
     now: new Date('2026-04-27T12:00:00.000Z'),
   });
 
-  assert.deepEqual(deleteFilter, {
-    $or: [
-      { completedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
-      { deletedAt: { $lt: new Date('2026-03-28T12:00:00.000Z') } },
-      {
-        type: 'ONCE', trackCompletion: false, deletedAt: null, completedAt: null,
-        $or: [
-          { endDate: { $gt: '', $lt: '2026-03-27' } },
-          { endDate: { $in: [null, ''] }, date: { $gt: '', $lt: '2026-03-27' } },
-        ],
-      },
-    ],
-  });
+  assert.deepEqual(deleteFilter, getExpiredTaskFilter(new Date('2026-04-27T12:00:00.000Z')));
   assert.deepEqual(updateFilter, { _id: 'task-1' });
   assert.deepEqual(updatePayload, {
     $set: {
@@ -312,4 +301,25 @@ test('cleanup uses the last scheduled day with a UTC day of grace', async () => 
   model.updateOne = async (_, update) => writes.push(update.$set.occurrenceOverrides);
   await cleanupTaskRetention({ taskModel: model, now: new Date('2026-04-27T00:15:00Z') });
   assert.deepEqual(writes, [{ '2026-03-27': tick }]);
+});
+
+test('deleted tasks are kept for 30 days after deletion and restored ones for 30 days after restoring', async () => {
+  const day = n => new Date(Date.UTC(2026, 3, 27, 12) - n * 864e5);
+  const keep = [
+    { id: 'finished long ago, deleted lately', completedAt: day(60), deletedAt: day(5) },
+    { id: 'legacy done, deleted lately', done: true, updatedAt: day(60), deletedAt: day(5) },
+    { id: 'finished long ago, restored lately', completedAt: day(60), restoredAt: day(29) },
+    { id: 'legacy done, restored lately', done: true, updatedAt: day(60), restoredAt: day(29) },
+    { id: 'no checkbox, restored lately', type: 'ONCE', trackCompletion: false, date: '2026-02-01', restoredAt: day(29) },
+    { id: 'unfinished', type: 'ONCE', date: '2026-02-01' },
+  ];
+  const remove = [
+    { id: 'deleted long ago', deletedAt: day(31) },
+    { id: 'restored, deleted again long ago', restoredAt: day(20), deletedAt: day(31) },
+    { id: 'finished and restored long ago', completedAt: day(60), restoredAt: day(31) },
+    { id: 'legacy done', done: true, updatedAt: day(31) },
+    { id: 'no checkbox, restored long ago', type: 'ONCE', trackCompletion: false, date: '2026-02-01', restoredAt: day(31) },
+  ];
+  const all = [...keep, ...remove].map(task => ({ completedAt: null, deletedAt: null, ...task }));
+  assert.deepEqual(all.filter(sift(getExpiredTaskFilter(day(0)))).map(task => task.id), remove.map(task => task.id));
 });

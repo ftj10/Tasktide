@@ -333,6 +333,28 @@ export function removeTaskFromCollection(
   return allTasks.filter((task) => task.id !== taskId);
 }
 
+// INPUT: current tasks and the copies of tasks that were removed
+// OUTPUT: task list with the removed tasks as new versions
+// EFFECT: Leaves out copies whose task is already in the list again
+export function putTasksBack(allTasks: Task[], removed: Task[], updatedAt = new Date().toISOString()) {
+  const present = new Set(allTasks.map(task => task.id));
+  return [...allTasks, ...removed.filter(task => !present.has(task.id)).map(task => ({ ...task, updatedAt }))];
+}
+
+// INPUT: current tasks, a series, one of its days, and what was changed on that day before
+// OUTPUT: task list in which the series has that day again
+// EFFECT: none
+export function restoreOccurrence(allTasks: Task[], taskId: string, dateYmd: string, original?: TaskOccurrenceOverride,
+  updatedAt = new Date().toISOString()) {
+  return allTasks.map(task => {
+    if (task.id !== taskId) return task;
+    const occurrenceOverrides = { ...task.occurrenceOverrides };
+    if (original) occurrenceOverrides[dateYmd] = original;
+    else delete occurrenceOverrides[dateYmd];
+    return { ...task, occurrenceOverrides, updatedAt };
+  });
+}
+
 export function completeTaskInCollection(
   allTasks: Task[],
   taskId: string,

@@ -19,9 +19,11 @@ const LEGACY_SEEN_KEY = "tasktide_tasks_legacy_seen";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
+type PendingTaskWrite = { type: "create" | "update"; task: Task; undo?: string[] };
+
 type PendingTaskSync =
-  | { type: "create" | "update"; task: Task }
-  | { type: "delete"; taskId: string; deletedAt?: string };
+  | PendingTaskWrite
+  | { type: "delete"; taskId: string; deletedAt?: string; deletionId?: string; replaced?: PendingTaskWrite };
 
 function getSavedSessionProfile(): SessionProfile | null {
   const username = getUsername();
@@ -202,10 +204,20 @@ function mergePendingTaskSync(queue: PendingTaskSync[], nextEntry: PendingTaskSy
     return [...queue, normalizedEntry];
   }
 
+  const existing = queue[existingIndex];
+  const write = existing.type === "delete" ? existing.replaced : existing;
   const mergedQueue = [...queue];
-  mergedQueue[existingIndex] = queue[existingIndex].type === "create" && normalizedEntry.type === "update"
-    ? { ...normalizedEntry, type: "create" } : normalizedEntry;
+  mergedQueue[existingIndex] = normalizedEntry.type !== "delete" ? mergeTaskWrites(write, normalizedEntry)
+    : { ...normalizedEntry, replaced: normalizedEntry.replaced ? mergeTaskWrites(write, normalizedEntry.replaced) : write };
   return mergedQueue;
+}
+
+// INPUT: a waiting save and the later save of the same task
+// OUTPUT: one save with the later task
+// EFFECT: Keeps that the task may still have to be created, and which deletions it undoes
+function mergeTaskWrites(earlier: PendingTaskWrite | undefined, later: PendingTaskWrite): PendingTaskWrite {
+  const undo = [...new Set([...(earlier?.undo ?? []), ...(later.undo ?? [])])];
+  return { type: earlier?.type === "create" ? "create" : later.type, task: later.task, ...(undo.length && { undo }) };
 }
 
 function mergePendingTaskSyncQueue(queue: PendingTaskSync[]) {
@@ -219,7 +231,8 @@ async function isOutdated(entry: PendingTaskSync, readServerTasks: () => Promise
   const time = Date.parse((entry.type === "delete" ? entry.deletedAt : entry.task.updatedAt) ?? "");
   if (!Number.isFinite(time)) return false;
   const serverTask = (await readServerTasks()).get(getPendingTaskId(entry));
-  return serverTask ? Date.parse(serverTask.updatedAt) > time : entry.type === "delete";
+  if (serverTask) return Date.parse(serverTask.updatedAt) > time;
+  return entry.type === "delete" && entry.replaced?.type !== "create";
 }
 
 function sameEntry(first: PendingTaskSync | undefined, second: PendingTaskSync) {
@@ -227,6 +240,7 @@ function sameEntry(first: PendingTaskSync | undefined, second: PendingTaskSync) 
 }
 
 const freshChanges = new Set<string>();
+const deletions = new Map<string, string[]>();
 const sending = new Map<string, PendingTaskSync>();
 const flushing = new Map<string, Promise<QueueResult>>();
 
@@ -300,10 +314,16 @@ async function drainTaskQueue(owner: string) {
       if (!freshChanges.has(id) && await isOutdated(entry, readServerTasks)) {
         result.skipped++;
       } else {
+        const replaced = entry.type === "delete" ? entry.replaced : undefined;
+        const sendsReplaced = replaced && (freshChanges.has(id) || !(await isOutdated(replaced, readServerTasks)));
         if (!isStillOwner()) break;
         if (!sameEntry(nextEntry(), entry)) continue;
         sending.set(owner, entry);
-        await sendTaskWrite(entry);
+        if (sendsReplaced) {
+          await sendReplacedWrite(replaced);
+          if (!isStillOwner()) break;
+        }
+        if (!(await sendTaskWrite(entry))) result.skipped++;
         freshChanges.add(id);
       }
     } catch (error) {
@@ -330,20 +350,37 @@ async function drainTaskQueue(owner: string) {
   return result;
 }
 
+// INPUT: the change that a waiting deletion replaced
+// OUTPUT: send completion
+// EFFECT: Gives the server the last version before the task is deleted; a version it cannot save never stops the deletion
+async function sendReplacedWrite(entry: PendingTaskWrite) {
+  try {
+    await sendTaskWrite(entry);
+  } catch (error) {
+    if (!refusedTaskWrite(entry.type, error) && !(error instanceof RequestError && error.status === 500)) throw error;
+  }
+}
+
+// INPUT: queued task change
+// OUTPUT: false when the server kept a later deletion instead
+// EFFECT: Sends one task change to the server
 async function sendTaskWrite(entry: PendingTaskSync) {
   if (entry.type === "delete") {
     try {
-      await requestOk(`/tasks/${entry.taskId}`, { method: "DELETE" });
+      await requestOk(`/tasks/${entry.taskId}${entry.deletionId ? "?deletion=" + entry.deletionId : ""}`, { method: "DELETE" });
     } catch (error) {
       if (!(error instanceof RequestError && error.status === 404 && error.apiError === "Task not found")) throw error;
     }
-    return;
+    return true;
   }
-  return requestOk(entry.type === "create" ? "/tasks" : `/tasks/${entry.task.id}`, {
+  const path = entry.type === "create" ? "/tasks" + (entry.undo?.length ? "?undo=" + entry.undo.join(",") : "") : `/tasks/${entry.task.id}`;
+  const response = await requestOk(path, {
     method: entry.type === "create" ? "POST" : "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(entry.task),
   });
+  const answer: { stored?: boolean } | null = await response.json().catch(() => null);
+  return answer?.stored !== false;
 }
 
 export type SessionProfile = {
@@ -411,6 +448,7 @@ async function requestOk(path: string, options: RequestInit = {}, fallbackMessag
   const response = await authorizedRequest(path, options);
   if (!response) throw new Error("Authorized request unavailable");
   if (!response.ok) throw new RequestError(response.status, await readErrorMessage(response, ""), fallbackMessage);
+  return response;
 }
 
 // INPUT: none
@@ -581,9 +619,29 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
 
 // INPUT: one task
 // OUTPUT: persisted task record
-// EFFECT: Creates a task via the task CRUD API
+// EFFECT: Creates a task via the task CRUD API; one that was deleted on this page names those deletions, so it comes back
 export function createTask(task: Task) {
-  return persistTaskWrite({ type: "create", task });
+  const undo = deletions.get(accountKey(task.id, account()));
+  return persistTaskWrite({ type: "create", task, ...(undo && { undo }) });
+}
+
+// INPUT: none
+// OUTPUT: id for the tasks that are deleted together
+// EFFECT: none
+export function newDeletionId() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${String(Math.random()).slice(2)}`;
+}
+
+function rememberDeletion(taskId: string, deletionId: string, owner: string) {
+  const key = accountKey(taskId, owner);
+  deletions.set(key, [...(deletions.get(key) ?? []), deletionId]);
+}
+
+// INPUT: tasks that are saved as new
+// OUTPUT: ids of the deletions made on this page that these tasks undo
+// EFFECT: none
+export function getUndoneDeletions(tasks: Task[]) {
+  return [...new Set(tasks.flatMap(task => deletions.get(accountKey(task.id, account())) ?? []))];
 }
 
 async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> {
@@ -601,18 +659,30 @@ async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> 
 export const updateTask: (task: Task, previousTask?: Task) => Promise<number | void> =
   task => persistTaskWrite({ type: "update", task });
 
-// INPUT: syllabus import batch id
+// INPUT: syllabus import batch id, and what to do when a waiting change was refused
 // OUTPUT: delete completion
-// EFFECT: Deletes all tasks sharing one syllabus import batch via the batch delete API
-export async function deleteSyllabusBatch(batchId: string): Promise<void> {
-  await requestOk(`/tasks/batch/${encodeURIComponent(batchId)}`, { method: 'DELETE' });
+// EFFECT: Sends the waiting changes, then deletes all tasks of one syllabus import; deletes nothing while such a change cannot be sent
+export async function deleteSyllabusBatch(batchId: string, onRefused?: () => void): Promise<void> {
+  const owner = account();
+  const isIncluded = (task?: Task) => task?.syllabusImportBatchId === batchId;
+  if (await flushPendingTaskSync()) onRefused?.();
+  if (account() !== owner) throw new Error("Account changed");
+  if (getPendingTaskSyncQueue(owner).some(entry => isIncluded(entry.type === "delete" ? entry.replaced?.task : entry.task))) {
+    throw new Error("Unsent changes");
+  }
+  const deletionId = newDeletionId();
+  for (const task of loadCachedTasks().filter(isIncluded)) rememberDeletion(task.id, deletionId, owner);
+  await requestOk(`/tasks/batch/${encodeURIComponent(batchId)}?deletion=${deletionId}`, { method: 'DELETE' });
+  if (account() === owner) saveCachedTasks(loadCachedTasks().filter(task => !isIncluded(task)), !isTaskCachePartial());
 }
 
-// INPUT: task id
+// INPUT: task id, and the id shared by all tasks deleted together
 // OUTPUT: delete completion
 // EFFECT: Deletes a task via the task CRUD API
-export const deleteTask: (taskId: string, previousTask?: Task) => Promise<number | void> =
-  taskId => persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString() });
+export function deleteTask(taskId: string, deletionId = newDeletionId()) {
+  rememberDeletion(taskId, deletionId, account());
+  return persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString(), deletionId });
+}
 
 // INPUT: none
 // OUTPUT: reminder list from the backend

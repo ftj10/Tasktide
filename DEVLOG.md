@@ -1,5 +1,22 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Undo after deleting
+Update Date: 2026-12-25
+
+- `useTaskDeletion.ts` is the one place that removes tasks for Plan, Day and Week: a task, a series, one day of a series, a whole syllabus and "Clear all". Each shows a message with Undo for five seconds. Week showed no message before. "This day only" now uses the same Undo and message as "Skip this one".
+- Undo puts the copies from just before the deletion back with a new edit time, through the normal saving path. It works offline and after going to another page. Tasks that are in the list again are left alone.
+- `storage.ts`: a waiting deletion keeps the change it replaced and sends it first, so the deleted copy on the server has the last edits. A version the server refuses, or answers with 500, does not stop the deletion. A task created and deleted offline is now sent too, so that it can be restored later.
+- Every deletion has a shared id. A save of a task that was deleted on this page names those deletions, so Undo does not depend on the clock of the device. The names stay with the waiting save when later edits are merged into it.
+- Deleting a syllabus sends waiting changes first and stops when one of its tasks cannot be sent. Its tasks are also taken off the screen and out of the saved list when the reload right afterwards fails. When the reply is lost, the reload shows whether the syllabus is gone, and then Undo is offered as usual.
+- `server.js`: `saveNewTask` serves both create routes. It writes to a task that is not deleted or inserts one; a duplicate key means that a deleted copy exists, which is replaced only by a newer or named version. Fields the new version does not have are removed, except when a task was restored, so an event that is imported again does not get old skipped days back. This also fixes the event that was deleted, imported again, and gone after a reload.
+- Deleting twice changes neither the time nor the id. `deletedAt`, `deletionId`, `restoredAt` and `restoredBy` in a task payload are ignored, and none of them is sent to the app.
+- `getExpiredTaskFilter` is the one cleanup rule for the scheduler and for each request. The one per request now also removes tasks without a checkbox and tasks deleted more than 30 days ago. The scheduler now also removes old records with `done: true` and no `completedAt`.
+- The calendar import in Settings names the deletions made on this page as well, and says when an event was left out because it was deleted later.
+- When a waiting edit is refused while a syllabus is deleted, the same message says so. A separate message would be replaced at once.
+- Day and Week close the editor after deleting a syllabus only if the question is still the same one. A question that was cancelled no longer closes the editor opened after it.
+- `App.handleSetTasks` ignores calls from an earlier session, and Plan and Week use the session's message function, so a slow deletion cannot show its Undo to the next account.
+- Known limits: only the last message is shown, so deleting two tasks quickly leaves Undo for the second one only, until "Recently deleted" is built. The server has to be updated before the app: with an old server, Undo leaves the task deleted. If the clock of a device is slow and the page was reloaded after deleting, importing the same event again can look older than its deletion. It is then not saved: Settings says so, Day shows it until the next reload. If the reply to deleting a syllabus is lost and the reload fails too, the app says that it could not confirm the deletion. Deleting again offers Undo; without that, the tasks may be gone at the next load. No migration is required; the new index is built when the server starts.
+
 ## Unreleased (planned for 2.16.0): Syllabus window starts fresh
 Update Date: 2026-12-25
 

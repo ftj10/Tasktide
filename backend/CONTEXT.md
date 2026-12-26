@@ -25,19 +25,19 @@ _Avoid_: Description (outside code), content, details
 _Avoid_: Upload endpoint, parse endpoint
 
 **Batch Import Endpoint**:
-`POST /tasks/batch` — accepts a validated array of `Task` objects and creates all atomically. If any task fails validation or the write fails, no tasks are saved.
+`POST /tasks/batch` — accepts an array of `Task` objects and saves them all, or none when one of them is not valid. A task that was deleted later than its own edit time is left out, and the answer then has `stored: false`. A database failure in the middle can still leave a part saved.
 _Avoid_: Bulk insert, multi-create
 
 **Soft-Delete**:
-The action of setting `deletedAt` on a Task document rather than removing it. The `DELETE /tasks/:id` endpoint performs a soft-delete. Soft-deleted tasks are excluded from all `GET /tasks` responses. Hard-deletion happens automatically via the retention scheduler after 30 days.
+The action of setting `deletedAt` on a Task document rather than removing it. The `DELETE /tasks/:id` endpoint performs a soft-delete. Soft-deleted tasks are excluded from all `GET /tasks` responses. All tasks removed in one action share a `deletionId`. Deleting again changes nothing. Saving the task as new brings it back only when that version is newer than the deletion or names it (Undo). Hard-deletion happens automatically after 30 days.
 _Avoid_: Logical delete, mark-as-deleted
 
 **Task Completion**:
-The user explicitly marking a One-Time Task as done, recorded as `completedAt`. Distinct from deletion — a completed task was intentionally finished; a soft-deleted task was intentionally removed. Both trigger the same 30-day retention countdown before permanent removal.
+The user explicitly marking a One-Time Task as done, recorded as `completedAt`. Distinct from deletion — a completed task was intentionally finished; a soft-deleted task was intentionally removed. Each has a 30-day retention countdown before permanent removal; for a completed task that is deleted, only the deletion counts.
 _Avoid_: Done, finished, closed
 
 **Task Retention Scheduler**:
-A background process that runs every 6 hours. It permanently removes Tasks whose `completedAt` or `deletedAt` is more than 30 days old and prunes per-date occurrence records older than 30 days. Unfinished Tasks are kept regardless of age or due date.
+A background process that runs every 6 hours. It permanently removes Tasks deleted more than 30 days ago, and Tasks completed more than 30 days ago unless they were restored since, and prunes per-date occurrence records older than 30 days. One-Time Tasks without a checkbox are removed 30 days after their last day. Unfinished Tasks that need ticking are kept regardless of age or due date.
 _Avoid_: Cleanup job, pruner (use "pruner" only for the occurrence override sub-routine)
 
 ## Flagged ambiguities

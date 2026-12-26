@@ -69,7 +69,8 @@ Design: [2026-12-22-plan-page-redesign-design.md](../specs/2026-12-22-plan-page-
 Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-changes-by-text-design.md), approved 2026-12-25. Numbers in brackets are its sections.
 
 - [x] The syllabus window starts fresh each time it opens, which solves the three problems found in review (8)
-- [ ] Undo after deleting, "Recently deleted" for 1 hour, and restoring by an admin for 30 days (4), issue 47
+- [x] Undo after deleting on Plan, Day and Week, also offline, and one rule for both cleanups (4), issue 47
+- [ ] "Recently deleted" for 1 hour, and restoring by an admin for 30 days (4), issue 47
 - [ ] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
 - [ ] "Add to Plan" on reminders (5)
 - [ ] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
@@ -110,7 +111,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [x] **Lost offline edits on one device (fixed in Phase 1, step 1):** add or edit a task online, lose the connection without reloading, then edit it again. That second edit is dropped on reconnect, because the server saves its own `updatedAt` and the sync check reads the difference as a change from another device. Reproduced 2026-12-22.
 - [x] **Deleted tasks can come back (fixed in Phase 1, step 1):** editing an old copy of a task that was deleted on another device restores it. Reproduced 2026-12-22. Included in the offline fix plan
 - [ ] **Syllabus import:** an excluded date written with dots fails its item while the others are saved, so importing again creates duplicates
-- [ ] **Calendar import:** an imported event that was deleted, then imported again, disappears after a reload
+- [x] **Calendar import:** an imported event that was deleted, then imported again, disappears after a reload. Fixed with Undo (2026-12-25)
 
 ## Decisions made after the spec was approved
 
@@ -129,7 +130,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 ## To check
 
 - [ ] Open GitHub issues 18 and 22 describe deleting forgotten tasks, which Phase 0 reversed. Close or update them once Phase 0 is committed
-- [ ] The result message of deleting a whole syllabus on Plan or Week can still appear after logging out and signing in as someone else. Day and Settings already drop it
+- [x] The result message of deleting a whole syllabus on Plan or Week can still appear after logging out and signing in as someone else. Fixed with Undo (2026-12-25)
 - [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
 - [ ] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24)
@@ -186,6 +187,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: Importing the same calendar again keeps your deadlines and the bigger tasks you chose.
 - Improved: You can open another page while your syllabus is being read. Come back within 24 hours to continue.
 - Fixed: The syllabus import window always starts empty, and it stays open until your tasks are saved, so you never miss an error.
+- Added: Deleted something by mistake? Choose Undo in the message. It works for a task, a whole series, a single day, a syllabus and Clear all, even without a connection.
+- Fixed: An event you deleted and then imported again now stays on your calendar.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -223,6 +226,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 改进：再次导入同一日历会保留您设置的截止日期和选择的大任务。
 - 改进：读取课程大纲时可以打开其他页面，24 小时内回来就能继续。
 - 修复：课程大纲导入窗口每次打开都是空的，并且在任务保存完之前不会关闭，您不会错过错误提示。
+- 新增：不小心删错了？点提示中的「撤销」即可恢复。单个任务、整个重复任务、某一天、整个课程大纲和「全部清除」都支持，没有网络时也可以。
+- 修复：删除后又重新导入的日历事件，现在会一直保留在日历上。
 
 ## Not planned
 

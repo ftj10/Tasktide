@@ -55,7 +55,7 @@ beforeEach(async () => {
       await holdSwitch;
       return Response.json({ username: "bob", role: "USER" });
     }
-    if (options.method === "POST" && /\/(tasks|reminders)$/.test(url)) {
+    if (options.method === "POST" && /\/(tasks|reminders)(\?|$)/.test(url)) {
       sent.push(cookie + ":" + JSON.parse(String(options.body)).title);
       if (sent.length === 1) await new Promise<void>(resolve => { finishFirst = resolve; });
       return Response.json({});
@@ -255,6 +255,22 @@ it("does not import a waiting calendar file into the next account or show its me
   await settle();
   expect(batches).toEqual([]);
   expect(screen.queryByText(NOT_LOADED)).not.toBeInTheDocument();
+});
+
+it("ignores a late change of the first account after the next one signed in", async () => {
+  intercept(() => undefined);
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await settle();
+  const setTasksOfAnn = week.setTasks;
+  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  await logOutAndSignInAsBob();
+  await settle();
+  sent.length = 0;
+  act(() => setTasksOfAnn([buildTask("Private")]));
+  await settle();
+  expect(sent).toEqual([]);
+  expect(localStorage.getItem(CACHE + ":bob") ?? "").not.toContain("Private");
 });
 
 it.each([200, 500])("does not show the next account the result of an import answered with %i after logout", async status => {
