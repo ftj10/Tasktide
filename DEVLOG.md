@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Adding tasks by text
+Update Date: 2026-12-25
+
+- `textChanges.ts` reads a pasted answer, checks it and applies it, without any UI. The reader takes the last complete JSON object with a `changes` array and ignores text and code fences around it. Only the action `add` is known so far. Unknown fields and values are reported, never guessed, and never reach the task.
+- `checkRows` runs when the answer is read, after every change in the review, and again on the live list at Confirm. If a ticked row can no longer be added, nothing is saved and the review shows why. All rows are added with one `setTasks` call.
+- A step counts only while its bigger task exists or is ticked too. `listParents` stays the only rule for what can be a bigger task; two new tasks that support each other are refused. A row that looks like an open task starts unticked, but can be ticked.
+- `taskRules.ts` holds the rules of the task editor, which `TaskDialog` now uses too. Two checks are stricter for text only (time format, and a repetition that ends before it starts), so that older tasks stay editable. `TaskDialog` has `unsaved` for tasks that are not in the list yet: it does not ask "This day only / Entire series".
+- `changePrompt.ts` writes the prompt and keeps words, step and copied list for seven days per account in local storage. The list holds ids and edit times, and its random code stays the same while the list does. Notes and places are never in the prompt. The open tasks are offered only when `ensureTasksLoaded` says that all are there.
+- `TextChangesDialog.tsx` and `TextChangesReview.tsx` are the window. It remembers the account it was opened for and saves nothing into another one. The pasted answer and the review are not kept after closing. Going back and checking the same answer again keeps corrections. Clicks are ignored for half a second after each step (`QuestionDialog` with `step`), so a double tap on "Check the answer" cannot press "Add".
+- Limits against freezing and lost saves: an answer has at most 200,000 characters and 1,000 possible starts, a title or place 500 characters, a note 10,000. TaskTide's own prompt pasted by mistake is recognized by the title of its example.
+- `App.tsx` removes old words at every start. `handleSetTasks` writes the saved list first, so a full browser storage stops the change before anything on the page has moved, and the window can say so.
+- Plan has the button with a menu for the syllabus import and for anything else. The syllabus import is loaded when it is chosen, stays on Plan afterwards (`stayOnPage`), and says so when it cannot be loaded offline. `Add to Plan` on a reminder passes title and text in the navigation state; the reminder stays unchanged.
+- `repeatText.ts` is the description of a repetition, taken out of `RoutineReviewDialog`.
+- Known limits: editing, finishing and deleting by text follow in the next step. Edits made in the review are lost when the window closes. The walkthrough GIF is pending. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Recently deleted and restoring by an admin
 Update Date: 2026-12-25
 

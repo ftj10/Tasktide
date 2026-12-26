@@ -7,6 +7,7 @@ import { useNoteEditor } from "../components/useNoteEditor";
 import { EditableNote } from "../components/EditableNote";
 import { NoteMarkup } from "../components/NoteMarkup";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
@@ -80,6 +81,7 @@ export function ReminderPage(props: {
 }) {
   const { t } = useTranslation();
   const { showToast } = props;
+  const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | undefined>();
 
@@ -310,7 +312,7 @@ export function ReminderPage(props: {
                       )}
                     </Box>
 
-                    <Stack direction="row" spacing={1} alignItems="flex-start" flexShrink={0}>
+                    <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} alignItems="flex-start" flexShrink={0}>
                       <ReminderCopyButton reminder={reminder} />
                       <Button
                         size="small"
@@ -323,6 +325,10 @@ export function ReminderPage(props: {
                         sx={{ borderRadius: 2 }}
                       >
                         {t("reminder.modify")}
+                      </Button>
+                      <Button size="small" sx={{ borderRadius: 2 }}
+                        onClick={() => navigate("/", { state: { textChanges: formatReminderForCopy(reminder) } })}>
+                        {t("textChanges.addToPlan")}
                       </Button>
                       {!reminder.done && (
                         <Button

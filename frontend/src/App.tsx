@@ -62,6 +62,7 @@ import {
   updateTask,
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
+import { clearExpiredDrafts } from "./app/changePrompt";
 import { tasksForDate } from "./app/taskLogic";
 import {
   hasNotificationFired,
@@ -177,7 +178,10 @@ export default function App() {
   const location = useLocation();
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
-  useEffect(clearExpiredImports, []);
+  useEffect(() => {
+    clearExpiredImports();
+    clearExpiredDrafts();
+  }, []);
   useEffect(() => {
     if (!currentView) return;
     try {
@@ -448,8 +452,8 @@ export default function App() {
   function handleSetTasks(nextTasks: Task[]) {
     if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
-    tasksRef.current = nextTasks;
     saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
+    tasksRef.current = nextTasks;
     setTasks(nextTasks);
     queueTaskSync(previousTasks, nextTasks);
   }
@@ -929,7 +933,7 @@ export default function App() {
                     <Route
                       path="/"
                       element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
-                        <PlanPage reviewIsDue={reviewIsDue} onReviewClose={closeReview}
+                        <PlanPage ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
                           getTasks={() => tasksRef.current}
                           tasks={tasks}
                           setTasks={handleSetTasks}

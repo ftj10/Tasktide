@@ -138,6 +138,14 @@ _Avoid_: Trash, recycle bin
 The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
 
+**Text Change**:
+One entry of an AI's pasted answer, such as a Task to add. It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
+_Avoid_: AI task, command, Draft
+
+**Change List**:
+The Text Changes of one answer, at most 100. It carries the code of the list of open Tasks that was copied with the prompt. When the code does not match, the short names T1, T2, … are not used.
+_Avoid_: Import, batch, Draft
+
 ## Relationships
 
 - A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one

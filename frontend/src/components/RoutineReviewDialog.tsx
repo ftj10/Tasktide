@@ -3,11 +3,10 @@ import { Box, Button, DialogActions, DialogContent, DialogTitle, FormControlLabe
 import { useTranslation } from "react-i18next";
 import { formatTaskTime } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
+import { describeRepeat } from "../app/repeatText";
 import { applyReviewChoices, normalizeTask, type ReviewMode } from "../app/tasks";
 import type { Task } from "../types";
 import { QuestionDialog } from "./QuestionDialog";
-
-const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 type Props = {
   tasks: Task[];
@@ -48,19 +47,9 @@ export function RoutineReviewDialog({ tasks, mode, getTasks, setTasks, showToast
       {rows.map(task => {
         const title = toPlainText(task.title);
         const checked = choices.get(task.id)!.value;
-        const recurrence = task.recurrence!;
-        const frequency = recurrence.frequency.toLowerCase();
-        const repeat = (recurrence.interval ?? 1) > 1 ? t("dialog.repeatIntervalValue", {
-          value: recurrence.interval, unit: t("dialog.repeatUnits." + frequency),
-        }) : t("dialog.repeatOptions." + frequency);
-        const separator = t("routineReview.listSeparator");
-        const days = recurrence.monthDays?.length ? t("routineReview.monthDays", {
-          count: recurrence.monthDays.length,
-          days: recurrence.monthDays.map(day => t("routineReview.monthDay", { day })).join(separator),
-        }) : recurrence.weekdays?.map(day => t("month.weekdays." + weekdays[day - 1])).join(separator);
         return <Box key={task.id} sx={{ py: 1, minHeight: 44, overflowWrap: "anywhere" }}>
           <Typography fontWeight="bold">{title}</Typography>
-          <Typography id={"repeat-" + task.id} variant="body2">{[repeat, days, task.startTime && formatTaskTime(task.startTime, language)].filter(Boolean).join(" · ")}</Typography>
+          <Typography id={"repeat-" + task.id} variant="body2">{[describeRepeat(t, task), task.startTime && formatTaskTime(task.startTime, language)].filter(Boolean).join(" · ")}</Typography>
           <FormControlLabel control={<Switch checked={checked} slotProps={{ input: { role: "switch", "aria-label": t("dialog.trackCompletion") + ": " + title,
             "aria-describedby": "repeat-" + task.id } }}
             onChange={(_, value) => setChoices(previous => new Map(previous).set(task.id, { value, touched: true }))}/>}

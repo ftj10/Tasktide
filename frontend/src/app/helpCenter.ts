@@ -85,7 +85,7 @@ export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
   const isChinese = t("help.walkthroughs.switchAccounts.question") === "切换账号";
 
   return [
-    ...["quick-capture", "tick-undo", "restore-deleted", "move-item", "add-step", "group-import", "choose-routines"].map(id => ({
+    ...["quick-capture", "add-with-ai", "tick-undo", "restore-deleted", "move-item", "add-step", "group-import", "choose-routines"].map(id => ({
       id, audience: "all" as const, question: t("help.walkthroughs." + id + ".title"),
       steps: [{
         mediaSrc: "/help-walkthroughs/" + id + ".gif",
