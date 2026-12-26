@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Changing and deleting tasks by text
+Update Date: 2026-12-25
+
+- `taskEdits.ts` holds the six changes to existing tasks: `edit`, `editDay`, `skipDay`, `finish`, `reopen` and `delete`. It turns one change into the resulting task and the list of differences. The saving helpers in `tasks.ts` still do the work, so the result is the same as a change made by hand.
+- `checkRows` applies the ticked rows in the order of the answer, each on the result of the ones before, and the same result is saved. When two rows change the same field, the first ticked one counts. Links are checked against the final result. A change of a single day is checked once, in its place in the answer, but against the series as it will be after all ticked changes of the whole series, so the review shows the times that are really saved.
+- Every row remembers the edit time from the copied list. A task that has changed since then starts unticked, shows the current values, and can be ticked on purpose. Another change unticks it again. Confirm checks everything once more on the live list, also after the question about deletions.
+- When the code of the list does not match, only additions are read. A wrong short name can therefore never hit another task. `delete` with a `day` is refused, because the AI may have meant `skipDay`.
+- The prompt lists open tasks and what was finished in the last seven days. Notes, locations and times are never in it.
+- An answer cannot give a task without a checkbox a last day more than 30 days ago, because `taskRetention.js` would remove it for good. The editor still allows it.
+- Invisible and direction characters are removed from titles and places of an answer, so a title cannot look like another one.
+- All changes of one Confirm go through one `setTasks` call and share one deletion id. "Undo deleting" brings back only the deleted tasks.
+- Known limits: rows for a single day, finish, reopen and delete can be unticked but not edited in the review. Only deletions can be undone after confirming. When a whole series gets new times, a day with its own start or end keeps it, even if it then ends before it starts, as in the normal editor. The AI does not see times, so "an hour later" does not work. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Adding tasks by text
 Update Date: 2026-12-25
 

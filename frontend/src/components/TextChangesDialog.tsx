@@ -8,9 +8,14 @@ import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 import { buildPrompt, buildSnapshot, clearDraft, loadDraft, saveDraft, type TextDraft } from "../app/changePrompt";
+import { findPlace } from "../app/plan";
+import { formatPlanDate } from "../app/date";
+import { toPlainText } from "../app/noteMarkup";
+import { describeRepeat } from "../app/repeatText";
+import { isRecurringTask, putTasksBack } from "../app/tasks";
 import { copyToClipboard } from "../app/clipboard";
 import { canSend, getUsername } from "../app/storage";
-import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, type AnswerError, type ChangeRow, type RowCheck } from "../app/textChanges";
+import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ChangeRow, type RowCheck } from "../app/textChanges";
 import type { ShowToast } from "../app/toast";
 import type { Task } from "../types";
 import { QuestionDialog } from "./QuestionDialog";
@@ -25,7 +30,7 @@ const localDay = () => dayjs().format("YYYY-MM-DD");
 const emptyDraft = (words = ""): TextDraft => ({ words, withTasks: false, step: "write", prompt: "", day: localDay(), snapshot: null });
 
 export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTasksLoaded, showToast, words = "", onExited }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isMobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [owner] = useState(() => getUsername() ?? "");
   const [saved] = useState(() => loadDraft(owner));
@@ -37,14 +42,36 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const [list, setList] = useState<"loading" | "ready" | "missing">(ensureTasksLoaded ? "loading" : "ready");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<AnswerError>();
-  const [review, setReview] = useState<{ rows: ChangeRow[]; otherList: boolean; answer: string; duplicates?: Set<string> }>();
+  const [review, setReview] = useState<{ rows: ChangeRow[]; otherList: boolean; noList: boolean; answer: string; duplicates?: Set<string> }>();
+  const [refresh, setRefresh] = useState<{ rendered: Task[]; current: Task[] }>();
+  const visible = refresh?.rendered === tasks ? refresh.current : tasks;
   const [reviewing, setReviewing] = useState(false);
   const [lastChecks, setLastChecks] = useState<Map<string, RowCheck>>();
+  const [deleting, setDeleting] = useState<Map<string, RowCheck>>();
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState<"yes" | "failed">();
   const step = reviewing ? "review" : draft.step === "prompt" && draft.day !== today ? "write" : draft.step;
-  const checks = useMemo(() => lastChecks ?? (review && checkRows(review.rows, tasks, today)), [lastChecks, review, tasks, today]);
-  const included = checks ? [...checks.values()].filter(row => row.included).length : 0;
+  const checks = useMemo(() => lastChecks ?? deleting ?? (review && checkRows(review.rows, visible, today, list === "ready")),
+    [lastChecks, deleting, review, visible, today, list]);
+  const selected = review?.rows.filter(row => checks?.get(row.key)?.included) ?? [];
+  const included = selected.length;
+  const added = selected.filter(row => row.task).length;
+  const removed = selected.flatMap(row => row.change?.action === "delete" ? [checks!.get(row.key)!.before!] : []);
+  const remainingSteps = new Map<string, number>();
+  if (deleting && review) {
+    const kept = [...reviewedTasks(visible, review.rows, deleting).values()];
+    const parents = new Set(kept.map(task => task.parentId));
+    for (const task of removed) {
+      if (parents.has(task.id)) remainingSteps.set(task.id, findPlace([...kept, task], today, task.id)?.steps ?? 0);
+    }
+  }
+  const changed = included - added - removed.length;
+  const onlyAdds = included === added;
+  function summary(saved = false) {
+    return [added && t(saved ? "textChanges.savedAdd" : "textChanges.add", { count: added }),
+      changed && t(saved ? "textChanges.savedChange" : "textChanges.change", { count: changed }),
+      removed.length && t(saved ? "textChanges.savedDelete" : "textChanges.delete", { count: removed.length })].filter(Boolean).join(" · ");
+  }
 
   const load = useRef(ensureTasksLoaded);
   useEffect(() => {
@@ -89,11 +116,13 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }
   function check() {
     setNotice("");
+    const current = getTasks();
+    setRefresh(current === tasks ? undefined : { rendered: tasks, current });
     if (review?.answer === answer) {
-      const latest = checkRows(review.rows, getTasks(), localDay());
+      const latest = checkRows(review.rows, current, localDay());
       setReview({ ...review, rows: review.rows.map(row => latest.get(row.key)!.duplicate && !review.duplicates?.has(row.key) ? { ...row, ticked: false } : row) });
     } else {
-      const parsed = parseAnswer(answer, draft.snapshot, getTasks(), localDay());
+      const parsed = parseAnswer(answer, draft.snapshot, current, localDay());
       if ("error" in parsed) return setError(parsed.error);
       setReview({ ...parsed, answer });
     }
@@ -101,11 +130,15 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }
   function confirm() {
     if (!review || !checks || confirmed.current) return;
+    if (removed.length && !deleting) return setDeleting(checks);
+    setDeleting(undefined);
     if (!canSend() || (getUsername() ?? "") !== owner) return setNotice(t("textChanges.accountChanged"));
     const day = localDay();
     const current = getTasks();
     const latest = checkRows(review.rows, current, day);
-    if (review.rows.some(({ key }) => checks.get(key)!.included && (!latest.get(key)!.included || (latest.get(key)!.duplicate && !checks.get(key)!.duplicate)))) {
+    if (review.rows.some(({ key }) => checks.get(key)!.included !== latest.get(key)!.included ||
+      (checks.get(key)!.included && latest.get(key)!.duplicate && !checks.get(key)!.duplicate))) {
+      setRefresh({ rendered: tasks, current });
       return setNotice(t("textChanges.listChanged"));
     }
     try {
@@ -116,7 +149,13 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     confirmed.current = true;
     setLastChecks(checks);
     clearDraft(owner);
-    showToast?.(t("textChanges.added", { count: included }), "success");
+    const message = onlyAdds ? t("textChanges.added", { count: included }) : summary(true);
+    if (removed.length) {
+      const ids = new Set(removed.map(task => task.id));
+      const deleted = current.filter(task => ids.has(task.id));
+      showToast?.(message, "success", { durationMs: 5000, actionLabel: t("textChanges.undoDelete"),
+        onAction: () => setTasks(putTasksBack(getTasks(), deleted)) });
+    } else showToast?.(message, "success");
     setOpen(false);
   }
   function back() {
@@ -155,7 +194,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
             InputLabelProps={{ shrink: true }} onChange={event => { setAnswer(event.target.value); setError(undefined); }}/>
           {error && <Alert severity="error">{t("textChanges.error." + error, { count: MAX_CHANGES })}</Alert>}
         </Stack>}
-        {reviewing && review && checks && <TextChangesReview rows={review.rows} checks={checks} tasks={tasks} today={today} otherList={review.otherList}
+        {reviewing && review && checks && <TextChangesReview rows={review.rows} checks={checks} tasks={visible} today={today} otherList={review.otherList} noList={review.noList} summary={summary()}
           onChange={(key, next) => {
             setNotice("");
             setReview(previous => previous && { ...previous, rows: previous.rows.map(row => row.key === key ? { ...row, ...next } : row) });
@@ -169,8 +208,29 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
         {step === "write" && draft.prompt && <Button onClick={() => change({ step: "paste" })}>{t("textChanges.havePrompt")}</Button>}
         {step === "write" && <Button variant="contained" disabled={!draft.words.trim() || (draft.withTasks && list === "loading")} onClick={makePrompt}>{t("common.next")}</Button>}
         {step === "prompt" && <Button variant={copied ? "contained" : "outlined"} onClick={() => change({ step: "paste" })}>{t("textChanges.havePrompt")}</Button>}
-        {step === "paste" && <Button variant="contained" disabled={!answer.trim()} onClick={check}>{t("textChanges.check")}</Button>}
-        {step === "review" && <Button variant="contained" disabled={!included} onClick={confirm}>{t("textChanges.confirm", { count: included })}</Button>}
+        {step === "paste" && <Button variant="contained" disabled={!answer.trim() || list === "loading"} onClick={check}>{t("textChanges.check")}</Button>}
+        {step === "review" && <Button variant="contained" disabled={!included} onClick={confirm}>{t(onlyAdds ? "textChanges.confirm" : "textChanges.apply", { count: included })}</Button>}
+      </DialogActions>
+    </QuestionDialog>
+    <QuestionDialog open={!!deleting && open} aria-labelledby="text-delete-question" onClose={() => setDeleting(undefined)} maxWidth="xs">
+      <DialogTitle id="text-delete-question">{t("textChanges.askDelete", { count: removed.length })}</DialogTitle>
+      <DialogContent sx={{ overflowWrap: "anywhere" }}>
+        {removed.map(task => {
+          const steps = remainingSteps.get(task.id) ?? 0;
+          return <Box key={task.id} sx={{ mb: 1 }}>
+            <Typography fontWeight={600}>{toPlainText(task.title)}</Typography>
+            <Typography variant="body2">{isRecurringTask(task) ? describeRepeat(t, task)
+              : task.beginDate ? formatPlanDate(i18n.resolvedLanguage, today, task.beginDate, task.endDate)
+              : task.deadline ? t("plan.due", { date: formatPlanDate(i18n.resolvedLanguage, today, task.deadline) }) : t(task.horizon === "HORIZON" ? "plan.horizon" : task.horizon === "DIRECTION" ? "plan.direction" : "plan.anytime")}</Typography>
+            {steps > 0 && <Typography variant="body2">{t("dialog.deleteSteps", { count: steps })}</Typography>}
+          </Box>;
+        })}
+        <Typography>{t("textChanges.restore")}</Typography>
+        {included > removed.length && <Typography>{t("textChanges.also", { count: included - removed.length })}</Typography>}
+      </DialogContent>
+      <DialogActions sx={{ flexWrap: "wrap", "& button": { minHeight: 44 } }}>
+        <Button autoFocus onClick={() => setDeleting(undefined)}>{t("common.cancel")}</Button>
+        <Button color="error" onClick={confirm}>{t("textChanges.deleteApply")}</Button>
       </DialogActions>
     </QuestionDialog>
     <QuestionDialog open={asking && open} aria-labelledby="text-changes-question" onClose={() => setAsking(false)}>

@@ -139,11 +139,11 @@ The 30 days a Task is kept after completion or deletion. For a Schedule-Only One
 _Avoid_: Grace period, cleanup window
 
 **Text Change**:
-One entry of an AI's pasted answer, such as a Task to add. It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
+One entry of an AI's pasted answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
 _Avoid_: AI task, command, Draft
 
 **Change List**:
-The Text Changes of one answer, at most 100. It carries the code of the list of open Tasks that was copied with the prompt. When the code does not match, the short names T1, T2, … are not used.
+The Text Changes of one answer, at most 100. It carries the code of the list of Tasks (open, or finished in the last 7 days) that was copied with the prompt. When the code does not match, the short names T1, T2, … are not used and only additions are read.
 _Avoid_: Import, batch, Draft
 
 ## Relationships

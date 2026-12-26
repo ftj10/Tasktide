@@ -1,7 +1,9 @@
+import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskHorizon } from "../types";
 import type { ListSnapshot } from "./changePrompt";
 import { isYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
+import { conflicts, dayFields, preview, type Action, type Edit } from "./taskEdits";
 import { listParents } from "./plan";
 import { isTime, listTaskProblems, taskProblemText } from "./taskRules";
 import { getTaskOccurrence, isRecurringTask, MAX_REPEAT_INTERVAL, newOneTimeTask, normalizeTask } from "./tasks";
@@ -13,10 +15,10 @@ const MAX_LENGTH: Record<string, number> = { title: 500, location: 500, note: 10
 const EXAMPLE_TITLE = "…";
 
 export type Problem = { key: string; field?: string; value?: string };
-export type ChangeRow = { key: string; label: string; task?: Task; problems: Problem[]; ticked: boolean };
-export type RowCheck = { problems: Problem[]; duplicate: boolean; included: boolean };
+export type ChangeRow = { accepted?: string; change?: Edit; key: string; label: string; task?: Task; problems: Problem[]; ticked: boolean };
+export type RowCheck = { changed?: boolean; version?: string; result?: Task; before?: Task; after?: Task; problems: Problem[]; duplicate: boolean; included: boolean };
 export type AnswerError = "notJson" | "cutOff" | "empty" | "tooMany" | "tooLong" | "ownPrompt";
-export type ParsedAnswer = { rows: ChangeRow[]; otherList: boolean } | { error: AnswerError };
+export type ParsedAnswer = { rows: ChangeRow[]; noList: boolean; otherList: boolean } | { error: AnswerError };
 
 type Fields = Record<string, unknown>;
 
@@ -102,7 +104,7 @@ function readRepeat(value: unknown, problems: Problem[]): Task["recurrence"] | u
   };
   const interval = value.interval ?? 1;
   if (!isWhole(interval, 1, MAX_REPEAT_INTERVAL)) problems.push(problem("value", "interval", interval));
-  const until = value.until || null;
+  const until = value.until === "" ? null : value.until ?? null;
   if (until !== null && (typeof until !== "string" || !isYmd(until))) problems.push(problem("value", "until", until));
   return {
     frequency, interval: isWhole(interval, 1, MAX_REPEAT_INTERVAL) ? interval : 1,
@@ -111,18 +113,23 @@ function readRepeat(value: unknown, problems: Problem[]): Task["recurrence"] | u
   };
 }
 
-function readAdd(change: Fields): { task: Task; problems: Problem[] } {
-  const problems = listUnknown(change, ADD_FIELDS);
+function singleLine(text: string) {
+  return text.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/gu, "")
+    .replace(/\s/g, " ").replace(/\p{Cc}/gu, "").replace(/ +/g, " ").trim();
+}
+function readFields(change: Fields, problems: Problem[]) {
   const given = (name: string) => change[name] != null && change[name] !== "";
   const read = (name: string, fits: (value: string) => boolean = () => true) => {
     if (!given(name)) return "";
-    const value = change[name];
+    const raw = change[name];
+    const value = typeof raw === "string" && (name === "title" || name === "location") ? singleLine(raw) : raw;
     const tooLong = typeof value === "string" && value.length > (MAX_LENGTH[name] ?? Infinity);
     if (typeof value === "string" && !tooLong && fits(value.trim())) return value.trim();
     problems.push(tooLong ? problem("tooLong", name) : problem("value", name, value));
     return "";
   };
-  const title = read("title").replace(/\s+/g, " ");
+  const name = read("title");
+  const title = name.replace(/[\u200C\u200D]/gu, "").trim() ? name : "";
   const date = read("date", isYmd);
   const endDate = read("endDate", isYmd);
   const deadline = read("deadline", isYmd);
@@ -133,7 +140,14 @@ function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const description = read("note");
   if (given("priority") && !isWhole(change.priority, 1, 5)) problems.push(problem("value", "priority", change.priority));
   if (given("needsTicking") && typeof change.needsTicking !== "boolean") problems.push(problem("value", "needsTicking", change.needsTicking));
+  const beforeRepeat = problems.length;
   const recurrence = given("repeat") ? readRepeat(change.repeat, problems) : undefined;
+  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, location, description, recurrence };
+}
+
+function readAdd(change: Fields): { task: Task; problems: Problem[] } {
+  const problems = listUnknown(change, ADD_FIELDS);
+  const { given, title, date, endDate, deadline, startTime, endTime, section, location, description, recurrence } = readFields(change, problems);
   if (!given("date")) {
     for (const name of ["startTime", "endTime", "endDate", "repeat"]) if (given(name)) problems.push(problem("needsDay", name));
     if (change.needsTicking === false && !given("repeat")) problems.push(problem("needsDay", "needsTicking"));
@@ -159,6 +173,40 @@ function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   return { task, problems };
 }
 
+function isAction(value: unknown): value is Action {
+  return ["edit", "editDay", "skipDay", "finish", "reopen", "delete"].some(action => action === value);
+}
+
+function readExisting(key: string, change: Fields, action: Action, snapshot: ListSnapshot): ChangeRow {
+  const name = typeof change.task === "string" ? change.task : "";
+  const target = /^T[1-9]\d*$/.test(name) && snapshot.tasks[Number(name.slice(1)) - 1];
+  if (!target) return { key, label: name, problems: [problem("unknownTask")], ticked: false };
+  const raw = isObject(change.set) ? change.set : {};
+  const editing = action === "edit" || action === "editDay";
+  const hasDay = action !== "edit" && action !== "delete";
+  const problems = listUnknown(change, ["action", "task", ...(editing ? ["set", "addNote"] : []), ...(hasDay ? ["day"] : [])]);
+  const day = typeof change.day === "string" && isYmd(change.day) ? change.day : undefined;
+  if (hasDay && change.day != null && !day) problems.push(problem("invalidDay"));
+  const reset = Object.keys(raw).filter(field => raw[field] === null);
+  if (change.set != null && !isObject(change.set)) problems.push(problem("badSet"));
+  problems.push(...listUnknown(raw, action === "editDay" ? Object.keys(dayFields) : ADD_FIELDS.slice(2)));
+  const fields = readFields(raw, problems);
+  if ("needsTicking" in raw && !fields.given("needsTicking")) problems.push(problem("value", "needsTicking", raw.needsTicking));
+  const parsed = { title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
+    date: fields.date || null, deadline: fields.deadline || null, endDate: fields.endDate || null,
+    section: SECTIONS[fields.section] ?? null, note: fields.description, priority: isWhole(raw.priority, 1, 5) ? raw.priority : 5,
+    parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true };
+  const set = Object.fromEntries(Object.entries(parsed).filter(([field]) => Object.hasOwn(raw, field)
+    && !problems.some(issue => issue.field === field) && (field !== "repeat" || fields.validRepeat)));
+  const addNote = typeof change.addNote === "string" ? change.addNote.trim() : "";
+  if (change.addNote != null && typeof change.addNote !== "string") problems.push(problem("value", "note", change.addNote));
+  if (fields.given("parent")) {
+    if (typeof raw.parent === "string") set.parent = raw.parent;
+    else { delete set.parent; problems.push(problem("parentMissing")); }
+  }
+  return { key, label: name, problems, ticked: true, change: { action, day, reset, id: target.id, updatedAt: target.updatedAt, set, addNote } };
+}
+
 // INPUT: the pasted answer, what was copied for it, the current tasks and today
 // OUTPUT: one row for each change with the reasons why it cannot be used, or why the whole answer is refused
 // EFFECT: none; a task is only made for rows that can be corrected in the editor
@@ -166,17 +214,19 @@ export function parseAnswer(text: string, snapshot: ListSnapshot | null, tasks: 
   if (text.length > MAX_ANSWER) return { error: "tooLong" };
   const answer = findAnswer(text);
   if (typeof answer === "string") return { error: answer };
-  const { changes, list } = answer;
-  if (!changes.length) return { error: "empty" };
-  if (changes.length > MAX_CHANGES) return { error: "tooMany" };
-  if (changes.every(change => isObject(change) && change.title === EXAMPLE_TITLE)) return { error: "ownPrompt" };
+  const { changes: input, list } = answer;
   const sameList = !!snapshot && list === snapshot.code;
+  const changes = sameList ? input : input.filter(item => !isObject(item) || !isAction(item.action));
+  if (!input.length) return { error: "empty" };
+  if (input.length > MAX_CHANGES) return { error: "tooMany" };
+  if (input.every(change => isObject(change) && change.title === EXAMPLE_TITLE)) return { error: "ownPrompt" };
   const rows = changes.map((change, index): ChangeRow => {
     const key = String(index);
     if (isObject(change) && change.action === "add") {
       const { task, problems } = readAdd(change);
       return { key, label: task.title, task, problems, ticked: true };
     }
+    if (isObject(change) && isAction(change.action) && sameList) return readExisting(key, change, change.action, snapshot);
     return { key, label: shorten(change, 120), ticked: false,
       problems: [problem("unknownAction", undefined, isObject(change) ? change.action ?? "–" : "–")] };
   });
@@ -188,21 +238,24 @@ export function parseAnswer(text: string, snapshot: ListSnapshot | null, tasks: 
     refs.set(change.ref, refs.has(change.ref) ? null : task);
   });
   changes.forEach((change, index) => {
-    const { task, problems } = rows[index];
-    if (!task || !isObject(change) || change.parent == null || change.parent === "" || isRecurringTask(task)) return;
-    const name = typeof change.parent === "string" ? change.parent.trim() : "";
-    const listed = /^T(\d+)$/.exec(name);
-    if (refs.has(name)) task.parentId = refs.get(name)?.id ?? null;
-    else if (listed && sameList) task.parentId = snapshot.tasks[Number(listed[1]) - 1]?.id ?? null;
-    if (!task.parentId) problems.push(problem(listed && !sameList && !refs.has(name) ? "parentOtherList" : "parentMissing"));
+    const { task, problems, change: edit } = rows[index];
+    const parent = edit ? edit.set.parent : isObject(change) ? change.parent : null;
+    if (parent == null || parent === "" || (task && isRecurringTask(task)) || (!task && !edit)) return;
+    const name = typeof parent === "string" ? parent.trim() : "";
+    const listed = /^T([1-9]\d*)$/.exec(name);
+    const id = refs.has(name) ? refs.get(name)?.id : listed && sameList ? snapshot.tasks[Number(listed[1]) - 1]?.id : null;
+    if (task) task.parentId = id ?? null;
+    if (edit && id) edit.set.parent = id;
+    else if (edit) delete edit.set.parent;
+    if (!id) problems.push(problem(listed && !sameList && !refs.has(name) ? "parentOtherList" : "parentMissing"));
   });
 
   const checks = checkRows(rows, tasks, today);
-  for (const row of rows) if (checks.get(row.key)!.duplicate) row.ticked = false;
-  return { rows, otherList: !sameList && (!!snapshot || list != null) };
+  for (const row of rows) if (checks.get(row.key)!.duplicate || checks.get(row.key)!.changed) row.ticked = false;
+  return { rows, noList: list == null && changes.length !== input.length, otherList: !sameList && list != null };
 }
 
-const plainTitle = (task: Task) => toPlainText(task.title).replace(/\s+/g, " ").trim().toLowerCase();
+const plainTitle = (task: Task) => singleLine(toPlainText(task.title).replace(/[\u200C\u200D]/gu, "")).toLowerCase();
 
 function looksSame(old: Task, added: Task) {
   if (!isRecurringTask(old)) return !isRecurringTask(added) && (old.date ?? old.deadline ?? "") === (added.date ?? added.deadline ?? "");
@@ -214,68 +267,188 @@ function looksSame(old: Task, added: Task) {
 // INPUT: the rows of an answer, the current tasks and today
 // OUTPUT: for each row the reasons why it cannot be used, whether the task may already exist, and whether Confirm adds it
 // EFFECT: none; a step only counts while its bigger task exists or is added too
-export function checkRows(rows: ChangeRow[], tasks: Task[], today: string): Map<string, RowCheck> {
-  const own = new Map(rows.map(row => [row.key, row.problems.length || !row.task ? row.problems :
-    listTaskProblems(row.task, true).map((name): Problem => ({ key: taskProblemText[name] }))]));
-  const linkProblems = new Map<string, Problem>();
-  let chosen = rows.filter(row => row.ticked && row.task && !own.get(row.key)!.length);
-
-  if (rows.some(row => row.task?.parentId)) {
-    const rowOf = new Map(rows.flatMap(row => row.task ? [[row.task.id, row] as const] : []));
-    const liveById = new Map(tasks.map(task => [task.id, task]));
-    for (let settled = false; !settled;) {
-      const all = [...tasks, ...chosen.map(row => row.task!)];
-      const allowed = new Set(listParents(all, today).map(task => task.id));
-      const parentOf = new Map(all.map(task => [task.id, task.parentId]));
-      const included = new Set(chosen.map(row => row.key));
-      const supportsItself = ({ id, parentId }: Task) => {
-        const seen = new Set<string>();
-        for (let next = parentId; next && !seen.has(next); next = parentOf.get(next)) {
-          if (next === id) return true;
-          seen.add(next);
-        }
-        return false;
-      };
-      const broken = rows.filter(row => {
-        const task = row.task;
-        if (!task?.parentId || own.get(row.key)!.length || linkProblems.has(row.key)) return false;
-        const parent = rowOf.get(task.parentId);
-        const title = toPlainText((parent?.task ?? liveById.get(task.parentId))?.title ?? "");
-        const reason = supportsItself(task) ? "circle"
-          : !parent && !liveById.has(task.parentId) ? "parentMissing"
-          : parent && !included.has(parent.key) ? "parentNotIncluded"
-          : !allowed.has(task.parentId) ? "parentCannot" : undefined;
-        if (!reason) return false;
-        linkProblems.set(row.key, problem(reason, undefined, title || undefined));
-        return true;
-      });
-      settled = !broken.length;
-      chosen = chosen.filter(row => !linkProblems.has(row.key));
-    }
+export function checkRows(rows: ChangeRow[], tasks: Task[], today: string, complete = true, now = Date.now()): Map<string, RowCheck> {
+  const live = new Map(tasks.map(task => [task.id, task]));
+  const cutoff = dayjs(today).subtract(30, "day").format("YYYY-MM-DD");
+  const expires = (task: Task) => task.type === "ONCE" && task.trackCompletion === false && !task.completedAt
+    && !!task.beginDate && (task.endDate || task.beginDate) < cutoff;
+  const stamp = new Date(now).toISOString();
+  const additions = new Map(rows.flatMap(row => row.task ? [[row.task.id, row.task] as const] : []));
+  const changed = (row: ChangeRow) => !!row.change && live.has(row.change.id)
+    && live.get(row.change.id)!.updatedAt !== (row.accepted ?? row.change.updatedAt);
+  const deleting = new Set(rows.flatMap(row => row.change?.action === "delete" && row.ticked && !row.problems.length && !changed(row)
+    ? [row.change.id] : []));
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const id = row.task?.id ?? row.change?.id;
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
+  const idOf = (row: ChangeRow) => row.task?.id ?? row.change!.id;
+  const parentOf = (row: ChangeRow) => row.task?.parentId ?? row.change?.set.parent;
+  const eligible = new WeakMap<Task, boolean>();
+  function canTakeSteps(task: Task) {
+    if (!eligible.has(task)) eligible.set(task, !isRecurringTask(task) && listParents([task], today).length > 0);
+    return eligible.get(task);
+  }
+  const series = new Map<string, Task>();
+  const whole = new Map<string, Edit[]>();
+  for (const row of rows) {
+    const { change } = row;
+    if (change?.action !== "edit" || "date" in change.set || "repeat" in change.set || !row.ticked || row.problems.length || changed(row)) continue;
+    const task = series.get(change.id) ?? live.get(change.id);
+    const previous = whole.get(change.id) ?? [];
+    if (!task || !isRecurringTask(task) || previous.some(first => conflicts(first, change, true))) continue;
+    const problems: Problem[] = [];
+    const view = preview(task, change, stamp, problems);
+    if (problems.length) continue;
+    series.set(change.id, view.result!);
+    whole.set(change.id, [...previous, change]);
+  }
+  const links = new Map<string, Problem>();
+  const checks = new Map<string, RowCheck>();
+  let current: Map<string, Task>;
+  let retry: boolean;
+  do {
+    retry = false;
+    current = new Map(live);
+    const used = new Map<string, Edit[]>();
+    for (const row of rows) {
+      const { key, change, task } = row;
+      const problems = links.has(key) ? [links.get(key)!] : [...row.problems];
+      if (!change) {
+        if (task && !problems.length) for (const name of listTaskProblems(task, true)) problems.push({ key: taskProblemText[name] });
+        if (task && expires(task)) problems.push(problem("expiredEvent"));
+        const included = !!task && row.ticked && !problems.length;
+        if (included) current.set(task.id, task);
+        checks.set(key, { included, problems, duplicate: false });
+        continue;
+      }
+      const { id } = change;
+      const source = current.get(id) ?? live.get(id);
+      const previous = used.get(id) ?? [];
+      if (!source) problems.push(problem(complete ? "gone" : "notLoaded"));
+      else if (change.action !== "delete" && deleting.has(id)) problems.push(problem("deleting"));
+      else if (previous.length) {
+        const recurring = isRecurringTask(source) || isRecurringTask(live.get(id)!);
+        if (previous.some(first => conflicts(first, change, recurring))) problems.push(problem("conflict"));
+      }
+      const final = change.action === "editDay" && series.get(id);
+      const view = source && preview(final ? { ...final, occurrenceOverrides: source.occurrenceOverrides } : source, change, stamp, problems);
+      if (change.action === "edit" && view?.after && !row.problems.some(issue => issue.field === "date") && expires(view.after) && !expires(view.before)) problems.push(problem("expiredEvent"));
+      const stale = changed(row);
+      const included = row.ticked && !stale && !problems.length;
+      if (included && view) {
+        used.set(id, [...previous, change]);
+        if (view.result && final) view.result = { ...source, updatedAt: stamp, occurrenceOverrides: view.result.occurrenceOverrides };
+        if (view.result) current.set(id, view.result);
+        else current.delete(id);
+      }
+      checks.set(key, { ...view, version: live.get(id)?.updatedAt, changed: stale, included, problems, duplicate: false });
+    }
 
+    const pending = rows.filter(row => parentOf(row) && !checks.get(row.key)!.problems.length);
+    const visited = new Set<string>();
+    const ordered: ChangeRow[] = [];
+    const byTarget = new Map<string, ChangeRow[]>();
+    for (const row of pending) {
+      const id = idOf(row);
+      byTarget.set(id, [...(byTarget.get(id) ?? []), row]);
+    }
+    function visit(row: ChangeRow) {
+      if (visited.has(row.key)) return;
+      visited.add(row.key);
+      const parent = parentOf(row);
+      if (parent) for (const upstream of byTarget.get(parent) ?? []) visit(upstream);
+      ordered.push(row);
+    }
+    pending.forEach(visit);
+    const cannotTakeSteps = (task?: Task) => !!task && !canTakeSteps(task);
+    for (const row of ordered) {
+      const id = idOf(row);
+      const seen = new Set<string>();
+      let next = parentOf(row);
+      while (next && !seen.has(next)) {
+        if (next === id) {
+          const refused = pending.filter(other => (other === row || (seen.has(idOf(other)) && checks.get(other.key)!.included))
+            && cannotTakeSteps(current.get(parentOf(other)!)));
+          const first = refused.find(other => cannotTakeSteps(live.get(parentOf(other)!))) ?? refused.at(-1);
+          if (first) links.set(first.key, problem("parentCannot", undefined, toPlainText(current.get(parentOf(first)!)!.title)));
+          else links.set(row.key, problem("circle"));
+          retry = true;
+          break;
+        }
+        seen.add(next);
+        next = current.get(next)?.parentId;
+      }
+    }
+    if (retry) continue;
+
+    for (const row of ordered) {
+      const parent = parentOf(row)!;
+      const id = idOf(row);
+      const check = checks.get(row.key)!;
+      let reason: string | undefined;
+      const target = current.get(parent);
+      if (target) {
+        if (!canTakeSteps(target)) reason = "parentCannot";
+      } else if (additions.has(parent)) reason = "parentNotIncluded";
+      else reason = !complete && !live.has(parent) ? "parentNotLoaded" : "parentMissing";
+      if (!reason) continue;
+      const title = (current.get(parent) ?? additions.get(parent))?.title;
+      const issue = problem(reason, undefined, title && toPlainText(title));
+      links.set(row.key, issue);
+      if (check.included && counts.get(id) !== 1) {
+        retry = true;
+        break;
+      }
+      if (check.included) {
+        retry = true;
+        const original = live.get(id);
+        if (original) current.set(id, original);
+        else current.delete(id);
+      }
+      checks.set(row.key, { ...check, included: false, problems: [issue] });
+    }
+  } while (retry);
+
+  if (!additions.size) return checks;
   const known = new Map<string, Task[]>();
-  const remember = (task: Task) => {
+  function remember(task: Task) {
     const title = plainTitle(task);
-    known.set(title, [...known.get(title) ?? [], task]);
-  };
-  for (const task of tasks) if (!task.completedAt && !task.done) remember(task);
-  const included = new Set(chosen.map(row => row.key));
-  return new Map(rows.map(row => {
-    const problems = [...own.get(row.key)!, ...(linkProblems.has(row.key) ? [linkProblems.get(row.key)!] : [])];
-    const duplicate = !!row.task && !own.get(row.key)!.length && !!known.get(plainTitle(row.task))?.some(old => looksSame(old, row.task!));
-    if (row.task && !own.get(row.key)!.length) remember(row.task);
-    return [row.key, { problems, duplicate, included: included.has(row.key) }];
-  }));
+    if (!known.has(title)) known.set(title, []);
+    known.get(title)!.push(task);
+  }
+  for (const task of current.values()) if (!additions.has(task.id) && !task.completedAt && !task.done) remember(task);
+  for (const { task, key } of rows) {
+    const check = checks.get(key)!;
+    if (!task || check.problems.length) continue;
+    check.duplicate = !!known.get(plainTitle(task))?.some(old => looksSame(old, task));
+    remember(task);
+  }
+  return checks;
+}
+
+export function reviewedTasks(tasks: Task[], rows: ChangeRow[], checks: Map<string, RowCheck>) {
+  const result = new Map(tasks.map(task => [task.id, task]));
+  for (const row of rows) {
+    const check = checks.get(row.key)!;
+    if (!check.included) continue;
+    const task = row.task ?? check.result;
+    if (task) result.set(task.id, task);
+    else if (row.change) result.delete(row.change.id);
+  }
+  return result;
 }
 
 // INPUT: the current tasks, the reviewed rows and today
 // OUTPUT: the new task list
 // EFFECT: none; every row is checked again, and the order of the answer is kept
 export function applyChanges(tasks: Task[], rows: ChangeRow[], today: string, now = Date.now()): Task[] {
-  const checks = checkRows(rows, tasks, today);
-  const added = rows.filter(row => checks.get(row.key)!.included);
-  if (!added.length) return tasks;
-  return [...tasks, ...added.map((row, index) => normalizeTask({ ...row.task!,
-    createdAt: new Date(now - added.length + index).toISOString(), updatedAt: new Date(now).toISOString() }))];
+  const checks = checkRows(rows, tasks, today, true, now);
+  if (![...checks.values()].some(check => check.included)) return tasks;
+  const result = reviewedTasks(tasks, rows, checks);
+  const added = rows.filter(row => row.task && checks.get(row.key)!.included);
+  added.forEach(({ task }, index) => result.set(task!.id, normalizeTask({ ...task!,
+    createdAt: new Date(now - added.length + index).toISOString(), updatedAt: new Date(now).toISOString() })));
+  return [...result.values()];
 }
