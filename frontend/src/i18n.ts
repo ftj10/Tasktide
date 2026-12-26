@@ -8,6 +8,25 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
     translation: {
+      restore: {
+        recent: "Recently deleted", admin: "Restore for a user", username: "Username", search: "Show deleted tasks",
+        signIn: "Please sign in again.", failed: "Something went wrong. Please try again.", loading: "Loading...",
+        deleted: "Deleted {{time}}", group: "All {{count}} tasks",
+        connection: "This needs a connection.", retry: "Try again", less: "Less than a minute left",
+        minutes_one: "{{count}} minute left", minutes_other: "{{count}} minutes left",
+        restored_one: "Restored {{count}} task.", restored_other: "Restored {{count}} tasks.",
+        expired_one: "{{count}} was deleted more than an hour ago.", expired_other: "{{count}} were deleted more than an hour ago.",
+        late: "This was deleted more than an hour ago.", already: "This was already restored.",
+        single: "Restore", named: "Restore {{title}}", show: "Show all {{count}}", all: "Restore all {{count}}",
+        chosen_one: "Restore {{count}} task", chosen_other: "Restore {{count}} tasks",
+        groupAction: "{{action}} ({{title}})", empty: "Nothing was deleted in the last hour.",
+        older_one: "{{count}} older task.", older_other: "{{count}} older tasks.",
+        adminHint_one: "Restore it under Restore for a user.", adminHint_other: "Restore them under Restore for a user.",
+        userHint_one: "Ask the admin to bring it back within 30 days.", userHint_other: "Ask the admin to bring them back within 30 days.",
+        ask: "Ask the admin", question: "Please bring back tasks I deleted. Their names, and when I deleted them: ",
+        partial: "The rest were not restored.", forbidden: "You are no longer an admin.", unknown: "No such user.",
+        emptyAdmin: "No deleted tasks in the last 30 days.", limit: "Only the newest 1000 are shown.",
+      },
       app: {
         loading: "Loading your data...",
         taskChangesRefused: "Some task changes could not be saved.",
@@ -392,6 +411,7 @@ const resources = {
           "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there." },
           "add-step": { title: "Add a step to a bigger goal", text: "What it does:\nLinks a small task to a bigger one, such as an application to a degree.\n\nHow to use:\n1. On Plan, open On the Horizon or Long-Term Direction.\n2. Open the bigger task with the arrow on its right.\n3. In Add a step, choose a date if it has one and type the step.\n4. Press Enter or choose Add. When you fold the bigger task, it shows its next step.\n\nTo link a task you already have, choose Edit and pick the bigger task under Supports." },
           "group-import": { title: "Group imported assignments", text: "What it does:\nPuts the assignments and exams from one import under one bigger task.\n\nHow to use:\n1. In Day or Settings, choose Import ICS or Import Syllabus.\n2. When asked about a bigger item, choose A new one and type a name, such as CPSC 340 assignments. You can also pick one you already have.\n3. Finish the import. On Plan, open that task to see everything under it.\n\nClasses and other repeating tasks are not included." },
+          "restore-deleted": { title: "Bring back a deleted task", text: "What it does:\nRestores tasks you deleted by mistake.\n\nHow to use:\n1. Right after deleting, choose Undo in the message.\n2. If the message is gone, open Settings and choose Recently deleted. It lists what you deleted in the last hour and the time left.\n3. Choose Restore beside a task, or Restore all to bring back everything you deleted together.\n\nAfter an hour, choose Ask the admin there. Add the names of the tasks and send the question. The admin can bring them back for 30 days." },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
             question: "Style a note",
@@ -512,7 +532,7 @@ const resources = {
           title: "How To Use This Website",
           step0: "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first.",
           step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. If a goal is big, add smaller steps to it: the goal then shows the next step and when it is. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s scheduled tasks in one line.",
-          step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to. In Edit you can also set a deadline, the last day it can be done.",
+          step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to. In Edit you can also set a deadline, the last day it can be done. If you delete something by mistake, choose Undo, or open Recently deleted in Settings within an hour.",
           step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day. You can put all its assignments and exams under one bigger task, so Plan stays short.",
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
           step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
@@ -661,7 +681,7 @@ const resources = {
           },
           q29: {
             question: "Does TaskTide automatically delete old tasks?",
-            answer: "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo in the message within five seconds. It is removed for good 30 days after you deleted it. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
+            answer: "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo in the message within five seconds, or restore it within an hour under Recently deleted in Settings. It is removed for good 30 days after you deleted it. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
           },
           q30: {
             question: "Why does my class have no checkbox?",
@@ -694,6 +714,18 @@ const resources = {
           q37: {
             question: "Why can't I move a task past its deadline?",
             answer: "TaskTide never changes a deadline by itself. Choose Edit in the message, change or clear the deadline, then move the task. For the same reason, importing a calendar again leaves a task alone if its new day is after your deadline, and the message names it."
+          },
+          q39: {
+            question: "I deleted something by accident. How do I get it back?",
+            answer: "Choose Undo in the message. If the message is gone, open Settings and choose Recently deleted. For one hour you can restore a single task or everything you deleted together. It comes back as it was, with its notes and ticks. This needs a connection. A single day of a repeating task is not listed there: only Undo brings it back."
+          },
+          q40: {
+            question: "I deleted a task more than an hour ago. Is it gone?",
+            answer: "Not yet. It is kept for 30 days, but only an admin can bring it back. Open Recently deleted in Settings and choose Ask the admin. Your question is already started: add the names of the tasks and send it. The admin gets no notification, so an answer can take a while."
+          },
+          q41: {
+            question: "Why does a deleted task show more than an hour after I deleted it?",
+            answer: "You probably deleted it without a connection. The hour starts when TaskTide receives the deletion, so you never have less than an hour."
           },
           q38: {
             question: "What does “No next step yet” mean?",
@@ -978,6 +1010,20 @@ const resources = {
   },
   zh: {
     translation: {
+      restore: {
+        recent: "最近删除", admin: "为用户恢复任务", username: "用户名", search: "查看已删除任务",
+        signIn: "请重新登录。", failed: "出了点问题，请重试。", loading: "正在加载...",
+        deleted: "删除于 {{time}}", group: "全部 {{count}} 个任务",
+        connection: "此操作需要联网。", retry: "重试", less: "剩余不到一分钟", minutes: "剩余 {{count}} 分钟",
+        restored: "已恢复 {{count}} 个任务。", expired: "另有 {{count}} 个任务已删除超过一小时，未能恢复。",
+        late: "此任务已删除超过一小时。", already: "此任务已恢复。",
+        single: "恢复", named: "恢复 {{title}}", show: "显示全部 {{count}} 个", all: "恢复全部 {{count}} 个",
+        chosen: "恢复 {{count}} 个任务", groupAction: "{{action}}（{{title}}）", empty: "最近一小时内没有删除任务。",
+        older: "还有 {{count}} 个更早删除的任务。", adminHint: "请在「为用户恢复任务」中恢复。", userHint: "请在删除后 30 天内联系管理员恢复。",
+        ask: "询问管理员", question: "请帮我恢复已删除的任务。任务名称和删除时间：",
+        partial: "其余任务未能恢复。", forbidden: "您已没有管理员权限。", unknown: "找不到这个用户。",
+        emptyAdmin: "最近 30 天内没有删除任务。", limit: "仅显示最新的 1000 个任务。",
+      },
       app: {
         loading: "正在加载数据...",
         taskChangesRefused: "部分任务更改未能保存。",
@@ -1360,6 +1406,7 @@ const resources = {
           "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。" },
           "add-step": { title: "为大任务添加步骤", text: "功能说明：\n把小任务关联到大任务，比如把「申请学校」放到「读硕士」下面。\n\n使用方法：\n1. 在「计划」中展开「近期计划」或「长期方向」。\n2. 点大任务右侧的箭头，展开它。\n3. 在「添加步骤」中输入步骤。需要日期时，先选日期。\n4. 按回车或点「添加」。收起大任务后，会显示它的下一步。\n\n已有的任务也可以关联：点「编辑」，在「属于哪个大任务」中选择。" },
           "group-import": { title: "把导入的作业放在一起", text: "功能说明：\n把一次导入的作业和考试放到同一个大任务下。\n\n使用方法：\n1. 在日视图或「设置」中，点「导入 ICS」或「导入课程大纲」。\n2. 询问大任务时，选「新建一个」并输入名称，例如「CPSC 340 作业」。也可以选一个已有的。\n3. 完成导入。在「计划」中展开这个大任务，就能看到其中的全部内容。\n\n上课等重复任务不包括在内。" },
+          "restore-deleted": { title: "找回已删除的任务", text: "功能说明：\n恢复不小心删除的任务。\n\n使用方法：\n1. 刚删除时，点提示中的「撤销」。\n2. 提示消失后，打开「设置」中的「最近删除」。这里会列出一小时内删除的任务和剩余时间。\n3. 点任务旁的「恢复」。要找回一起删除的全部任务，请点「恢复全部」。\n\n超过一小时后，点那里的「询问管理员」，写上任务名称并发送。管理员在 30 天内都可以帮您恢复。" },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
             question: "设置备注样式",
@@ -1480,7 +1527,7 @@ const resources = {
           title: "网站使用说明",
           step0: "TaskTide 把要做的事都放在一处，从今天的杂事到几年后的目标都可以。「计划」是首页。在顶部的输入框输入任务，按回车即可添加。任务不一定要有日期，也可以先选今天、明天、下周或其他日期。",
           step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。目标比较大时，可以为它添加小步骤，它会显示下一步是什么、还有多久。新建的重复任务（例如课程）默认只显示在日历上。如果需要勾选，请打开「我需要勾选完成」。「计划」用一行汇总今天不用勾选的安排。",
-          step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。编辑时还可以设置截止日期，也就是最晚要完成的那一天。",
+          step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。编辑时还可以设置截止日期，也就是最晚要完成的那一天。不小心删错了，可以点「撤销」，或在一小时内到「设置」的「最近删除」中恢复。",
           step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。可以把其中的作业和考试都放到一个大任务下，让「计划」保持简洁。",
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
           step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
@@ -1629,7 +1676,7 @@ const resources = {
           },
           q29: {
             question: "TaskTide 会自动删除旧任务吗？",
-            answer: "已完成的任务会在完成 30 天后移除。删除任务后，五秒内可以点提示中的「撤销」；删除 30 天后会彻底移除。不用勾选的一次性任务在最后一天过后保留 30 天。需要勾选但未完成的任务会保留。重复任务会保留到您删除为止，但各天的勾选、跳过和修改记录只保留 30 天。"
+            answer: "已完成的任务会在完成 30 天后移除。删除任务后，五秒内可以点提示中的「撤销」，一小时内也可以在「设置」的「最近删除」中恢复；删除 30 天后会彻底移除。不用勾选的一次性任务在最后一天过后保留 30 天。需要勾选但未完成的任务会保留。重复任务会保留到您删除为止，但各天的勾选、跳过和修改记录只保留 30 天。"
           },
           q30: {
             question: "为什么我的课没有勾选框？",
@@ -1662,6 +1709,18 @@ const resources = {
           q37: {
             question: "为什么不能把任务移到截止日期之后？",
             answer: "TaskTide 不会自动更改截止日期。请点提示中的「编辑」，修改或清除截止日期后再移动。同样，再次导入日历时，如果某个任务的新日期晚于你设的截止日期，它会保持原样，提示中会列出它的名称。"
+          },
+          q39: {
+            question: "不小心删除了任务，怎么找回？",
+            answer: "点提示中的「撤销」。如果提示已经消失，请打开「设置」中的「最近删除」。一小时内，可以恢复单个任务，也可以恢复一起删除的全部任务。任务会恢复原样，备注和勾选记录都在。恢复需要联网。重复任务的某一天不会列在那里，只能用「撤销」恢复。"
+          },
+          q40: {
+            question: "任务删除已超过一小时，还能找回吗？",
+            answer: "可以。任务会保留 30 天，但只有管理员能恢复。请打开「设置」中的「最近删除」，点「询问管理员」。问题的开头已经写好，补上任务名称后发送即可。管理员不会收到通知，所以可能需要等一段时间。"
+          },
+          q41: {
+            question: "为什么任务删除超过一小时后，仍在「最近删除」中？",
+            answer: "您可能是在没有网络时删除的。TaskTide 收到删除操作后才开始计时，所以您至少有一小时可以恢复。"
           },
           q38: {
             question: "「还没有下一步」是什么意思？",

@@ -41,6 +41,7 @@ Deployed Web: TaskTide
 - First-time users get a seven-step in-app onboarding tour: add a task on Plan, see the Up Next list, switch language, download the app, open Calendar (forced navigation), open Help Center (forced navigation), and enable or disable notifications.
 - Single-day edits for repeating tasks now save through the shared planner collection flow more reliably.
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
+- `Recently deleted` in Settings lists what was deleted in the last hour and restores one task or everything deleted together. After that hour, it opens a question to the admin with the text prepared. Admins can restore any user's tasks for 30 days with `Restore for a user`, which shows titles, dates and deletion times only. Both need a connection.
 - Repeating tasks now use the same shared delete logic in Plan, Day and Week, including a `This day only` versus `Entire series` choice from the shared task editor.
 - Task forms now use a `Begin date` field plus a repeat-options window that supports once, daily, weekly, monthly, and yearly schedules.
 - One-time tasks now support an `End date`, so the same task can span multiple days in Plan, Day, Week, Month, and ICS imports.
@@ -163,7 +164,7 @@ npm --prefix frontend run build
 - Standard users can only read their own submitted help questions, while `ADMIN` accounts can review all questions.
 - The `My Questions` section is the normal non-admin view; it means the account is a `USER`, not an `ADMIN`.
 - Admin accounts can delete help questions directly from the Help Center.
-- `ADMIN_USERNAMES` lets you promote accounts to admin by username, including older accounts that still show `role: USER` in the dataset.
+- `ADMIN_USERNAMES` lets you promote accounts to admin by username, including older accounts that still show `role: USER` in the dataset. An account that registers while its name is listed is stored as `ADMIN`. To take admin rights away, remove the name from the list and also set the account's `role` to `USER`.
 - Older user records that do not yet have a `role` field are backfilled on the next successful login.
 - Older datasets that still use `TEMPORARY` and `PERMANENT` task records remain readable; the frontend normalizes them into the new recurrence model when it loads.
 - Completed and deleted tasks are permanently removed 30 days after completion or deletion. A deleted task is kept for those 30 days even when it was finished long before. Unfinished tasks that need ticking stay regardless of age or due date. One-time tasks without a checkbox are removed 30 days after their last scheduled day. Recurring tasks stay until deleted, while individual occurrence records older than 30 days are pruned. An unfinished one-time task that needs ticking is overdue starting the day after its last scheduled day. Plan lists it under Overdue, and Day shows it at the top of today.

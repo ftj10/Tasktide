@@ -35,10 +35,10 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns twenty-three help-center items with required fields", () => {
+  it("returns twenty-four help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(23);
+    expect(items).toHaveLength(24);
     expect(items.find(item => item.id === "style-note")).toMatchObject({
       audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
     });
@@ -128,4 +128,14 @@ it.each(["en", "zh"])("guides readers through steps, grouped imports and deadlin
     expect(t("help.faq.q" + id + ".question")).toMatch(language === "zh" ? /？$/ : /\?$/);
     expect(t("help.faq.q" + id + ".answer")).not.toContain("help.faq");
   }
+});
+
+it.each(["en", "zh"])("guides readers through bringing back deleted tasks in %s", language => {
+  const t = i18n.getFixedT(language);
+  const text = getHelpCenterData(t).find(item => item.id === "restore-deleted")?.steps[0].text;
+  for (const key of ["common.undo", "restore.recent", "restore.single", "restore.ask"]) expect(text).toContain(t(key));
+  for (const id of [29, 39, 40]) expect(t("help.faq.q" + id + ".answer")).toContain(t("restore.recent"));
+  expect(t("help.guides.step2")).toContain(t("restore.recent"));
+  expect(t("help.faq.q40.answer")).toContain(t("restore.ask"));
+  expect(t("help.faq.q41.question")).toMatch(language === "zh" ? /？$/ : /\?$/);
 });

@@ -1,7 +1,7 @@
 // INPUT: authenticated help-question access plus translated help content
 // OUTPUT: help center page with guides, FAQ entries, and role-scoped questions
 // EFFECT: Delivers onboarding content and the help board for signed-in users and admins
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -53,6 +53,16 @@ export function HelpPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [questions, setQuestions] = useState<HelpQuestion[]>([]);
   const [draftQuestion, setDraftQuestion] = useState("");
+  const questionField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (searchParams.get("ask") !== "restore") return;
+    setDraftQuestion(current => current || t("restore.question"));
+    questionField.current?.scrollIntoView?.({ block: "center" });
+    questionField.current?.focus();
+    const next = new URLSearchParams(searchParams);
+    next.delete("ask");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, t]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -138,6 +148,9 @@ export function HelpPage() {
       { question: t("help.faq.q36.question"), answer: t("help.faq.q36.answer"), audience: "all" },
       { question: t("help.faq.q37.question"), answer: t("help.faq.q37.answer"), audience: "all" },
       { question: t("help.faq.q38.question"), answer: t("help.faq.q38.answer"), audience: "all" },
+      { question: t("help.faq.q39.question"), answer: t("help.faq.q39.answer"), audience: "all" },
+      { question: t("help.faq.q40.question"), answer: t("help.faq.q40.answer"), audience: "all" },
+      { question: t("help.faq.q41.question"), answer: t("help.faq.q41.answer"), audience: "all" },
     ],
     [t]
   ).filter((item) => item.audience === "all" || item.audience === deviceAudience);
@@ -496,6 +509,7 @@ export function HelpPage() {
                 </Alert>
               ) : null}
               <TextField
+                inputRef={questionField}
                 label={t("help.ask.field")}
                 multiline
                 minRows={3}

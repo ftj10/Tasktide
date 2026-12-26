@@ -127,8 +127,12 @@ A Task that needs ticking and has missed its scheduled day, or its Deadline when
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
-A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline.
+A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour it is also listed under **Recently Deleted**.
 _Avoid_: Trashed task, archived task
+
+**Recently Deleted**:
+The section in Settings with the user's own Soft-Deleted Tasks of the last hour, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older ones can only be restored by an admin, under "Restore for a user".
+_Avoid_: Trash, recycle bin
 
 **Task Retention Window**:
 The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.

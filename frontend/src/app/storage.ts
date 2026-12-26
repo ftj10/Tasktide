@@ -73,6 +73,15 @@ function migrateSavedAccounts(raw: unknown): SavedAccount[] {
 }
 
 let activeAccount = "";
+let authGeneration = 0;
+let expiredUsername: string | null = null;
+
+export function getRecoveryUsername() {
+  const username = getUsername();
+  if (username) expiredUsername = null;
+  return username || expiredUsername;
+}
+export function getAuthGeneration() { return authGeneration; }
 let syncPaused = false;
 let legacyCheckedFor = "";
 
@@ -391,6 +400,7 @@ export type SessionProfile = {
 async function authorizedRequest(path: string, options: RequestInit = {}): Promise<Response | null> {
   if (activeAccount && !canSend()) return null;
   const owner = account();
+  const generation = authGeneration;
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     credentials: "include",
@@ -400,7 +410,9 @@ async function authorizedRequest(path: string, options: RequestInit = {}): Promi
   });
 
   if (response.status === 401 || response.status === 403) {
-    if (account() === owner) clearAuth();
+    if (generation === authGeneration && account() === owner && normalizeAccount(getUsername()) === owner) {
+      clearSessionProfile(getUsername());
+    }
     return null;
   }
 
@@ -427,7 +439,7 @@ async function requestJson<T>(path: string, options: RequestInit = {}, fallbackM
   return response.json() as Promise<T>;
 }
 
-class RequestError extends Error {
+export class RequestError extends Error {
   readonly status: number;
   readonly apiError: string;
 
@@ -449,6 +461,41 @@ async function requestOk(path: string, options: RequestInit = {}, fallbackMessag
   if (!response) throw new Error("Authorized request unavailable");
   if (!response.ok) throw new RequestError(response.status, await readErrorMessage(response, ""), fallbackMessage);
   return response;
+}
+
+export async function readRecoveryResponse(response: Response) {
+  if (!response.ok) throw new RequestError(response.status, "", response.statusText);
+  try {
+    return await response.json();
+  } catch {
+    throw new RequestError(response.status, "", "Unreadable response");
+  }
+}
+
+export async function deletedTaskRequest(
+  path: "/tasks/deleted" | "/tasks/restore",
+  selector?: { id: string } | { deletionId: string },
+  onRefused?: (count: number) => void,
+  onSend?: () => void,
+) {
+  const owner = account();
+  const generation = authGeneration;
+  const checkSession = () => {
+    if (!getUsername() && expiredUsername) throw new RequestError(401, "", "Session expired");
+    if (!canSend() || generation !== authGeneration || account() !== owner) throw new Error("Account changed");
+  };
+  checkSession();
+  const refused = await flushPendingTaskSync();
+  checkSession();
+  if (refused) onRefused?.(refused);
+  if (needsLegacyCheck(owner) || getPendingTaskSyncQueue(owner).length) throw new Error("Unsent changes");
+  onSend?.();
+  const response = await authorizedRequest(path, selector ? {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selector),
+  } : {});
+  checkSession();
+  if (!response) throw new Error("Request unavailable");
+  return readRecoveryResponse(response);
 }
 
 // INPUT: none
@@ -481,6 +528,8 @@ export function setAuth(username: string, role: AuthRole = "USER") {
 // OUTPUT: persisted session profile
 // EFFECT: Signs in the next page load while changes made on the current page still belong to the previous account
 export function saveSwitchedProfile(username: string, role: AuthRole = "USER") {
+  expiredUsername = null;
+  if (normalizeAccount(getUsername()) !== normalizeAccount(username)) authGeneration++;
   localStorage.setItem(USERNAME_KEY, username);
   localStorage.setItem(ROLE_KEY, role);
 }
@@ -524,12 +573,19 @@ export function getSwitchToken(username: string): string | null {
   return account?.switchToken || null;
 }
 
+function clearSessionProfile(recoveryUsername: string | null) {
+  expiredUsername = recoveryUsername;
+  authGeneration++;
+  localStorage.removeItem(USERNAME_KEY);
+  localStorage.removeItem(ROLE_KEY);
+  window.dispatchEvent(new Event("tasktide-profile-cleared"));
+}
+
 // INPUT: none
 // OUTPUT: cleared auth keys
 // EFFECT: Removes the local browser profile used by protected API features
 export function clearAuth() {
-  localStorage.removeItem(USERNAME_KEY);
-  localStorage.removeItem(ROLE_KEY);
+  clearSessionProfile(null);
 }
 
 // INPUT: none

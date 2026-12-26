@@ -29,7 +29,7 @@ _Avoid_: Upload endpoint, parse endpoint
 _Avoid_: Bulk insert, multi-create
 
 **Soft-Delete**:
-The action of setting `deletedAt` on a Task document rather than removing it. The `DELETE /tasks/:id` endpoint performs a soft-delete. Soft-deleted tasks are excluded from all `GET /tasks` responses. All tasks removed in one action share a `deletionId`. Deleting again changes nothing. Saving the task as new brings it back only when that version is newer than the deletion or names it (Undo). Hard-deletion happens automatically after 30 days.
+The action of setting `deletedAt` on a Task document rather than removing it. The `DELETE /tasks/:id` endpoint performs a soft-delete. Soft-deleted tasks are excluded from all `GET /tasks` responses. All tasks removed in one action share a `deletionId`. Deleting again changes nothing. Saving the task as new brings it back only when that version is newer than the deletion or names it (Undo). `POST /tasks/restore` brings it back unchanged within an hour, and an admin can do so for 30 days; `restoredAt` and `restoredBy` record when and by whom. Hard-deletion happens automatically after 30 days.
 _Avoid_: Logical delete, mark-as-deleted
 
 **Task Completion**:

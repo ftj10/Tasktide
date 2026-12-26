@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Recently deleted and restoring by an admin
+Update Date: 2026-12-25
+
+- `server.js`: `GET /tasks/deleted` and `POST /tasks/restore` for the user's own tasks (60 minutes), `POST /admin/deleted-tasks` and `POST /admin/restore` for admins (30 days, at most 200 ids in one request, the newest 1000 tasks in the list). The limits are part of the update filter. The username travels in the body, so it does not end up in access logs.
+- The admin routes use `requireCurrentAdmin`, which loads the account by id and applies `resolveUserRole`. The older admin routes still use the role from the login token.
+- `authenticateToken` and `optionalAuthenticateToken` refuse tokens of type `switch`. Only `/account-switch` accepts them.
+- `RecentlyDeletedCard.tsx` and `AdminRestore.tsx` share `DeletedTaskGroups.tsx`. The time left is counted from the server's clock, not the device's. The list reloads after a restore, when the window comes back, and when an entry runs out.
+- `deletedTaskRequest` in `storage.ts` sends waiting changes first, so a task deleted offline is listed and restoring cannot overtake an older change. Changes the server refuses are reported as usual.
+- `authorizedRequest` ignores a 401 or 403 that belongs to an earlier login, so a late answer cannot sign out the next user. `SettingsPage` follows a change of account made in another window.
+- A restore that got no clear answer reloads the tasks, because it may have worked.
+- "Ask the admin" opens `/help?ask=restore`, which writes the question but does not send it. TaskTide does not notify the admin.
+- Known limits: restoring needs a connection. A task deleted offline gets its hour when the deletion reaches the server. An account that registered while its name was in `ADMIN_USERNAMES` keeps the stored `ADMIN` role after the name is removed; README says how to take the rights away. No migration is required.
+
 ## Unreleased (planned for 2.16.0): Undo after deleting
 Update Date: 2026-12-25
 
@@ -15,7 +28,7 @@ Update Date: 2026-12-25
 - When a waiting edit is refused while a syllabus is deleted, the same message says so. A separate message would be replaced at once.
 - Day and Week close the editor after deleting a syllabus only if the question is still the same one. A question that was cancelled no longer closes the editor opened after it.
 - `App.handleSetTasks` ignores calls from an earlier session, and Plan and Week use the session's message function, so a slow deletion cannot show its Undo to the next account.
-- Known limits: only the last message is shown, so deleting two tasks quickly leaves Undo for the second one only, until "Recently deleted" is built. The server has to be updated before the app: with an old server, Undo leaves the task deleted. If the clock of a device is slow and the page was reloaded after deleting, importing the same event again can look older than its deletion. It is then not saved: Settings says so, Day shows it until the next reload. If the reply to deleting a syllabus is lost and the reload fails too, the app says that it could not confirm the deletion. Deleting again offers Undo; without that, the tasks may be gone at the next load. No migration is required; the new index is built when the server starts.
+- Known limits: only the last message is shown, so deleting two tasks quickly leaves Undo for the second one only. The first one can be brought back under Recently deleted in Settings. The server has to be updated before the app: with an old server, Undo leaves the task deleted. If the clock of a device is slow and the page was reloaded after deleting, importing the same event again can look older than its deletion. It is then not saved: Settings says so, Day shows it until the next reload. If the reply to deleting a syllabus is lost and the reload fails too, the app says that it could not confirm the deletion. Deleting again offers Undo; without that, the tasks may be gone at the next load. No migration is required; the new index is built when the server starts.
 
 ## Unreleased (planned for 2.16.0): Syllabus window starts fresh
 Update Date: 2026-12-25
