@@ -99,8 +99,9 @@ export function SettingsPage({
   const importButtonRef = useRef<HTMLButtonElement>(null);
   const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded, showToast,
     async save(items) {
-      await saveCalendarBatch(items);
+      const complete = await saveCalendarBatch(items);
       onImportSuccess();
+      return complete;
     },
   });
 

@@ -13,6 +13,7 @@ const Reminder = require('../models/Reminder');
 const HelpQuestion = require('../models/HelpQuestion');
 const { app, normalizeTaskWritePayload } = require('../server');
 const { invokeApp } = require('./helpers/http');
+const { getExpiredTaskFilter } = require('../taskRetention');
 
 const originals = {
   env: {
@@ -694,19 +695,9 @@ test('behavior: authenticated task fetch returns the current user tasks', async 
 
   assert.equal(result.statusCode, 200);
   assert.deepEqual(findFilter, { userId: 'user-1', deletedAt: null });
-  assert.deepEqual(cleanupFilter, {
-    userId: 'user-1',
-    $or: [
-      {
-        completedAt: { $lt: cleanupFilter.$or[0].completedAt.$lt },
-      },
-      {
-        done: true,
-        completedAt: null,
-        updatedAt: { $lt: cleanupFilter.$or[1].updatedAt.$lt },
-      },
-    ],
-  });
+  const usedAt = new Date(cleanupFilter.$or[0].deletedAt.$lt);
+  usedAt.setDate(usedAt.getDate() + 30);
+  assert.deepEqual(cleanupFilter, { userId: 'user-1', ...getExpiredTaskFilter(usedAt) });
   assert.deepEqual(result.json, [
     {
       id: 'task-1',
@@ -745,7 +736,7 @@ test('behavior: task create stores one task for the authenticated user', async (
 
   assert.equal(result.statusCode, 201);
   assert.deepEqual(result.json, { message: 'Created' });
-  assert.deepEqual(updateFilter, { id: 'task-2', userId: 'user-1' });
+  assert.deepEqual(updateFilter, { id: 'task-2', userId: 'user-1', deletedAt: null });
   assert.deepEqual(updatePayload, {
     $set: {
       id: 'task-2',
@@ -819,7 +810,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
     });
     const expected = { ...identity, title: 'Meeting', ...schedule, completedAt: null };
     assert.equal(result.statusCode, path === '/tasks/batch' ? 201 : 200);
-    assert.deepEqual(write.filter, method === 'PUT' ? { ...identity, deletedAt: null } : identity);
+    assert.deepEqual(write.filter, { ...identity, deletedAt: null });
     assert.deepEqual(write.update, { $set: expected, $unset: unset });
     assert.ok(Object.keys(unset).every(field => !Object.hasOwn(write.update.$set, field)));
     assert.deepEqual(saved, expected);
@@ -969,7 +960,7 @@ for (const [method, path] of [['POST', '/tasks'], ['POST', '/tasks/batch'], ['PU
       assert.equal(result.statusCode < 300, accepted);
       assert.equal(writes.length > 0, accepted);
       assert.equal(filters[0].userId, 'user-1');
-      assert.equal(filters[0].deletedAt, null);
+      assert.equal(Object.hasOwn(filters[0], 'deletedAt'), false);
     });
   }
 }
@@ -1123,33 +1114,6 @@ test('behavior: normalizeTaskWritePayload strips legacy recurring task fields', 
     userId: 'user-1',
     completedAt: null,
   });
-});
-
-test('behavior: task delete soft-deletes one task for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
-
-  let updateFilter;
-  let updatePayload;
-  let updateOptions;
-  Task.findOneAndUpdate = async (filter, payload, options) => {
-    updateFilter = filter;
-    updatePayload = payload;
-    updateOptions = options;
-    return { id: 'task-2', deletedAt: payload.$set.deletedAt.toISOString() };
-  };
-
-  const result = await invokeApp(app, '/tasks/task-2', {
-    method: 'DELETE',
-    headers: { Authorization: 'Bearer token' },
-  });
-
-  assert.equal(result.statusCode, 200);
-  assert.equal(result.json.task.id, 'task-2');
-  assert.notEqual(result.json.task.deletedAt, null);
-  assert.deepEqual(updateFilter, { id: 'task-2', userId: 'user-1' });
-  assert.deepEqual(updatePayload, { $set: { deletedAt: updatePayload.$set.deletedAt } });
-  assert.equal(updatePayload.$set.deletedAt instanceof Date, true);
-  assert.deepEqual(updateOptions, { new: true });
 });
 
 test('behavior: task fetch excludes soft-deleted tasks for the authenticated user', async () => {

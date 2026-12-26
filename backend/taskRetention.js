@@ -15,6 +15,35 @@ function getTaskRetentionCutoff(now = new Date()) {
   return cutoffDate;
 }
 
+function getScheduleCutoffYmd(now) {
+  const cutoffDate = new Date(now);
+  cutoffDate.setUTCDate(cutoffDate.getUTCDate() - TASK_RETENTION_DAYS - 1);
+  return cutoffDate.toISOString().slice(0, 10);
+}
+
+// INPUT: current execution time
+// OUTPUT: database filter for tasks that are no longer kept
+// EFFECT: Gives both cleanups one rule: 30 days after deletion, or after the end of a task that was not restored since
+function getExpiredTaskFilter(now = new Date()) {
+  const cutoffDate = getTaskRetentionCutoff(now);
+  const expiredDay = { $gt: '', $lt: getScheduleCutoffYmd(now) };
+  return {
+    $or: [
+      { deletedAt: { $lt: cutoffDate } },
+      {
+        deletedAt: null,
+        restoredAt: { $not: { $gte: cutoffDate } },
+        $or: [
+          { completedAt: { $lt: cutoffDate } },
+          { done: true, completedAt: null, updatedAt: { $lt: cutoffDate } },
+          { type: 'ONCE', trackCompletion: false, completedAt: null, endDate: expiredDay },
+          { type: 'ONCE', trackCompletion: false, completedAt: null, endDate: { $in: [null, ''] }, date: expiredDay },
+        ],
+      },
+    ],
+  };
+}
+
 function normalizeOccurrenceOverrides(occurrenceOverrides) {
   if (occurrenceOverrides instanceof Map) {
     return Object.fromEntries(occurrenceOverrides.entries());
@@ -64,24 +93,8 @@ async function cleanupTaskRetention({
   taskModel = Task,
   now = new Date(),
 } = {}) {
-  const executionDate = new Date(now);
-  const cutoffDate = getTaskRetentionCutoff(executionDate);
-  const scheduleCutoff = new Date(executionDate);
-  scheduleCutoff.setUTCDate(scheduleCutoff.getUTCDate() - TASK_RETENTION_DAYS - 1);
-  const expiredDay = { $gt: '', $lt: scheduleCutoff.toISOString().slice(0, 10) };
-  const deleteResult = await taskModel.deleteMany({
-    $or: [
-      { completedAt: { $lt: cutoffDate } },
-      { deletedAt: { $lt: cutoffDate } },
-      {
-        type: 'ONCE', trackCompletion: false, deletedAt: null, completedAt: null,
-        $or: [
-          { endDate: expiredDay },
-          { endDate: { $in: [null, ''] }, date: expiredDay },
-        ],
-      },
-    ],
-  });
+  const scheduleCutoff = new Date(getScheduleCutoffYmd(now));
+  const deleteResult = await taskModel.deleteMany(getExpiredTaskFilter(now));
 
   const recurringTasks = taskModel.find({
     occurrenceOverrides: { $exists: true, $ne: {} },
@@ -151,6 +164,7 @@ module.exports = {
   DEFAULT_TASK_RETENTION_INTERVAL_MS,
   TASK_RETENTION_DAYS,
   cleanupTaskRetention,
+  getExpiredTaskFilter,
   getTaskRetentionCutoff,
   pruneExpiredOccurrenceOverrides,
   startTaskRetentionScheduler,

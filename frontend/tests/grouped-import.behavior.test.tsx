@@ -49,6 +49,7 @@ function setup(page: Page, current: Task[] = [], ensureTasksLoaded = async () =>
   const store = { current, writes: [] as Task[][] };
   const toast = vi.fn();
   const visibility = vi.fn();
+  const reload = vi.fn();
   const batch = vi.fn<(items: Task[]) => Promise<Response>>(async () => Response.json({}));
   vi.stubGlobal("fetch", vi.fn(async (url, init) => {
     if (String(url).endsWith("/tasks/batch")) {
@@ -61,8 +62,8 @@ function setup(page: Page, current: Task[] = [], ensureTasksLoaded = async () =>
   const props = { tasks: current, getTasks: () => store.current, setTasks: (items: Task[]) => store.writes.push(items),
     showToast: toast, onTaskDialogVisibilityChange: visibility, ensureTasksLoaded };
   const { unmount } = renderWithProviders(<StrictMode>{page === "Settings" ? <SettingsPage {...props} installPrompt={null} onInstallPromptConsumed={vi.fn()}
-    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={vi.fn()} /> : <TodayPage {...props} />}</StrictMode>);
-  return { store, toast, visibility, batch, unmount };
+    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={reload} /> : <TodayPage {...props} />}</StrictMode>);
+  return { store, toast, visibility, reload, batch, unmount };
 }
 
 beforeEach(async () => {
@@ -205,6 +206,17 @@ it("keeps a pending Settings request locked and retries identical ids after a fa
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(button("Import ICS")).toHaveFocus();
   expect(store.writes[1]).toEqual(store.writes[0]);
+});
+
+it("says that a deleted event was left out, closes the question, and reloads the rest", async () => {
+  const { toast, reload, batch } = setup("Settings");
+  batch.mockResolvedValueOnce(Response.json({ created: 1, stored: false }));
+  upload(calendar([today, today]));
+  await screen.findByRole("dialog");
+  fireEvent.click(button("Import"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(toast.mock.calls).toEqual([[i18n.t("today.importPartly", { name: "course.ics" }), "warning"]]);
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 it.each(["Day", "Settings"] as const)("merges the latest items before applying the answer on %s", async page => {

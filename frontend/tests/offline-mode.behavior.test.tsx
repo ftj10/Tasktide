@@ -299,7 +299,7 @@ describe("offline mode behavior", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
       if (!online) throw new TypeError("offline");
       if (!url.startsWith("/api/tasks")) return Response.json([]);
-      if (options?.method === "DELETE") server.delete(url.split("/").pop()!);
+      if (options?.method === "DELETE") server.delete(url.split("?")[0].split("/").pop()!);
       if (options?.method === "PUT" || options?.method === "POST") {
         const task: Task = JSON.parse(String(options.body));
         server.set(task.id, { ...server.get(task.id), ...task });

@@ -36,26 +36,27 @@ import {
   getTaskOccurrenceSnapshotFromNormalizedTask,
   normalizeTask,
   isRecurringTask,
-  removeTaskFromCollection,
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
 import { findPlace } from "../app/plan";
 import { visuallyHidden } from "@mui/utils";
 import { getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
-import { deleteSyllabusBatch } from "../app/storage";
+import type { ShowToast } from "../app/toast";
+import { useTaskDeletion } from "../components/useTaskDeletion";
 
 export function WeekPage(props: {
   tasks: Task[];
   getTasks?: () => Task[];
   setTasks: (next: Task[]) => void;
   onTaskDialogVisibilityChange?: (open: boolean) => void;
-  showToast?: (message: string, severity?: "success" | "error" | "info" | "warning") => void;
+  showToast?: ShowToast;
   reloadTasks?: () => Promise<void>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
   const getTasks = props.getTasks ?? (() => tasks);
   const { t } = useTranslation();
+  const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -67,6 +68,8 @@ export function WeekPage(props: {
     scope: TaskSaveScope;
     occurrenceDateYmd?: string;
   } | undefined>();
+  const openQuestion = useRef(deleteTask);
+  useEffect(() => { openQuestion.current = deleteTask; }, [deleteTask]);
   const [defaultDate, setDefaultDate] = useState<string | undefined>();
   const [defaultEndDate, setDefaultEndDate] = useState<string | undefined>();
   const [defaultStartTime, setDefaultStartTime] = useState<string | undefined>();
@@ -204,26 +207,14 @@ export function WeekPage(props: {
       showToast?.(t("toast.taskAlreadyDeleted"), "info");
       return;
     }
-    setTasks(
-      removeTaskFromCollection(current, taskId, {
-        editingSourceTask: sourceTask,
-        scope,
-        occurrenceDateYmd,
-        updatedAt: new Date().toISOString(),
-      })
-    );
+    deletion.remove(sourceTask, scope, occurrenceDateYmd);
   }
 
   async function removeSyllabusBatch(batchId: string) {
-    try {
-      await deleteSyllabusBatch(batchId);
-      await reloadTasks?.();
-      setDeleteTask(undefined);
-      closeTaskEditor();
-      showToast?.(t("toast.syllabusDeleted"), "success");
-    } catch {
-      showToast?.(t("toast.syllabusDeleteFailed"), "error");
-    }
+    const question = deleteTask;
+    if (!(await deletion.removeSyllabus(batchId)) || openQuestion.current !== question) return;
+    setDeleteTask(undefined);
+    closeTaskEditor();
   }
 
   const mobilePages = useMemo(() => {

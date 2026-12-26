@@ -13,7 +13,7 @@ const Task = require('./models/Task');
 const User = require('./models/User');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
-const { getTaskRetentionCutoff, startTaskRetentionScheduler } = require('./taskRetention');
+const { getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
 const { startNotificationScheduler } = require('./notificationScheduler');
 const syllabusAnalysis = require('./syllabusAnalysis');
@@ -401,23 +401,9 @@ function removePushSubscription(existingSubscriptions, endpoint) {
 
 // INPUT: userId
 // OUTPUT: cleanup completion
-// EFFECT: Removes completed task records older than 30 days for the signed-in user
+// EFFECT: Removes the signed-in user's tasks that are no longer kept, with the same rule as the background cleanup
 function cleanupTasksForUser(userId) {
-  const cutoffDate = getTaskRetentionCutoff();
-
-  return Task.deleteMany({
-    userId,
-    $or: [
-      {
-        completedAt: { $lt: cutoffDate }
-      },
-      {
-        done: true,
-        completedAt: null,
-        updatedAt: { $lt: cutoffDate }
-      }
-    ]
-  });
+  return Task.deleteMany({ userId, ...getExpiredTaskFilter() });
 }
 
 // INPUT: raw task request payload plus authenticated user id
@@ -480,13 +466,13 @@ async function findTaskWriteError(tasks, userId, options = {}) {
     return [start, task.endDate || start, task.deadline].join();
   };
   const ids = options.id ? [options.id] : tasks.map(task => task?.id).filter(value => typeof value === 'string');
-  const saved = await Task.find({ userId, id: { $in: ids }, deletedAt: null });
+  const saved = await Task.find({ userId, id: { $in: ids } });
   const known = new Map(saved.map(task => [task.id, days(task)]));
   return findTaskError(tasks, { ...options, isStored: task => known.get(options.id ?? task.id) === days(task) });
 }
 
 function buildTaskUpdate(taskPayload, userId) {
-  const { done, deletedAt, ...nextTaskPayload } = taskPayload ?? {};
+  const { done, deletedAt, deletionId, restoredAt, restoredBy, ...nextTaskPayload } = taskPayload ?? {};
   for (const field of TASK_DATE_FIELDS) {
     if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
   }
@@ -531,6 +517,40 @@ function buildTaskUpdate(taskPayload, userId) {
 // EFFECT: Stores the time the user made the edit, so devices can tell which edit is the latest
 function keepEditTime(update) {
   return update.$set.updatedAt ? { timestamps: { updatedAt: false } } : {};
+}
+
+// INPUT: deletion ids as comma-separated text
+// OUTPUT: list of well-formed deletion ids
+// EFFECT: Ignores anything that TaskTide could not have made itself
+function readDeletionIds(value) {
+  return typeof value === 'string' ? value.split(',').filter(id => /^[A-Za-z0-9-]{1,64}$/.test(id)) : [];
+}
+
+// INPUT: raw task payload, the user id, and the deletions this save undoes
+// OUTPUT: "created", "saved", or "ignored"
+// EFFECT: Saves a task; a deleted one comes back as the new version only when it is named or newer than its deletion
+async function saveNewTask(task, userId, undoneDeletions = []) {
+  const update = buildTaskUpdate(task, userId);
+  const own = { id: update.$set.id, userId };
+  const options = { runValidators: true, ...keepEditTime(update) };
+  const editTime = new Date(update.$set.updatedAt ?? Date.now());
+  const kept = new Set(['_id', '__v', 'type', 'createdAt', 'updatedAt', 'restoredAt', 'restoredBy', ...Object.keys(update.$set)]);
+  const leftOvers = Object.keys(Task.schema.paths).map(path => path.split('.')[0]).filter(field => !kept.has(field));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await Task.updateOne({ ...own, deletedAt: null }, update, { upsert: true, setDefaultsOnInsert: true, ...options });
+      return result.upsertedCount > 0 ? 'created' : 'saved';
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+    }
+    const revived = await Task.updateOne(
+      { ...own, $or: [{ deletedAt: { $lt: editTime } }, { deletedAt: { $ne: null }, deletionId: { $in: undoneDeletions } }] },
+      { $set: update.$set, $unset: { ...update.$unset, ...Object.fromEntries(leftOvers.map(field => [field, 1])) } },
+      options
+    );
+    if (revived.matchedCount) return 'saved';
+  }
+  return 'ignored';
 }
 
 // INPUT: userId
@@ -976,7 +996,8 @@ app.post('/logout', (req, res) => {
 app.get('/tasks', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null }, { _id: 0, __v: 0, userId: 0 });
+    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null },
+      { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0 });
     res.status(200).json(tasks);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch" });
@@ -991,20 +1012,15 @@ app.post('/tasks', authenticateToken, async (req, res) => {
     const error = await findTaskWriteError([req.body], req.user.userId);
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    const update = buildTaskUpdate(req.body, req.user.userId);
-    const result = await Task.updateOne(
-      { id: update.$set.id, userId: req.user.userId },
-      update,
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true, ...keepEditTime(update) }
-    );
-
-    res.status(result.upsertedCount > 0 ? 201 : 200).json({ message: result.upsertedCount > 0 ? "Created" : "Already saved" });
+    const result = await saveNewTask(req.body, req.user.userId, readDeletionIds(req.query.undo));
+    if (result === 'ignored') return res.status(200).json({ message: "Deleted later", stored: false });
+    res.status(result === 'created' ? 201 : 200).json({ message: result === 'created' ? "Created" : "Already saved" });
   } catch (err) {
     res.status(500).json({ error: "Failed to save" });
   }
 });
 
-// INPUT: authenticated user id plus an array of tasks
+// INPUT: authenticated user id plus an array of tasks and the deletions they undo
 // OUTPUT: { created: number }
 // EFFECT: Persists multiple task records for the signed-in user in a single request
 const BATCH_IMPORT_MAX = 201;
@@ -1017,17 +1033,9 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const error = await findTaskWriteError(tasks, req.user.userId);
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    await Promise.all(
-      tasks.map((task) => {
-        const update = buildTaskUpdate(task, req.user.userId);
-        return Task.updateOne(
-          { id: update.$set.id, userId: req.user.userId },
-          update,
-          { upsert: true, runValidators: true, setDefaultsOnInsert: true, ...keepEditTime(update) }
-        );
-      })
-    );
-    res.status(201).json({ created: tasks.length });
+    const results = await Promise.all(tasks.map(task => saveNewTask(task, req.user.userId, readDeletionIds(req.body.undo))));
+    const ignored = results.filter(result => result === 'ignored').length;
+    res.status(201).json({ created: tasks.length - ignored, ...(ignored && { stored: false }) });
   } catch (err) {
     res.status(500).json({ error: 'Batch import failed' });
   }
@@ -1061,12 +1069,12 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
 // EFFECT: Removes all tasks belonging to one syllabus import batch for the signed-in user
 app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
   try {
-    const deletedAt = new Date();
     const result = await Task.updateMany({
       userId: req.user.userId,
       syllabusImportBatchId: req.params.batchId,
+      deletedAt: null,
     }, {
-      $set: { deletedAt },
+      $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() },
     });
     res.status(200).json({ deleted: result.modifiedCount ?? result.matchedCount ?? 0 });
   } catch (err) {
@@ -1079,15 +1087,15 @@ app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
 // EFFECT: Deletes one persisted task record for the signed-in user
 app.delete('/tasks/:id', authenticateToken, async (req, res) => {
   try {
+    const own = { id: req.params.id, userId: req.user.userId };
     const deletedTask = await Task.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
-      { $set: { deletedAt: new Date() } },
-      { new: true }
+      { ...own, deletedAt: null },
+      { $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() } }
     );
 
-    if (!deletedTask) return res.status(404).json({ error: "Task not found" });
+    if (!deletedTask && !(await Task.exists(own))) return res.status(404).json({ error: "Task not found" });
 
-    res.status(200).json({ task: deletedTask });
+    res.status(200).json({ message: "Deleted" });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete" });
   }

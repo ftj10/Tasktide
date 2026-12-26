@@ -10,12 +10,12 @@ import { CaptureField, PlanCapture, type CaptureDraft } from "../components/Plan
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
-import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, removeTaskFromCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
+import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
-import { deleteSyllabusBatch } from "../app/storage";
 import { PlanRow } from "../components/PlanRow";
 import { EditableNote } from "../components/EditableNote";
 import { NoteMarkup } from "../components/NoteMarkup";
+import { useTaskDeletion } from "../components/useTaskDeletion";
 import { useTaskNotes } from "../components/useTaskNotes";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
@@ -122,6 +122,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     if (found || (group !== "horizon" && group !== "direction" && !folds.next) || (group in folds && !folds[group as Fold])) return found;
     return openPath(groups[group], detail, group);
   }, undefined);
+  const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const notes = useTaskNotes(getTasks, setTasks, today, id => !contains(id, shownPath), showToast);
   useEffect(() => { if (shownPath !== detail) setDetail(current => current === detail ? shownPath : current); }, [shownPath, detail]);
   const [stepDrafts, setStepDrafts] = useState<Record<string, CaptureDraft & { title: string }>>({});
@@ -236,19 +237,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     const source = current.find(task => task.id === row.task.id);
     if (!source) return missing();
     if (!getTaskOccurrence(source, day) || !isRecurringTask(source)) return;
-    const original = source.occurrenceOverrides?.[day];
     focusAfterRow(place);
     setDetail(place.parentPath);
-    setTasks(removeTaskFromCollection(current, source.id, { editingSourceTask: source, scope: "single", occurrenceDateYmd: day }));
-    showToast?.(t(day === localDay() ? "plan.skippedToday" : "plan.skipped"), "info", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
-      const latest = getTasks();
-      const series = latest.find(task => task.id === source.id);
-      if (!series) return missing();
-      const overrides = { ...series.occurrenceOverrides };
-      if (original) overrides[day] = original;
-      else delete overrides[day];
-      setTasks(latest.map(task => task === series ? { ...task, occurrenceOverrides: overrides, updatedAt: new Date().toISOString() } : task));
-    } });
+    deletion.removeDay(source, day);
   }
   function tick(place: Place) {
     const { row, group, path, parentPath } = place;
@@ -298,10 +289,10 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
       return before && before.date === task.date && before.endDate === task.endDate && before.deadline === task.deadline;
     });
     const ids = new Set(eligible.map(row => row.task.id));
-    if (ids.size) setTasks(current.filter(task => !ids.has(task.id)));
     focusTargets.current = ["clear-old", "heading-old", "heading-next"];
     setClearing(undefined);
-    showToast?.(t("plan.cleared", { count: ids.size }), "info");
+    if (ids.size) deletion.removeTasks(ids, t("plan.cleared", { count: ids.size }));
+    else showToast?.(t("plan.cleared", { count: 0 }), "info");
   }
   function placeName(all: Task[], id: string, day: string) {
     const place = findPlace(all, day, id);
@@ -495,19 +486,14 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
         setDeleting(undefined);
         if (!source) return missing();
         if (stoppedRepeating(source, deleting.scope)) return;
-        setTasks(removeTaskFromCollection(current, source.id, { editingSourceTask: source, scope: deleting.scope, occurrenceDateYmd: deleting.row.occurrenceDate }));
-        showToast?.(t("toast.taskDeleted"), "info");
+        deletion.remove(source, deleting.scope, deleting.row.occurrenceDate);
       }} stepCount={deleting ? findPlace(tasks, today, deleting.row.task.id)?.steps : undefined}
       syllabusTaskCount={batch ? tasks.filter(task => task.syllabusImportBatchId === batch).length : undefined}
       onDeleteSyllabus={batch ? async () => {
         if (!getTasks().some(task => task.id === deleting?.row.task.id && task.syllabusImportBatchId === batch)) return missing();
-        try {
-          await deleteSyllabusBatch(batch);
-          await reloadTasks?.();
-          if (deleting) focusAfterDialog.current = targetsAfterRow(deleting);
-          setDeleting(open => open === deleting ? undefined : open);
-          showToast?.(t("toast.syllabusDeleted"), "success");
-        } catch { showToast?.(t("toast.syllabusDeleteFailed"), "error"); }
+        if (!(await deletion.removeSyllabus(batch))) return;
+        if (deleting) focusAfterDialog.current = targetsAfterRow(deleting);
+        setDeleting(open => open === deleting ? undefined : open);
       } : undefined}/>
   </Box>;
 }

@@ -188,18 +188,18 @@ it("confirms a single delete without a batch option", () => {
   expect(view.current()).toEqual([]);
 });
 
-it("reports a failed syllabus deletion and reloads after a successful retry", async () => {
+it("reports a failed syllabus deletion and reloads after each try", async () => {
   const remove = vi.spyOn(storage, "deleteSyllabusBatch").mockRejectedValueOnce(Error("offline")).mockResolvedValue(undefined);
   const view = mount(["Class", "Exam"].map(id => task(id, { syllabusImportBatchId: "import" })));
   fireEvent.click(screen.getByRole("button", { name: "Details for Exam" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   const button = screen.getByRole("button", { name: "Delete all 2 syllabus tasks" });
   await act(async () => { button.click(); });
-  expect(view.toast.mock.lastCall?.[0]).toBe("Failed to delete syllabus tasks");
-  expect(view.reload).not.toHaveBeenCalled();
-  await act(async () => { button.click(); });
-  expect(remove).toHaveBeenCalledWith("import");
+  expect(view.toast.mock.lastCall?.[0]).toBe(i18n.t("toast.syllabusDeleteFailed"));
   expect(view.reload).toHaveBeenCalledOnce();
+  await act(async () => { button.click(); });
+  expect(remove).toHaveBeenCalledWith("import", expect.any(Function));
+  expect(view.reload).toHaveBeenCalledTimes(2);
 });
 
 it.each([["en","Details for Read","Edit","Cancel","Save"],["zh","Read的详情","编辑","取消","保存"]])("reports phone editor visibility in %s", async (lang, details, edit, cancel, save) => {
@@ -506,7 +506,10 @@ it("clears only listed items still old at confirmation and reports the actual co
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   expect(view.current().map(item => item.id)).toEqual(["tick","move","30","arrived"]);
   expect(view.current().filter(item => item.completedAt)).toHaveLength(1);
-  expect(view.toast).toHaveBeenLastCalledWith("Deleted 1 item.", "info");
+  expect(view.toast.mock.lastCall?.slice(0, 2)).toEqual(["Deleted 1 item.", "info"]);
+  view.replace(view.current().filter(item => item.id !== "tick"));
+  act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+  expect(view.current().map(item => item.id)).toEqual(["move","30","arrived","31"]);
 });
 
 it("validates the picked date, flattens pasted lines and reports hidden destinations", async () => {

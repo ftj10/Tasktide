@@ -15,8 +15,8 @@ type Options = {
   importButtonRef: RefObject<HTMLElement | null>;
   getTasks: () => Task[];
   ensureTasksLoaded?: () => Promise<boolean>;
-  save: (items: Task[], current: Task[]) => void | Promise<void>;
-  showToast?: (message: string, severity: "success" | "error") => void;
+  save: (items: Task[], current: Task[]) => void | Promise<boolean>;
+  showToast?: (message: string, severity: "success" | "error" | "warning") => void;
 };
 
 export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded, save, showToast }: Options) {
@@ -55,9 +55,10 @@ export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded
       const items = applyImportParent(merged, current, answer, today());
       if (!canSend()) return report(t("importParent.accountChanged"));
       if (!items) return report(t("plan.parentGone"));
-      if (items.length) await save(items, current);
+      const complete = !items.length || await save(items, current) !== false;
       setPending(undefined);
       changePhase("idle");
+      if (!complete) return showToast?.(t("today.importPartly", { name: file.name }), "warning");
       showToast?.(calendarImportMessage(t, file.name, merged.length, file.skippedCount, kept), "success");
     } catch {
       report(t("today.importError", { name: file.name }));

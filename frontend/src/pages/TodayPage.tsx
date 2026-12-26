@@ -2,6 +2,7 @@
 // OUTPUT: Today view with grouped tasks and task action dialogs
 // EFFECT: Drives the daily planning feature, including completion, rescheduling, map launch, and task CRUD flows
 import type { ShowToast } from "../app/toast";
+import { useTaskDeletion } from "../components/useTaskDeletion";
 import { useTaskNotes } from "../components/useTaskNotes";
 import { EditableNote } from "../components/EditableNote";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
@@ -59,11 +60,9 @@ import {
   isScheduleOnly,
   isAfterDeadline,
   normalizeTask,
-  removeTaskFromCollection,
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
-import { deleteSyllabusBatch } from "../app/storage";
 import { visuallyHidden } from "@mui/utils";
 import { getPriorityAccent, pastTaskColors } from "../app/priorities";
 import { useCalendarImport } from "../components/useCalendarImport";
@@ -132,6 +131,7 @@ export function TodayPage(props: {
   const latestTasks = useRef(props.tasks);
   useLayoutEffect(() => { latestTasks.current = props.tasks; }, [props.tasks]);
   const getTasks = props.getTasks ?? (() => latestTasks.current);
+  const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
     const task = tasks.find(item => item.id === id);
     const override = task?.occurrenceOverrides?.[selectedDay];
@@ -148,6 +148,8 @@ export function TodayPage(props: {
     scope: TaskSaveScope;
     occurrenceDateYmd?: string;
   } | undefined>();
+  const openQuestion = useRef(deleteTask);
+  useEffect(() => { openQuestion.current = deleteTask; }, [deleteTask]);
   const [syllabusDialogOpen, setSyllabusDialogOpen] = useState(false);
 
   const importButtonRef = useRef<HTMLLabelElement>(null);
@@ -211,27 +213,14 @@ export function TodayPage(props: {
     const source = current.find(task => task.id === taskId);
     if (!source) return missing();
     if (scope === "single" && !isRecurringTask(source)) return changedElsewhere();
-    setTasks(
-      removeTaskFromCollection(current, taskId, {
-        editingSourceTask: source,
-        scope,
-        occurrenceDateYmd,
-        updatedAt: new Date().toISOString(),
-      })
-    );
-    showToast?.(t("toast.taskDeleted"), "info");
+    deletion.remove(source, scope, occurrenceDateYmd);
   }
 
   async function removeSyllabusBatch(batchId: string) {
-    try {
-      await deleteSyllabusBatch(batchId);
-      await reloadTasks?.();
-      setDeleteTask(undefined);
-      closeTaskEditor();
-      showToast?.(t("toast.syllabusDeleted"), "success");
-    } catch {
-      showToast?.(t("toast.syllabusDeleteFailed"), "error");
-    }
+    const question = deleteTask;
+    if (!(await deletion.removeSyllabus(batchId)) || openQuestion.current !== question) return;
+    setDeleteTask(undefined);
+    closeTaskEditor();
   }
 
   function missing() {

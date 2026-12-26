@@ -93,8 +93,8 @@ describe("HelpPage behavior", () => {
   }, 15000);
 
   it.each([
-    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "Completed and deleted tasks"],
-    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "已完成或已删除的任务"],
+    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo"],
+    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "已完成的任务会在完成 30 天后移除。删除任务后，五秒内可以点提示中的「撤销」"],
   ])("opens the task retention FAQ in %s", async (language, overdue, retention, answer) => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);

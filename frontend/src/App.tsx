@@ -45,6 +45,7 @@ import {
   createTask,
   deleteReminder,
   deleteTask,
+  newDeletionId,
   addSavedAccount,
   getUsername,
   loadSession,
@@ -390,11 +391,12 @@ export default function App() {
       .filter((task) => !nextById.has(task.id))
       .map((task) => task.id);
 
+    const deletionId = newDeletionId();
     const generation = sessionGeneration.current;
     const saving = Promise.all([
       ...createdTasks.map((task) => createTask(task)),
       ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
-      ...deletedTaskIds.map((taskId) => deleteTask(taskId, prevById.get(taskId))),
+      ...deletedTaskIds.map((taskId) => deleteTask(taskId, deletionId)),
     ]);
     taskSyncQueue.current = Promise.all([saving, taskSyncQueue.current])
       .then(([results]) => {
@@ -444,6 +446,7 @@ export default function App() {
   }
 
   function handleSetTasks(nextTasks: Task[]) {
+    if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
     tasksRef.current = nextTasks;
     saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
@@ -931,7 +934,7 @@ export default function App() {
                           tasks={tasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={setTaskDialogOpen}
-                          showToast={showToast}
+                          showToast={showSessionToast}
                           reloadTasks={reloadChangedTasks}
                         />
                       }
@@ -944,7 +947,7 @@ export default function App() {
                           getTasks={() => tasksRef.current}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
-                          showToast={showToast}
+                          showToast={showSessionToast}
                           reloadTasks={reloadChangedTasks}
                         />
                       }

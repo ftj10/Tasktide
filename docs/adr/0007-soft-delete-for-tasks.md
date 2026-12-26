@@ -26,3 +26,12 @@ Option 2: soft-delete via `deletedAt` field on the Task document.
 - `DELETE /tasks/:id` now returns HTTP 200 with a body instead of 204. Callers that ignore the response body are unaffected.
 - A `deletedAt` compound index `{ userId, deletedAt }` is added to the Task collection.
 - Recovery from accidental deletion requires direct database access — there is no UI recovery flow.
+
+## Addition (2026-12-25): Undo and later restoring
+
+- Every deletion has a `deletionId`, shared by all tasks removed in one action. The app sends it as `?deletion=`; without one the server makes it. Deleting a deleted task again changes nothing, so the 30 days cannot be extended by accident.
+- `POST /tasks` and `POST /tasks/batch` bring a deleted task back as the new version, but only if the new version is newer than the deletion, or if the request names the deletion (`?undo=`, or `undo` in the body of the batch). Otherwise nothing is written and the answer has `stored: false`. `PUT` still never brings a task back.
+- This relies on the unique index on `{ userId, id }`: the save looks for a task that is not deleted and tries to insert when there is none. A duplicate key means that a deleted copy exists.
+- Undo in the app saves the task again through the normal queue. It needs no request of its own and works offline. The queue format changed: a waiting deletion keeps the change it replaced and sends it first.
+- `restoredAt` and `restoredBy` are reserved for restoring later than Undo. Both cleanups use one filter: a deleted task is kept for 30 days after deletion whatever its completion date, and a restored one for 30 days after restoring, also when it was deleted and brought back since.
+- This replaces two statements above: the deletion answer is now a short message without the task, and there is a recovery flow in the app.
