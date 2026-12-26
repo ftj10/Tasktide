@@ -15,7 +15,8 @@ const MAX_LENGTH: Record<string, number> = { title: 500, location: 500, note: 10
 const EXAMPLE_TITLE = "…";
 
 export type Problem = { key: string; field?: string; value?: string };
-export type ChangeRow = { accepted?: string; change?: Edit; key: string; label: string; task?: Task; problems: Problem[]; ticked: boolean };
+export type ChangeRow = { accepted?: string; change?: Edit; key: string; label: string; task?: Task; problems: Problem[]; ticked: boolean;
+  correction?: { note?: string; location?: string; proposal: Edit } };
 export type RowCheck = { changed?: boolean; version?: string; result?: Task; before?: Task; after?: Task; problems: Problem[]; duplicate: boolean; included: boolean };
 export type AnswerError = "notJson" | "cutOff" | "empty" | "tooMany" | "tooLong" | "ownPrompt";
 export type ParsedAnswer = { rows: ChangeRow[]; noList: boolean; otherList: boolean } | { error: AnswerError };
@@ -196,7 +197,7 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
     date: fields.date || null, deadline: fields.deadline || null, endDate: fields.endDate || null,
     section: SECTIONS[fields.section] ?? null, note: fields.description, priority: isWhole(raw.priority, 1, 5) ? raw.priority : 5,
     parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true };
-  const set = Object.fromEntries(Object.entries(parsed).filter(([field]) => Object.hasOwn(raw, field)
+  const set: Edit["set"] = Object.fromEntries(Object.entries(parsed).filter(([field]) => Object.hasOwn(raw, field)
     && !problems.some(issue => issue.field === field) && (field !== "repeat" || fields.validRepeat)));
   const addNote = typeof change.addNote === "string" ? change.addNote.trim() : "";
   if (change.addNote != null && typeof change.addNote !== "string") problems.push(problem("value", "note", change.addNote));
@@ -204,7 +205,8 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
     if (typeof raw.parent === "string") set.parent = raw.parent;
     else { delete set.parent; problems.push(problem("parentMissing")); }
   }
-  return { key, label: name, problems, ticked: true, change: { action, day, reset, id: target.id, updatedAt: target.updatedAt, set, addNote } };
+  return { key, label: name, problems, ticked: true,
+    change: { action, day, reset, id: target.id, updatedAt: target.updatedAt, set, addNote } };
 }
 
 // INPUT: the pasted answer, what was copied for it, the current tasks and today

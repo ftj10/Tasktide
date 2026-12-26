@@ -12,7 +12,7 @@ export type TextDraft = { words: string; withTasks: boolean; step: TextStep; pro
 
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const KEY_PREFIX = textChangesKey("");
-const EVERY = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year", NONE: undefined } as const;
+export const EVERY = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year", NONE: undefined } as const;
 const dayOf = (task: Task) => task.beginDate ?? task.deadline ?? "9999-99-99";
 
 function openTask(task: Task, today: string) {

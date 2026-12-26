@@ -37,7 +37,7 @@ import { transformDraft } from "../app/syllabusSchema";
 import { extract } from "../app/syllabusExtraction";
 import { validatePastedJson } from "../app/syllabusJson";
 import { buildSyllabusPrompt } from "../app/syllabusPrompt";
-import { serializePreferences } from "../app/syllabusPrefs";
+import { serializeOwnClasses, serializePreferences } from "../app/syllabusPrefs";
 import type { StructuredPrefs } from "../app/syllabusPrefs";
 import { applyImportParent, hasParentChoice, type ParentChoice } from "../app/importParent";
 import { newOneTimeTask } from "../app/tasks";
@@ -79,12 +79,12 @@ async function callGenerateDrafts(
   return res.json() as Promise<SyllabusTaskDraft[]>;
 }
 
-async function callDetectAmbiguities(extractedText: string, signal: AbortSignal): Promise<string[]> {
+async function callDetectAmbiguities(extractedText: string, signal: AbortSignal, ownClasses: string): Promise<string[]> {
   const res = await fetch("/api/syllabus/detect-ambiguities", {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ extractedText }),
+    body: JSON.stringify({ extractedText, ownClasses: ownClasses || undefined }),
   });
   if (!res.ok) throw new Error("clarify failed");
   const data = (await res.json()) as { questions?: unknown };
@@ -168,6 +168,9 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [extracting, setExtracting] = useState(false);
   const [studyPreferences, setStudyPreferences] = useState("");
+  const [section, setSection] = useState("");
+  const [weeklyClasses, setWeeklyClasses] = useState("");
+  const ownClasses = serializeOwnClasses({ section, weeklyClasses });
   const [examPrepDays, setExamPrepDays] = useState("");
   const [assignmentPrepDays, setAssignmentPrepDays] = useState("");
   const [skipTypes, setSkipTypes] = useState<string[]>([]);
@@ -322,10 +325,10 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
   }
 
   function handleContinuePreferences() {
-    const prefs: StructuredPrefs = { examPrepDays, assignmentPrepDays, skipTypes, prefsFreeText };
+    const prefs: StructuredPrefs = { section, weeklyClasses, examPrepDays, assignmentPrepDays, skipTypes, prefsFreeText };
     const serialized = serializePreferences(prefs);
     setStudyPreferences(serialized);
-    const prompt = buildSyllabusPrompt(extractedText, serialized);
+    const prompt = buildSyllabusPrompt(extractedText, serialized, Boolean(ownClasses));
     setGeneratedPrompt(prompt);
     setPromptCopied(false);
     setWizardStep(wizardMode === "auto" ? "consent" : "prompt");
@@ -386,7 +389,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     setAnalyzeError(null);
     try {
       if (!clarifying) {
-        const questions = await callDetectAmbiguities(extractedText, signal).catch(() => []);
+        const questions = await callDetectAmbiguities(extractedText, signal, ownClasses).catch(() => []);
         if (signal.aborted || !isStillOwner()) return;
         setAmbiguityQuestions(questions);
         if (questions.length) {
@@ -627,6 +630,16 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
             </Stack>
           ) : wizardStep === "preferences" ? (
             <Stack spacing={3} sx={{ pt: 0.5 }}>
+              <Stack spacing={0.75}>
+                <Typography component="label" htmlFor="syllabus-section" variant="subtitle2">{t("syllabus.section")}</Typography>
+                <TextField id="syllabus-section" fullWidth value={section} placeholder={t("syllabus.sectionHint")}
+                  slotProps={{ htmlInput: { maxLength: 100 } }} onChange={event => setSection(event.target.value.slice(0, 100))}/>
+              </Stack>
+              <Stack spacing={0.75}>
+                <Typography component="label" htmlFor="syllabus-weekly" variant="subtitle2">{t("syllabus.weekly")}</Typography>
+                <TextField id="syllabus-weekly" fullWidth multiline minRows={2} value={weeklyClasses} placeholder={t("syllabus.weeklyHint")}
+                  slotProps={{ htmlInput: { maxLength: 1000 } }} onChange={event => setWeeklyClasses(event.target.value.slice(0, 1000))}/>
+              </Stack>
               <Stack spacing={0.75}>
                 <Typography variant="subtitle2">
                   {t("syllabus.preferencesExamDaysLabel")}

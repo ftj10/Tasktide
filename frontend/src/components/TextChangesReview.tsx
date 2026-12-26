@@ -47,7 +47,8 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     if (isRecurringTask(before) !== isRecurringTask(task)) set.needsTicking = task.trackCompletion !== false;
     if (set.repeat === null) set.date = task.date ?? null;
     if (set.date && task.endDate) set.endDate = task.endDate;
-    onChange(row.key, { change: { ...row.change, set, addNote: undefined }, accepted: version, problems: [], ticked: true });
+    onChange(row.key, { change: { ...row.change, set, addNote: undefined }, accepted: version, problems: [], ticked: true,
+      correction: { note: before.description, location: before.location, proposal: row.correction?.proposal ?? row.change } });
   }
 
   function explain({ key, field, value }: Problem) {

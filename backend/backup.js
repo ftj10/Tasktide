@@ -7,6 +7,7 @@ const path = require('node:path');
 const mongoose = require('mongoose');
 
 const Task = require('./models/Task');
+const TrainingExample = require('./models/TrainingExample');
 const User = require('./models/User');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
@@ -63,13 +64,14 @@ async function fetchCollection(model) {
 async function createBackupPayload({
   now = new Date(),
   connection = mongoose.connection,
-  models = { User, Task, Reminder, HelpQuestion },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
 } = {}) {
-  const [users, tasks, reminders, helpQuestions] = await Promise.all([
+  const [users, tasks, reminders, helpQuestions, trainingExamples] = await Promise.all([
     fetchCollection(models.User),
     fetchCollection(models.Task),
     fetchCollection(models.Reminder),
     fetchCollection(models.HelpQuestion),
+    fetchCollection(models.TrainingExample),
   ]);
 
   return {
@@ -81,6 +83,7 @@ async function createBackupPayload({
       tasks,
       reminders,
       helpQuestions,
+      trainingExamples,
     },
   };
 }
@@ -148,12 +151,13 @@ async function readBackupFile({
 // EFFECT: Replaces every planner collection so the dataset exactly matches the backup file
 async function restoreCollectionsFromPayload({
   payload,
-  models = { User, Task, Reminder, HelpQuestion },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
 } = {}) {
   const collections = {
     users: Array.isArray(payload.collections.users) ? payload.collections.users : [],
     tasks: Array.isArray(payload.collections.tasks) ? payload.collections.tasks : [],
     reminders: Array.isArray(payload.collections.reminders) ? payload.collections.reminders : [],
+    trainingExamples: Array.isArray(payload.collections.trainingExamples) ? payload.collections.trainingExamples : [],
     helpQuestions: Array.isArray(payload.collections.helpQuestions) ? payload.collections.helpQuestions : [],
   };
 
@@ -177,6 +181,11 @@ async function restoreCollectionsFromPayload({
     await models.HelpQuestion.insertMany(collections.helpQuestions, { ordered: true });
   }
 
+  await models.TrainingExample.deleteMany({});
+  if (collections.trainingExamples.length > 0) {
+    await models.TrainingExample.insertMany(collections.trainingExamples, { ordered: true });
+  }
+
   return collections;
 }
 
@@ -189,7 +198,7 @@ async function backupDataset({
   connection = mongoose.connection,
   connectFn = mongoose.connect,
   disconnectFn = () => mongoose.disconnect(),
-  models = { User, Task, Reminder, HelpQuestion },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
   fsModule = fs,
   logger = console,
 } = {}) {
@@ -217,7 +226,7 @@ async function restoreDataset({
   connection = mongoose.connection,
   connectFn = mongoose.connect,
   disconnectFn = () => mongoose.disconnect(),
-  models = { User, Task, Reminder, HelpQuestion },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
   fsModule = fs,
   logger = console,
 } = {}) {

@@ -1,11 +1,11 @@
-export function buildSyllabusPrompt(text: string, preferences?: string): string {
+export function buildSyllabusPrompt(text: string, preferences?: string, hasOwnClasses = false): string {
   const prefSection = preferences?.trim()
     ? `\nStudent preferences:\n${preferences.trim()}\n`
     : "";
   return `You are a course task extractor. Follow TWO steps:
 
 STEP 1 — CLARIFY
-Read the syllabus below. Identify up to 5 questions whose answers would help you extract tasks accurately (e.g. missing section IDs, ambiguous dates, unclear recurrence). Ask them now. If nothing is unclear, say "No clarifications needed — ready to extract."
+Read the syllabus below. Identify up to 5 questions whose answers would help you extract tasks accurately (e.g. ${hasOwnClasses ? "" : "missing section IDs, "}ambiguous dates, unclear recurrence). Ask them now.${hasOwnClasses ? " Do not ask about the section or class times already given in the student preferences." : ""} If nothing is unclear, say "No clarifications needed — ready to extract."
 
 STEP 2 — EXTRACT (after I answer, or if no clarifications needed)
 Extract all academic tasks and return ONLY a valid JSON array. No surrounding code fences or preamble.

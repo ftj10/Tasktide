@@ -71,7 +71,7 @@ test('behavior: detectAmbiguities - asks which section applies when syllabus has
   assert.ok(result.some((question) => /which section/i.test(question)));
 });
 
-test('behavior: detectAmbiguities - prompt explicitly prioritizes section selection', async () => {
+test('behavior: detectAmbiguities - blank classes keep the original prompt', async () => {
   let capturedPrompt;
   const client = {
     messages: {
@@ -82,10 +82,10 @@ test('behavior: detectAmbiguities - prompt explicitly prioritizes section select
     },
   };
 
-  await syllabusAnalysis.detectAmbiguities('Section A01 and Section B02 meet at different times', client);
+  const syllabus = 'Section A01 and Section B02 meet at different times';
+  await syllabusAnalysis.detectAmbiguities(syllabus, client, '');
 
-  assert.match(capturedPrompt, /multiple sections/i);
-  assert.match(capturedPrompt, /which section/i);
+  assert.equal(capturedPrompt, 'Read this syllabus excerpt. List up to 5 short questions whose answers would let you extract tasks more accurately (e.g. missing section IDs, unclear dates, ambiguous recurring patterns). If the syllabus includes multiple sections, labs, tutorials, or schedules that differ by section and the student\'s section is not specified, ask which section they belong to. If nothing is ambiguous, return an empty array. Return ONLY a JSON array of question strings, no markdown.\n\n' + syllabus);
 });
 
 test('behavior: api/syllabus/detect-ambiguities - returns questions and validates text', async () => {
@@ -122,4 +122,35 @@ test('behavior: syllabus/detect-ambiguities - proxy-stripped path returns questi
 
   assert.equal(result.statusCode, 200);
   assert.deepEqual(result.json, { questions: ['Which Fridays have labs?'] });
+});
+
+test('known classes remove section questions from the prompt and fallback', async () => {
+  for (const answer of ['["Which date?"]', 'invalid']) {
+    const client = makeClient(answer);
+    const create = client.messages.create;
+    client.messages.create = async params => {
+      const prompt = params.messages[0].content;
+      assert.match(prompt, /L03 on Tuesday/);
+      assert.match(prompt, /do not ask/i);
+      assert.doesNotMatch(prompt, /missing section IDs|ask which section/i);
+      return create();
+    };
+    const questions = await syllabusAnalysis.detectAmbiguities('Section A01 and Section B02', client, 'L03 on Tuesday');
+    assert.deepEqual(questions, answer === 'invalid' ? [] : ['Which date?']);
+  }
+});
+
+test('both routes accept only trimmed class text up to 1500 characters', async () => {
+  stubAuth();
+  for (const prefix of ['', '/api']) {
+    for (const ownClasses of ['  L03  ', '  ' + 'a'.repeat(1700), 42, {}, '  ', undefined]) {
+      let received;
+      syllabusAnalysis.detectAmbiguities = async (_, client, classes) => { received = classes; return []; };
+      const result = await invokeApp(app, prefix + '/syllabus/detect-ambiguities', {
+        method: 'POST', body: { extractedText: 'Section A01', ownClasses }, headers: { Authorization: 'Bearer token' },
+      });
+      assert.equal(result.statusCode, 200);
+      assert.equal(received || '', typeof ownClasses === 'string' ? ownClasses.trim().slice(0, 1500) : '');
+    }
+  }
 });

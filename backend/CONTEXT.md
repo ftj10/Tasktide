@@ -40,6 +40,10 @@ _Avoid_: Done, finished, closed
 A background process that runs every 6 hours. It permanently removes Tasks deleted more than 30 days ago, and Tasks completed more than 30 days ago unless they were restored since, and prunes per-date occurrence records older than 30 days. One-Time Tasks without a checkbox are removed 30 days after their last day. Unfinished Tasks that need ticking are kept regardless of age or due date.
 _Avoid_: Cleanup job, pruner (use "pruner" only for the occurrence override sub-routine)
 
+**Training Example**:
+One confirmed set of changes from "Add or change with AI", stored by `POST /training-examples` as text for training TaskTide's own AI. Belongs to one User, who can delete all of their own with `DELETE /training-examples`. No endpoint returns them. Stored only while the User's `shareTraining` is not `false`, and at most 50 in 24 hours.
+_Avoid_: Log, telemetry, analytics
+
 ## Flagged ambiguities
 
 - "Upload" in the syllabus feature does not mean the backend stores files — resolved: raw syllabus files are parsed client-side. The backend has no file storage role in MVP.

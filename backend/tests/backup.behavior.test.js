@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
+const TrainingExample = require('../models/TrainingExample');
 const Task = require('../models/Task');
 const User = require('../models/User');
 const Reminder = require('../models/Reminder');
@@ -14,6 +15,8 @@ const HelpQuestion = require('../models/HelpQuestion');
 const { backupDataset, getNextBackupDate, restoreDataset, startDailyBackupScheduler } = require('../backup');
 
 const originals = {
+  trainingFind: TrainingExample.find,
+  trainingDelete: TrainingExample.deleteMany,
   userFind: User.find,
   userDeleteMany: User.deleteMany,
   userInsertMany: User.insertMany,
@@ -33,6 +36,8 @@ const originals = {
 // OUTPUT: restored model methods and environment values
 // EFFECT: Prevents backup tests from leaking stubs into unrelated backend tests
 function resetStubs() {
+  TrainingExample.find = originals.trainingFind;
+  TrainingExample.deleteMany = originals.trainingDelete;
   User.find = originals.userFind;
   User.deleteMany = originals.userDeleteMany;
   User.insertMany = originals.userInsertMany;
@@ -67,6 +72,7 @@ test('behavior: backupDataset stores all collections in one local JSON file', as
   let connectedUri = '';
   let disconnected = false;
 
+  TrainingExample.find = () => ({ lean: async () => [] });
   User.find = () => ({ lean: async () => ([{ username: 'tom' }]) });
   Task.find = () => ({ lean: async () => ([{ id: 'task-1', title: 'Review backup flow' }]) });
   Reminder.find = () => ({ lean: async () => ([{ id: 'reminder-1', title: 'Run backup' }]) });
@@ -95,6 +101,7 @@ test('behavior: backupDataset stores all collections in one local JSON file', as
   assert.equal(parsedPayload.generatedAt, '2026-04-25T08:15:30.000Z');
   assert.equal(parsedPayload.databaseName, 'tasktide-test');
   assert.deepEqual(parsedPayload.collections, {
+    trainingExamples: [],
     users: [{ username: 'tom' }],
     tasks: [{ id: 'task-1', title: 'Review backup flow' }],
     reminders: [{ id: 'reminder-1', title: 'Run backup' }],
@@ -144,6 +151,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
     },
   }), 'utf8');
 
+  TrainingExample.deleteMany = async () => {};
   User.deleteMany = async (filter) => {
     operations.push(['users:deleteMany', filter]);
   };
@@ -186,6 +194,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
   assert.equal(connectedUri, 'mongodb://example.local/tasktide');
   assert.equal(disconnected, true);
   assert.deepEqual(result.collections, {
+    trainingExamples: [],
     users: [{ username: 'tom', password: 'hashed' }],
     tasks: [{ id: 'task-1', title: 'Restored task' }],
     reminders: [{ id: 'reminder-1', title: 'Restored reminder' }],
