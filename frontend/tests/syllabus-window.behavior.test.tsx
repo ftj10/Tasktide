@@ -23,7 +23,7 @@ const escape = () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escap
 const faded = () => act(() => new Promise(resolve => setTimeout(resolve, 400)));
 const outside = (text: string) => fireEvent.click(screen.getByText(text));
 
-function Pages() {
+function Pages({ stay }: { stay?: boolean }) {
   const [page, setPage] = useState(true);
   const [open, setOpen] = useState(true);
   const { pathname } = useLocation();
@@ -31,7 +31,7 @@ function Pages() {
     <button onClick={() => setPage(false)}>Leave</button>
     <button onClick={() => { setPage(true); setOpen(true); }}>Open window</button>
     <p>{"At " + pathname}</p>
-    {page && <SyllabusImportDialog getTasks={() => []} open={open} onClose={() => setOpen(false)}
+    {page && <SyllabusImportDialog stayOnPage={stay} getTasks={() => []} open={open} onClose={() => setOpen(false)}
       onImportSuccess={() => {}} showToast={toast} />}
   </>;
 }
@@ -105,6 +105,18 @@ describe("syllabus window", () => {
     escape();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(stored()).toEqual([]);
+  });
+
+  it.each([[true, "At /"], [false, "At /week"]])("stays on Plan only when it was opened there: %s", async (stay, place) => {
+    const waiting = mockServer();
+    renderWithProviders(<Pages stay={stay} />);
+    await analyze("Exam");
+    await waiting[0].reply({ questions: [] });
+    await waiting[1].reply([draft("Exam")]);
+    fireEvent.click(button("Add 1 to Planner"));
+    await waiting[2].reply([], 201);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(place)).toBeInTheDocument();
   });
 
   it.each([[500, "error"], [201, "success"]])("reports a save that ends with %s after leaving the page", async (status, severity) => {

@@ -71,8 +71,8 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 - [x] The syllabus window starts fresh each time it opens, which solves the three problems found in review (8)
 - [x] Undo after deleting on Plan, Day and Week, also offline, and one rule for both cleanups (4), issue 47
 - [x] "Recently deleted" for 1 hour, and restoring by an admin for 30 days (4), issue 47
-- [ ] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
-- [ ] "Add to Plan" on reminders (5)
+- [x] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
+- [x] "Add to Plan" on reminders (5)
 - [ ] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
 - [ ] One new syllabus question about the section and the weekly classes (5)
 - [ ] Training examples, on by default, with the notice and "Turn off" in the review (6)
@@ -89,12 +89,14 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 Tommy asked for this on 2026-12-24: every update keeps the documents in sync, files with the same purpose are merged, and each file has a clear reason to exist.
 
 - [ ] Show Tommy the list of files to delete, merge or archive, and wait for a yes
-- [ ] README: short overview and setup. Move feature history that `DEVLOG.md` does not have yet there, so nothing is lost
+- [ ] README: visual and easy to understand, with screenshots, about 8 main features, a simple architecture diagram and setup steps. Take the screenshots in a test account
+- [ ] Keep the README's long feature list. Suggestion: `docs/FEATURES.md` with the current features grouped by page, while small past fixes that `DEVLOG.md` does not have yet move there, so nothing is lost
 - [ ] README shows the right version, and an automatic test fails when README, the app and the release notes disagree
-- [ ] One place for the rules shared by `AGENTS.md` and `CLAUDE.md`, including which file to update for which kind of change
+- [ ] One place for the rules shared by `AGENTS.md` and `CLAUDE.md`, including which file to update for which kind of change. `backend/tests/agents-doc.behavior.test.js` checks headings in `AGENTS.md` and may need an update
 - [ ] `DEVLOG.md` and `RELEASENOTES.md`: sort out versions listed twice, such as 2.13.0 to 2.15.0
-- [ ] Archive the designs and plans of finished features
-- [ ] Check, then remove: `task_plan.md`, `findings.md` and `progress.md` from September, and `frontend/README.md`
+- [ ] Archive the designs and plans of finished features. Remove the local folder path in `2026-05-08-account-switch-reload.md`
+- [ ] Stay public on GitHub (suggestion): `AGENTS.md`, `CLAUDE.md`, the context files, decision records, `docs/agents`, designs, plans and `docs/IDEAS.md`
+- [ ] Check, then remove locally and from GitHub: `task_plan.md`, `findings.md` and `progress.md` from September, and `frontend/README.md`
 
 ## Every phase also needs
 
@@ -140,7 +142,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Closing the window while a large file is still being read: the late text can reach the next window
   - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] Record 16 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, from Phase 3: add a step to a bigger goal, group imported assignments, and from Phase 4: bring back a deleted task
+- [ ] Record 17 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, from Phase 3: add a step to a bigger goal, group imported assignments, and from Phase 4: bring back a deleted task
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
@@ -191,6 +193,9 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Recently deleted in Settings brings back anything you deleted in the last hour, one task or everything deleted together. After that, ask the admin, who can bring it back for 30 days.
 - Added: Deleted something by mistake? Choose Undo in the message. It works for a task, a whole series, a single day, a syllabus and Clear all, even without a connection.
 - Fixed: An event you deleted and then imported again now stays on your calendar.
+- Added: Say everything on your mind once and turn it into tasks with any AI you already use. Choose Add or change with AI on Plan, and check the list before anything is added.
+- Added: Choose Add to Plan on a reminder to turn it into tasks.
+- Improved: You can import a course syllabus from Plan too, and you stay there afterwards.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -231,6 +236,9 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 新增：「设置」中的「最近删除」可以找回一小时内删除的内容，单个恢复或一起恢复都可以。超过一小时后可以联系管理员，30 天内都能恢复。
 - 新增：不小心删错了？点提示中的「撤销」即可恢复。单个任务、整个重复任务、某一天、整个课程大纲和「全部清除」都支持，没有网络时也可以。
 - 修复：删除后又重新导入的日历事件，现在会一直保留在日历上。
+- 新增：把想到的事一次说完，用任意一个常用的 AI 变成任务。在「计划」中点「用 AI 添加或修改」，检查列表后才会添加。
+- 新增：点提醒上的「添加到计划」，可以把它变成任务。
+- 改进：现在也可以在「计划」中导入课程大纲，完成后会留在「计划」。
 
 ## Not planned
 

@@ -31,6 +31,7 @@ export function newOneTimeTask(date: string | null, title = ""): Task {
 
 export type TaskSaveScope = "series" | "single";
 
+export const MAX_REPEAT_INTERVAL = 10;
 const OCCURRENCE_RANGE_CACHE_LIMIT = 500;
 const occurrenceRangeCache = new Map<string, string[]>();
 type LegacyTask = Task & { done?: boolean };
@@ -548,7 +549,7 @@ function inferMonthlyDays(beginDate?: string) {
 function clampInterval(interval?: number) {
   const value = Number(interval ?? 1);
   if (Number.isNaN(value)) return 1;
-  return Math.min(10, Math.max(1, value));
+  return Math.min(MAX_REPEAT_INTERVAL, Math.max(1, value));
 }
 
 function uniqueSortedNumbers(values?: number[]) {

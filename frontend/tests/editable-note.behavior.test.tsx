@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Task } from "../src/types";
 import userEvent from "@testing-library/user-event";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import i18n from "../src/i18n";
 import { TodayPage } from "../src/pages/TodayPage";
@@ -135,7 +136,7 @@ it("applies reminder Undo to the latest list after another reminder changes", ()
   const save = vi.fn();
   const toast = vi.fn();
   const page = (reminders: typeof reminder[]) =>
-    <ReminderPage reminders={reminders} setReminders={save} showToast={toast} />;
+    <MemoryRouter><ReminderPage reminders={reminders} setReminders={save} showToast={toast} /></MemoryRouter>;
   const { rerender } = render(page([item, other]));
   fireEvent.click(screen.getByRole("checkbox"));
   const undo = toast.mock.lastCall![2].onAction;
@@ -147,7 +148,7 @@ it("applies reminder Undo to the latest list after another reminder changes", ()
 it.each(["deleted", "done"])("offers to copy the unsaved text when the edited reminder is %s", async reason => {
   const showToast = vi.fn(), save = vi.fn(), writeText = vi.fn().mockResolvedValue(undefined);
   const page = (items: typeof reminder[]) =>
-    <ReminderPage reminders={items} setReminders={save} showToast={showToast} />;
+    <MemoryRouter><ReminderPage reminders={items} setReminders={save} showToast={showToast} /></MemoryRouter>;
   const { rerender } = render(page([reminder]));
   const field = openFromTitle();
   fireEvent.change(field, { target: { value: "我的草稿" } });

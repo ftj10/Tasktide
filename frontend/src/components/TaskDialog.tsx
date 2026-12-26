@@ -30,14 +30,15 @@ import { useTranslation } from "react-i18next";
 import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
-import { isYmd, weekdayISO } from "../app/date";
+import { weekdayISO } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { findPlace, listParents } from "../app/plan";
-import { isAfterDeadline, isScheduleOnly, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { listTaskProblems } from "../app/taskRules";
+import { isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
-const INTERVAL_OPTIONS = Array.from({ length: 10 }, (_, index) => index + 1);
+const INTERVAL_OPTIONS = Array.from({ length: MAX_REPEAT_INTERVAL }, (_, index) => index + 1);
 const MONTH_DAY_OPTIONS = Array.from({ length: 31 }, (_, index) => index + 1);
 
 function findParents(tasks: Task[], id: string) {
@@ -53,6 +54,7 @@ export function TaskDialog(props: {
   defaultStartTime?: string;
   defaultEndTime?: string;
   task?: Task;
+  unsaved?: boolean;
   getTasks?: () => Task[];
   occurrenceDateYmd?: string;
   onClose: () => void;
@@ -69,13 +71,14 @@ export function TaskDialog(props: {
       return {
         ...normalized,
         emergency: normalized.emergency ?? 5,
+        ...(props.unsaved && { startTime: props.task.startTime, endTime: props.task.endTime }),
       };
     }
 
     const task = newOneTimeTask(dayjs(props.defaultDateYmd || undefined).format("YYYY-MM-DD"));
     return { ...task, endDate: props.defaultEndDateYmd || task.endDate,
       startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
-  }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task]);
+  }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task, props.unsaved]);
 
   const [undated, setUndated] = useState(base.date === null);
   const [trackCompletion, setTrackCompletion] = useState(base.trackCompletion);
@@ -111,15 +114,7 @@ export function TaskDialog(props: {
   const [repeatMonthDays, setRepeatMonthDays] = useState<number[]>(base.recurrence?.monthDays ?? [dayjs(base.beginDate).date()]);
   const [repeatUntilMode, setRepeatUntilMode] = useState<"forever" | "until">(base.recurrence?.until ? "until" : "forever");
   const [repeatUntilDate, setRepeatUntilDate] = useState<string>(base.recurrence?.until ?? "");
-  const hasInvalidDateRange = Boolean(repeatFrequency === "NONE" && endDate && beginDate && dayjs(endDate).isBefore(dayjs(beginDate), "day"));
-  const hasInvalidEndTime = Boolean(
-    startTime &&
-    endTime &&
-    (repeatFrequency !== "NONE" || endDate === beginDate) &&
-    [startTime, endTime].every(time => /^\d\d:\d\d(:\d\d)?$/.test(time)) &&
-    endTime < startTime
-  );
-  const isRecurringEdit = props.mode === "edit" && getRepeatFrequency(base) !== "NONE" && repeatFrequency !== "NONE";
+  const isRecurringEdit = props.mode === "edit" && !props.unsaved && getRepeatFrequency(base) !== "NONE" && repeatFrequency !== "NONE";
 
   const weekdayItems = [
     { v: 1, label: t("dialog.weekdays.monday") },
@@ -152,8 +147,8 @@ export function TaskDialog(props: {
     setEmergency(normalized.emergency ?? 5);
     setLocation(normalized.location || "");
     setDescription(normalized.description || "");
-    setStartTime(normalized.startTime || "");
-    setEndTime(normalized.endTime || "");
+    setStartTime(base.startTime || "");
+    setEndTime(base.endTime || "");
     setMapProvider(normalized.mapProvider || "google");
     setRepeatFrequency(getRepeatFrequency(normalized));
     setRepeatInterval(normalized.recurrence?.interval ?? 1);
@@ -176,14 +171,12 @@ export function TaskDialog(props: {
     }
   }, [beginDate, repeatFrequency, repeatMonthDays.length, repeatWeekdays.length]);
 
-  const afterDeadline = isAfterDeadline(buildPreviewTask());
-  const badDeadline = repeatFrequency === "NONE" && !!deadline && !isYmd(deadline);
-  const canSave = !badDeadline && !afterDeadline &&
-    title.trim().length > 0 &&
-    (undated || (isYmd(beginDate) &&
-    (repeatFrequency !== "NONE" || isYmd(endDate)) &&
-    !hasInvalidDateRange &&
-    !hasInvalidEndTime));
+  const problems = listTaskProblems(buildPreviewTask());
+  const afterDeadline = problems.includes("afterDeadline");
+  const badDeadline = problems.includes("deadline");
+  const hasInvalidDateRange = problems.includes("endBeforeBegin");
+  const hasInvalidEndTime = problems.includes("endBeforeStart");
+  const canSave = !problems.length;
   const repeatSummary = t(getRepeatLabelKey(buildPreviewTask()));
   const canMoveTempToToday = false;
   const canMovePermanentOccurrenceToToday = false;

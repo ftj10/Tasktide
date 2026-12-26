@@ -1,6 +1,8 @@
 import dayjs from "dayjs";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { Box, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
@@ -20,6 +22,8 @@ import { useTaskNotes } from "../components/useTaskNotes";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { TaskDialog } from "../components/TaskDialog";
+import { TextChangesDialog } from "../components/TextChangesDialog";
+import type { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 const storageKey = "tasktide_plan_open_v1";
 const defaults = { next: true, scheduled: false, overdue: true, old: false, done: false, horizon: false, direction: false };
@@ -90,10 +94,10 @@ function useMinute() {
 type Props = {
   tasks: Task[]; getTasks: () => Task[]; setTasks: (next: Task[]) => void; showToast?: ShowToast;
   reviewIsDue?: () => boolean; onReviewClose?: () => void;
-  reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
+  ensureTasksLoaded?: () => Promise<boolean>; reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
 };
 
-export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
+export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const [today, time] = useMinute().split(" ");
   const groups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
@@ -156,9 +160,28 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     return () => window.removeEventListener("click", leave);
   }, [aloneFocus]);
   const notesScope = notes.scopeRequest, editorOpen = !!editing?.open;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [aiMenu, setAiMenu] = useState<HTMLElement>();
+  const [texting, setTexting] = useState<{ words?: string } | undefined>(() =>
+    typeof location.state?.textChanges === "string" ? { words: location.state.textChanges } : undefined);
+  const [Syllabus, setSyllabus] = useState<typeof SyllabusImportDialog>();
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
+  useEffect(() => {
+    if (location.state?.textChanges) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location, navigate]);
+  async function openSyllabus() {
+    try {
+      const loaded = (await import("./SyllabusImportDialog")).SyllabusImportDialog;
+      setSyllabus(() => loaded);
+      setSyllabusOpen(true);
+    } catch {
+      showToast?.(t("textChanges.syllabusUnavailable"), "error");
+    }
+  }
   const [review, setReview] = useState<Task[]>();
   const [captureBusy, setCaptureBusy] = useState(false);
-  const busy = !!(editorOpen || deleting || clearing || menu || picker || notesScope || notes.editor.edit ||
+  const busy = !!(editorOpen || deleting || clearing || menu || picker || notesScope || notes.editor.edit || aiMenu || texting || syllabusOpen ||
     (inline && folds[inline]) || captureBusy || hasDrafts);
   useEffect(() => {
     if (review || busy || !reviewIsDue?.()) return;
@@ -166,9 +189,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     if (rows.length) setReview(rows);
   }, [reviewIsDue, review, busy, tasks, today]);
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(!!review || editorOpen || !!picker || !!deleting || !!notesScope || !!clearing);
+    onTaskDialogVisibilityChange?.(!!review || editorOpen || !!picker || !!deleting || !!notesScope || !!clearing || !!texting || syllabusOpen);
     return () => onTaskDialogVisibilityChange?.(false);
-  }, [review, editorOpen, picker, deleting, notesScope, clearing, onTaskDialogVisibilityChange]);
+  }, [review, editorOpen, picker, deleting, notesScope, clearing, texting, syllabusOpen, onTaskDialogVisibilityChange]);
   function toggle(key: Fold) {
     typingStep.current = undefined;
     const next = { ...folds, [key]: !folds[key] };
@@ -396,6 +419,21 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, reloadTasks, re
     {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
       showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
     <PlanCapture add={add} onBusyChange={setCaptureBusy}/>
+    <Button id="ai-changes" aria-haspopup="menu" aria-expanded={!!aiMenu} startIcon={<AutoAwesomeIcon/>} sx={{ minHeight: 44, mt: 0.5, textTransform: "none" }}
+      onClick={event => setAiMenu(event.currentTarget)}>{t("textChanges.open")}</Button>
+    {aiMenu && <Menu open anchorEl={aiMenu} onClose={() => setAiMenu(undefined)} MenuListProps={{ "aria-labelledby": "ai-changes" }}>
+      <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); void openSyllabus(); }}>{t("textChanges.syllabus")}</MenuItem>
+      <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); setTexting({}); }}>{t("textChanges.anything")}</MenuItem>
+    </Menu>}
+    {texting && <TextChangesDialog words={texting.words} tasks={tasks} getTasks={getTasks} setTasks={setTasks} today={today}
+      ensureTasksLoaded={ensureTasksLoaded} showToast={showToast} onExited={() => {
+        setTexting(undefined);
+        focusFirst(["ai-changes"]);
+      }}/>}
+    {Syllabus && <Syllabus stayOnPage open={syllabusOpen} getTasks={getTasks} onClose={() => {
+      setSyllabusOpen(false);
+      focusTargets.current = ["ai-changes"];
+    }} onImportSuccess={() => void reloadTasks?.()} showToast={(...notice) => showToast?.(...notice)}/>}
     {alone.map(([id, { title, ...value }]) => <Box key={id} sx={{ mt: 2 }} onFocus={() => setAloneFocus(id)} onBlur={event => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAloneFocus(undefined);
     }}>

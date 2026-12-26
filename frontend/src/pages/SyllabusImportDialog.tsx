@@ -140,6 +140,7 @@ type SyllabusImportDialogProps = {
   onClose: () => void;
   getTasks: () => Task[];
   onImportSuccess: () => void;
+  stayOnPage?: boolean;
   showToast: (
     message: string,
     severity: "success" | "error" | "info" | "warning"
@@ -488,7 +489,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
       props.onImportSuccess();
       if (!onPage.current) return;
       close();
-      navigate("/week");
+      if (!props.stayOnPage) navigate("/week");
     } catch {
       setConfirmError(t("syllabus.confirmError"));
       if (!onPage.current) {
