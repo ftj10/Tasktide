@@ -1,7 +1,7 @@
 // INPUT: Settings page props and mocked browser state
 // OUTPUT: behavior coverage for settings sections and account actions
 // EFFECT: Verifies the centralized settings workflows render and call their expected handlers
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -67,6 +67,78 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("ignores a late profile read after an account switch", async () => {
+    let finish!: (response: unknown) => void;
+    const pending = new Promise(resolve => { finish = resolve; });
+    vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(pending)
+      .mockResolvedValue({ ok: true, json: async () => ({ username: "bob", shareTraining: false }) }));
+    renderSettingsPage();
+    localStorage.setItem("tasktide_username", "bob");
+    fireEvent(window, new Event("storage"));
+    const toggle = screen.getByRole("switch", { name: /Help train/ });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await act(async () => { finish({ ok: true, json: async () => ({ username: "tom", shareTraining: true }) }); });
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("does not show the training setting of another account", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ username: "bob", shareTraining: true }) });
+    vi.stubGlobal("fetch", request);
+    renderSettingsPage();
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByRole("switch", { name: /Help train/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /Help train/ })).not.toBeChecked();
+  });
+
+  it("leaves the switch disabled on a failed profile read", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error()));
+    renderSettingsPage();
+    expect(await screen.findByText(/could not load the training setting/i)).toBeVisible();
+    expect(screen.getByRole("switch", { name: /Help train/ })).toBeDisabled();
+  });
+
+  it("rolls back a failed save and offers deletion only after saving", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ shareTraining: true }) });
+    vi.stubGlobal("fetch", request);
+    renderSettingsPage();
+    const toggle = screen.getByRole("switch", { name: /Help train/ });
+    await waitFor(() => expect(toggle).toBeChecked());
+    request.mockRejectedValueOnce(new Error());
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/could not save the training setting/i)).toBeVisible();
+    expect(toggle).toBeChecked();
+    expect(screen.queryByText(/Also delete/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Also delete the examples stored so far?")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(request.mock.calls.some(([url]) => url.endsWith("/training-examples"))).toBe(false);
+    for (const ok of [false, true]) {
+      fireEvent.click(await screen.findByRole("button", { name: "Delete stored examples" }));
+      request.mockResolvedValueOnce({ ok });
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      expect(await screen.findByText(ok ? "Stored examples deleted." : "Could not delete stored examples.")).toBeVisible();
+      expect(request).toHaveBeenLastCalledWith("/api/training-examples", { method: "DELETE", credentials: "include" });
+    }
+  });
+
+  it.each(["en", "zh"])("loads and saves the training switch in %s", async lang => {
+    await i18n.changeLanguage(lang);
+    const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ username: "tom", shareTraining: true }) });
+    vi.stubGlobal("fetch", request);
+    renderSettingsPage();
+    const toggle = screen.getByRole("switch", { name: lang === "en" ? "Help train TaskTide's own AI" : "帮助训练 TaskTide 自己的 AI" });
+    expect(toggle).toBeDisabled();
+    await waitFor(() => expect(toggle).toBeChecked());
+    fireEvent.click(toggle);
+    expect(toggle).toBeDisabled();
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+    expect(request).toHaveBeenCalledWith("/api/user/training", expect.objectContaining({
+      method: "PUT", credentials: "include", body: JSON.stringify({ shareTraining: false }),
+    }));
   });
 
   it.each([["en", "No repeating tasks to show.", "Review repeating tasks"], ["zh", "没有可显示的重复任务。", "查看重复任务"]])("describes the empty review list in %s", async (lang, empty, review) => {

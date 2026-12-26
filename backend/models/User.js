@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER', required: true },
   email: { type: String, default: null },
+  shareTraining: { type: Boolean },
   emailNotifications: { type: Boolean, default: false },
   passwordResetToken: { type: String, default: null },
   passwordResetExpiry: { type: Date, default: null },

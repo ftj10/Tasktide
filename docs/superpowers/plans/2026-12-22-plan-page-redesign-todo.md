@@ -74,11 +74,13 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 - [x] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
 - [x] "Add to Plan" on reminders (5)
 - [x] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
-- [ ] One new syllabus question about the section and the weekly classes (5)
-- [ ] Training examples, on by default, with the notice and "Turn off" in the review (6)
+- [x] One new syllabus question about the section and the weekly classes (5)
+- [x] Training examples, on by default, with the notice and "Turn off" in the review (6)
 
 ## F. Phase 5: Useful notifications
 
+- [ ] Turning off notifications on a device lasts. Today they are turned on again the next time TaskTide opens, because the browser still allows them (found 2026-12-26)
+- [ ] A reminder added or changed without a connection is not lost without a word. Today it looks saved and disappears after the list is loaded again (found 2026-12-26)
 - [ ] 10:00 message names real items; nothing is sent when Today is empty (5.8)
 - [ ] 21:00 message only when items in Today are still open (5.8)
 - [ ] Same rules for browsers without push (5.8)
@@ -197,6 +199,9 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Let your AI change your plan too: move, edit, finish, reopen or delete tasks, or change a single day of a repeating task. You see the old and the new values first, and deleting needs a second confirmation.
 - Added: Choose Add to Plan on a reminder to turn it into tasks.
 - Improved: You can import a course syllabus from Plan too, and you stay there afterwards.
+- Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
+- Improved: Enter your section and weekly classes when you import a syllabus, so classes of other sections stay out of your plan.
+- Fixed: The Help Center now matches the app everywhere, and task notifications are fully explained in Chinese.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -241,6 +246,9 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 新增：也可以让 AI 调整计划：移动、编辑、完成、重新打开或删除任务，或只改重复任务的某一天。保存前会显示新旧内容，删除还需要再次确认。
 - 新增：点提醒上的「添加到计划」，可以把它变成任务。
 - 改进：现在也可以在「计划」中导入课程大纲，完成后会留在「计划」。
+- 新增：帮助训练 TaskTide 自己的 AI。用 AI 修改计划时，会保存您写的内容、提供的任务列表、AI 的回答和确认的更改。确认之前窗口会提示，可以在那里或「设置」中关闭，也可以删除已保存的内容。
+- 改进：导入课程大纲时可以填写班号和每周的课，其他班的课就不会加入计划。
+- 修复：帮助中心的说明现在与应用一致，任务通知的中文说明也已补全。
 
 ## Not planned
 

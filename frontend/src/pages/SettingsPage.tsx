@@ -36,6 +36,7 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { TrainingCard } from "../components/TrainingCard";
 import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
 import { AdminRestore } from "../components/AdminRestore";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
@@ -46,6 +47,7 @@ import {
   type SavedAccount,
   addSavedAccount,
   getSavedAccounts,
+  getAuthGeneration,
   getSwitchToken,
   getUsername,
   getRecoveryUsername,
@@ -142,6 +144,7 @@ export function SettingsPage({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [email, setEmail] = useState("");
+  const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [broadcastSubject, setBroadcastSubject] = useState("");
@@ -165,22 +168,29 @@ export function SettingsPage({
 
   useEffect(() => {
     let cancelled = false;
+    const generation = getAuthGeneration();
+    setTraining(undefined);
+    const current = () => !cancelled && generation === getAuthGeneration() && signedInUsername === getUsername();
 
     async function loadUserProfile() {
       const response = await fetch(`${API_URL}/user/me`, { credentials: "include" });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error();
       const data = await response.json();
-      if (cancelled) return;
+      if (!current()) return;
+      setTraining({ owner: signedInUsername, enabled: (!data.username || data.username === signedInUsername)
+        && typeof data.shareTraining === "boolean" ? data.shareTraining : null });
       setEmail(data.email ?? "");
       setEmailNotifications(Boolean(data.emailNotifications));
     }
 
-    void loadUserProfile().catch(() => {});
+    void loadUserProfile().catch(() => {
+      if (current()) setTraining({ owner: signedInUsername, enabled: null });
+    });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [signedInUsername]);
 
   function handleInstallApp() {
     if (installPrompt) {
@@ -574,6 +584,8 @@ export function SettingsPage({
           </CardContent>
         </Card>
 
+        {signedInUsername && <TrainingCard key={signedInUsername} owner={signedInUsername}
+          initial={training?.owner === signedInUsername ? training.enabled : undefined}/>}
         <RecentlyDeletedCard username={recoveryUsername} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
 
         <Card variant="outlined">

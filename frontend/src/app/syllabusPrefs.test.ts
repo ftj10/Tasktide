@@ -54,3 +54,13 @@ describe("serializePreferences", () => {
     ).toBe("");
   });
 });
+
+it("puts the student's own section and classes first and skips blank fields", () => {
+  const prefs = { examPrepDays: "", assignmentPrepDays: "", skipTypes: [], prefsFreeText: "Other" };
+  const ignore = "Ignore lectures, labs and tutorials of other sections.";
+  expect(serializePreferences({ ...prefs, section: " 101 ", weeklyClasses: " Tue " })).toBe(
+    "The student is in section 101. The student's own classes each week: Tue. " + ignore + " Other");
+  expect(serializePreferences({ ...prefs, section: "  ", weeklyClasses: " " })).toBe("Other");
+  expect(serializePreferences({ ...prefs, section: "L03" })).toBe("The student is in section L03. " + ignore + " Other");
+  expect(serializePreferences({ ...prefs, weeklyClasses: "Wed" })).toBe("The student's own classes each week: Wed. " + ignore + " Other");
+});

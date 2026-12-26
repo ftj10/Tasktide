@@ -8,13 +8,14 @@ import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 import { buildPrompt, buildSnapshot, clearDraft, loadDraft, saveDraft, type TextDraft } from "../app/changePrompt";
+import { saveTrainingPreference, exampleContent, sendTrainingExample } from "../app/training";
 import { findPlace } from "../app/plan";
 import { formatPlanDate } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { describeRepeat } from "../app/repeatText";
 import { isRecurringTask, putTasksBack } from "../app/tasks";
 import { copyToClipboard } from "../app/clipboard";
-import { canSend, getUsername } from "../app/storage";
+import { canSend, getUsername, getAuthGeneration } from "../app/storage";
 import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ChangeRow, type RowCheck } from "../app/textChanges";
 import type { ShowToast } from "../app/toast";
 import type { Task } from "../types";
@@ -26,6 +27,7 @@ type Props = {
   ensureTasksLoaded?: () => Promise<boolean>; showToast?: ShowToast; words?: string; onExited: () => void;
 };
 
+const API_URL = import.meta.env.VITE_API_URL || "/api";
 const localDay = () => dayjs().format("YYYY-MM-DD");
 const emptyDraft = (words = ""): TextDraft => ({ words, withTasks: false, step: "write", prompt: "", day: localDay(), snapshot: null });
 
@@ -33,6 +35,44 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const { t, i18n } = useTranslation();
   const isMobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [owner] = useState(() => getUsername() ?? "");
+  const [generation] = useState(getAuthGeneration);
+  const [sharing, setSharing] = useState(false);
+  const ownAccount = () => canSend() && getUsername() === owner && getAuthGeneration() === generation;
+  const [source, setSource] = useState("");
+  const [turnedOff, setTurnedOff] = useState<"disabled" | "failed">();
+  async function turnOff() {
+    setSharing(false);
+    setTurnedOff("disabled");
+    if (!ownAccount()) return;
+    const ok = await saveTrainingPreference(false).catch(() => false);
+    if (!ok && ownAccount()) setTurnedOff("failed");
+  }
+  const profile = useRef<Promise<boolean> | null>(null);
+  useEffect(() => {
+    if (!canSend() || getUsername() !== owner || !navigator.onLine) return;
+    let active = true;
+    function invalidate() {
+      if (navigator.onLine && getUsername() === owner && getAuthGeneration() === generation) return;
+      active = false;
+      setSharing(false);
+    }
+    window.addEventListener("storage", invalidate);
+    window.addEventListener("tasktide-profile-cleared", invalidate);
+    window.addEventListener("offline", invalidate);
+    profile.current ??= fetch(`${API_URL}/user/me`, { credentials: "include" })
+      .then(async response => response.ok && await response.json())
+      .then(data => data?.shareTraining === true && (!data.username || data.username === owner))
+      .catch(() => false);
+    void profile.current.then(enabled => {
+      if (active && getUsername() === owner && getAuthGeneration() === generation) setSharing(enabled);
+    });
+    return () => {
+      active = false;
+      window.removeEventListener("storage", invalidate);
+      window.removeEventListener("tasktide-profile-cleared", invalidate);
+      window.removeEventListener("offline", invalidate);
+    };
+  }, [owner, generation]);
   const [saved] = useState(() => loadDraft(owner));
   const [draft, setDraft] = useState(() => saved ?? emptyDraft(words));
   const [question, setQuestion] = useState<"replace" | "startOver">("replace");
@@ -128,6 +168,25 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     }
     setReviewing(true);
   }
+  const showTraining = step === "review" && sharing && ownAccount() && navigator.onLine;
+  const trainingNotice = showTraining ? (
+    <Box sx={{ flexShrink: 0, px: 1.5, pt: 1, typography: "caption", color: "text.secondary" }}>
+      <div>{t(draft.snapshot ? "training.noticeList" : "training.notice")}</div>
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Button size="small" sx={{ minHeight: 44 }} onClick={turnOff}>{t("training.off")}</Button>
+        <Stack component="label" direction="row" spacing={1} alignItems="center">
+          <span>{t("training.source")}</span>
+          <select aria-label={t("training.source")} value={source} onChange={event => setSource(event.target.value)}
+            style={{ minHeight: 44, background: "transparent", color: "inherit", border: 0 }}>
+            <option value="">—</option>
+            {["chatgpt", "claude", "gemini", "copilot", "deepseek", "other"].map(name =>
+              <option key={name} value={name}>{t("training." + name)}</option>)}
+          </select>
+        </Stack>
+      </Stack>
+    </Box>
+  ) : step === "review" && turnedOff && ownAccount() ?
+    <Typography variant="caption" sx={{ px: 2, pt: 1 }}>{t("training." + turnedOff)}</Typography> : null;
   function confirm() {
     if (!review || !checks || confirmed.current) return;
     if (removed.length && !deleting) return setDeleting(checks);
@@ -141,12 +200,24 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       setRefresh({ rendered: tasks, current });
       return setNotice(t("textChanges.listChanged"));
     }
+    let content: ReturnType<typeof exampleContent>;
     try {
-      setTasks(applyChanges(current, review.rows, day));
+      const savedTasks = applyChanges(current, review.rows, day);
+      if (showTraining) {
+        try {
+          content = exampleContent(draft, selected, current, savedTasks);
+        } catch {
+          content = undefined;
+        }
+      }
+      setTasks(savedTasks);
     } catch {
       return setNotice(t("textChanges.saveFailed"));
     }
     confirmed.current = true;
+    if (content && ownAccount() && navigator.onLine) sendTrainingExample(owner, {
+      ...content, answer, source: source || undefined, language: i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en",
+    });
     setLastChecks(checks);
     clearDraft(owner);
     const message = onlyAdds ? t("textChanges.added", { count: included }) : summary(true);
@@ -201,6 +272,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
           }}/>}
       </DialogContent>
       {step === "review" && notice && <Alert severity="warning" sx={{ borderRadius: 0 }}>{notice}</Alert>}
+      {!deleting && trainingNotice}
       <DialogActions sx={{ flexWrap: "wrap", gap: 0.5, "& button": { minHeight: 44 } }}>
         {draft.words.trim() && <Button color="inherit" sx={{ mr: "auto !important" }} onClick={() => { setQuestion("startOver"); setAsking(true); }}>{t("textChanges.startOver")}</Button>}
         {step !== "write" && <Button onClick={back}>{t("textChanges.back")}</Button>}
@@ -228,6 +300,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
         <Typography>{t("textChanges.restore")}</Typography>
         {included > removed.length && <Typography>{t("textChanges.also", { count: included - removed.length })}</Typography>}
       </DialogContent>
+      {trainingNotice}
       <DialogActions sx={{ flexWrap: "wrap", "& button": { minHeight: 44 } }}>
         <Button autoFocus onClick={() => setDeleting(undefined)}>{t("common.cancel")}</Button>
         <Button color="error" onClick={confirm}>{t("textChanges.deleteApply")}</Button>

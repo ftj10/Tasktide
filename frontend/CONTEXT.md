@@ -146,6 +146,14 @@ _Avoid_: AI task, command, Draft
 The Text Changes of one answer, at most 100. It carries the code of the list of Tasks (open, or finished in the last 7 days) that was copied with the prompt. When the code does not match, the short names T1, T2, … are not used and only additions are read.
 _Avoid_: Import, batch, Draft
 
+**Training Example**:
+What is stored when a Change List is confirmed while sharing is on: the user's words, the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
+_Avoid_: Log, history, feedback
+
+**Own Classes**:
+The section and the weekly lectures, labs and tutorials that the user may enter in the Study Preferences of a syllabus import, so that classes of other sections are left out.
+_Avoid_: Schedule, timetable
+
 ## Relationships
 
 - A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one

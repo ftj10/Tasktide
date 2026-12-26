@@ -11,6 +11,7 @@ const jwt = require('jsonwebtoken');
 
 const Task = require('./models/Task');
 const User = require('./models/User');
+const TrainingExample = require('./models/TrainingExample');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
 const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
@@ -78,8 +79,12 @@ app.use(cors({
   credentials: true,
 }));
 const defaultJson = express.json();
+const trainingJson = express.json({ limit: '256kb' });
 const batchJson = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/training-examples\/?$/i.test(req.path)) {
+    return trainingJson(req, res, error => error ? res.sendStatus(error.status || 400) : next());
+  }
   const parser = req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path) ? batchJson : defaultJson;
   return parser(req, res, next);
 });
@@ -788,6 +793,72 @@ app.get('/session', authenticateToken, async (req, res) => {
   });
 });
 
+const trainingWrites = new Map();
+
+async function withTrainingWrite(userId, write) {
+  const pending = (trainingWrites.get(userId) ?? Promise.resolve()).then(write);
+  trainingWrites.set(userId, pending);
+  try {
+    await pending;
+  } finally {
+    if (trainingWrites.get(userId) === pending) trainingWrites.delete(userId);
+  }
+}
+
+app.delete('/training-examples', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+  await withTrainingWrite(userId, async () => {
+    try {
+      await TrainingExample.deleteMany({ userId });
+      res.json({ deleted: true });
+    } catch {
+      res.sendStatus(500);
+    }
+  });
+});
+
+const trainingSources = new Set(['chatgpt', 'claude', 'gemini', 'copilot', 'deepseek', 'other']);
+
+app.post('/training-examples', authenticateToken, async (req, res) => {
+  const { words, taskList, answer, changes, language, source } = req.body ?? {};
+  if (typeof words !== 'string' || !words.trim() || typeof taskList !== 'string' ||
+      typeof answer !== 'string' || !answer.trim() || !['en', 'zh'].includes(language) ||
+      !Array.isArray(changes) || changes.length < 1 || changes.length > 100 ||
+      changes.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+    return res.sendStatus(400);
+  }
+  const userId = req.user.userId;
+  await withTrainingWrite(userId, async () => {
+    try {
+      const createdAt = new Date();
+      const count = await TrainingExample.countDocuments({ userId, createdAt: { $gt: new Date(createdAt.getTime() - 86400000) } });
+      const user = await User.findOne({ _id: userId });
+      if (!user) return res.sendStatus(404);
+      if (user.shareTraining === false) return res.json({ stored: false });
+      if (count >= 50) return res.sendStatus(429);
+      await TrainingExample.create({
+        userId, words, taskList, answer, changes: JSON.stringify(changes), language,
+        source: trainingSources.has(source) ? source : null, createdAt,
+      });
+      res.status(201).json({ stored: true });
+    } catch {
+      res.sendStatus(500);
+    }
+  });
+});
+
+app.put('/user/training', authenticateToken, async (req, res) => {
+  const shareTraining = req.body?.shareTraining;
+  if (typeof shareTraining !== 'boolean') return res.sendStatus(400);
+  try {
+    const result = await User.updateOne({ _id: req.user.userId }, { $set: { shareTraining } });
+    if (!result.matchedCount) return res.sendStatus(404);
+    res.json({ shareTraining });
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
 // INPUT: authenticated session
 // OUTPUT: current account profile
 // EFFECT: Gives settings pages the latest account preferences and role
@@ -801,6 +872,7 @@ app.get('/user/me', authenticateToken, async (req, res) => {
       role: resolveUserRole(user),
       email: user.email ?? null,
       emailNotifications: Boolean(user.emailNotifications),
+      shareTraining: user.shareTraining !== false,
       avatar: user.avatar ?? null,
     });
   } catch (err) {
@@ -1446,7 +1518,8 @@ async function detectSyllabusAmbiguities(req, res) {
   try {
     const extractedText = String(req.body?.extractedText ?? '').trim();
     if (!extractedText) return res.status(400).json({ error: 'extractedText is required' });
-    const questions = await syllabusAnalysis.detectAmbiguities(extractedText);
+    const ownClasses = typeof req.body.ownClasses === 'string' ? req.body.ownClasses.trim().slice(0, 1500) : '';
+    const questions = await syllabusAnalysis.detectAmbiguities(extractedText, undefined, ownClasses);
     res.json({ questions });
   } catch (err) {
     if (err.claudeError) return res.status(503).json({ error: 'Claude API is unavailable. Please continue without clarifications.' });

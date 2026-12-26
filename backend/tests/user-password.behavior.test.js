@@ -150,6 +150,7 @@ test('behavior: GET /user/me returns username and role', async () => {
     role: 'ADMIN',
     email: null,
     emailNotifications: false,
+    shareTraining: true,
     avatar: null,
   });
 });

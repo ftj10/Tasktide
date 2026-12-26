@@ -134,9 +134,9 @@ describe("HelpPage behavior", () => {
     await user.click(screen.getByRole("button", { name: /Quick-add a task in Week on desktop/i }));
 
     expect(await screen.findByRole("dialog", { name: "Quick-add a task in Week on desktop" })).toBeInTheDocument();
-    expect(screen.getByText("how to quickly add task in weekpage browser.gif")).toBeInTheDocument();
+    expect(screen.queryByText("how to quickly add task in weekpage browser.gif")).not.toBeInTheDocument();
     expect(screen.getByText(/Click an empty space under the day you want/i)).toBeInTheDocument();
-    fireEvent.error(screen.getByRole("img", { name: "how to quickly add task in weekpage browser.gif" }));
+    fireEvent.error(screen.getByRole("img", { name: "Quick-add a task in Week on desktop" }));
     expect(screen.getByText("GIF placeholder")).toBeInTheDocument();
     expect(screen.getByText("/help-walkthroughs/how to quickly add task in weekpage browser.gif")).toBeInTheDocument();
   });
@@ -145,9 +145,9 @@ describe("HelpPage behavior", () => {
     renderWithProviders(<HelpPage />);
 
     expect(await screen.findByText("How do I get Task Notifications on phone and computer?")).toBeInTheDocument();
-    expect(screen.getByText("Can I use tasks offline in the installed web app?")).toBeInTheDocument();
+    expect(screen.getByText("Can I use TaskTide offline?")).toBeInTheDocument();
     expect(screen.getByText("Why do I see an offline page message?")).toBeInTheDocument();
-    expect(screen.getByText(/add tasks, edit tasks, mark tasks done, and delete tasks while offline/i)).toBeInTheDocument();
+    expect(screen.getByText(/Offline you can see, add, edit, finish and delete tasks/i)).toBeInTheDocument();
     expect(screen.getByText(/shows a message instead of a blank screen/i)).toBeInTheDocument();
     expect(screen.getByText(/1\. Open Help\./i)).toBeInTheDocument();
     expect(screen.getByText(/Settings > Notifications > TaskTide/i)).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("HelpPage behavior", () => {
     expect(pushMocks.enablePushNotifications).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Enable Task Notifications" }));
-    expect(screen.getByText("Enable notifications to receive task alerts, upcoming task start reminders, and daily task check-ins.")).toBeInTheDocument();
+    expect(screen.getByText("Enable notifications to receive task start reminders and daily task check-ins.")).toBeInTheDocument();
     expect(pushMocks.enablePushNotifications).not.toHaveBeenCalled();
 
     const dialog = screen.getByRole("dialog", { name: "Enable Task Notifications?" });
@@ -314,6 +314,21 @@ it.each([
     expect(document.body.textContent).not.toMatch(/help\.[a-z]+\./);
   } finally {
     setScreenWidth(1024);
+    await i18n.changeLanguage("en");
+  }
+});
+
+it.each(["en", "zh"] as const)("names every walkthrough, explains training and keeps one language in %s", async language => {
+  await i18n.changeLanguage(language);
+  try {
+    renderWithProviders(<HelpPage />);
+    const help = i18n.getResourceBundle(language, "translation").help;
+    const titles = Object.values(help.walkthroughs).flatMap(item => (item as { title?: string }).title ?? []);
+    expect(titles.length).toBeGreaterThan(20);
+    for (const title of titles) expect(title).not.toMatch(/\.gif$/);
+    for (const key of ["q47", "q48", "q49"]) expect(screen.getByRole("button", { name: help.faq[key].question })).toBeInTheDocument();
+    if (language === "zh") expect(JSON.stringify(help)).not.toMatch(/Task Notifications|task alerts|check-ins|IPhone/);
+  } finally {
     await i18n.changeLanguage("en");
   }
 });

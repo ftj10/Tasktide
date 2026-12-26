@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Section question and training examples
+Update Date: 2026-12-26
+
+- Syllabus import: two optional fields at the top of the preferences step, for the section and the weekly classes. `syllabusPrefs.ts` puts them first in the preferences, for both ways of importing. With one of them filled in, neither the copied prompt, `detect-ambiguities` (new optional `ownClasses`) nor the fixed server question asks about the section again. Left blank, both prompts are exactly as before.
+- Training examples: when a review from "Add or change with AI" is confirmed, `training.ts` sends the words, the shared list, the pasted answer and the confirmed changes to `POST /training-examples`. The changes use the format of the prompt with its short names, never internal ids. Only `TrainingExample.js` stores them, as text, so keys of an answer never become database keys. No route reads them.
+- On by default. A missing `shareTraining` means on, and the model has no default, because Mongoose would write it on any `save()` and could undo an opt-out made at the same moment. The server reads the setting when an example arrives, not from the login token.
+- Nothing is sent unless the line above the buttons was visible at the moment of confirming: not while the setting is loading, not offline, not after "Turn off", not in another account. Sending starts after the tasks are saved, is never waited for and never retried, and a failure shows nothing.
+- Notes, places and times are not in the copied list, so they must not reach an example by another way. When the user corrects an existing task in the review, its note and place are included only if they are what the AI proposed. If the user typed something else there, no example is stored, because the text can hold parts of the old one. Guessing which part was typed leaked twice in review, so there is no guessing. There is also no example when a confirmed link or change cannot be written in the answer format.
+- "Delete stored examples" in `TrainingCard.tsx` waits up to 10 seconds for an example that is still on its way, then cancels it.
+- Limits: 256 KB per example (only on this path), 50 in 24 hours per account, 100 changes. The count is safe against simultaneous requests within one server process.
+- `backup.js` includes `trainingExamples`. Older backups still restore, with an empty collection. Restoring a newer backup also brings back examples that were deleted since, and the setting of that time.
+- Before training a model with answers of other companies' AIs, check their terms. The optional choice "Which AI answered?" is stored for this.
+- Help Center: every text was compared with the app and about 20 were corrected, among them the map button, email messages, removing a saved account and task notifications, which were partly English in Chinese. Three texts that no page showed are gone. Walkthroughs show their question as the title instead of a file name.
+- Known limits: the copied list shows a title without its styling. If the user corrects a title that contains a link, the example holds the address of the link too. Turning off notifications on a device does not last yet, because `App.tsx` subscribes again whenever the browser allows them. Reminders made without a connection are not kept. Both are planned for the next phase. No migration is required; the new index is built when the server starts.
+
 ## Unreleased (planned for 2.16.0): Changing and deleting tasks by text
 Update Date: 2026-12-25
 

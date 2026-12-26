@@ -179,9 +179,12 @@ async function generateDrafts(extractedText, studyPreferences, overrideClient) {
   return valid;
 }
 
-async function detectAmbiguities(text, overrideClient) {
+async function detectAmbiguities(text, overrideClient, ownClasses = '') {
   const client = overrideClient ?? createAnthropicClient();
-  const sectionQuestion = detectSectionAmbiguityQuestion(text);
+  const sectionQuestion = ownClasses ? null : detectSectionAmbiguityQuestion(text);
+  const guidance = ownClasses
+    ? `Student preferences: ${ownClasses} Do not ask again about the section or class times these preferences already answer.`
+    : "If the syllabus includes multiple sections, labs, tutorials, or schedules that differ by section and the student's section is not specified, ask which section they belong to.";
 
   let response;
   try {
@@ -191,7 +194,7 @@ async function detectAmbiguities(text, overrideClient) {
       messages: [
         {
           role: 'user',
-          content: `Read this syllabus excerpt. List up to 5 short questions whose answers would let you extract tasks more accurately (e.g. missing section IDs, unclear dates, ambiguous recurring patterns). If the syllabus includes multiple sections, labs, tutorials, or schedules that differ by section and the student's section is not specified, ask which section they belong to. If nothing is ambiguous, return an empty array. Return ONLY a JSON array of question strings, no markdown.\n\n${text}`,
+          content: `Read this syllabus excerpt. List up to 5 short questions whose answers would let you extract tasks more accurately (e.g. ${ownClasses ? '' : 'missing section IDs, '}unclear dates, ambiguous recurring patterns). ${guidance} If nothing is ambiguous, return an empty array. Return ONLY a JSON array of question strings, no markdown.\n\n${text}`,
         },
       ],
     });
