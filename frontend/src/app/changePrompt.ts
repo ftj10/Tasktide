@@ -4,7 +4,7 @@ import { isYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
 import { listParents } from "./plan";
 import { textChangesKey } from "./storage";
-import { isRecurringTask, isScheduleOnly, normalizeTask } from "./tasks";
+import { isScheduleOnly, normalizeTask } from "./tasks";
 
 export type ListSnapshot = { code: string; tasks: { id: string; updatedAt: string }[] };
 export type TextStep = "write" | "prompt" | "paste";
@@ -15,17 +15,39 @@ const KEY_PREFIX = textChangesKey("");
 const EVERY = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year", NONE: undefined } as const;
 const dayOf = (task: Task) => task.beginDate ?? task.deadline ?? "9999-99-99";
 
-function listOpenTasks(tasks: Task[], today: string) {
-  return tasks.map(normalizeTask).filter(task => isRecurringTask(task) ? !task.recurrence?.until || task.recurrence.until >= today
-    : !task.completedAt && !(isScheduleOnly(task) && (task.endDate ?? "") < today))
+function openTask(task: Task, today: string) {
+  return task.type === "RECURRING" ? !task.recurrence?.until || task.recurrence.until >= today
+    : !task.completedAt && !(isScheduleOnly(task) && (task.endDate ?? "") < today);
+}
+
+function recent(task: Task, today: string) {
+  const first = dayjs(today).subtract(6, "day").format("YYYY-MM-DD");
+  function finished(stamp?: string | null) {
+    if (!stamp) return;
+    const date = dayjs(stamp).format("YYYY-MM-DD");
+    if (date >= first && date <= today) return date;
+  }
+  if (isScheduleOnly(task)) return;
+  if (task.type !== "RECURRING") {
+    const finishedOn = finished(task.completedAt);
+    return finishedOn ? { finishedOn } : undefined;
+  }
+  const finishedDays = Object.entries(task.occurrenceOverrides ?? {}).flatMap(([day, entry]) =>
+    !entry.deleted && finished(entry.completedAt) ? [day] : []).sort();
+  return finishedDays.length ? { finishedDays } : undefined;
+}
+
+function listedTasks(tasks: Task[], today: string) {
+  const sorted = tasks.map(normalizeTask)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  return [...sorted.filter(task => openTask(task, today)), ...sorted.filter(task => !openTask(task, today) && recent(task, today))];
 }
 
 // INPUT: the current tasks, today, and what was copied before
 // OUTPUT: the open tasks in the order of their short names T1, T2, … and the code of this list
 // EFFECT: none; the code stays the same while the list does, so that an answer to it still fits
 export function buildSnapshot(tasks: Task[], today: string, last?: ListSnapshot | null): ListSnapshot {
-  const listed = listOpenTasks(tasks, today).map(({ id, updatedAt }) => ({ id, updatedAt }));
+  const listed = listedTasks(tasks, today).map(({ id, updatedAt }) => ({ id, updatedAt }));
   if (last && JSON.stringify(last.tasks) === JSON.stringify(listed)) return last;
   const code = [...crypto.getRandomValues(new Uint8Array(2))].map(byte => byte.toString(16).padStart(2, "0")).join("");
   return { code, tasks: listed };
@@ -35,17 +57,20 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
   const byId = new Map(tasks.map(task => [task.id, normalizeTask(task)]));
   const names = new Map(snapshot.tasks.map(({ id }, index) => [id, "T" + (index + 1)]));
   const bigger = new Set(listParents(tasks, today).map(task => task.id));
-  return snapshot.tasks.map(({ id }) => {
+  const open: string[] = [], closed: string[] = [];
+  for (const { id } of snapshot.tasks) {
     const task = byId.get(id)!;
     const { frequency = "NONE", interval = 1, weekdays, monthDays, until } = task.recurrence ?? {};
-    return JSON.stringify({
+    (openTask(task, today) ? open : closed).push(JSON.stringify({
       task: names.get(id), title: toPlainText(task.title).replace(/\s+/g, " ").trim(),
       date: task.beginDate, endDate: task.endDate !== task.beginDate ? task.endDate : undefined, deadline: task.deadline ?? undefined,
       repeat: frequency === "NONE" ? undefined : { every: EVERY[frequency], interval: interval > 1 ? interval : undefined, weekdays, monthDays, until: until ?? undefined },
       parent: task.parentId ? names.get(task.parentId) : undefined,
       canHaveSteps: bigger.has(id) || undefined,
-    });
-  }).join("\n");
+      needsTicking: isScheduleOnly(task) ? false : undefined, ...recent(task, today),
+    }));
+  }
+  return (open.join("\n") || "(none)") + "\n\nFinished in the last 7 days:\n" + (closed.join("\n") || "(none)");
 }
 
 // INPUT: the user's words, today, and the open tasks if the AI may see them
@@ -56,7 +81,7 @@ export function buildPrompt(words: string, today: string, list?: { snapshot: Lis
   const parent = list
     ? "the \"ref\" of another task in this answer, or the name (T1, T2, …) of a task below that says \"canHaveSteps\""
     : "the \"ref\" of another task in this answer";
-  return `Turn what I say below into tasks for my planner, TaskTide. Today is ${dayjs(today).locale("en").format("dddd")}, ${today}.
+  return `${list ? "Use what I say below to add or change tasks in my planner, TaskTide." : "Turn what I say below into tasks for my planner, TaskTide."} Today is ${dayjs(today).locale("en").format("dddd")}, ${today}.
 
 Answer with one JSON object and nothing else:
 {
@@ -80,11 +105,23 @@ Fields of a task. Only "action" and "title" are required. Leave out what does no
 - location: text. note: text. For a checklist, start each line of the note with "- [ ] "
 
 Rules
-- At most 100 changes. Use no other actions and no other fields.
+- At most 100 changes.${list ? "" : " Use no other actions and no other fields."}
 - Never invent dates or times. If I did not give one, leave it out.
 - Put my reasons and details in note.
 - Write titles and notes in the language I use.
 ${list ? `- Do not add a task that is already in my list.
+
+- Use only the names in this list for existing tasks. Send only the fields that change. If you change repeat, give the complete repeat settings, including interval and until when they stay the same.
+- Never delete unless I asked for it. To skip one day of a repeating task use skipDay, not delete.
+- Do not use days or times I did not give.
+
+Other actions inside changes:
+- {"action":"edit","task":"T1","set":{"priority":2},"addNote":"Shop closed"} changes the whole task or series. Use set, addNote (append a line), or both. In set use any task field except action and ref. null clears a field. To stop repeating set repeat to null and include date.
+- {"action":"editDay","task":"T2","day":"YYYY-MM-DD","set":{"title":"Run"}} changes only that day. Use addNote or set with title, startTime, endTime, location, note or priority. null follows the series again.
+- {"action":"skipDay","task":"T2","day":"YYYY-MM-DD"} skips only that day.
+- {"action":"finish","task":"T1"} or {"action":"reopen","task":"T2","day":"YYYY-MM-DD"} requires a checkbox. Include day for repeating tasks. finishedDays lists the days ticked recently. finishedOn says when a one-time task was ticked.
+- {"action":"delete","task":"T1"} deletes the whole task or series.
+Use no other actions and no other fields.
 
 My open tasks:
 ${describeTasks(list.tasks, today, list.snapshot) || "(none)"}

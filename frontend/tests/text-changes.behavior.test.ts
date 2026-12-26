@@ -131,7 +131,7 @@ it("treats null and empty text as not given", () => {
   expect(keys([add({ date: null, endDate: "", startTime: null, repeat: null, parent: null, note: null, priority: null, section: null, needsTicking: null })])).toEqual([[]]);
 });
 
-it.each([[{ action: "edit", task: "T1" }], [{ title: "No action" }], ["text"], [null], [["add"]]])("refuses %j without offering to edit it", change => {
+it.each([[{ action: "rename", task: "T1" }], [{ title: "No action" }], ["text"], [null], [["add"]]])("refuses %j without offering to edit it", change => {
   const [row] = read([change]).rows;
   expect(row.task).toBeUndefined();
   expect(check([row])[0]).toMatchObject({ included: false, problems: [{ key: "textChanges.problem.unknownAction" }] });
@@ -198,7 +198,7 @@ it("lists open tasks with day, repetition and parent, never notes", () => {
     live("gym", { title: "Gym", type: "RECURRING", date: undefined, beginDate: "2026-12-07", recurrence: { frequency: "WEEKLY", interval: 2, weekdays: [1, 3], until: null } }),
   ];
   const saved = buildSnapshot(tasks, today);
-  expect(saved.tasks.map(task => task.id)).toEqual(["gym", "late", "later", "goal"]);
+  expect(saved.tasks.map(task => task.id)).toEqual(["gym", "late", "later", "goal", "done"]);
   expect(saved.code).toMatch(/^[0-9a-f]{4}$/);
   const prompt = buildPrompt("Plan my week", today, { snapshot: saved, tasks });
   expect(prompt).toContain('"list": "' + saved.code + '"');
@@ -207,7 +207,7 @@ it("lists open tasks with day, repetition and parent, never notes", () => {
   expect(prompt).toContain('{"task":"T3","title":"Later","date":"2027-02-01","parent":"T4","canHaveSteps":true}');
   expect(prompt).toContain('{"task":"T4","title":"Get a job soon","canHaveSteps":true}');
   expect(prompt).toContain('{"task":"T1","title":"Gym","date":"2026-12-07","repeat":{"every":"week","interval":2,"weekdays":[1,3]}}');
-  for (const hidden of ["SECRET", "HOME", "Finished", "Past class", "Ended"]) expect(prompt).not.toContain(hidden);
+  for (const hidden of ["SECRET", "HOME", "Past class", "Ended"]) expect(prompt).not.toContain(hidden);
   const plain = buildPrompt("Plan my week", today);
   expect(plain).not.toContain('"list"');
   expect(plain).not.toContain("T1");
@@ -308,4 +308,23 @@ it("blocks a whole chain below a task that is not added", () => {
   const { rows } = read([add({ title: "Last", parent: "B", section: "horizon" }), add({ ref: "B", title: "Middle", parent: "A", section: "horizon" }), add({ ref: "A", title: "First", section: "horizon" })]);
   rows[2].ticked = false;
   expect([...checkRows(rows, [], today).values()].map(row => row.included)).toEqual([false, false, false]);
+});
+
+it("names recent completions by local tick date, including ended series, without private details", () => {
+  const gym = live("Gym", { type: "RECURRING", date: undefined, beginDate: "2026-12-01", recurrence: { frequency: "DAILY" },
+    location: "Secret", description: "Secret", startTime: "03:21", occurrenceOverrides: {
+      "2026-12-05": { completedAt: "2026-12-29T01:02" }, "2026-12-06": { completedAt: "2026-12-28T23:59" } } });
+  const tasks = [gym, { ...gym, id: "Ended", title: "Ended", recurrence: { ...gym.recurrence!, until: "2026-12-20" } },
+    live("Recent", { completedAt: today }), live("Old", { completedAt: "2026-12-28" }), { ...newOneTimeTask(today, "Class"), trackCompletion: false }];
+  const snapshot = buildSnapshot(tasks, today);
+  expect(snapshot.tasks.map(task => task.id)).toEqual(["Gym", tasks[4].id, "Ended", "Recent"]);
+  const prompt = buildPrompt("Change", today, { snapshot, tasks });
+  const records = prompt.split("\n").filter(line => line.startsWith('{"task"')).map(line => JSON.parse(line));
+  expect(records).toMatchObject([{ task: "T1", finishedDays: ["2026-12-05"] }, { needsTicking: false },
+    { task: "T3", finishedDays: ["2026-12-05"] }, { task: "T4", finishedOn: today }]);
+  for (const word of ["Secret", "03:21", "2026-12-06", "Old"]) expect(prompt).not.toContain(word);
+  for (const action of ["editDay", "skipDay", "finish", "reopen", "delete", "addNote"]) {
+    expect(prompt).toContain(action);
+    expect(buildPrompt("Change", today)).not.toContain('"' + action + '"');
+  }
 });

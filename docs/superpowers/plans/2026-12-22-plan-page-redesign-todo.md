@@ -73,7 +73,7 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 - [x] "Recently deleted" for 1 hour, and restoring by an admin for 30 days (4), issue 47
 - [x] Add tasks by text: prompt to copy, paste the answer, review, confirm (5)
 - [x] "Add to Plan" on reminders (5)
-- [ ] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
+- [x] Edit, finish, delete, repeat, link and change single days by text, with a second question before deleting (5)
 - [ ] One new syllabus question about the section and the weekly classes (5)
 - [ ] Training examples, on by default, with the notice and "Turn off" in the review (6)
 
@@ -142,7 +142,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Closing the window while a large file is still being read: the late text can reach the next window
   - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] Record 17 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, from Phase 3: add a step to a bigger goal, group imported assignments, and from Phase 4: bring back a deleted task
+- [ ] Record 17 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, from Phase 3: add a step to a bigger goal, group imported assignments, and from Phase 4: add or change several tasks with your own AI, bring back a deleted task
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
@@ -194,6 +194,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Deleted something by mistake? Choose Undo in the message. It works for a task, a whole series, a single day, a syllabus and Clear all, even without a connection.
 - Fixed: An event you deleted and then imported again now stays on your calendar.
 - Added: Say everything on your mind once and turn it into tasks with any AI you already use. Choose Add or change with AI on Plan, and check the list before anything is added.
+- Added: Let your AI change your plan too: move, edit, finish, reopen or delete tasks, or change a single day of a repeating task. You see the old and the new values first, and deleting needs a second confirmation.
 - Added: Choose Add to Plan on a reminder to turn it into tasks.
 - Improved: You can import a course syllabus from Plan too, and you stay there afterwards.
 
@@ -237,6 +238,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 新增：不小心删错了？点提示中的「撤销」即可恢复。单个任务、整个重复任务、某一天、整个课程大纲和「全部清除」都支持，没有网络时也可以。
 - 修复：删除后又重新导入的日历事件，现在会一直保留在日历上。
 - 新增：把想到的事一次说完，用任意一个常用的 AI 变成任务。在「计划」中点「用 AI 添加或修改」，检查列表后才会添加。
+- 新增：也可以让 AI 调整计划：移动、编辑、完成、重新打开或删除任务，或只改重复任务的某一天。保存前会显示新旧内容，删除还需要再次确认。
 - 新增：点提醒上的「添加到计划」，可以把它变成任务。
 - 改进：现在也可以在「计划」中导入课程大纲，完成后会留在「计划」。
 

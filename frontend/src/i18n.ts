@@ -406,7 +406,7 @@ const resources = {
         submitSuccess: "Your question has been saved.",
         submitError: "We couldn't post your question. Your draft is still here.",
         walkthroughs: {
-          "add-with-ai": { title: "Add several tasks with your own AI", text: "What it does:\nTurns something you write or say into tasks, with the help of any AI you already use.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then Anything else.\n2. Say what you want in your own words and choose Next.\n3. Choose Copy, paste the text into your AI, and copy its whole answer.\n4. Come back, choose I have the answer, paste it and choose Check the answer.\n5. Look through the list. Open a line to edit it, and untick what you don't want. Then confirm.\n\nNothing is added before you confirm. To start from a reminder, choose Add to Plan on it." },
+          "add-with-ai": { title: "Add or change several tasks with your own AI", text: "What it does:\nTurns something you write or say into new tasks or changes to your plan, with the help of any AI you already use.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then Anything else.\n2. Say what you want in your own words. To change, finish or delete tasks you already have, tick Let the AI see my open tasks. Then choose Next.\n3. Choose Copy, paste the text into your AI, and copy its whole answer.\n4. Come back, choose I have the answer, paste it and choose Check the answer.\n5. Look through the list. Changes show the old value, then the new one. Untick what you don't want, and open a new or changed task to edit it. Then confirm.\n6. If tasks would be deleted, a second window names them and asks again.\n\nNothing is saved before you confirm. To start from a reminder, choose Add to Plan on it." },
           "quick-capture": { title: "Add a task on Plan", text: "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name." },
           "choose-routines": { title: "Choose which repeating tasks need ticking", text: "What it does:\nLets you choose which tasks need a tick each time.\n\nHow to use:\n1. Open Settings and find Tasks I need to tick.\n2. Choose Review repeating tasks. Leave classes off and switch on things you need to finish, like paying rent.\n3. Choose Confirm." },
           "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there." },
@@ -729,16 +729,24 @@ const resources = {
             answer: "You probably deleted it without a connection. The hour starts when TaskTide receives the deletion, so you never have less than an hour."
           },
           q42: {
-            question: "Can TaskTide or the AI see my tasks when I add with AI?",
-            answer: "TaskTide sends nothing to an AI. You copy the text and paste it yourself. It contains your words, and the titles, dates, repetition and links of your open tasks only if you tick “Let the AI see my open tasks”. Your notes are never in it."
+            question: "Can TaskTide or the AI see my tasks when I add or change with AI?",
+            answer: "TaskTide sends nothing to an AI. You copy the text and paste it yourself. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. Your notes, locations and times are never in it."
           },
           q43: {
             question: "Why can't I tick a line of the AI's answer?",
-            answer: "Something in it doesn't fit, such as a time without a date or a bigger task that isn't being added. The reason is below the line. Open the line and choose Edit to correct it, and it is ticked for you."
+            answer: "Something in it doesn't fit, such as a time without a date, or two changes to the same thing. The reason is below the line. You can open a new or changed task and choose Edit to correct it, and it is ticked for you. When two lines change the same thing, untick the first to use the second."
           },
           q44: {
             question: "Why does it say that the answer doesn't belong to my list?",
-            answer: "The AI answered an older text, or one from another account. You can still add its new tasks. Only links to tasks you already have are left out, because TaskTide can't be sure which ones were meant. Copy the text again to get a fresh answer."
+            answer: "The AI answered an older text, or one from another account. You can still add its new tasks. Changes and links to tasks you already have are left out, because TaskTide can't be sure which ones were meant. Copy the text again to get a fresh answer."
+          },
+          q45: {
+            question: "Can I undo what I confirmed with AI?",
+            answer: "Deleted tasks, yes: choose Undo deleting in the message, or restore them in Settings within 1 hour. Other changes can't be undone together, so check the old and new values before you confirm. You can always change a task again yourself."
+          },
+          q46: {
+            question: "Why does it say that a task has changed since I copied the list?",
+            answer: "You or another device changed the task after you copied the text, so the AI didn't know the newest version. The line is not ticked, and it shows what would change now. Tick it if you still want the change."
           },
           q38: {
             question: "What does “No next step yet” mean?",
@@ -764,10 +772,10 @@ const resources = {
       textChanges: {
         open: "Add or change with AI", syllabus: "Course syllabus", anything: "Anything else",
         title: { write: "Say what you want", prompt: "Copy this to your AI", paste: "Paste the answer", review: "Check the changes" },
-        words: "What do you want to add?",
-        wordsHint: "Write or dictate it in your own words, for example: gym every Monday at 6 pm, and call the bank tomorrow.",
+        words: "What do you want to add or change?",
+        wordsHint: "Write or dictate it in your own words, for example: add gym every Monday at 6 pm and move my bank call to tomorrow.",
         withTasks: "Let the AI see my open tasks",
-        withTasksHint: "It can then link new tasks to them and avoid adding one twice. It sees their titles, days, repetition and links, never your notes.",
+        withTasksHint: "The AI can suggest changes. It sees titles, days, repetition, links and what you finished in the last 7 days. Notes, locations and times stay private.",
         listLoading: "Loading your tasks…",
         listMissing: "Your tasks couldn't be loaded completely, so the AI can't see them now.",
         privacy: "TaskTide sends nothing. The text goes to the AI you paste it into.",
@@ -779,35 +787,53 @@ const resources = {
         error: {
           notJson: "TaskTide can't read this answer. Copy the whole answer, or ask the AI to send only the JSON again.",
           cutOff: "This answer was cut off. Ask the AI for a shorter one, or for fewer tasks at a time.",
-          empty: "This answer contains no tasks.",
+          empty: "This answer contains no changes.",
           tooLong: "This answer is too long. Ask the AI for fewer tasks at a time.",
           ownPrompt: "This is the text for the AI, not its answer. Paste it into your AI first, then copy what it answers.",
           tooMany: "This answer has more than {{count}} changes. Ask the AI for fewer at a time.",
         },
-        otherList: "This answer doesn't belong to the list you copied last. New tasks can still be added, but not linked to your existing ones.",
+        noList: "The AI couldn't see your tasks. Only new tasks can be added.",
+        change: "Change {{count}}", delete: "Delete {{count}}", changes: "Changes ({{count}})", deletions: "Delete ({{count}})",
+        action: { edit: "Change", editDay: "Only {{day}}", skipDay: "Skip {{day}}", finish: "Finish", reopen: "Open again", delete: "Delete" },
+        series: "Repeating task", none: "none", yes: "yes", no: "no", append: "Add to note: {{text}}",
+        difference: "{{field}}: {{before}} → {{after}}", stale: "This task has changed since you copied the list.",
+        apply_one: "Apply {{count}} change", apply_other: "Apply {{count}} changes",
+        askDelete_one: "Delete this task?", askDelete_other: "Delete these {{count}} tasks?",
+        restore: "You can restore them for 1 hour.", also_one: "The other change is applied too.", also_other: "The other {{count}} changes are applied too.",
+        deleteApply: "Delete and apply", undoDelete: "Undo deleting",
+        savedAdd: "Added {{count}}", savedChange: "Changed {{count}}", savedDelete: "Deleted {{count}}",
+        otherList: "This answer doesn't belong to the list you copied last. Only new tasks can be added. Changes and links to existing tasks are left out.",
         add_one: "Add {{count}}", add_other: "Add {{count}}", nothing: "Nothing is ticked.",
+        lostDays_one: "Changes and ticks on 1 single day are lost.", lostDays_other: "Changes and ticks on {{count}} single days are lost.",
         attention: "Please check ({{count}})", ready: "New tasks ({{count}})", showAll: "Show all {{count}}",
         untitled: "No title", include: "Add {{title}}", duplicate: "You may already have this task.",
         until: "until {{date}}", priority: "Priority {{value}}", notTicked: "Only shown, not ticked off",
         listChanged: "Your tasks have changed in the meantime. Please check the list again.",
-        accountChanged: "The account changed, so nothing was added.",
+        accountChanged: "The account changed, so nothing was saved.",
         saveFailed: "The tasks couldn't be saved. The browser's storage may be full. Please try again.",
         confirm_one: "Add {{count}} task", confirm_other: "Add {{count}} tasks",
         added_one: "Added {{count}} task.", added_other: "Added {{count}} tasks.",
         addToPlan: "Add to Plan",
         syllabusUnavailable: "The syllabus import couldn't be opened. Check your connection and try again.",
         field: {
-          title: "Title", date: "Date", endDate: "End date", startTime: "Start time", endTime: "End time", location: "Location", note: "Note",
+          time: "Time", mapProvider: "Map Provider", title: "Title", date: "Date", endDate: "End date", startTime: "Start time", endTime: "End time", location: "Location", note: "Note",
           priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section",
           interval: "Repeat every", weekdays: "Weekdays", monthDays: "Days of the month", until: "Repeat until",
         },
         problem: {
+          gone: "This task is gone.", notLoaded: "This task isn't loaded right now.", unknownTask: "This task isn't on the copied list.",
+          badSet: "List the fields to change in set.", unchanged: "This makes no change.", invalidDay: "Choose a day this task takes place on. Only repeating tasks can have a day changed or skipped.",
+          noCheckbox: "This task has no checkbox.", finished: "This task is already finished.", open: "This task isn't finished.",
+          finishedCheckbox: "Open this task again before changing its checkbox.",
+          expiredEvent: "TaskTide removes events 30 days after their last day, so this one would disappear.",
+          finishedRepeat: "Open this task again before making it repeat.", endSeries: "Include a date when you stop a task repeating.",
+          deleting: "Untick the deletion to use this change.", conflict: "This conflicts with an earlier change. Untick that change first.",
           title: "The title is missing.", beginDate: "The date is missing or not valid.", endDate: "The end date is missing or not valid.",
           time: "A time is not valid.", timeWithoutDay: "A time needs a date.", until: "The repetition needs an end date that is not before its start.",
           value: "{{field}} can't be \"{{value}}\".", tooLong: "{{field}} is too long.", unknownField: "TaskTide doesn't know \"{{value}}\".",
           unknownAction: "TaskTide can't do this: {{value}}", needsDay: "{{field}} needs a date.",
           notWithRepeat: "A repeating task can't have this: {{field}}.", sectionWithDay: "A task with a date or deadline can't also have a section.",
-          parentMissing: "The bigger task can't be found.", parentOtherList: "Its bigger task comes from another list. Choose it again.",
+          parentNotLoaded: "The bigger task isn't loaded right now.", parentMissing: "The bigger task can't be found.", parentOtherList: "Its bigger task comes from another list. Choose it again.",
           parentNotIncluded: "Its bigger task \"{{value}}\" isn't being added.", parentCannot: "\"{{value}}\" can't take steps. Choose an open item from On the Horizon or Long-Term Direction.",
           circle: "These tasks support each other.",
         },
@@ -1465,7 +1491,7 @@ const resources = {
         submitSuccess: "你的问题已保存。",
         submitError: "问题发布失败，草稿会保留在输入框中。",
         walkthroughs: {
-          "add-with-ai": { title: "用自己的 AI 一次添加多个任务", text: "功能说明：\n借助任意一个你在用的 AI，把写下或说出的想法变成任务。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选「其他内容」。\n2. 用自己的话写下想法，点「下一步」。\n3. 点「复制」，把文字粘贴给你的 AI，再复制它的完整回答。\n4. 回到这里，点「我有回答了」，粘贴后点「检查回答」。\n5. 检查列表。点开某一行可以编辑，不需要的可以取消勾选，最后确认。\n\n确认之前不会添加任何任务。想从提醒开始，可以点提醒上的「添加到计划」。" },
+          "add-with-ai": { title: "用自己的 AI 一次添加或修改多个任务", text: "功能说明：\n借助任意一个你在用的 AI，把写下或说出的想法变成新任务，或用来调整计划。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选「其他内容」。\n2. 用自己的话写下想法。如果要修改、完成或删除已有的任务，请勾选「让 AI 看到我未完成的任务」，再点「下一步」。\n3. 点「复制」，把文字粘贴给你的 AI，再复制它的完整回答。\n4. 回到这里，点「我有回答了」，粘贴后点「检查回答」。\n5. 检查列表。修改会先显示旧内容，再显示新内容。不需要的可以取消勾选，点开新任务或有修改的任务可以编辑，最后确认。\n6. 如果会删除任务，第二个窗口会列出它们并再次询问。\n\n确认之前不会保存任何内容。想从提醒开始，可以点提醒上的「添加到计划」。" },
           "quick-capture": { title: "在计划中添加任务", text: "功能说明：\n几秒钟就能记下一项任务。\n\n使用方法：\n1. 打开「计划」。\n2. 需要日期时，先选「今天」「明天」「下周」或「选择日期」。\n3. 在顶部的输入框输入任务，按回车或点「添加」。\n4. 想直接加到某个部分，请用该部分名称旁的 +。" },
           "choose-routines": { title: "选择哪些重复任务需要勾选", text: "功能说明：\n选择每次做完后需要勾选的任务。\n\n使用方法：\n1. 打开「设置」，找到「需要勾选的任务」。\n2. 点「查看重复任务」。上课可以保持关闭，交房租等必须完成的事请打开开关。\n3. 点「确认」。" },
           "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。" },
@@ -1788,16 +1814,24 @@ const resources = {
             answer: "您可能是在没有网络时删除的。TaskTide 收到删除操作后才开始计时，所以您至少有一小时可以恢复。"
           },
           q42: {
-            question: "用 AI 添加任务时，TaskTide 或 AI 能看到我的任务吗？",
-            answer: "TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成任务的标题、日期、重复方式和所属的大任务。备注始终不会包含在内。"
+            question: "用 AI 添加或修改任务时，TaskTide 或 AI 能看到我的任务吗？",
+            answer: "TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成的任务和最近 7 天完成的任务，内容是标题、日期、重复方式和所属的大任务。备注、地点和具体时间始终不会包含在内。"
           },
           q43: {
             question: "为什么 AI 回答中的某一行不能勾选？",
-            answer: "这一行有内容不合适，例如有时间却没有日期，或所属的大任务没有被添加。原因写在这一行下面。点开它，选择「编辑」并改正，之后会自动勾选。"
+            answer: "这一行有内容不合适，例如有时间却没有日期，或两行修改了同一项内容。原因写在这一行下面。如果是新任务或有修改的任务，可以点开它，选择「编辑」并改正，之后会自动勾选。如果两行修改了同一项内容，取消勾选第一行后，就能使用第二行。"
           },
           q44: {
             question: "为什么提示回答与我的任务列表不符？",
-            answer: "AI 回答的是较早复制的文字，或来自另一个账号的文字。其中的新任务仍可添加，但不会关联到已有的任务，因为 TaskTide 无法确定指的是哪一个。重新复制文字，就能得到新的回答。"
+            answer: "AI 回答的是较早复制的文字，或来自另一个账号的文字。其中的新任务仍可添加，但不会修改或关联已有的任务，因为 TaskTide 无法确定指的是哪一个。重新复制文字，就能得到新的回答。"
+          },
+          q45: {
+            question: "用 AI 确认的更改可以撤销吗？",
+            answer: "删除的任务可以：在提示中点「撤销删除」，或在 1 小时内到「设置」中恢复。其他更改不能一起撤销，所以确认前请先看清新旧内容。之后你也可以自己再修改任务。"
+          },
+          q46: {
+            question: "为什么提示我复制列表后任务有了变化？",
+            answer: "你复制文字后，任务在这里或其他设备上被改过，AI 不知道最新的内容。这一行默认不勾选，并显示现在会改动什么。如果仍然需要这项更改，可以勾选它。"
           },
           q38: {
             question: "「还没有下一步」是什么意思？",
@@ -1823,10 +1857,10 @@ const resources = {
       textChanges: {
         open: "用 AI 添加或修改", syllabus: "课程大纲", anything: "其他内容",
         title: { write: "说出你的想法", prompt: "复制给你的 AI", paste: "粘贴回答", review: "检查更改" },
-        words: "你想添加什么？",
-        wordsHint: "用自己的话写或说出来，例如：每周一晚上 6 点健身，明天给银行打电话。",
+        words: "你想添加或修改什么？",
+        wordsHint: "用自己的话写或说出来，例如：添加每周一晚上 6 点健身，把给银行打电话改到明天。",
         withTasks: "让 AI 看到我未完成的任务",
-        withTasksHint: "这样 AI 可以把新任务关联到它们，也能避免重复添加。它会看到标题、日期、重复方式和所属的大任务，但看不到备注。",
+        withTasksHint: "AI 可以建议修改任务。它会看到标题、日期、重复方式、关联和最近 7 天完成的任务，但看不到备注、地点或具体时间。",
         listLoading: "正在加载任务…",
         listMissing: "任务没有完整加载，AI 暂时看不到它们。",
         privacy: "TaskTide 不会发送任何内容。文字只会交给你粘贴到的那个 AI。",
@@ -1838,35 +1872,52 @@ const resources = {
         error: {
           notJson: "TaskTide 无法读取这个回答。请复制完整的回答，或让 AI 只重新发送 JSON。",
           cutOff: "这个回答不完整。请让 AI 回答得短一些，或一次少写几个任务。",
-          empty: "这个回答中没有任务。",
+          empty: "这个回答中没有更改。",
           tooLong: "这个回答太长。请让 AI 一次少写几个任务。",
           ownPrompt: "这是给 AI 的文字，不是它的回答。请先粘贴给 AI，再复制它的回答。",
           tooMany: "这个回答超过 {{count}} 项更改。请让 AI 一次少写一些。",
         },
-        otherList: "这个回答与你最近复制的任务列表不符。仍可添加新任务，但不能关联到已有的任务。",
+        noList: "AI 看不到你的任务，只能添加新任务。",
+        change: "修改 {{count}} 项", delete: "删除 {{count}} 项", changes: "修改（{{count}}）", deletions: "删除（{{count}}）",
+        action: { edit: "修改", editDay: "仅限{{day}}", skipDay: "跳过{{day}}", finish: "完成", reopen: "重新打开", delete: "删除" },
+        series: "重复任务", none: "无", yes: "是", no: "否", append: "追加备注：{{text}}",
+        difference: "{{field}}：{{before}} → {{after}}", stale: "你复制列表后，这个任务有了变化。",
+        apply: "应用 {{count}} 项更改", askDelete: "删除这 {{count}} 个任务吗？",
+        restore: "1 小时内可以恢复。", also: "另外 {{count}} 项更改也会一起应用。",
+        deleteApply: "删除并应用", undoDelete: "撤销删除",
+        savedAdd: "已添加 {{count}} 项", savedChange: "已修改 {{count}} 项", savedDelete: "已删除 {{count}} 项",
+        otherList: "这个回答与你最近复制的任务列表不符。只能添加新任务，已忽略对已有任务的修改和关联。",
         add: "添加 {{count}} 项", nothing: "没有勾选任何内容。",
         attention: "请检查（{{count}}）", ready: "新任务（{{count}}）", showAll: "显示全部 {{count}} 项",
         untitled: "没有标题", include: "添加「{{title}}」", duplicate: "你可能已经有这个任务了。",
         until: "到 {{date}} 为止", priority: "优先级 {{value}}", notTicked: "仅显示，不用勾选",
         listChanged: "任务在此期间有变化，请重新检查列表。",
-        accountChanged: "账号已切换，没有添加任何任务。",
+        accountChanged: "账号已切换，没有保存任何更改。",
         saveFailed: "任务没有保存，浏览器的存储空间可能已满。请重试。",
         confirm: "添加 {{count}} 个任务",
         added: "已添加 {{count}} 个任务。",
         addToPlan: "添加到计划",
         syllabusUnavailable: "无法打开课程大纲导入。请检查网络后重试。",
+        lostDays: "{{count}} 天的单日修改和勾选记录会丢失。",
         field: {
-          title: "标题", date: "日期", endDate: "结束日期", startTime: "开始时间", endTime: "结束时间", location: "地点", note: "备注",
+          time: "时间", mapProvider: "地图提供商", title: "标题", date: "日期", endDate: "结束日期", startTime: "开始时间", endTime: "结束时间", location: "地点", note: "备注",
           priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置",
           interval: "重复间隔", weekdays: "星期", monthDays: "每月日期", until: "重复截止日期",
         },
         problem: {
+          gone: "这个任务已不存在。", notLoaded: "这个任务目前还没加载。", unknownTask: "复制的列表里没有这个任务。",
+          badSet: "请在 set 中列出要修改的内容。", unchanged: "这项操作没有改变任何内容。", invalidDay: "请选择任务实际安排的日期。只有重复任务才能单独修改或跳过一天。",
+          noCheckbox: "这个任务没有复选框。", finished: "这个任务已经完成。", open: "这个任务还没完成。",
+          finishedCheckbox: "请先重新打开这个任务，再修改复选框。",
+          expiredEvent: "TaskTide 会在活动结束 30 天后移除活动，因此这个活动会消失。",
+          finishedRepeat: "请先重新打开这个任务，再设置重复。", endSeries: "停止重复时请同时指定日期。",
+          deleting: "请先取消勾选删除操作。", conflict: "与前一项更改冲突。请先取消勾选前一项。",
           title: "缺少标题。", beginDate: "日期缺失或无效。", endDate: "结束日期缺失或无效。",
           time: "时间无效。", timeWithoutDay: "设置时间前需要有日期。", until: "重复需要有结束日期，而且不能早于开始日期。",
           value: "「{{field}}」不能是“{{value}}”。", tooLong: "「{{field}}」太长。", unknownField: "TaskTide 不认识“{{value}}”。",
           unknownAction: "TaskTide 不能执行此操作：{{value}}", needsDay: "「{{field}}」需要有日期。",
           notWithRepeat: "重复任务不能设置「{{field}}」。", sectionWithDay: "有日期或截止日期的任务不能再指定位置。",
-          parentMissing: "找不到所属的大任务。", parentOtherList: "所属的大任务来自另一个列表，请重新选择。",
+          parentNotLoaded: "所属的大任务目前还没加载。", parentMissing: "找不到所属的大任务。", parentOtherList: "所属的大任务来自另一个列表，请重新选择。",
           parentNotIncluded: "所属的大任务「{{value}}」没有被添加。", parentCannot: "「{{value}}」不能添加步骤。请从「近期计划」或「长期方向」中选择未完成的任务。",
           circle: "这些任务互相从属。",
         },
