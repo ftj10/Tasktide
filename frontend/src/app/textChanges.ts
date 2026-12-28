@@ -1,3 +1,4 @@
+import { NO_NOTIFICATION } from "./startNotices";
 import { hasTime, nextRepeatStart, shownTask, storedTask, timeHere } from "./timeZones";
 import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskHorizon } from "../types";
@@ -27,7 +28,7 @@ type Fields = Record<string, unknown>;
 const FREQUENCIES: Record<string, RepeatFrequency> = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" };
 const SECTIONS: Record<string, TaskHorizon> = { next: "NEXT", horizon: "HORIZON", direction: "DIRECTION" };
 const ADD_FIELDS = ["action", "ref", "title", "date", "endDate", "startTime", "endTime", "location", "note", "priority",
-  "deadline", "needsTicking", "repeat", "parent", "section", "travel"];
+  "deadline", "needsTicking", "repeat", "parent", "section", "travel", "notify"];
 const REPEAT_FIELDS = ["every", "interval", "weekdays", "monthDays", "until"];
 
 function isObject(value: unknown): value is Fields {
@@ -138,6 +139,8 @@ function readFields(change: Fields, problems: Problem[]) {
   const startTime = read("startTime", isTime);
   const endTime = read("endTime", isTime);
   const section = read("section", value => Object.hasOwn(SECTIONS, value));
+  const notify = change.notify === "none" ? NO_NOTIFICATION : isWhole(change.notify, 0, 1440) ? change.notify : null;
+  if (change.notify != null && notify === null) problems.push(problem("value", "notify", change.notify));
   const travel = read("travel", value => value === "follow" || value === "keep") as "" | "follow" | "keep";
   const location = read("location");
   const description = read("note");
@@ -145,16 +148,18 @@ function readFields(change: Fields, problems: Problem[]) {
   if (given("needsTicking") && typeof change.needsTicking !== "boolean") problems.push(problem("value", "needsTicking", change.needsTicking));
   const beforeRepeat = problems.length;
   const recurrence = given("repeat") ? readRepeat(change.repeat, problems) : undefined;
-  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, travel, location, description, recurrence };
+  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, travel, notify, location, description, recurrence };
 }
 
 function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const problems = listUnknown(change, ADD_FIELDS);
-  const { given, title, date, endDate, deadline, startTime, endTime, section, travel, location, description, recurrence } = readFields(change, problems);
+  const { given, title, date, endDate, deadline, startTime, endTime, section, travel, notify, location, description, recurrence } = readFields(change, problems);
   if (!given("date")) {
     for (const name of ["startTime", "endTime", "endDate", "repeat"]) if (given(name)) problems.push(problem("needsDay", name));
     if (change.needsTicking === false && !given("repeat")) problems.push(problem("needsDay", "needsTicking"));
   }
+  if (change.notify === null) problems.push(problem("value", "notify", null));
+  if (notify != null && !startTime) problems.push(problem("needsTime", "notify"));
   if (travel && !startTime) problems.push(problem("needsTime", "travel"));
   if (given("repeat")) {
     if (endDate && endDate !== date) problems.push(problem("notWithRepeat", "endDate"));
@@ -164,6 +169,7 @@ function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const task: Task = {
     ...newOneTimeTask(date || null, title), location, description, startTime, endTime,
     emergency: isWhole(change.priority, 1, 5) ? change.priority : 5,
+    notifyBefore: notify,
     timeMode: recurrence || travel === "keep" ? travel || null : null,
   };
   const needsTicking = typeof change.needsTicking === "boolean" ? change.needsTicking : !recurrence;
@@ -209,7 +215,7 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
   problems.push(...listUnknown(raw, action === "editDay" ? Object.keys(dayFields) : ADD_FIELDS.slice(2)));
   const fields = readFields(raw, problems);
   if ("needsTicking" in raw && !fields.given("needsTicking")) problems.push(problem("value", "needsTicking", raw.needsTicking));
-  const parsed = { title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
+  const parsed = { notify: fields.notify, title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
     date: fields.date || null, deadline: fields.deadline || null, endDate: fields.endDate || null,
     section: SECTIONS[fields.section] ?? null, note: fields.description, priority: isWhole(raw.priority, 1, 5) ? raw.priority : 5,
     parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true, travel: fields.travel || null };
@@ -287,6 +293,7 @@ function looksSame(old: Task, added: Task) {
 // OUTPUT: for each row the reasons why it cannot be used, whether the task may already exist, and whether Confirm adds it
 // EFFECT: none; a step only counts while its bigger task exists or is added too
 export function checkRows(rows: ChangeRow[], tasks: Task[], today: string, complete = true, now = Date.now()): Map<string, RowCheck> {
+  rows = startsFirst(rows);
   const live = new Map(tasks.map(task => [task.id, task]));
   const cutoff = dayjs(today).subtract(30, "day").format("YYYY-MM-DD");
   const expires = (task: Task) => task.type === "ONCE" && task.trackCompletion === false && !task.completedAt
@@ -447,9 +454,15 @@ export function checkRows(rows: ChangeRow[], tasks: Task[], today: string, compl
   return checks;
 }
 
+function startsFirst(rows: ChangeRow[]) {
+  const starts = new Set(rows.flatMap(({ change }) => change && "startTime" in change.set ? [change.id] : []));
+  const later = ({ change }: ChangeRow) => Number(!!change && starts.has(change.id) && "notify" in change.set && !("startTime" in change.set));
+  return starts.size ? [...rows].sort((a, b) => later(a) - later(b)) : rows;
+}
+
 export function reviewedTasks(tasks: Task[], rows: ChangeRow[], checks: Map<string, RowCheck>) {
   const result = new Map(tasks.map(task => [task.id, task]));
-  for (const row of rows) {
+  for (const row of startsFirst(rows)) {
     const check = checks.get(row.key)!;
     if (!check.included) continue;
     const task = row.task ?? check.result;

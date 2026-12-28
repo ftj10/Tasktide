@@ -16,7 +16,7 @@ const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
 const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
-const { startNotificationScheduler } = require('./notificationScheduler');
+const { validNotifyBefore, startNotificationScheduler } = require('./notificationScheduler');
 const syllabusAnalysis = require('./syllabusAnalysis');
 const emailService = require('./emailService');
 
@@ -404,6 +404,7 @@ function findTaskError(tasks, { partial = false, id, isStored = () => false } = 
     if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
     if (!partial && !hasText(task.id)) return 'Invalid id';
     if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
+    if (task.notifyBefore != null && !validNotifyBefore(task.notifyBefore)) return 'Invalid notifyBefore';
     if (task.timeZone != null && (typeof task.timeZone !== 'string' || task.timeZone.length > 64)) return 'Invalid time zone';
     if (task.timeMode != null && !['follow', 'keep'].includes(task.timeMode)) return 'Invalid timeMode';
     if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
@@ -422,6 +423,7 @@ function findTaskError(tasks, { partial = false, id, isStored = () => false } = 
     if (overrides.length > 1000) return 'Too many changed days';
     for (const override of overrides) {
       if (!override || typeof override !== 'object' || Array.isArray(override)) return 'Invalid task';
+      if (override.notifyBefore != null && !validNotifyBefore(override.notifyBefore)) return 'Invalid notifyBefore';
       if (override.title != null && typeof override.title !== 'string') return 'Invalid title';
     }
   }
@@ -444,12 +446,17 @@ async function findTaskWriteError(tasks, userId, options = {}) {
   return findTaskError(tasks, { ...options, isStored: task => known.get(options.id ?? task.id) === days(task) });
 }
 
-function buildTaskUpdate(taskPayload, userId) {
+function buildTaskUpdate(taskPayload, userId, previous) {
   const { done, deletedAt, deletionId, restoredAt, restoredBy, ...nextTaskPayload } = taskPayload ?? {};
   for (const field of TASK_DATE_FIELDS) {
     if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
   }
   if (Object.hasOwn(nextTaskPayload, 'timeZone')) nextTaskPayload.timeZone = canonicalTimeZone(nextTaskPayload.timeZone);
+  const startTime = 'startTime' in nextTaskPayload ? nextTaskPayload.startTime : previous?.startTime;
+  if (!startTime && ('startTime' in nextTaskPayload || 'notifyBefore' in nextTaskPayload)) nextTaskPayload.notifyBefore = null;
+  for (const override of Object.values(nextTaskPayload.occurrenceOverrides ?? {})) {
+    if (!(override.startTime ?? startTime)) delete override.notifyBefore;
+  }
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
     taskType === 'RECURRING' || taskType === 'PERMANENT'
@@ -845,6 +852,28 @@ app.put('/user/time-zone', authenticateToken, async (req, res) => {
   }
 });
 
+app.get('/user/notifications', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findOne({ _id: req.user.userId }, 'notifyBefore');
+    if (!user) return res.sendStatus(404);
+    res.json({ notifyBefore: validNotifyBefore(user.notifyBefore) ? user.notifyBefore : 15 });
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.put('/user/notifications', authenticateToken, async (req, res) => {
+  const notifyBefore = req.body?.notifyBefore;
+  if (!validNotifyBefore(notifyBefore)) return res.sendStatus(400);
+  try {
+    const result = await User.updateOne({ _id: req.user.userId }, { $set: { notifyBefore } });
+    if (!result.matchedCount) return res.sendStatus(404);
+    res.json({ notifyBefore });
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
 app.put('/user/training', authenticateToken, async (req, res) => {
   const shareTraining = req.body?.shareTraining;
   if (typeof shareTraining !== 'boolean') return res.sendStatus(400);
@@ -1225,7 +1254,18 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
     const error = await findTaskWriteError([req.body], req.user.userId, { partial: true, id: req.params.id });
     if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    const update = buildTaskUpdate(req.body, req.user.userId);
+    const body = req.body;
+    const needsTime = !('startTime' in body) && (body.notifyBefore != null ||
+      Object.values(body.occurrenceOverrides ?? {}).some(day => day.notifyBefore != null && day.startTime == null));
+    const clearsTime = 'startTime' in body && !body.startTime && body.type !== 'ONCE' && !('occurrenceOverrides' in body);
+    const previous = needsTime || clearsTime ? await Task.findOne(
+      { id: req.params.id, userId: req.user.userId, deletedAt: null }, 'startTime occurrenceOverrides') : null;
+    const update = buildTaskUpdate(body, req.user.userId, previous);
+    if (clearsTime) {
+      for (const [day, override] of previous?.occurrenceOverrides ?? []) {
+        if (override.notifyBefore != null && !override.startTime) update.$unset[`occurrenceOverrides.${day}.notifyBefore`] = 1;
+      }
+    }
     const updatedTask = await Task.findOneAndUpdate(
       { id: req.params.id, userId: req.user.userId, deletedAt: null },
       update,

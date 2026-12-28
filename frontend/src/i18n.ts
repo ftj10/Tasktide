@@ -288,6 +288,13 @@ const resources = {
         zoneFailed: "Couldn’t save. Your previous choice is still in use.",
         zoneChanged: "You are in another time zone now: {{zone}}. Tasks that follow you show the time here.",
         taskStartingSoonTitle: "Task Starting Soon: {{title}}",
+        notify: "Notify me", settings: "As in Settings ({{value}})", series: "Same as the other days ({{value}})",
+        defaultLead: "Before a start, for tasks without their own choice",
+        none: "Don't notify me", atStart: "At the start", other: "Other", before: "Minutes before",
+        minutes_one: "{{count}} minute before", minutes_other: "{{count}} minutes before",
+        hours_one: "{{count}} hour before", hours_other: "{{count}} hours before", day: "1 day before",
+        invalid: "Enter a whole number from 0 to 1440.",
+        taskTomorrow: "Starts tomorrow at {{time}}",
         taskStartingSoonBody: "Starts at {{time}}"
       },
       today: {
@@ -440,6 +447,10 @@ const resources = {
           "travel-time": {
             title: "Choose what your tasks do when you travel",
             text: "What it does:\nA one-time task with a start time follows you. A 2 PM call planned in Vancouver shows 5 PM in Toronto in summer, because it is the same moment. A repeating task keeps its clock time, so medicine at 8 AM stays at 8 AM.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under When I travel, choose Follow my time zone or Keep the same clock time.\n3. Click Save.\n\nFor all repeating tasks:\n1. Open Settings and find Time zone.\n2. Choose Follow my time zone. You can change it back at any time."
+          },
+          "notify-me": {
+            title: "Choose when a task notifies you",
+            text: "What it does:\nTells you before a task starts, as early as you want. The usual time is 15 minutes before.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under Notify me, choose a time or Don't notify me. Choose Other to type the minutes yourself. You only see Notify me if the task has a start time.\n3. Click Save.\n\nFor all tasks without their own choice:\n1. Open Settings and find Notifications.\n2. Change the time under Before a start.\n\nNotifications must be on for each device where you want them."
           },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction. If the task has a deadline, pick No planned day instead.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
@@ -623,6 +634,10 @@ const resources = {
           timeZone: {
             question: "Which times change when I travel?",
             answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. Repeating tasks do this only if you choose Follow my time zone, in the task or for all of them in Settings. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- All other repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time. Exams and other one-time events from a syllabus start with this choice.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nIf a repeating task moves past midnight, it appears on the day it has where you are. When you edit it, you see the time in its own time zone, with the time here below.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
+          },
+          noNotice: {
+            question: "Why did I get no notification before a task?",
+            answer: "Check these points:\n- The task needs a start time.\n- Under Notify me in the task, Don't notify me must not be chosen. If it says As in Settings, look under Notifications in Settings.\n- A finished task sends nothing. A repeating task that needs no ticking does notify you.\n- If you add a task later than its notification would have come, there is none. For example, a task at 2:00 PM with 15 minutes before, added at 1:50 PM.\n- Notifications must be on for this device."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -864,7 +879,7 @@ const resources = {
         syllabusUnavailable: "The syllabus import couldn't be opened. Check your connection and try again.",
         field: {
           time: "Time", mapProvider: "Map Provider", title: "Title", date: "Date", endDate: "End date", startTime: "Start time", endTime: "End time", location: "Location", note: "Note",
-          priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section", travel: "When I travel",
+          priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section", notify: "Notify me", travel: "When I travel",
           interval: "Repeat every", weekdays: "Weekdays", monthDays: "Days of the month", until: "Repeat until",
         },
         problem: {
@@ -1432,6 +1447,12 @@ const resources = {
         zoneFailed: "保存失败，仍使用之前的选择。",
         zoneChanged: "你现在在另一个时区:{{zone}}。跟随你的任务会显示这里的时间。",
         taskStartingSoonTitle: "任务即将开始：{{title}}",
+        notify: "通知我", settings: "按设置（{{value}}）", series: "与其他日子相同（{{value}}）",
+        defaultLead: "任务开始前（适用于没有单独设置的任务）",
+        none: "不通知", atStart: "开始时", other: "其他", before: "提前几分钟",
+        minutes: "提前 {{count}} 分钟", hours: "提前 {{count}} 小时", day: "提前 1 天",
+        invalid: "请输入 0 到 1440 之间的整数。",
+        taskTomorrow: "明天 {{time}} 开始",
         taskStartingSoonBody: "开始时间：{{time}}"
       },
       today: {
@@ -1584,6 +1605,10 @@ const resources = {
           "travel-time": {
             title: "选择旅行时任务的时间怎么变",
             text: "作用：\n有开始时间的一次性任务会跟随你。在温哥华安排的下午 2 点通话，夏天在多伦多会显示为下午 5 点，因为是同一时刻。重复任务会保持原来的钟点，所以早上 8 点吃药还是早上 8 点。\n\n只改一个任务：\n1. 打开任务，选择「编辑」。\n2. 在「旅行时」中选择「跟随我的时区」或「保持原来的钟点」。\n3. 点击「保存」。\n\n改所有重复任务：\n1. 打开「设置」，找到「时区」。\n2. 选择「跟随我的时区」。你随时可以改回来。"
+          },
+          "notify-me": {
+            title: "选择任务何时通知你",
+            text: "作用：\n在任务开始前通知你，提前多久由你决定。默认提前 15 分钟。\n\n只改一个任务：\n1. 打开任务，选择「编辑」。\n2. 在「通知我」中选择时间，或选择「不通知」。想自己输入分钟数，请选「其他」。任务有开始时间才会显示「通知我」。\n3. 点击「保存」。\n\n改所有没有单独设置的任务：\n1. 打开「设置」，找到「通知」。\n2. 在「任务开始前」中修改时间。\n\n想在哪些设备上收到通知，就要在哪些设备上开启。"
           },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。有截止日期的任务请选「不安排日期」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
@@ -1767,6 +1792,10 @@ const resources = {
           timeZone: {
             question: "旅行时哪些任务的时间会变？",
             answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。重复任务只有在选择「跟随我的时区」后才会这样，可以在任务中选，也可以在「设置」中为所有重复任务选。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 其他重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。从课程大纲导入的考试等一次性事件默认使用这个选项。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n如果重复任务因此跨过午夜，它会显示在你所在地的那一天。编辑时显示的是任务自己时区的时间，下面会写出这里的时间。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
+          },
+          noNotice: {
+            question: "为什么任务开始前没有收到通知？",
+            answer: "请检查以下几点：\n- 任务要有开始时间。\n- 任务的「通知我」不能是「不通知」。如果显示「按设置」，请查看「设置」中的「通知」。\n- 已完成的任务不会发通知。不需要勾选的重复任务会通知你。\n- 添加任务时，如果通知时间已经过了，就不会再发。例如下午 1:50 才添加一个 2:00 开始、提前 15 分钟通知的任务。\n- 这台设备要开启通知。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2007,7 +2036,7 @@ const resources = {
         lostDays: "{{count}} 天的单日修改和勾选记录会丢失。",
         field: {
           time: "时间", mapProvider: "地图提供商", title: "标题", date: "日期", endDate: "结束日期", startTime: "开始时间", endTime: "结束时间", location: "地点", note: "备注",
-          priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置", travel: "旅行时",
+          priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置", notify: "通知我", travel: "旅行时",
           interval: "重复间隔", weekdays: "星期", monthDays: "每月日期", until: "重复截止日期",
         },
         problem: {

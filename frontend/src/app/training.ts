@@ -1,3 +1,4 @@
+import { NO_NOTIFICATION } from "./startNotices";
 import { EVERY, type TextDraft } from "./changePrompt";
 import { values, type Patch } from "./taskEdits";
 import { normalizeTask, shownRepetition } from "./tasks";
@@ -59,7 +60,7 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
   function fields({ section, parent, repeat, ...rest }: Patch) {
     delete rest.mapProvider;
     return {
-      ...rest, section: section ? section.toLowerCase() : section,
+      ...rest, notify: rest.notify === NO_NOTIFICATION ? "none" : rest.notify, section: section ? section.toLowerCase() : section,
       parent: parent ? names.get(parent) : parent,
       repeat: repeat ? { every: EVERY[repeat.frequency], interval: repeat.interval, weekdays: repeat.weekdays,
         monthDays: repeat.monthDays, until: repeat.until ?? undefined } : repeat,

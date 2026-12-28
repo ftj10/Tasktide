@@ -8,7 +8,7 @@ import { completeTaskInCollection, getTaskOccurrenceSnapshotFromNormalizedTask, 
 export function values(task: Task) {
   return {
     title: task.title, date: task.beginDate || null, endDate: task.endDate || null,
-    startTime: task.startTime || "", endTime: task.endTime || "", location: task.location || "",
+    notify: task.notifyBefore ?? null, startTime: task.startTime || "", endTime: task.endTime || "", location: task.location || "",
     mapProvider: task.mapProvider || "google", note: task.description || "", priority: task.emergency ?? 5, deadline: task.deadline || null,
     needsTicking: task.trackCompletion !== false, parent: task.parentId || null,
     section: task.beginDate || task.deadline ? null : task.horizon ?? "NEXT",
@@ -25,7 +25,7 @@ export function travelOf(task: Task): Task["timeMode"] {
   if (!task.startTime) return null;
   return task.timeMode === "keep" || !task.timeZone ? "keep" : "follow";
 }
-export const dayFields = { title: "title", startTime: "startTime", endTime: "endTime", location: "location", note: "description", priority: "emergency" } as const;
+export const dayFields = { notify: "notifyBefore", title: "title", startTime: "startTime", endTime: "endTime", location: "location", note: "description", priority: "emergency" } as const;
 export type Action = "edit" | "editDay" | "skipDay" | "finish" | "reopen" | "delete";
 export type Edit = { action: Action; day?: string; reset?: string[]; id: string; updatedAt: string; set: Patch; addNote?: string; zone?: string | null };
 
@@ -73,10 +73,11 @@ function editTask(task: Task, { set, addNote, zone }: Edit, stamp: string, probl
     }
     if (set.section && (fields.date || fields.deadline)) refuse("sectionWithDay");
   }
+  if (set.notify != null && !fields.startTime) refuse("needsTime", "notify");
   if (set.travel && !fields.startTime) refuse("needsTime", "travel");
   const timeMode = set.travel === undefined ? moved.timeMode : recurring || set.travel === "keep" ? set.travel : null;
   const next: Task = {
-    ...moved, timeMode, title: fields.title, startTime: fields.startTime, endTime: fields.endTime,
+    ...moved, timeMode, notifyBefore: fields.startTime ? fields.notify : null, title: fields.title, startTime: fields.startTime, endTime: fields.endTime,
     type: recurring ? "RECURRING" : "ONCE", weekday: undefined, recurrence: fields.repeat ?? { frequency: "NONE" },
     beginDate: fields.date || undefined, date: recurring ? undefined : fields.date,
     endDate: recurring ? undefined : fields.endDate || fields.date || undefined,
@@ -109,6 +110,10 @@ function editDay(source: Task, before: Task, day: string, change: Edit, stamp: s
   if (change.addNote) {
     patch.description = [patch.description ?? source.description, change.addNote].filter(Boolean).join("\n");
     if (patch.description.length > 10000) problems.push({ key: "textChanges.problem.tooLong", field: "note" });
+  }
+  if (!(patch.startTime ?? source.startTime)) {
+    delete patch.notifyBefore;
+    if (change.set.notify != null) problems.push({ key: "textChanges.problem.needsTime", field: "notify" });
   }
   if (Object.values(patch).some(value => value != null)) overrides[day] = patch;
   else delete overrides[day];

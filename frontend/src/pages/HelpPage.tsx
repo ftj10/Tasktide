@@ -108,6 +108,7 @@ export function HelpPage() {
       { question: t("help.faq.q10.question"), answer: t("help.faq.q10.answer"), audience: "desktop" },
       { question: t("help.faq.q11.question"), answer: t("help.faq.q11.answer"), audience: "all" },
       { question: t("help.faq.q12.question"), answer: t("help.faq.q12.answer"), audience: "all" },
+      { question: t("help.faq.noNotice.question"), answer: t("help.faq.noNotice.answer"), audience: "all" },
       { question: t("help.faq.sharedDevice.question"), answer: t("help.faq.sharedDevice.answer"), audience: "all" },
       { question: t("help.faq.timeZone.question"), answer: t("help.faq.timeZone.answer"), audience: "all" },
       { question: t("help.faq.q13.question"), answer: t("help.faq.q13.answer"), audience: "mobile" },

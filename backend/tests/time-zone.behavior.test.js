@@ -37,3 +37,36 @@ test('private repeat preference remembers the first canonical zone atomically ac
   }
   assert.equal(user.repeatTimeZone, 'America/Toronto');
 });
+
+test('start reminders belong to the signed-in user', async t => {
+  const user = {};
+  const headers = { Authorization: 'Bearer token' };
+  t.mock.method(jwt, 'verify', (_, __, callback) => callback(null, { userId: 'a' }));
+  t.mock.method(User, 'findOne', async () => user);
+  t.mock.method(User, 'updateOne', async (query, { $set }) => {
+    assert.deepEqual(query, { _id: 'a' });
+    Object.assign(user, $set);
+    return { matchedCount: 1 };
+  });
+  const save = (notifyBefore, auth = headers) => invokeApp(app, '/user/notifications', {
+    method: 'PUT', headers: auth, body: { notifyBefore, userId: 'b' },
+  });
+  assert.equal((await save(0, {})).statusCode, 401);
+  assert.equal((await invokeApp(app, '/user/notifications')).statusCode, 401);
+  assert.deepEqual((await invokeApp(app, '/user/notifications', { headers })).json, { notifyBefore: 15 });
+  for (const bad of [undefined, null, '15', false, 0.5, -2, 1441]) assert.equal((await save(bad)).statusCode, 400);
+  for (const notifyBefore of [-1, 0, 17, 1440]) {
+    assert.deepEqual((await save(notifyBefore)).json, { notifyBefore });
+    assert.equal((await invokeApp(app, '/user/notifications', { headers })).json.notifyBefore, notifyBefore);
+  }
+});
+
+test('task and day store zero, and a day losing its time loses its reminder', () => {
+  const Task = require('../models/Task');
+  const { normalizeTaskWritePayload } = require('../server');
+  const task = new Task(normalizeTaskWritePayload({ startTime: '08:00', notifyBefore: 0,
+    occurrenceOverrides: { a: { notifyBefore: 0 }, b: { startTime: '', notifyBefore: 5 } } }));
+  assert.equal(task.notifyBefore, 0);
+  assert.equal(task.occurrenceOverrides.get('a').notifyBefore, 0);
+  assert.equal(task.occurrenceOverrides.get('b').notifyBefore, undefined);
+});

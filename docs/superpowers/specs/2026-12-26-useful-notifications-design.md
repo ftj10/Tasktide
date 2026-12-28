@@ -172,12 +172,12 @@ Every run updates the Help Center in both languages, `README.md`, `DEVLOG.md`, t
 
 ## 13. Done when
 
-- [ ] A routine at 14:00 that needs no ticking sends its message at 13:45, and one with "1 hour before" at 13:00
-- [ ] A task with "Don't notify me" sends nothing before its start
-- [ ] A task moved to a later time after its message gets a new one
-- [ ] A task can go back to "As in Settings", and changing only this choice is saved, also offline and for one day
+- [x] A routine at 14:00 that needs no ticking sends its message at 13:45, and one with "1 hour before" at 13:00
+- [x] A task with "Don't notify me" sends nothing before its start
+- [x] A task moved to a later time after its message gets a new one
+- [x] A task can go back to "As in Settings", and changing only this choice is saved, also offline and for one day
 - [ ] A new user can finish the quick tour
-- [ ] Existing tasks still send their message 15 minutes before
+- [x] Existing tasks still send their message 15 minutes before
 - [ ] A task that is due tomorrow is named this morning, also when it has no planned day
 - [ ] A birthday without a time is named that morning. A routine of every day without a time is not
 - [ ] A deadline with "1 week before" is named 7 days before, the day before and on the last day, and on no other day. One with "Don't remind me" is never pointed out

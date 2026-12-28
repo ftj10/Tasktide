@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Every task chooses its notification
+Update Date: 2026-12-28
+
+- New field `notifyBefore` in a task, in a changed day and in the account: whole minutes from 0 to 1440, or -1 for no message. Missing or null follows the next level: day, series, account, 15. Nothing is migrated. The field exists only with a start time; every way that removes the time removes it, on the server too.
+- `GET` and `PUT /user/notifications` read and save the account's choice. It has its own small request, because the app reads it at the start, on focus and on reconnect, and `/user/me` carries the avatar. `App.tsx` caches it per user in `tasktide_notify:<user>`. A late answer never replaces a newer one, a failed save reads the value again, and an expired login keeps the last one. Until the choice is known, the page holds its messages back and then checks that time again.
+- The scheduler and the page (`startNotices.ts`, without React) work with moments for all tasks and look one day ahead. A start at 00:05 now gets its message at 23:50 the evening before; it had none until now. A start more than two minutes ago is left out, so a computer that wakes up does not announce it.
+- The id for "already sent" and the `tag` of the message contain day, start and lead. A new choice brings a new message, and two tasks with the same title no longer replace each other's. "Starts tomorrow" is used only if the start is exactly one calendar day later where the device is.
+- App and server read the same examples, `backend/tests/fixtures/notify-before.json`.
+- In the editor, a day of a series can follow the series. "As in Settings" for one day of a series that has its own choice stores the number the account has now, because an empty value already means "same as the other days".
+- "Add or change with AI" has the field `notify` for new tasks, edits and single days. Importing a calendar again keeps the choice of a saved task.
+- Built by Codex. The first build also let users edit single-day changes in the AI review. Nobody had asked for it and all five findings of one review were in it, so it was removed.
+- Known limit: the ids of messages are new, so a message that is due in the minute of the deployment can come twice.
+
 ## Unreleased (planned for 2.16.0): Calendar files and AI changes know time zones
 Update Date: 2026-12-27
 
