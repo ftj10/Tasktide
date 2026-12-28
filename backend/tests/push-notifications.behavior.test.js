@@ -231,8 +231,8 @@ test('behavior: HTTPS delivery closes each connection after status or deadline',
       const result = await dispatchDueNotifications({
         now: new Date('2026-04-28T10:00:20Z'),
         pushTimeoutMs: 800,
-        userModel: { find: async () => [{ pushSubscriptions: [{ endpoint: 'https://localhost/push' }] }], updateOne: async () => {} },
-        taskModel: { find: async () => [] },
+        userModel: { find: async () => [{ morningTime: '10:00', pushSubscriptions: [{ endpoint: 'https://localhost/push' }] }], updateOne: async () => {} },
+        taskModel: { find: async () => [{ id: 'milk', title: 'Milk', type: 'ONCE', date: '2026-04-28' }] },
         sendNotification: (device, payload, options) => sendWebPushNotification(device, payload, {
           ...options, agent, loadKeys: () => ({}), webPushClient: {
             setVapidDetails() {},

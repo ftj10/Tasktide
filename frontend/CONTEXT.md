@@ -119,8 +119,12 @@ A One-Time Task that supports a Parent Item. It may be undated or Schedule-Only,
 _Avoid_: Subtask, child, milestone
 
 **Deadline**:
-The last day a One-Time Task may be planned for, set by the user and stored in `deadline`. It is separate from the scheduled date, never changes by itself, and shows only on Plan. A Recurring Task has none.
+The last day a One-Time Task may be planned for, set by the user and stored in `deadline`. It is separate from the scheduled date, never changes by itself, and shows on Plan and in the Daily Messages. Its reminder (`deadlineNotice`) says how early the morning message names it. A Recurring Task has none.
 _Avoid_: Due date (as the scheduled day), end date
+
+**Daily Messages**:
+The morning message and the evening message of an account. The morning message names today's open tasks, Deadlines ahead and all-day things; the evening message names what is still open today. Neither comes when there is nothing to name. Not a Reminder, and not the message before the start of one task.
+_Avoid_: Daily reminder, digest
 
 **Overdue Task**:
 A Task that needs ticking and has missed its scheduled day, or its Deadline when it has no scheduled day. Plan shows an unfinished One-Time Task after its last scheduled day or a Carried-Over Occurrence under Overdue. After 30 days the One-Time Task moves to Old unfinished. Day shows only overdue One-Time Tasks at the top of today.

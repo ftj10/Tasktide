@@ -10,6 +10,9 @@ const {
   dispatchDueNotifications,
 } = require('../notificationScheduler');
 
+const settle = async () => { for (let step = 0; step < 20; step += 1) await new Promise(resolve => setImmediate(resolve)); };
+const milk = { id: 'milk', title: 'Milk', type: 'ONCE', date: '2026-04-28' };
+
 test('behavior: collectDueNotificationsForSubscription returns daily and task notifications when the local minute is crossed', () => {
   const results = collectDueNotificationsForSubscription({
     subscription: {
@@ -29,17 +32,18 @@ test('behavior: collectDueNotificationsForSubscription returns daily and task no
         updatedAt: '2026-04-28T08:00:00.000Z',
       },
     ],
+    user: { morningTime: '10:00' },
     previousRunAt: new Date('2026-04-28T16:59:20.000Z'),
     now: new Date('2026-04-28T17:00:20.000Z'),
   });
 
   assert.deepEqual(results, [
     {
-      id: 'daily:2026-04-28:10',
+      id: 'daily:2026-04-28:morning',
       payload: {
-        title: 'Daily Reminder',
-        body: "Don't forget your tasks for today.",
-        tag: 'daily-2026-04-28',
+        title: '1 task today',
+        body: 'Standup',
+        tag: 'daily:2026-04-28:morning',
         url: '/',
       },
     },
@@ -100,7 +104,7 @@ test('behavior: dispatch excludes soft-deleted tasks due for a start notificatio
     previousRunAt: new Date('2026-04-28T10:59:20Z'),
     now: new Date('2026-04-28T11:00:20Z'),
     userModel: {
-      find: async () => [{ _id: 'user-1', pushSubscriptions: [{ timezone: 'UTC', notificationHistory: [] }] }],
+      find: async () => [{ _id: 'user-1', morningTime: '10:00', pushSubscriptions: [{ timezone: 'UTC', notificationHistory: [] }] }],
       updateOne: async () => ({}),
     },
     taskModel: { find: async filter => {
@@ -124,6 +128,7 @@ test('behavior: dispatchDueNotifications records sent history after pruning stal
       find: async () => ([
         {
           _id: 'user-1',
+          morningTime: '10:00',
           pushSubscriptions: [
             {
               endpoint: 'https://push.example/sub-1',
@@ -153,7 +158,7 @@ test('behavior: dispatchDueNotifications records sent history after pruning stal
       },
     },
     taskModel: {
-      find: async () => ([]),
+      find: async () => [milk],
     },
     sendNotification: async (subscription, payload) => {
       sendCalls.push({ subscription, payload });
@@ -167,7 +172,7 @@ test('behavior: dispatchDueNotifications records sent history after pruning stal
   assert.equal(sendCalls.length, 1);
   assert.deepEqual(updatePayload, {
     $set: { 'pushSubscriptions.$.notificationHistory': [
-      { id: 'daily:2026-04-28:10', firedAt: '2026-04-28T17:00:20.000Z' },
+      { id: 'daily:2026-04-28:morning', firedAt: '2026-04-28T17:00:20.000Z' },
     ] },
   });
 });
@@ -182,6 +187,7 @@ test('behavior: dispatchDueNotifications removes expired subscriptions after a g
       find: async () => ([
         {
           _id: 'user-1',
+          morningTime: '10:00',
           pushSubscriptions: [
             {
               endpoint: 'https://push.example/sub-1',
@@ -206,7 +212,7 @@ test('behavior: dispatchDueNotifications removes expired subscriptions after a g
       },
     },
     taskModel: {
-      find: async () => ([]),
+      find: async () => [milk],
     },
     sendNotification: async () => {
       const error = new Error('gone');
@@ -269,9 +275,9 @@ test('behavior: users progress independently and each saved subscription keeps i
     now: new Date('2026-04-28T10:00:20Z'),
     userModel: {
       find: async () => [
-        { _id: 'first', pushSubscriptions: [{ endpoint: 'first' }] },
-        { _id: 'second', pushSubscriptions: [retained, { endpoint: 'active' }, { endpoint: 'expired' }] },
-        { _id: 'third', pushSubscriptions: [{ endpoint: 'expired' }] },
+        { _id: 'first', morningTime: '10:00', pushSubscriptions: [{ endpoint: 'first' }] },
+        { _id: 'second', morningTime: '10:00', pushSubscriptions: [retained, { endpoint: 'active' }, { endpoint: 'expired' }] },
+        { _id: 'third', morningTime: '10:00', pushSubscriptions: [{ endpoint: 'expired' }] },
       ],
       updateOne: async ({ _id, 'pushSubscriptions.endpoint': endpoint }, { $set, $pull }) => {
         if (_id === 'third') throw new Error('save unavailable');
@@ -279,14 +285,14 @@ test('behavior: users progress independently and each saved subscription keeps i
         if ($pull) saved.set('removed', $pull.pushSubscriptions.endpoint);
       },
     },
-    taskModel: { find: async () => [] },
+    taskModel: { find: async () => [milk] },
     sendNotification: async ({ endpoint }) => {
       if (endpoint === 'first') await first;
       if (endpoint === 'expired') throw Object.assign(new Error('expired'), { statusCode: 404 });
     },
     logger: { error: (message, error) => errors.push(error) },
   });
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
   const secondFinished = saved.has('second');
   releaseFirst();
   const result = await scan;
@@ -295,7 +301,7 @@ test('behavior: users progress independently and each saved subscription keeps i
   assert.equal(saved.get('removed'), 'expired');
   assert.deepEqual(saved.get('second'), {
     endpoint: 'active',
-    notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T10:00:20.000Z' }],
+    notificationHistory: [{ id: 'daily:2026-04-28:morning', firedAt: '2026-04-28T10:00:20.000Z' }],
   });
   assert.equal(errors.length, 2);
 });
@@ -308,14 +314,14 @@ test('behavior: a delivery deadline retains the subscription and ignores late co
   const scan = dispatchDueNotifications({
     now: new Date('2026-04-28T10:00:20Z'),
     pushTimeoutMs: 25,
-    userModel: { find: async () => [{ pushSubscriptions: [{}] }] },
-    taskModel: { find: async () => [] },
+    userModel: { find: async () => [{ morningTime: '10:00', pushSubscriptions: [{}] }] },
+    taskModel: { find: async () => [milk] },
     sendNotification: () => delivery,
     logger: { error: (message, error) => errors.push(error) },
   });
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
   t.mock.timers.tick(25);
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
   const errorsAtDeadline = errors.length;
   rejectDelivery(new Error('delivery completed later'));
   assert.deepEqual(await scan, { sentCount: 0, removedSubscriptionCount: 0 });
@@ -378,7 +384,7 @@ test('behavior: each device saves successful reminders across delivery outcomes'
       now: new Date('2026-04-28T10:00:20Z'),
       pushTimeoutMs: 20,
       userModel: {
-        find: async () => [{ pushSubscriptions: [{}] }],
+        find: async () => [{ morningTime: '10:00', pushSubscriptions: [{}] }],
         updateOne: async (_, { $set }) => { saved = $set['pushSubscriptions.$.notificationHistory']; },
       },
       taskModel: { find: async () => ['one', 'two'].map(id => ({ id, title: id, date: '2026-04-28', startTime: '10:15' })) },
@@ -391,10 +397,10 @@ test('behavior: each device saves successful reminders across delivery outcomes'
       },
       logger: { error: (_, error) => errors.push(error) },
     });
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     t.mock.timers.tick(20);
     const result = await scan;
-    const ids = ['daily:2026-04-28:10'];
+    const ids = ['daily:2026-04-28:morning'];
     if (!timed) ids.push('task:two:2026-04-28:10:15:15');
     assert.deepEqual(result, { sentCount: ids.length, removedSubscriptionCount: 0 });
     assert.deepEqual(saved.map(entry => entry.id), ids);
@@ -411,16 +417,16 @@ test('behavior: devices start independently and retain their saved order', async
   const scan = dispatchDueNotifications({
     now: new Date('2026-04-28T10:00:20Z'),
     userModel: {
-      find: async () => [{ pushSubscriptions: [{ endpoint: 'first' }, { endpoint: 'second' }] }],
+      find: async () => [{ morningTime: '10:00', pushSubscriptions: [{ endpoint: 'first' }, { endpoint: 'second' }] }],
       updateOne: async filter => { saved.push(filter['pushSubscriptions.endpoint']); },
     },
-    taskModel: { find: async () => [] },
+    taskModel: { find: async () => [milk] },
     sendNotification: async ({ endpoint }) => {
       calls.push(endpoint);
       if (endpoint === 'first') await pending;
     },
   });
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
   const started = [...calls];
   release();
   assert.deepEqual(await scan, { sentCount: 2, removedSubscriptionCount: 0 });
@@ -458,7 +464,7 @@ test('behavior: devices share the two candidate days and read each once', async 
   const result = await dispatchDueNotifications({
     now: new Date('2026-04-28T08:45Z'),
     userModel: {
-      find: async () => [{ pushSubscriptions: [{}, {}, {}, {}, {}] }],
+      find: async () => [{ morningTime: '10:00', pushSubscriptions: [{}, {}, {}, {}, {}] }],
       updateOne: async () => ({}),
     },
     taskModel: { find: async () => [{
@@ -502,7 +508,7 @@ test('changes during delivery survive history updates and a 410', async () => {
   await dispatchDueNotifications({
     now: new Date('2026-04-28T10:00:20Z'),
     userModel: {
-      find: async () => [{ _id: 'account', pushSubscriptions: structuredClone(devices) }],
+      find: async () => [{ _id: 'account', morningTime: '10:00', pushSubscriptions: structuredClone(devices) }],
       updateOne: async (filter, { $set, $pull }) => {
         assert.equal(filter._id, 'account');
         if ($pull) devices = devices.filter(row => row.endpoint !== $pull.pushSubscriptions.endpoint);
@@ -512,14 +518,14 @@ test('changes during delivery survive history updates and a 410', async () => {
         }
       },
     },
-    taskModel: { find: async () => [] },
+    taskModel: { find: async () => [milk] },
     sendNotification: async ({ endpoint }) => {
       if (endpoint === 'removed') devices.splice(0, 1, { endpoint: 'new' });
       if (endpoint === 'gone') throw Object.assign(new Error(), { statusCode: 410 });
     },
   });
   assert.deepEqual(devices, [{ endpoint: 'new' }, {
-    endpoint: 'active', notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T10:00:20.000Z' }],
+    endpoint: 'active', notificationHistory: [{ id: 'daily:2026-04-28:morning', firedAt: '2026-04-28T10:00:20.000Z' }],
   }]);
 });
 
@@ -547,7 +553,7 @@ test('a scan shares starts and each device remembers the stored date across trav
   const options = {
     now: new Date('2026-01-11T05:45:00Z'),
     userModel: {
-      find: async () => [{ _id: 'u', pushSubscriptions: devices }],
+      find: async () => [{ _id: 'u', morningTime: '10:00', pushSubscriptions: devices }],
       updateOne: async (filter, { $set }) => {
         const device = devices.find(item => item.endpoint === filter['pushSubscriptions.endpoint']);
         device.notificationHistory = $set['pushSubscriptions.$.notificationHistory'];
@@ -581,7 +587,7 @@ for (const [change, fields, clock] of [
     const sent = [];
     const options = {
       userModel: {
-        find: async () => [{ _id: 'u', pushSubscriptions: [device] }],
+        find: async () => [{ _id: 'u', morningTime: '10:00', pushSubscriptions: [device] }],
         updateOne: async (_, { $set }) => {
           device.notificationHistory = $set['pushSubscriptions.$.notificationHistory'];
         },
@@ -725,7 +731,7 @@ test('one scan shares clock calculations across 5000 tasks on five devices', asy
     recurrence: { frequency: 'DAILY' }, startTime: String(i % 24).padStart(2, '0') + ':' + String(Math.floor(i / 24) % 60).padStart(2, '0') }));
   const started = performance.now();
   const result = await dispatchDueNotifications({ now: new Date('2026-01-10T13:30Z'),
-    userModel: { find: async () => [{ pushSubscriptions: devices }], updateOne: async () => ({}) },
+    userModel: { find: async () => [{ morningTime: '10:00', pushSubscriptions: devices }], updateOne: async () => ({}) },
     taskModel: { find: async () => tasks }, sendNotification: async () => {} });
   t.diagnostic('scan ms ' + (performance.now() - started));
   assert.equal(result.sentCount, 15);
@@ -771,4 +777,100 @@ test('changed account lead fires once again, despite damaged tasks', async () =>
   await scan('2026-01-11T14:00Z');
   assert.deepEqual(sent.map(item => item.body), ['明天 14:00 开始', '开始时间 14:00']);
   assert.notEqual(sent[0].tag, sent[1].tag);
+});
+
+test('daily messages come at the times of the account, in the zone of each device, once a day', async () => {
+  const history = {};
+  const user = { _id: 'account' };
+  const tasks = [{ ...milk, startTime: '23:00' }];
+  const sent = [];
+  async function run(from, now) {
+    sent.length = 0;
+    await dispatchDueNotifications({
+      now: new Date(now), previousRunAt: new Date(from),
+      userModel: {
+        find: async () => [{ ...user, pushSubscriptions: ['UTC', 'America/Vancouver'].map(timezone => ({
+          endpoint: timezone, timezone, locale: timezone === 'UTC' ? 'zh' : 'en', notificationHistory: history[timezone] })) }],
+        updateOne: async (filter, { $set }) => {
+          history[filter['pushSubscriptions.endpoint']] = $set['pushSubscriptions.$.notificationHistory'];
+        },
+      },
+      taskModel: { find: async () => tasks },
+      sendNotification: async ({ endpoint }, payload) => sent.push([endpoint, payload.tag, payload.title, payload.url]),
+    });
+    return sent.slice();
+  }
+  assert.deepEqual(await run('2026-04-28T07:59:30Z', '2026-04-28T08:00:30Z'), [['UTC', 'daily:2026-04-28:morning', '今天有 1 项任务', '/']]);
+  assert.deepEqual(await run('2026-04-28T14:59:30Z', '2026-04-28T15:00:30Z'), [['America/Vancouver', 'daily:2026-04-28:morning', '1 task today', '/']]);
+  assert.deepEqual(await run('2026-04-28T10:00:00Z', '2026-04-28T10:01:00Z'), []);
+  user.morningTime = '16:00';
+  assert.deepEqual(await run('2026-04-28T15:59:30Z', '2026-04-28T16:00:30Z'), []);
+  user.eveningTime = '16:30';
+  assert.deepEqual(await run('2026-04-28T16:59:30Z', '2026-04-28T17:00:30Z'), []);
+  user.eveningTime = '18:00';
+  assert.deepEqual(await run('2026-04-28T17:59:30Z', '2026-04-28T18:00:30Z'), [['UTC', 'daily:2026-04-28:evening', '今天还有 1 项任务未完成', '/']]);
+  Object.assign(user, { morningTime: 'off', eveningTime: 'off' });
+  delete history.UTC;
+  assert.deepEqual(await run('2026-04-28T07:59:30Z', '2026-04-28T08:00:30Z'), []);
+  assert.deepEqual(await run('2026-04-28T16:59:30Z', '2026-04-28T17:00:30Z'), []);
+  Object.assign(user, { morningTime: '20:00', eveningTime: '20:00' });
+  assert.deepEqual((await run('2026-04-28T19:59:30Z', '2026-04-28T20:00:30Z')).map(item => item[1]), ['daily:2026-04-28:morning', 'daily:2026-04-28:evening']);
+});
+
+test('nothing to say sends nothing, and the day is read once per zone and only when a message is due', () => {
+  const options = { subscription: { timezone: 'UTC', locale: 'en' }, tasks: [milk] };
+  const at = (now, extra) => collectDueNotificationsForSubscription({
+    ...options, previousRunAt: new Date(Date.parse(now) - 60000), now: new Date(now), ...extra,
+  }).map(item => item.id);
+  assert.deepEqual(at('2026-04-28T08:00:20Z'), ['daily:2026-04-28:morning']);
+  assert.deepEqual(at('2026-04-28T17:00:20Z'), ['daily:2026-04-28:evening']);
+  assert.deepEqual(at('2026-04-29T08:00:20Z'), []);
+  assert.deepEqual(at('2026-04-29T17:00:20Z'), []);
+  let days = 0;
+  const count = () => { days += 1; return { today: [], ahead: [], allDay: [], overdue: 0 }; };
+  at('2026-04-28T09:00:20Z', { days: count });
+  assert.equal(days, 0);
+  at('2026-04-28T08:00:20Z', { days: count });
+  assert.equal(days, 1);
+});
+
+test('a daily message inside the hour that a clock change skips still comes, and one in the repeated hour comes once', () => {
+  const at = (from, now, history = []) => collectDueNotificationsForSubscription({
+    subscription: { timezone: 'America/New_York', locale: 'en', notificationHistory: history }, user: { morningTime: '02:30', eveningTime: '01:30' },
+    tasks: [{ ...milk, date: now.slice(0, 10) }], previousRunAt: new Date(from), now: new Date(now),
+  }).map(item => item.id);
+  assert.deepEqual(at('2027-03-14T06:59:30Z', '2027-03-14T07:00:30Z'), ['daily:2027-03-14:morning']);
+  assert.deepEqual(at('2026-11-01T05:29:30Z', '2026-11-01T05:30:30Z'), ['daily:2026-11-01:evening']);
+  assert.deepEqual(at('2026-11-01T06:29:30Z', '2026-11-01T06:30:30Z', [{ id: 'daily:2026-11-01:evening' }]), []);
+});
+
+test('a large account with many devices reads each day once per zone and leaves the server free in between', async () => {
+  let reads = 0;
+  const big = { ...milk, get title() { reads += 1; return 'Milk'; } };
+  const order = [];
+  let free = 0;
+  let scanning = true;
+  const count = () => { free += 1; if (scanning) setTimeout(count, 0); };
+  setTimeout(count, 0);
+  async function run(zones) {
+    reads = 0;
+    await dispatchDueNotifications({
+      now: new Date('2026-04-28T08:00:20Z'),
+      userModel: {
+        find: async () => [{ _id: 'big', pushSubscriptions: zones.map((timezone, index) => ({ endpoint: String(index), timezone })) }],
+        updateOne: async () => {},
+      },
+      taskModel: { find: async () => { const until = Date.now() + 5; while (Date.now() < until); return [big]; } },
+      sendNotification: async ({ endpoint }) => { order.push([endpoint, free]); const until = Date.now() + 5; while (Date.now() < until); },
+    });
+    return reads;
+  }
+  const one = await run(['UTC']);
+  const same = await run(['UTC', 'UTC', 'UTC', 'UTC']);
+  const zones = await run(['UTC', 'Africa/Abidjan', 'Africa/Accra', 'Africa/Dakar']);
+  scanning = false;
+  assert.equal(same, one);
+  assert.equal(zones, one + 3);
+  assert.equal(order.length, 9);
+  assert.ok(order.at(-1)[1] > order.at(-4)[1], 'timers ran between the devices');
 });

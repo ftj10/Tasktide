@@ -69,6 +69,7 @@ export function normalizeTask(task: Task): Task {
     timeMode: task.timeMode ?? null,
     notifyBefore: !undated && task.startTime ? task.notifyBefore ?? null : null,
     deadline: type === "ONCE" ? task.deadline || null : null,
+    deadlineNotice: type === "ONCE" && task.deadline && [3, 7, -1].includes(task.deadlineNotice!) ? task.deadlineNotice : null,
     parentId: type === "ONCE" ? task.parentId || null : null,
     trackCompletion: undated && isScheduleOnly(task) ? true : task.trackCompletion ?? undefined,
     ...(undated ? { startTime: "", endTime: "" } : {}),
@@ -505,6 +506,7 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     source.title === target.title &&
     source.type === target.type &&
     source.trackCompletion === target.trackCompletion &&
+    (source.deadlineNotice ?? null) === (target.deadlineNotice ?? null) &&
     source.deadline === target.deadline &&
     source.parentId === target.parentId &&
     source.weekday === target.weekday &&
@@ -816,6 +818,7 @@ function pickEditableFields(task: Task) {
     emergency: task.emergency,
     trackCompletion: task.trackCompletion,
     deadline: task.deadline,
+    deadlineNotice: task.deadlineNotice,
     parentId: task.parentId,
     horizon: task.horizon ?? null,
     endDate: task.endDate ?? task.beginDate,

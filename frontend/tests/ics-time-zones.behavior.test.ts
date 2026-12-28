@@ -358,6 +358,9 @@ it("keeps only the task reminder across repeated imports and changes of frequenc
   const start = "DTSTART:20270610T140000";
   const daily = "RRULE:FREQ=DAILY";
   const first = read(start);
+  const saved = { ...first, deadline: "2027-06-12", deadlineNotice: 7 as const };
+  expect(again(again(saved, start), start)).toMatchObject({ deadlineNotice: 7 });
+  expect(again(saved, start, daily).deadlineNotice ?? null).toBeNull();
   expect(first.notifyBefore ?? null).toBeNull();
   const series = again({ ...first, notifyBefore: 0 }, start, daily);
   expect(series.notifyBefore).toBe(0);

@@ -15,12 +15,17 @@ function row(task: Task, occurrenceDate?: string, day = occurrenceDate ?? task.d
   return { task, occurrenceDate, day, key: JSON.stringify([task.id, occurrenceDate]) };
 }
 
-function compareRows(a: PlanRowData, b: PlanRowData) {
+export function compareRows(a: PlanRowData, b: PlanRowData) {
   return (a.day ?? "").localeCompare(b.day ?? "")
     || (a.task.startTime || "99").localeCompare(b.task.startTime || "99")
     || (a.task.emergency ?? 5) - (b.task.emergency ?? 5)
     || Date.parse(a.task.createdAt) - Date.parse(b.task.createdAt)
     || a.task.id.localeCompare(b.task.id);
+}
+
+export function repeatsDaily(task: Task) {
+  const { frequency, interval, weekdays } = task.recurrence ?? {};
+  return (interval ?? 1) === 1 && (frequency === "DAILY" || (frequency === "WEEKLY" && weekdays?.length === 7));
 }
 
 // INPUT: a normalized recurring task that needs ticking, and today
@@ -30,8 +35,7 @@ function recurringRow(task: Task, todayYmd: string): { group: "today" | "overdue
   const today = dayjs(todayYmd);
   const start = ymd(today.subtract(30, "day"));
   const end = ymd(today.add(7, "day"));
-  const { frequency, interval, weekdays } = task.recurrence ?? {};
-  const daily = (interval ?? 1) === 1 && (frequency === "DAILY" || (frequency === "WEEKLY" && weekdays?.length === 7));
+  const daily = repeatsDaily(task);
   let latest: ReturnType<typeof shownRepetition> | undefined;
   for (const item of shownRepetitions(task, start, end, undefined, true)) {
     const open = !item.deleted && !item.completedAt;
@@ -49,7 +53,7 @@ function recurringRow(task: Task, todayYmd: string): { group: "today" | "overdue
 const distance = (group?: PlanGroup) => group === "direction" ? 2 : group === "horizon" ? 1 : 0;
 const planDateOf = (task: Task) => task.date ?? task.deadline;
 
-function daysBetween(from: string, to: string) { return (Date.parse(to) - Date.parse(from)) / 86400000; }
+export function daysBetween(from: string, to: string) { return (Date.parse(to) - Date.parse(from)) / 86400000; }
 
 function compareSteps(a: Task, b: Task) {
   return (planDateOf(a) ?? "9999-99-99").localeCompare(planDateOf(b) ?? "9999-99-99")
@@ -112,7 +116,7 @@ function hiddenUnderParent(row: PlanRowData, rows: Map<string, PlanRowData>) {
   return !!parent && distance(row.group) >= parent;
 }
 
-function layOut(tasks: Task[], todayYmd: string) {
+export function layOut(tasks: Task[], todayYmd: string) {
   const groups: Record<PlanGroup, PlanRowData[]> = {
     today: [], scheduled: [], overdue: [], anytime: [], later: [], old: [], done: [], horizon: [], direction: [],
   };

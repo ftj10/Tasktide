@@ -73,6 +73,7 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
       date: task.beginDate, endDate: task.endDate !== task.beginDate ? task.endDate : undefined, deadline: task.deadline ?? undefined,
       repeat: frequency === "NONE" ? undefined : { every: EVERY[frequency], interval: interval > 1 ? interval : undefined, weekdays, monthDays, until: until ?? undefined },
       timeZone: otherZone(task),
+      deadlineNotice: task.deadlineNotice === -1 ? "none" : task.deadlineNotice ?? undefined,
       notify: task.notifyBefore === NO_NOTIFICATION ? "none" : task.notifyBefore ?? undefined,
       parent: task.parentId ? names.get(task.parentId) : undefined,
       canHaveSteps: bigger.has(id) || undefined,
@@ -107,6 +108,7 @@ Fields of a task. Only "action" and "title" are required. Leave out what does no
 - date: the day it is planned for. endDate: its last day, only if it takes several days
 - startTime, endTime: 24-hour HH:MM, only together with date
 - deadline: the day it must be finished. It is never before date or endDate
+- deadlineNotice: how many days before the deadline TaskTide names it in the morning message: 1, 3, 7 or "none". Without it, 1. Use it only if I ask to be reminded of a deadline
 - repeat: { "every": "day" | "week" | "month" | "year", "interval": 1 to 10, "weekdays": [1 to 7, Monday is 1], "monthDays": [1 to 31], "until": "YYYY-MM-DD" }. Needs date, the first day. Use weekdays only with "week" and monthDays only with "month". A repeating task has no endDate, deadline, section or parent
 - needsTicking: true or false. Only for tasks with a date. false means it is an event that is only shown, such as a class. Repeating tasks are not ticked unless you set true
 - section: only for tasks without date and deadline. "next" for soon, "horizon" for the coming weeks, "direction" for a long-term goal

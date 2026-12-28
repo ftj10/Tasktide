@@ -10,6 +10,7 @@ export function values(task: Task) {
     title: task.title, date: task.beginDate || null, endDate: task.endDate || null,
     notify: task.notifyBefore ?? null, startTime: task.startTime || "", endTime: task.endTime || "", location: task.location || "",
     mapProvider: task.mapProvider || "google", note: task.description || "", priority: task.emergency ?? 5, deadline: task.deadline || null,
+    deadlineNotice: task.deadlineNotice ?? null,
     needsTicking: task.trackCompletion !== false, parent: task.parentId || null,
     section: task.beginDate || task.deadline ? null : task.horizon ?? "NEXT",
     repeat: task.recurrence?.frequency === "NONE" ? null : task.recurrence ?? null,
@@ -46,7 +47,7 @@ function validate(before: Task, after: Task, problems: Problem[], timesChanged =
   }
 }
 
-function editTask(task: Task, { set, addNote, zone }: Edit, stamp: string, problems: Problem[]) {
+function editTask(task: Task, { set, addNote, zone, reset }: Edit, stamp: string, problems: Problem[]) {
   const wasSeries = task.type === "RECURRING";
   const recurring = set.repeat === undefined ? wasSeries : !!set.repeat;
   const timed = zone !== undefined || wasSeries !== recurring || ["date", "endDate", "startTime", "endTime"].some(field => field in set);
@@ -58,14 +59,17 @@ function editTask(task: Task, { set, addNote, zone }: Edit, stamp: string, probl
     fields.endTime = set.endTime ?? "";
     fields.endDate = set.endDate ?? null;
   }
+  const noticed = "deadlineNotice" in set && !reset?.includes("deadlineNotice");
   const refuse = (key: string, field?: string) => problems.push({ key: "textChanges.problem." + key, field });
   const badDate = problems.some(issue => issue.field === "date");
   if (!wasSeries && before.completedAt && "needsTicking" in set) refuse("finishedCheckbox");
   if (recurring) {
     if (!fields.date && !badDate) refuse("needsDay", "repeat");
     if (before.completedAt) refuse("finishedRepeat");
+    if (noticed) refuse("notWithRepeat", "deadlineNotice");
     for (const name of ["parent", "section", "deadline", "endDate"] as const) if (set[name]) refuse("notWithRepeat", name);
   } else {
+    if (noticed && !fields.deadline) refuse("needsDeadline", "deadlineNotice");
     if (wasSeries && set.date === undefined && !badDate) refuse("endSeries");
     if (!fields.date && !badDate) {
       for (const name of ["startTime", "endTime", "endDate"] as const) if (set[name]) refuse("needsDay", name);
@@ -82,6 +86,7 @@ function editTask(task: Task, { set, addNote, zone }: Edit, stamp: string, probl
     beginDate: fields.date || undefined, date: recurring ? undefined : fields.date,
     endDate: recurring ? undefined : fields.endDate || fields.date || undefined,
     mapProvider: fields.mapProvider, location: fields.location, emergency: fields.priority, description: [fields.note, addNote].filter(Boolean).join("\n"),
+    deadlineNotice: !recurring && fields.deadline ? fields.deadlineNotice : null,
     deadline: recurring ? null : fields.deadline, parentId: recurring ? null : fields.parent,
     horizon: fields.date || fields.deadline ? null : fields.section ?? "NEXT",
     trackCompletion: set.needsTicking ?? (wasSeries !== recurring ? !recurring : moved.trackCompletion),

@@ -406,3 +406,54 @@ it("keeps a proposed reminder when the editor supplies its missing time", () => 
   const task = { ...call, startTime: "", endTime: "" };
   expect(correct(task, { notify: 30 }, { "Start time": "08:00" }).task).toMatchObject({ notifyBefore: 30, startTime: "08:00" });
 });
+
+const deadline = "2027-02-01";
+it.each([1, 3, 7, null, "none"])("reviews deadline choice %s on additions and edits", deadlineNotice => {
+  const expected = deadlineNotice === "none" ? -1 : deadlineNotice === 1 ? null : deadlineNotice;
+  expect(added({ deadline, deadlineNotice }).deadlineNotice).toBe(expected);
+  const saved = apply(edit({ deadline, deadlineNotice }), call);
+  expect(saved.deadlineNotice).toBe(expected);
+  expect(problems(edit({ deadlineNotice }), saved)).toEqual(["unchanged"]);
+  expect(apply(edit({ deadline: null }), saved).deadlineNotice).toBeNull();
+  expect(apply(edit({ repeat: { every: "day" } }), saved).deadlineNotice).toBeNull();
+});
+
+it.each([{ title: "Name" }, { deadline: null }, { deadlineNotice: 7 }])("lets a corrected row %j lose its deadline and reminder", set => {
+  const task = { ...call, deadline, deadlineNotice: 3 as const };
+  const { row, task: result } = correct(task, set, { "Deadline \\(": "", "Task name": "Other" });
+  expect(checkRows([row], [task], today).get(row.key)!.problems).toEqual([]);
+  expect(result).toMatchObject({ title: "Other", deadline: null, deadlineNotice: null });
+});
+
+it("checks deadline choices against the current and earlier rows", () => {
+  const notice = edit({ deadlineNotice: 7 });
+  const changes = [edit({ deadline }), notice];
+  expect(applyChanges([call], read(changes, [call]), today)[0].deadlineNotice).toBe(7);
+  expect(checkRows(read(changes.reverse(), [call]), [call], today).get("0")!.problems[0].key).toBe("textChanges.problem.needsDeadline");
+  expect(problems(notice, late)).toContain("notWithRepeat");
+  expect(problems(editDay({ deadlineNotice: 3 }), late)).toEqual(problems(editDay({ deadline }), late));
+  expect(read([{ action: "add", title: "Tea", deadlineNotice: 1 }], [])[0].problems[0].key).toBe("textChanges.problem.needsDeadline");
+  expect(read([{ action: "add", title: "Tea", deadlineNotice: null }], [])[0].problems).toEqual([]);
+  expect(problems(edit({ deadline: null, deadlineNotice: null }), { ...call, deadline })).toEqual([]);
+  expect(problems(edit({ repeat: { every: "day" }, deadline: null, deadlineNotice: null }), { ...call, deadline })).toEqual([]);
+  for (const deadlineNotice of [0, -1, 2, "7", "", true]) {
+    expect(problems(edit({ deadline, deadlineNotice }), call)).toContain("value");
+    expect(read([{ action: "add", title: "Tea", deadline, deadlineNotice }], [])[0].problems[0].key).toBe("textChanges.problem.value");
+  }
+});
+
+it("names explicit deadline choices in prompts, corrections and training", () => {
+  const task = { ...call, deadline, deadlineNotice: -1 as const };
+  const tasks = [task];
+  const prompt = promptFor([task, { ...call, id: "other", deadline }]);
+  expect(prompt).toMatch(/- deadlineNotice: .*only if I ask/);
+  expect(prompt.split("My open tasks:")[1].match(/"deadlineNotice":/g)).toHaveLength(1);
+  expect(prompt).toContain('"deadlineNotice":"none"');
+  const rows = read([edit({ deadlineNotice: 7 }), { action: "add", title: "Tea", deadline, deadlineNotice: "none" }], tasks);
+  const draft: TextDraft = { words: "", withTasks: true, step: "paste", day: today, snapshot: { code: "abcd", tasks }, prompt };
+  expect(exampleContent(draft, rows, tasks, applyChanges(tasks, rows, today))!.changes).toMatchObject([{ set: { deadlineNotice: 7 } }, { deadlineNotice: "none" }]);
+  const { unmount } = reviewRow(rows[0], task);
+  expect(screen.getByText("Deadline reminder: Don't remind me → 1 week before")).toBeVisible();
+  unmount();
+  expect(correct(task, { deadlineNotice: 7 }, { "Deadline reminder": "3" }).task.deadlineNotice).toBe(3);
+});

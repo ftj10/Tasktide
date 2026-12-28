@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Morning and evening messages
+Update Date: 2026-12-28
+
+- The fixed texts at 10:00 and 21:00 are gone. `backend/dailyNotices.js` collects one day (`collectDay`) and writes the message (`writeDay`); `frontend/src/app/dailyNotices.ts` does the same with the groups of Plan (`layOut`). Both read `backend/tests/fixtures/daily-notices.json`, whose expected texts are written by hand. A one-time comparison of about 10,000 random days in 8 time zones found no difference.
+- Morning: open tasks of today, deadlines ahead, all-day things, and the number overdue. Overdue tasks alone bring no message. Evening: open tasks of today. A repeating task without a checkbox is not counted; one without a time is named as an all-day thing, unless it comes every day.
+- New task field `deadlineNotice`: 3, 7 or -1 (never). Missing or null means 1 day before, and choosing 1 stores null. It exists only on one-time tasks with a deadline. "Add or change with AI" can set it.
+- New account fields `morningTime` and `eveningTime`: `HH:mm` or `off`, 08:00 and 17:00 when missing or damaged. `GET` and `PUT /user/notifications` carry them. One wrong value in a `PUT` saves nothing.
+- The id for "already sent" and the `tag` are `daily:<date>:<kind>`, without the time. Moving the time after the message brings no second one that day. The open page adds the account to its ids and counts only from the moment it was opened, so opening TaskTide at noon does not show the morning message.
+- `backend/taskDates.js` holds the date and repeat rules that were in `notificationScheduler.js`. It also reads loosely written old dates such as `2026-6-10`, as the app does.
+- A day is read only when a message is due, once per time zone: 60 to 80 ms for 5,000 mixed tasks. The latest repetition decides whether a series is overdue, so the search goes backwards and stops early. The scheduler prepares one device at a time and lets other requests in between.
+- A name in a message has at most 60 characters and 120 code units, so a message stays below the size push services accept.
+- `App.tsx` shows a changed notification choice at once and saves one change after the other (`chooseSettings`), also when Settings is closed in between. The controls stay usable while saving; locking them lost the click that left the time field. A failed save concerns only its own setting, and only if no newer choice replaced it.
+- The deadline reminder was built by Codex until its usage limit; Claude corrected it and built the rest.
+- Known limits: a daily message that is due in the minute of the deployment can come twice. Old dates in other styles, such as `5/1/26`, are only read by the app until the task is saved again.
+
 ## Unreleased (planned for 2.16.0): Every task chooses its notification
 Update Date: 2026-12-28
 

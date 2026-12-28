@@ -178,14 +178,14 @@ Every run updates the Help Center in both languages, `README.md`, `DEVLOG.md`, t
 - [x] A task can go back to "As in Settings", and changing only this choice is saved, also offline and for one day
 - [ ] A new user can finish the quick tour
 - [x] Existing tasks still send their message 15 minutes before
-- [ ] A task that is due tomorrow is named this morning, also when it has no planned day
-- [ ] A birthday without a time is named that morning. A routine of every day without a time is not
-- [ ] A deadline with "1 week before" is named 7 days before, the day before and on the last day, and on no other day. One with "Don't remind me" is never pointed out
-- [ ] With nothing today and no deadline to name there is no morning message, even with overdue tasks
-- [ ] A task planned for yesterday and due today is in both daily messages
-- [ ] With everything done there is no message at 17:00
-- [ ] The messages name what Plan shows, and the app and the server pass the same example file
-- [ ] Changed times are used on all devices of the account, and "off" sends nothing
+- [x] A task that is due tomorrow is named this morning, also when it has no planned day
+- [x] A birthday without a time is named that morning. A routine of every day without a time is not
+- [x] A deadline with "1 week before" is named 7 days before, the day before and on the last day, and on no other day. One with "Don't remind me" is never pointed out
+- [x] With nothing today and no deadline to name there is no morning message, even with overdue tasks
+- [x] A task planned for yesterday and due today is in both daily messages
+- [x] With everything done there is no message at 17:00
+- [x] The messages name what Plan shows, and the app and the server pass the same example file
+- [x] Changed times are used on all devices of the account, and "off" sends nothing
 - [ ] After turning notifications off, reloading, logging in again and opening TaskTide the next day, the device gets no message. Turning off without a connection works too, checked on a real phone before the release
 - [ ] After switching accounts, the device only gets messages for the account that is signed in
 - [ ] A reminder added offline is there after a reload, and on another device once the connection is back. A late offline edit does not replace a newer edit

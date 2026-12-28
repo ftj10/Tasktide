@@ -1,8 +1,22 @@
 import { createContext } from "react";
 import type { TFunction } from "i18next";
-import { NO_NOTIFICATION } from "./startNotices";
+import { NO_NOTIFICATION, validNotifyBefore } from "./startNotices";
 
-export const NotifyBeforeContext = createContext<{ value: number; save?: (minutes: number) => Promise<boolean> }>({ value: 15 });
+export type NotificationSettings = { notifyBefore: number; morningTime: string; eveningTime: string };
+export const defaultSettings: NotificationSettings = { notifyBefore: 15, morningTime: "08:00", eveningTime: "17:00" };
+export const NotificationSettingsContext = createContext<NotificationSettings & {
+  failed?: (keyof NotificationSettings)[];
+  forgetFailure?: (name: keyof NotificationSettings) => void;
+  save?: (change: Partial<NotificationSettings>) => void;
+}>(defaultSettings);
+
+export function readNotificationSettings(value: unknown): NotificationSettings | undefined {
+  const { notifyBefore, morningTime, eveningTime } = (value ?? {}) as Partial<NotificationSettings>;
+  if (!validNotifyBefore(notifyBefore)) return;
+  const time = (text: unknown, fallback: string) => text === "off" || (typeof text === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(text)) ? text : fallback;
+  return { notifyBefore, morningTime: time(morningTime, defaultSettings.morningTime), eveningTime: time(eveningTime, defaultSettings.eveningTime) };
+}
+
 export const choices = [NO_NOTIFICATION, 0, 5, 10, 15, 30, 60, 120, 1440];
 export type NotifyChoice = number | "settings" | "series" | { minutes: string };
 
