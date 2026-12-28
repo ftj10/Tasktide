@@ -54,6 +54,12 @@ vi.mock("../src/pages/WeekPage", async importOriginal => {
   return { WeekPage: vi.fn(actual.WeekPage) };
 });
 
+const milk = { id: "milk", title: "Milk", type: "ONCE", date: "2026-04-26", createdAt: "2026-04-26T06:00:00.000Z", updatedAt: "2026-04-26T06:00:00.000Z" };
+
+function storedLead() {
+  return JSON.parse(localStorage.getItem("tasktide_notify:tom") ?? "{}").notifyBefore;
+}
+
 describe("App behavior", () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -98,7 +104,7 @@ describe("App behavior", () => {
       fireEvent.change(input, { target: { value: "23" } });
       expect(saves).toEqual([]);
       fireEvent.blur(input);
-      await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("23"));
+      await waitFor(() => expect(storedLead()).toBe(23));
       fireEvent.change(input, { target: { value: "31" } });
       fireEvent.keyDown(input, { key: "Enter" });
       await waitFor(() => expect(saves).toEqual([23, 31]));
@@ -127,7 +133,7 @@ describe("App behavior", () => {
     const select = await screen.findByLabelText(/Before a start, for tasks/);
     expect(select).toHaveDisplayValue("15 minutes before");
     fireEvent.change(select, { target: { value: "-1" } });
-    await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("-1"));
+    await waitFor(() => expect(storedLead()).toBe(-1));
     await act(async () => finish(Response.json({ notifyBefore: 60 })));
     expect(select).toHaveDisplayValue("Don't notify me");
     view.unmount();
@@ -172,7 +178,7 @@ describe("App behavior", () => {
       fireEvent.change(select, { target: { value: "0" } });
       await act(async () => window.dispatchEvent(new Event("focus")));
       await act(async () => beforeSave(Response.json({ notifyBefore: 5 })));
-      expect(localStorage.getItem("tasktide_notify:tom")).toBe("60");
+      expect(storedLead()).toBe(60);
       await act(async () => finishSave(Response.json({ notifyBefore: 0 })));
       await act(async () => finishRead(Response.json({ notifyBefore: 30 })));
       expect(select).toHaveDisplayValue("At the start");
@@ -204,7 +210,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date, startTime: "14:00" }]);
     try {
       renderWithProviders(<App/>);
-      await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("60"));
+      await waitFor(() => expect(storedLead()).toBe(60));
       owner.mockReturnValue(null);
       await act(async () => window.dispatchEvent(new Event("focus")));
       fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
@@ -1310,7 +1316,8 @@ describe("App behavior", () => {
 
   it.each(["off", "signed out"])("suppresses page notifications while %s", async state => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-26T09:59:20"));
+    vi.setSystemTime(new Date("2026-04-26T07:59:20"));
+    storageMocks.loadTasks.mockResolvedValue([milk]);
     const notify = vi.fn(function Notification() {});
     vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
     if (state === "signed out") storageMocks.loadSession.mockResolvedValue(null);
@@ -1438,11 +1445,12 @@ describe("App behavior", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) =>
       Response.json(url.endsWith("/login") ? { username: "tom", role: "USER" } : {})));
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-04-26T09:50:00"));
+    vi.setSystemTime(new Date("2026-04-26T07:50:00"));
+    storageMocks.loadTasks.mockResolvedValue([milk]);
     renderWithProviders(<App />, "/settings");
     fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
     await screen.findByLabelText(/Username/);
-    vi.setSystemTime(new Date("2026-04-26T10:30:00"));
+    vi.setSystemTime(new Date("2026-04-26T08:30:00"));
     fireEvent.change(screen.getByLabelText(/Username/), { target: { value: "tom" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
@@ -1455,10 +1463,11 @@ describe("App behavior", () => {
     const notify = vi.fn(function () {});
     vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-04-26T09:59:55"));
+    vi.setSystemTime(new Date("2026-04-26T07:59:55"));
+    storageMocks.loadTasks.mockResolvedValue([milk]);
     renderWithProviders(<App />);
     await screen.findByRole("heading", { name: "Plan" });
-    vi.setSystemTime(new Date("2026-04-26T10:01:01"));
+    vi.setSystemTime(new Date("2026-04-26T08:01:01"));
     await act(async () => { await i18n.changeLanguage("zh"); });
     expect(notify).toHaveBeenCalledOnce();
   });
@@ -1474,7 +1483,8 @@ describe("App behavior", () => {
     });
 
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-26T09:59:20"));
+    vi.setSystemTime(new Date("2026-04-26T07:59:20"));
+    storageMocks.loadTasks.mockResolvedValue([milk]);
     vi.stubGlobal("Notification", notificationApi);
     Object.defineProperty(window, "Notification", {
       configurable: true,
@@ -1490,8 +1500,265 @@ describe("App behavior", () => {
     });
 
     expect(notificationMock).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("daily:2026-04-26:10");
+    expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("daily:tom:2026-04-26:morning");
     expect(localStorage.getItem("notified-Sun Apr 26 2026-10")).toBeNull();
+  });
+
+  function stubPage(settings: object, time: string, tasks: object[] = [milk]) {
+    const shown: { title: string; body: string; tag: string; onclick: () => void }[] = [];
+    vi.stubGlobal("Notification", Object.assign(vi.fn(function (this: { close: () => void }, title: string, options: { body: string; tag: string }) {
+      this.close = vi.fn();
+      shown.push(Object.assign(this, { title, ...options, onclick: () => {} }));
+    }), { permission: "granted" }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/user/notifications") ? settings : {})));
+    storageMocks.loadTasks.mockResolvedValue(tasks);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(time));
+    return shown;
+  }
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  it("shows the daily messages of the page at the account's times and opens Plan on a click", async () => {
+    const essay = { ...milk, id: "essay", title: "**Essay**", deadline: "2026-04-26" };
+    const shown = stubPage({ notifyBefore: 15, morningTime: "06:30", eveningTime: "06:32" }, "2026-04-26T06:29:20",
+      [milk, essay, { ...milk, id: "tax", title: "Tax form", date: null, deadline: "2026-04-27" }]);
+    await act(async () => { renderWithProviders(<App />, "/settings"); });
+    expect(shown).toEqual([]);
+    await wait(60000);
+    expect(shown.map(({ title, body, tag }) => ({ title, body, tag }))).toEqual([
+      { title: "2 tasks today", body: "Essay (due today), Milk\nDue tomorrow: Tax form", tag: "daily:tom:2026-04-26:morning" }]);
+    await wait(120000);
+    expect(shown.slice(1).map(({ title, body, tag }) => ({ title, body, tag }))).toEqual([
+      { title: "2 tasks still open today", body: "Essay (due today), Milk", tag: "daily:tom:2026-04-26:evening" }]);
+    await wait(180000);
+    expect(shown).toHaveLength(2);
+    expect(screen.queryByRole("heading", { name: "Plan" })).toBeNull();
+    await act(async () => shown[0].onclick());
+    expect(screen.getByRole("heading", { name: "Plan" })).toBeVisible();
+  });
+
+  it.each([
+    ["is off", { notifyBefore: 15, morningTime: "off", eveningTime: "off" }, "2026-04-26T07:59:20", [milk]],
+    ["has nothing to say", { notifyBefore: 15 }, "2026-04-26T07:59:20", [{ ...milk, date: "2026-04-20" }]],
+    ["was due just before the page was opened", { notifyBefore: 15 }, "2026-04-26T08:00:20", [milk]],
+  ])("shows no daily message that %s", async (_, settings, time, tasks) => {
+    const shown = stubPage(settings, time, tasks);
+    await act(async () => { renderWithProviders(<App />); });
+    await wait(120000);
+    expect(shown).toEqual([]);
+  });
+
+  it("shows the morning message once tasks and settings are there, and after the computer slept", async () => {
+    const shown = stubPage({}, "2026-04-26T07:59:50");
+    let settle!: (response: Response) => void;
+    let load!: (tasks: object[]) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/user/notifications")
+      ? new Promise<Response>(resolve => { settle = resolve; }) : Response.json({})));
+    storageMocks.loadTasks.mockReturnValue(new Promise(resolve => { load = resolve; }));
+    await act(async () => { renderWithProviders(<App />); });
+    await wait(30000);
+    await act(async () => load([milk]));
+    await wait(60000);
+    expect(shown).toEqual([]);
+    await act(async () => settle(Response.json({ notifyBefore: 15 })));
+    expect(shown.map(item => item.title)).toEqual(["1 task today"]);
+    vi.setSystemTime(new Date("2026-04-26T19:00:00"));
+    await wait(60000);
+    expect(shown.map(item => item.title)).toEqual(["1 task today", "1 task still open today"]);
+  });
+
+  it("shows a message set for the last minute of the day after midnight, but none of yesterday after a night asleep", async () => {
+    const shown = stubPage({ notifyBefore: 15, morningTime: "off", eveningTime: "23:59" }, "2026-04-26T23:58:30",
+      [milk, { ...milk, id: "next", date: "2026-04-27" }]);
+    await act(async () => { renderWithProviders(<App />); });
+    vi.setSystemTime(new Date("2026-04-26T23:59:10"));
+    await wait(60000);
+    expect(shown.map(item => item.tag)).toEqual(["daily:tom:2026-04-26:evening"]);
+    localStorage.removeItem(NOTIFICATION_HISTORY_KEY);
+    vi.setSystemTime(new Date("2026-04-28T07:00:00"));
+    await wait(60000);
+    expect(shown).toHaveLength(1);
+  });
+
+  it("changes the daily messages in Settings, one field at a time", async () => {
+    const saves: object[] = [];
+    let stored = { notifyBefore: 15, morningTime: "08:00", eveningTime: "off" };
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      if (init?.method) {
+        const change = JSON.parse(String(init.body));
+        saves.push(change);
+        if (fail) return new Response(null, { status: 500 });
+        stored = { ...stored, ...change };
+      }
+      return Response.json(stored);
+    }));
+    renderWithProviders(<App />, "/settings");
+    const evening = await screen.findByRole("switch", { name: "Evening message" });
+    await waitFor(() => expect(evening).not.toBeChecked());
+    expect(screen.queryByLabelText("Evening message: time")).toBeNull();
+    fireEvent.click(evening);
+    expect(await screen.findByLabelText("Evening message: time")).toHaveValue("17:00");
+    await waitFor(() => expect(evening).toBeEnabled());
+    const time = screen.getByLabelText("Morning message: time");
+    fireEvent.change(time, { target: { value: "" } });
+    fireEvent.blur(time);
+    expect(time).toHaveValue("08:00");
+    fireEvent.change(time, { target: { value: "06:45" } });
+    expect(saves).toEqual([{ eveningTime: "17:00" }]);
+    fireEvent.keyDown(time, { key: "Enter" });
+    fireEvent.blur(time);
+    await waitFor(() => expect(time).toBeEnabled());
+    expect(time).toHaveValue("06:45");
+    fail = true;
+    fireEvent.click(screen.getByRole("switch", { name: "Morning message" }));
+    expect(await screen.findByText(/previous choice/i)).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
+    expect(saves).toEqual([{ eveningTime: "17:00" }, { morningTime: "06:45" }, { morningTime: "off" }]);
+    expect(JSON.parse(localStorage.getItem("tasktide_notify:tom")!)).toEqual({ notifyBefore: 15, morningTime: "06:45", eveningTime: "17:00" });
+  });
+
+  it("keeps every click while an earlier choice is still being saved", async () => {
+    const saves: object[] = [];
+    const answers: (() => void)[] = [];
+    let stored: Record<string, unknown> = { notifyBefore: 15, morningTime: "08:00", eveningTime: "17:00" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      if (!init?.method) return Response.json(stored);
+      const change = JSON.parse(String(init.body));
+      saves.push(change);
+      return new Promise<Response>(resolve => answers.push(() => {
+        if ("notifyBefore" in change) return resolve(new Response(null, { status: 500 }));
+        stored = { ...stored, ...change };
+        resolve(Response.json(stored));
+      }));
+    }));
+    renderWithProviders(<App />, "/settings");
+    const time = await screen.findByLabelText("Morning message: time");
+    const evening = screen.getByRole("switch", { name: "Evening message" });
+    await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toContain("08:00"));
+    fireEvent.change(time, { target: { value: "06:45" } });
+    fireEvent.blur(time);
+    expect(evening).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/Before a start, for tasks/), { target: { value: "30" } });
+    fireEvent.click(evening);
+    expect(evening).not.toBeChecked();
+    await act(async () => {});
+    expect(saves).toEqual([{ morningTime: "06:45" }]);
+    await act(async () => answers[0]());
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect([evening.matches(":checked"), (time as HTMLInputElement).value]).toEqual([false, "06:45"]);
+    await act(async () => answers[1]());
+    await waitFor(() => expect(saves).toHaveLength(3));
+    await act(async () => answers[2]());
+    await waitFor(() => expect(screen.getByLabelText(/Before a start, for tasks/)).toHaveDisplayValue("15 minutes before"));
+    expect(screen.getByText(/previous choice/i)).toBeVisible();
+    expect(evening).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem("tasktide_notify:tom")!)).toEqual({ notifyBefore: 15, morningTime: "06:45", eveningTime: "off" });
+  });
+
+  it("lets the last notification choice win after leaving Settings and names only its own failure", async () => {
+    const saves: object[] = [];
+    const answers: ((ok?: boolean) => Promise<void>)[] = [];
+    let stored: Record<string, unknown> = { notifyBefore: 15, morningTime: "08:00", eveningTime: "17:00" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      if (!init?.method) return Response.json(stored);
+      const change = JSON.parse(String(init.body));
+      saves.push(change);
+      return new Promise<Response>(resolve => answers.push(async (ok = true) => {
+        if (ok) stored = { ...stored, ...change };
+        await act(async () => resolve(ok ? Response.json(stored) : new Response(null, { status: 500 })));
+      }));
+    }));
+    renderWithProviders(<App />, "/settings");
+    await screen.findByLabelText("Morning message: time");
+    const type = (name: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(name), { target: { value } });
+      fireEvent.blur(screen.getByLabelText(name));
+    };
+    type("Morning message: time", "06:45");
+    fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    await waitFor(() => expect(screen.queryByLabelText("Morning message: time")).toBeNull());
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    expect(await screen.findByLabelText("Morning message: time")).toHaveValue("06:45");
+    expect(screen.getByRole("switch", { name: "Evening message" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
+    type("Evening message: time", "18:00");
+    for (let index = 0; index < 4; index++) {
+      await waitFor(() => expect(answers).toHaveLength(index + 1));
+      await answers[index]();
+    }
+    expect(saves).toEqual([{ morningTime: "06:45" }, { eveningTime: "off" }, { eveningTime: "17:00" }, { eveningTime: "18:00" }]);
+    expect(stored).toEqual({ notifyBefore: 15, morningTime: "06:45", eveningTime: "18:00" });
+    expect(screen.getByLabelText("Evening message: time")).toHaveValue("18:00");
+    expect(screen.queryByText(/previous choice/i)).toBeNull();
+
+    const lead = screen.getByLabelText(/Before a start, for tasks/);
+    fireEvent.change(lead, { target: { value: "30" } });
+    fireEvent.change(lead, { target: { value: "60" } });
+    await waitFor(() => expect(answers).toHaveLength(5));
+    await answers[4](false);
+    await waitFor(() => expect(answers).toHaveLength(6));
+    expect(lead).toHaveDisplayValue("1 hour before");
+    await answers[5]();
+    expect(screen.queryByText(/previous choice/i)).toBeNull();
+
+    fireEvent.change(lead, { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
+    await waitFor(() => expect(answers).toHaveLength(7));
+    await answers[6](false);
+    expect(lead).toHaveDisplayValue("1 hour before");
+    fireEvent.click(screen.getByRole("switch", { name: "Morning message" }));
+    await waitFor(() => expect(answers).toHaveLength(8));
+    await answers[7]();
+    await waitFor(() => expect(answers).toHaveLength(9));
+    await answers[8]();
+    expect(screen.getByText(/previous choice/i)).toBeVisible();
+    expect(stored).toEqual({ notifyBefore: 60, morningTime: "off", eveningTime: "off" });
+  });
+
+  it("shows a failed choice after leaving Settings and sends nothing chosen before a logout", async () => {
+    const saves: object[] = [];
+    const answers: ((response: Response) => void)[] = [];
+    const stored = { notifyBefore: 15, morningTime: "08:00", eveningTime: "17:00" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/login")) return Response.json({ username: "tom", role: "USER" });
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      if (!init?.method) return Response.json(stored);
+      saves.push(JSON.parse(String(init.body)));
+      return new Promise<Response>(resolve => answers.push(resolve));
+    }));
+    renderWithProviders(<App />, "/settings");
+    fireEvent.click(await screen.findByRole("switch", { name: "Morning message" }));
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0](new Response(null, { status: 500 })));
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    expect(await screen.findByText(/previous choice/i)).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Morning message" }));
+    expect(screen.queryByText(/previous choice/i)).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    const storage = await import("../src/app/storage");
+    const generation = storage.getAuthGeneration();
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "tom" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+    await screen.findAllByRole("link", { name: "Settings" });
+    expect(storage.getAuthGeneration()).not.toBe(generation);
+    await act(async () => answers[1](Response.json({ ...stored, morningTime: "off" })));
+    await act(async () => {});
+    expect(saves).toEqual([{ morningTime: "off" }, { morningTime: "off" }]);
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    expect(await screen.findByRole("switch", { name: "Evening message" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
+    expect(screen.queryByText(/previous choice/i)).toBeNull();
   });
 
   it("does not request notification permission on startup or generic app interactions", async () => {
@@ -1542,7 +1809,8 @@ describe("App behavior", () => {
     ]));
 
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-26T20:59:20"));
+    vi.setSystemTime(new Date("2026-04-26T16:59:20"));
+    storageMocks.loadTasks.mockResolvedValue([milk]);
     vi.stubGlobal("Notification", notificationApi);
     Object.defineProperty(window, "Notification", {
       configurable: true,
@@ -1560,8 +1828,8 @@ describe("App behavior", () => {
     expect(notificationMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toBe(JSON.stringify([
       {
-        id: "daily:2026-04-26:21",
-        firedAt: new Date("2026-04-26T21:00:20").toISOString(),
+        id: "daily:tom:2026-04-26:evening",
+        firedAt: new Date("2026-04-26T17:00:20").toISOString(),
       },
     ]));
   });

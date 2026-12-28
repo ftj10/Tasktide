@@ -13,6 +13,7 @@ const taskSchema = new mongoose.Schema({
   notifyBefore: Number,
   trackCompletion: Boolean,
   deadline: String,
+  deadlineNotice: Number,
   parentId: String,
   horizon: { type: String },
   weekday: { type: Number },

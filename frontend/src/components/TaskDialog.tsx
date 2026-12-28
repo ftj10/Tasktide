@@ -25,7 +25,7 @@ import {
   useTheme,
 } from "@mui/material";
 import { NotifySelect } from "./NotifySelect";
-import { NotifyBeforeContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
+import { NotificationSettingsContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
 import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -74,7 +74,7 @@ export function TaskDialog(props: {
       return {
         ...normalized,
         emergency: normalized.emergency ?? 5,
-        ...(props.unsaved && { notifyBefore: props.task.notifyBefore, startTime: props.task.startTime, endTime: props.task.endTime,
+        ...(props.unsaved && { deadlineNotice: props.task.deadlineNotice, notifyBefore: props.task.notifyBefore, startTime: props.task.startTime, endTime: props.task.endTime,
           timeZone: props.task.timeZone, timeMode: props.task.timeMode }),
       };
     }
@@ -84,7 +84,7 @@ export function TaskDialog(props: {
       startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task, props.unsaved]);
 
-  const account = useContext(NotifyBeforeContext).value;
+  const account = useContext(NotificationSettingsContext).notifyBefore;
   const [notification, setNotification] = useState<NotifyChoice>();
   const day = props.occurrenceDateYmd && base.type === "RECURRING" ? props.occurrenceDateYmd : undefined;
   const series = day ? (props.getTasks?.().find(item => item.id === base.id) ?? base).notifyBefore : undefined;
@@ -106,6 +106,8 @@ export function TaskDialog(props: {
   const parentFieldId = useId();
   const [title, setTitle] = useState(base.title);
   const [beginDate, setBeginDate] = useState(base.beginDate ?? props.defaultDateYmd);
+  const deadlineId = useId();
+  const [deadlineNotice, setDeadlineNotice] = useState(base.deadlineNotice);
   const [deadline, setDeadline] = useState(base.deadline || "");
   const [endDate, setEndDate] = useState(base.endDate ?? base.beginDate ?? props.defaultDateYmd);
   const [emergency, setEmergency] = useState<number>(base.emergency ?? 5);
@@ -157,6 +159,7 @@ export function TaskDialog(props: {
     setTrackingTouched(false);
     setUndated(normalized.date === null);
     setUndatedBeforeRepeat(false);
+    setDeadlineNotice(base.deadlineNotice);
     setDeadline(normalized.deadline || "");
     setHorizon(normalized.horizon ?? "NEXT");
     setChosenParent(undefined);
@@ -253,6 +256,7 @@ export function TaskDialog(props: {
       type: isRecurring ? "RECURRING" : "ONCE",
       beginDate: undated ? undefined : beginDate,
       horizon: undated ? horizon : null,
+      deadlineNotice: !isRecurring && deadline ? deadlineNotice ?? null : null,
       deadline: isRecurring ? null : deadline || null,
       parentId: isRecurring ? null : chosenParent !== undefined ? chosenParent?.id ?? null : (allTasks?.find(task => task.id === base.id) ?? base).parentId ?? null,
       endDate: undated || isRecurring ? undefined : endDate,
@@ -459,8 +463,19 @@ export function TaskDialog(props: {
               <TextField type="date" fullWidth label={t("plan.deadline")} value={deadline}
                 onChange={event => setDeadline(event.target.value)} InputLabelProps={{ shrink: true }}
                 error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
-              {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => setDeadline("")}>{t("plan.clearDeadline")}</Button>}
+              {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => { setDeadline(""); setDeadlineNotice(null); }}>{t("plan.clearDeadline")}</Button>}
             </Stack>}
+
+            {repeatFrequency === "NONE" && deadline && <TextField select id={deadlineId} fullWidth
+              label={t("textChanges.field.deadlineNotice")} helperText={t("notifications.deadlineHint")}
+              SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}
+              sx={{ "& select": { height: 44, boxSizing: "border-box", py: 1 } }}
+              value={deadlineNotice ?? 1} onChange={event => {
+                const days = Number(event.target.value);
+                setDeadlineNotice(days === 3 || days === 7 || days === -1 ? days : null);
+              }}>
+              {[1, 3, 7, -1].map(days => <option key={days} value={days}>{t("notifications.deadlineChoice." + days)}</option>)}
+            </TextField>}
 
             {showsParent && <TextField select id={parentFieldId} label={t("plan.parent")} value={selectedParent?.id ?? ""} error={parentGone}
               helperText={t(parentGone ? "plan.parentGone" : "plan.parentHint")} InputLabelProps={{ shrink: true }}

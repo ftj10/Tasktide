@@ -16,7 +16,7 @@ const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
 const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
-const { validNotifyBefore, startNotificationScheduler } = require('./notificationScheduler');
+const { readNotificationSettings, validDailyTime, validNotifyBefore, startNotificationScheduler } = require('./notificationScheduler');
 const syllabusAnalysis = require('./syllabusAnalysis');
 const emailService = require('./emailService');
 
@@ -404,6 +404,7 @@ function findTaskError(tasks, { partial = false, id, isStored = () => false } = 
     if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
     if (!partial && !hasText(task.id)) return 'Invalid id';
     if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
+    if (task.deadlineNotice != null && ![-1, 1, 3, 7].includes(task.deadlineNotice)) return 'Invalid deadlineNotice';
     if (task.notifyBefore != null && !validNotifyBefore(task.notifyBefore)) return 'Invalid notifyBefore';
     if (task.timeZone != null && (typeof task.timeZone !== 'string' || task.timeZone.length > 64)) return 'Invalid time zone';
     if (task.timeMode != null && !['follow', 'keep'].includes(task.timeMode)) return 'Invalid timeMode';
@@ -472,6 +473,10 @@ function buildTaskUpdate(taskPayload, userId, previous) {
     ? null
     : nextTaskPayload.completedAt ?? (done ? nextTaskPayload.updatedAt ?? nextTaskPayload.createdAt ?? new Date().toISOString() : null);
   const unset = { done: 1 };
+  const deadline = 'deadline' in nextTaskPayload ? nextTaskPayload.deadline : previous?.deadline;
+  if (isRecurringTask || (('deadline' in nextTaskPayload || 'deadlineNotice' in nextTaskPayload) &&
+      (!deadline || (!taskType && ['RECURRING', 'PERMANENT'].includes(previous?.type))))) unset.deadlineNotice = 1;
+  else if (nextTaskPayload.deadlineNotice === 1) nextTaskPayload.deadlineNotice = null;
   if (taskType === 'ONCE') {
     Object.assign(unset, { beginDate: 1, weekday: 1, recurrence: 1, occurrenceOverrides: 1 });
     const start = nextTaskPayload.date === null ? null : nextTaskPayload.date ?? nextTaskPayload.beginDate;
@@ -854,21 +859,24 @@ app.put('/user/time-zone', authenticateToken, async (req, res) => {
 
 app.get('/user/notifications', authenticateToken, async (req, res) => {
   try {
-    const user = await User.findOne({ _id: req.user.userId }, 'notifyBefore');
+    const user = await User.findOne({ _id: req.user.userId }, 'notifyBefore morningTime eveningTime');
     if (!user) return res.sendStatus(404);
-    res.json({ notifyBefore: validNotifyBefore(user.notifyBefore) ? user.notifyBefore : 15 });
+    res.json(readNotificationSettings(user));
   } catch {
     res.sendStatus(500);
   }
 });
 
 app.put('/user/notifications', authenticateToken, async (req, res) => {
-  const notifyBefore = req.body?.notifyBefore;
-  if (!validNotifyBefore(notifyBefore)) return res.sendStatus(400);
+  const checks = { notifyBefore: validNotifyBefore, morningTime: validDailyTime, eveningTime: validDailyTime };
+  const fields = Object.fromEntries(Object.entries(req.body ?? {}).filter(([name]) => Object.hasOwn(checks, name)));
+  const names = Object.keys(fields);
+  if (!names.length || names.some(name => !checks[name](fields[name]))) return res.sendStatus(400);
   try {
-    const result = await User.updateOne({ _id: req.user.userId }, { $set: { notifyBefore } });
-    if (!result.matchedCount) return res.sendStatus(404);
-    res.json({ notifyBefore });
+    const user = await User.findOneAndUpdate({ _id: req.user.userId }, { $set: fields },
+      { returnDocument: 'after', projection: { notifyBefore: 1, morningTime: 1, eveningTime: 1 } });
+    if (!user) return res.sendStatus(404);
+    res.json(readNotificationSettings(user));
   } catch {
     res.sendStatus(500);
   }
@@ -1258,8 +1266,9 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
     const needsTime = !('startTime' in body) && (body.notifyBefore != null ||
       Object.values(body.occurrenceOverrides ?? {}).some(day => day.notifyBefore != null && day.startTime == null));
     const clearsTime = 'startTime' in body && !body.startTime && body.type !== 'ONCE' && !('occurrenceOverrides' in body);
-    const previous = needsTime || clearsTime ? await Task.findOne(
-      { id: req.params.id, userId: req.user.userId, deletedAt: null }, 'startTime occurrenceOverrides') : null;
+    const needsDeadline = 'deadlineNotice' in body && (!body.type || !('deadline' in body));
+    const previous = needsTime || clearsTime || needsDeadline ? await Task.findOne(
+      { id: req.params.id, userId: req.user.userId, deletedAt: null }, 'startTime occurrenceOverrides deadline type') : null;
     const update = buildTaskUpdate(body, req.user.userId, previous);
     if (clearsTime) {
       for (const [day, override] of previous?.occurrenceOverrides ?? []) {

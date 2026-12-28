@@ -1,14 +1,14 @@
 import { useContext, useId } from "react";
 import { FormControl, InputLabel, Select, Stack, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { choices, minutesOf, notifyLabel, NotifyBeforeContext, type NotifyChoice } from "../app/notifyBefore";
+import { choices, minutesOf, notifyLabel, NotificationSettingsContext, type NotifyChoice } from "../app/notifyBefore";
 
 export function NotifySelect({ value, onChange, series, disabled, onCommit }: {
   value: NotifyChoice; onChange: (value: NotifyChoice) => void; series?: number | null; disabled?: boolean; onCommit?: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const account = useContext(NotifyBeforeContext).value;
+  const account = useContext(NotificationSettingsContext).notifyBefore;
   const label = t(onCommit ? "notifications.defaultLead" : "notifications.notify");
   const invalid = Number.isNaN(minutesOf(value));
   return <Stack spacing={1.5} sx={{ mt: onCommit && 1 }}>

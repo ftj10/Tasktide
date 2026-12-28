@@ -786,7 +786,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
   ['batch updates an existing weekly task', 'POST', '/tasks/batch', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
   ['PUT changes weekly to multi-day', 'PUT', '/tasks/task-2', weeklySchedule, onceSchedule, onceSchedule, unsetOnce],
   ['PUT changes multi-day to weekly', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, ...weeklySchedule },
-    weeklySchedule, { date: 1, endDate: 1, done: 1, weekday: 1, deadline: 1, parentId: 1 }],
+    weeklySchedule, { date: 1, endDate: 1, done: 1, weekday: 1, deadline: 1, deadlineNotice: 1, parentId: 1 }],
   ['PUT shortens multi-day to one day', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, endDate: onceSchedule.date },
     { type: 'ONCE', date: onceSchedule.date }, { ...unsetOnce, endDate: 1 }],
 ]) {
@@ -878,6 +878,7 @@ function writeTask(method, path, task) {
 
 for (const [name, task, error] of [
   ...[['UTC'], 3, 'x'.repeat(65)].map(timeZone => [`zone ${timeZone}`, { timeZone }, 'Invalid time zone']),
+  ...['1', false, 2, 0, 1.5, -2].map(deadlineNotice => [`deadlineNotice ${deadlineNotice}`, { deadlineNotice }, 'Invalid deadlineNotice']),
   ...['5', false, 2.5, -2, 1441].flatMap(notifyBefore => [
     [`notifyBefore ${notifyBefore}`, { notifyBefore }, 'Invalid notifyBefore'],
     [`day notifyBefore ${notifyBefore}`, { occurrenceOverrides: { '2026-01-10': { notifyBefore } } }, 'Invalid notifyBefore'],
@@ -912,6 +913,7 @@ for (const [name, task, error] of [
 }
 
 for (const [name, task, set] of [
+  ...[-1, 1, 3, 7, null].map(deadlineNotice => [`deadline notice ${deadlineNotice}`, { type: 'ONCE', deadline: '2027-01-01', deadlineNotice }, { deadlineNotice: deadlineNotice === 1 ? null : deadlineNotice }]),
   ...[-1, 0, 1440, null].map(notifyBefore => [`lead ${notifyBefore}`, { startTime: '08:00', notifyBefore }, { notifyBefore }]),
   ['cleared time', { type: 'ONCE', startTime: '', notifyBefore: 5 }, { notifyBefore: null }],
   ...['Mars/Base', '', 'Etc/Unknown', 'america/toronto'].map(timeZone => [
@@ -1494,4 +1496,16 @@ test('a partial reminder edit uses the existing time, and removing it clears inh
   await writeTask('PUT', '/tasks/task-2', { startTime: '' });
   assert.equal(writes.at(-1).$unset['occurrenceOverrides.2026-04-20.notifyBefore'], 1);
   assert.equal(writes.at(-1).$unset['occurrenceOverrides.2026-04-21.notifyBefore'], undefined);
+});
+
+test('deadline choice requires a one-time deadline, including partial edits', async t => {
+  const writes = stubTaskWrites();
+  t.mock.method(Task, 'findOne', async () => ({ type: 'ONCE', deadline: '2027-01-01' }));
+  assert.equal(new Task({ deadlineNotice: 7 }).deadlineNotice, 7);
+  await writeTask('PUT', '/tasks/task-2', { deadlineNotice: 3 });
+  assert.equal(writes.at(-1).$set.deadlineNotice, 3);
+  for (const fields of [{ deadline: null }, { type: 'RECURRING', beginDate: '2026-01-10', deadlineNotice: 7 }]) {
+    await writeTask('PUT', '/tasks/task-2', fields);
+    assert.equal(writes.at(-1).$unset.deadlineNotice, 1);
+  }
 });

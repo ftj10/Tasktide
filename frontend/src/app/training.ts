@@ -60,7 +60,8 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
   function fields({ section, parent, repeat, ...rest }: Patch) {
     delete rest.mapProvider;
     return {
-      ...rest, notify: rest.notify === NO_NOTIFICATION ? "none" : rest.notify, section: section ? section.toLowerCase() : section,
+      ...rest, deadlineNotice: rest.deadlineNotice === -1 ? "none" : rest.deadlineNotice,
+      notify: rest.notify === NO_NOTIFICATION ? "none" : rest.notify, section: section ? section.toLowerCase() : section,
       parent: parent ? names.get(parent) : parent,
       repeat: repeat ? { every: EVERY[repeat.frequency], interval: repeat.interval, weekdays: repeat.weekdays,
         monthDays: repeat.monthDays, until: repeat.until ?? undefined } : repeat,

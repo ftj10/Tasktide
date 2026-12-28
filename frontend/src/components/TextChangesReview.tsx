@@ -1,4 +1,4 @@
-import { notifyLabel, NotifyBeforeContext } from "../app/notifyBefore";
+import { notifyLabel, NotificationSettingsContext } from "../app/notifyBefore";
 import { useContext, useMemo, useState } from "react";
 import { Alert, Box, Button, Checkbox, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -23,7 +23,7 @@ type Props = {
 
 export function TextChangesReview({ rows, checks, tasks, today, otherList, noList, summary, onChange }: Props) {
   const { t, i18n } = useTranslation();
-  const account = useContext(NotifyBeforeContext).value;
+  const account = useContext(NotificationSettingsContext).notifyBefore;
   const language = i18n.resolvedLanguage;
   const [attention, setAttention] = useState<ReadonlySet<string>>(new Set());
   const newlyFlagged = rows.filter(row => {
@@ -48,6 +48,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     if (!row.change || !before) return onChange(row.key, { task, problems: [], ticked: true });
     const set = difference(before, normalizeTask(task));
     if (isRecurringTask(before) !== isRecurringTask(task)) set.needsTicking = task.trackCompletion !== false;
+    if (!task.deadline || isRecurringTask(task)) delete set.deadlineNotice;
     const original = (row.correction?.proposal ?? row.change).set;
     if ("travel" in original && task.startTime) set.travel = original.travel;
     if (set.repeat === null) set.date = task.date ?? null;
@@ -84,12 +85,14 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
       !change && task.startTime && task.timeMode && t("textChanges.field.travel") + ": " + display("travel", task, false),
       repeats && describeRepeat(t, task),
       repeats && task.recurrence?.until && t("textChanges.until", { date: formatPlanDate(language, today, task.recurrence.until) }),
+      !change && task.deadline && task.deadlineNotice != null && t("textChanges.field.deadlineNotice") + ": " + display("deadlineNotice", task, false),
       task.deadline && t("plan.due", { date: formatPlanDate(language, today, task.deadline) }),
       !task.beginDate && !repeats && !task.deadline && t(task.horizon === "HORIZON" ? "plan.horizon" : task.horizon === "DIRECTION" ? "plan.direction" : "plan.anytime"),
       parent && t("plan.supports", { title: toPlainText(parent.title) }),
     ].filter(Boolean).join(" · ");
   }
   function display(field: keyof Patch, task: Task, full: boolean, day?: string) {
+    if (field === "deadlineNotice") return task.deadline ? t("notifications.deadlineChoice." + (task.deadlineNotice ?? 1)) : t("textChanges.none");
     if (field === "notify") {
       if (!task.startTime) return t("textChanges.none");
       if (task.notifyBefore == null) return t("notifications.settings", { value: notifyLabel(t, account) });
@@ -138,6 +141,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
   function editable({ change }: ChangeRow, task: Task, before: Task | undefined, problems: Problem[]): Task {
     const badLink = problems.some(({ key }) => /\.(parent\w+|circle)$/.test(key));
     return { ...task,
+      ...(change && problems.some(issue => issue.field === "deadlineNotice") && { deadlineNotice: change.set.deadlineNotice }),
       ...(change && problems.some(issue => issue.field === "notify") && { notifyBefore: change.set.notify }),
       ...(badLink && { parentId: before?.parentId ?? null }),
       ...(before && problems.some(({ key }) => key.endsWith(".finishedCheckbox")) && { trackCompletion: before.trackCompletion }),

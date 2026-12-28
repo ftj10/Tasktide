@@ -324,3 +324,28 @@ it("shows inherited minutes when turning an unchanged day into its own task", ()
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.getByLabelText("Notify me")).toHaveDisplayValue("1 hour before");
 });
+
+it("offers deadline choices only with a deadline", async () => {
+  render(<TaskDialog {...props} task={task}/>);
+  expect(screen.queryByLabelText("Deadline reminder")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Deadline (optional)"), { target: { value: "2028-01-01" } });
+  const select = screen.getByLabelText("Deadline reminder") as HTMLSelectElement;
+  expect(Array.from(select.options, option => option.text)).toEqual(["1 day before", "3 days before", "1 week before", "Don't remind me"]);
+  expect(screen.getByText("Named in your morning message.")).toBeVisible();
+  for (const value of [7, -1, 1]) {
+    fireEvent.change(select, { target: { value: String(value) } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(props.onSave.mock.lastCall![0].deadlineNotice).toBe(value === 1 ? null : value);
+  }
+  fireEvent.change(select, { target: { value: "7" } });
+  const field = screen.getByLabelText("Deadline (optional)");
+  fireEvent.change(field, { target: { value: "" } });
+  expect(screen.queryByLabelText("Deadline reminder")).toBeNull();
+  fireEvent.change(field, { target: { value: "2028-02-01" } });
+  expect(screen.getByLabelText("Deadline reminder")).toHaveDisplayValue("1 week before");
+  fireEvent.change(screen.getByLabelText("Deadline reminder"), { target: { value: "1" } });
+  await i18n.changeLanguage("zh");
+  expect(screen.getByLabelText("截止日期提醒")).toHaveDisplayValue("提前 1 天");
+  fireEvent.change(document.querySelectorAll('input[type="date"]').item(document.querySelectorAll('input[type="date"]').length - 1), { target: { value: "" } });
+  expect(screen.queryByLabelText("截止日期提醒")).toBeNull();
+});

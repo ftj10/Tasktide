@@ -39,26 +39,33 @@ test('private repeat preference remembers the first canonical zone atomically ac
 });
 
 test('start reminders belong to the signed-in user', async t => {
-  const user = {};
+  const user = new User({ morningTime: 'bad', eveningTime: '24:00' }).toObject();
+  const defaults = { morningTime: '08:00', eveningTime: '17:00' };
   const headers = { Authorization: 'Bearer token' };
   t.mock.method(jwt, 'verify', (_, __, callback) => callback(null, { userId: 'a' }));
   t.mock.method(User, 'findOne', async () => user);
-  t.mock.method(User, 'updateOne', async (query, { $set }) => {
+  t.mock.method(User, 'findOneAndUpdate', async (query, { $set }) => {
     assert.deepEqual(query, { _id: 'a' });
     Object.assign(user, $set);
-    return { matchedCount: 1 };
+    return user;
   });
   const save = (notifyBefore, auth = headers) => invokeApp(app, '/user/notifications', {
     method: 'PUT', headers: auth, body: { notifyBefore, userId: 'b' },
   });
   assert.equal((await save(0, {})).statusCode, 401);
   assert.equal((await invokeApp(app, '/user/notifications')).statusCode, 401);
-  assert.deepEqual((await invokeApp(app, '/user/notifications', { headers })).json, { notifyBefore: 15 });
+  assert.deepEqual((await invokeApp(app, '/user/notifications', { headers })).json, { notifyBefore: 15, ...defaults });
   for (const bad of [undefined, null, '15', false, 0.5, -2, 1441]) assert.equal((await save(bad)).statusCode, 400);
   for (const notifyBefore of [-1, 0, 17, 1440]) {
-    assert.deepEqual((await save(notifyBefore)).json, { notifyBefore });
+    assert.deepEqual((await save(notifyBefore)).json, { notifyBefore, ...defaults });
     assert.equal((await invokeApp(app, '/user/notifications', { headers })).json.notifyBefore, notifyBefore);
   }
+  const put = body => invokeApp(app, '/user/notifications', { method: 'PUT', body, headers });
+  assert.deepEqual((await put({ morningTime: '00:00', eveningTime: '23:59' })).json, { notifyBefore: 1440, morningTime: '00:00', eveningTime: '23:59' });
+  for (const morningTime of ['24:00', '10:60', null, 0, '9:00', 'OFF', '00:00:00']) {
+    assert.equal((await put({ morningTime, eveningTime: 'off', notifyBefore: 10 })).statusCode, 400);
+  }
+  assert.deepEqual((await put({ morningTime: 'off' })).json, { notifyBefore: 1440, morningTime: 'off', eveningTime: '23:59' });
 });
 
 test('task and day store zero, and a day losing its time loses its reminder', () => {

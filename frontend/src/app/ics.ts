@@ -405,7 +405,7 @@ export function mergeImportedTasks(parsed: Task[], current: Task[], keptTitles: 
     const movedToUtc = task.timeZone === "UTC" && saved.timeZone !== "UTC";
     const merged = { ...task, timeMode: movedToUtc && here !== "UTC" ? "follow" as const : saved.timeZone ? saved.timeMode : saved.timeMode ?? task.timeMode, trackCompletion: saved.trackCompletion };
     if (task.type === "ONCE") {
-      const updated = { ...merged, deadline: saved.deadline, parentId: saved.parentId, completedAt: saved.completedAt };
+      const updated = { ...merged, deadline: saved.deadline, deadlineNotice: saved.deadlineNotice, parentId: saved.parentId, completedAt: saved.completedAt };
       if (!isAfterDeadline(updated)) return updated;
       keptTitles.push(toPlainText(previous.title));
       return [];

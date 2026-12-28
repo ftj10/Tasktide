@@ -46,15 +46,15 @@ describe("offline storage behavior", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it.each(["once", "series", "single"] as const)("syncs only a reminder edit for %s", async scope => {
+  it.each(["deadline", "once", "series", "single"] as const)("syncs only a reminder edit for %s", async scope => {
     const { areTasksEqual, normalizeTask, saveTaskCollection } = await import("../src/app/tasks");
     const day = "2026-04-30";
     const original = normalizeTask(buildTask({ startTime: "09:00", notifyBefore: 60,
-      ...(scope !== "once" && { type: "RECURRING", recurrence: { frequency: "DAILY" } }) }));
-    const next = saveTaskCollection([original], { ...original, notifyBefore: 0 }, {
+      ...(scope === "deadline" ? { deadline: day, deadlineNotice: 7 } : scope !== "once" && { type: "RECURRING", recurrence: { frequency: "DAILY" } }) }));
+    const next = saveTaskCollection([original], { ...original, ...(scope === "deadline" ? { deadlineNotice: 3 } : { notifyBefore: 0 }) }, {
       editingSourceTask: original, scope: scope === "single" ? scope : "series", occurrenceDateYmd: day })[0];
     expect(areTasksEqual(next, original)).toBe(false);
-    const expected = scope === "single" ? { notifyBefore: 60, occurrenceOverrides: { [day]: { notifyBefore: 0 } } } : { notifyBefore: 0 };
+    const expected = scope === "deadline" ? { deadlineNotice: 3 } : scope === "single" ? { notifyBefore: 60, occurrenceOverrides: { [day]: { notifyBefore: 0 } } } : { notifyBefore: 0 };
     expect(next).toMatchObject(expected);
     let online = false;
     const sent: Task[] = [];
@@ -73,11 +73,14 @@ describe("offline storage behavior", () => {
     const { applySingleOccurrenceEdit, areTasksEqual, normalizeTask } = await import("../src/app/tasks");
     const { moveTask, moveRestoreFields } = await import("../src/app/plan");
     const day = "2026-04-30";
-    const once = buildTask({ startTime: "08:00", notifyBefore: 0 });
+    const once = buildTask({ deadline: day, deadlineNotice: 7, startTime: "08:00", notifyBefore: 0 });
     const moved = moveTask(once, "NEXT", day);
+    expect(moved.deadlineNotice).toBe(7);
+    expect(normalizeTask({ ...once, deadline: null }).deadlineNotice).toBeNull();
     expect(moved.notifyBefore).toBeNull();
     expect(moveRestoreFields(once, moved)).toMatchObject({ notifyBefore: 0 });
     const series = normalizeTask({ ...once, recurrence: { frequency: "DAILY" }, occurrenceOverrides: { [day]: { notifyBefore: 5 } } });
+    expect(series.deadlineNotice).toBeNull();
     expect(areTasksEqual(series, { ...series, occurrenceOverrides: { [day]: { notifyBefore: 0 } } })).toBe(false);
     expect(applySingleOccurrenceEdit(series, day, { ...series, notifyBefore: null }).occurrenceOverrides).toEqual({});
     expect(applySingleOccurrenceEdit(series, day, { ...series, startTime: "" }).occurrenceOverrides?.[day]).toEqual({ startTime: "" });

@@ -3,7 +3,7 @@
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
 import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
 import { toPlainText } from "./app/noteMarkup";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
   AppBar,
@@ -64,8 +64,9 @@ import {
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
 import { clearExpiredDrafts } from "./app/changePrompt";
-import { NotifyBeforeContext } from "./app/notifyBefore";
-import { NO_NOTIFICATION, startNotices, validNotifyBefore } from "./app/startNotices";
+import { collectDay, writeDay } from "./app/dailyNotices";
+import { defaultSettings, NotificationSettingsContext, readNotificationSettings, type NotificationSettings } from "./app/notifyBefore";
+import { NO_NOTIFICATION, startNotices } from "./app/startNotices";
 import {
   hasNotificationFired,
   pruneStoredNotificationHistory,
@@ -180,6 +181,7 @@ function rememberedView() {
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
   useEffect(() => {
@@ -254,59 +256,86 @@ export default function App() {
     preferenceWrite.current = false;
     setSavingRepeat(undefined);
   }, []);
-  const [notifyBefore, setNotifyBefore] = useState<number>();
+  const [notifySettings, setNotifySettings] = useState<NotificationSettings>();
   const waitingSince = useRef<number | undefined>(undefined);
+  const dailySince = useRef(0);
   const notifyVersion = useRef(0);
-  const savingLead = useRef(false);
+  const [unsavedSettings, setUnsavedSettings] = useState<Partial<NotificationSettings>>({});
+  const [failedSettings, setFailedSettings] = useState<(keyof NotificationSettings)[]>([]);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const newestChoice = useRef<Partial<Record<keyof NotificationSettings, object>>>({});
+  const savingSettings = useRef(false);
   const notifyKey = "tasktide_notify:" + username.toLowerCase();
-  const rememberLead = useCallback((value: number) => {
-    if (!validNotifyBefore(value)) return false;
-    setNotifyBefore(value);
-    try { localStorage.setItem(notifyKey, String(value)); } catch { return true; }
+  const rememberSettings = useCallback((data: unknown) => {
+    const value = readNotificationSettings(data);
+    if (!value) return false;
+    setNotifySettings(value);
+    try { localStorage.setItem(notifyKey, JSON.stringify(value)); } catch { return true; }
     return true;
   }, [notifyKey]);
-  const refreshLead = useCallback(async () => {
-    if (savingLead.current || getUsername() !== username) return;
-    if (!navigator.onLine) return setNotifyBefore(value => value ?? 15);
+  const refreshSettings = useCallback(async () => {
+    if (savingSettings.current || getUsername() !== username) return;
+    if (!navigator.onLine) return setNotifySettings(value => value ?? defaultSettings);
     const version = ++notifyVersion.current;
     const generation = getAuthGeneration();
     const current = () => version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username;
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, { credentials: "include" });
       const data = response.ok && await response.json();
-      if (current()) rememberLead(data?.notifyBefore);
+      if (current()) rememberSettings(data);
     } catch {
       return;
     } finally {
-      if (current()) setNotifyBefore(value => value ?? 15);
+      if (current()) setNotifySettings(value => value ?? defaultSettings);
     }
-  }, [rememberLead, username]);
+  }, [rememberSettings, username]);
 
-  const saveLead = useCallback(async (notifyBefore: number) => {
+  const saveSettings = useCallback(async (change: Partial<NotificationSettings>) => {
     if (getUsername() !== username || !navigator.onLine) return false;
     const version = ++notifyVersion.current;
-    savingLead.current = true;
+    savingSettings.current = true;
     const generation = getAuthGeneration();
     let saved = false;
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, {
         method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notifyBefore }),
+        body: JSON.stringify(change),
       });
       if (!response.ok) return false;
       const data = await response.json();
       saved = version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username
-        && rememberLead(data.notifyBefore);
+        && rememberSettings(data);
       return saved;
     } catch {
       return false;
     } finally {
       if (version === notifyVersion.current) {
-        savingLead.current = false;
-        if (!saved && generation === getAuthGeneration()) void refreshLead();
+        savingSettings.current = false;
+        if (!saved && generation === getAuthGeneration()) void refreshSettings();
       }
     }
-  }, [rememberLead, refreshLead, username]);
+  }, [rememberSettings, refreshSettings, username]);
+
+  const forgetFailure = useCallback((name: keyof NotificationSettings) =>
+    setFailedSettings(names => names.filter(item => item !== name)), []);
+
+  // INPUT: one changed notification choice
+  // OUTPUT: none
+  // EFFECT: Shows the choice at once and saves one after the other, also when Settings is closed in between; a failed choice goes back and is named as failed
+  const chooseSettings = useCallback(async (change: Partial<NotificationSettings>) => {
+    const generation = getAuthGeneration();
+    const names = Object.keys(change) as (keyof NotificationSettings)[];
+    for (const name of names) newestChoice.current[name] = change;
+    names.forEach(forgetFailure);
+    setUnsavedSettings(current => ({ ...current, ...change }));
+    const saving = saveQueue.current.then(() => generation === getAuthGeneration() && saveSettings(change));
+    saveQueue.current = saving;
+    const saved = await saving;
+    const newest = names.filter(name => newestChoice.current[name] === change);
+    setUnsavedSettings(current => Object.fromEntries(Object.entries(current)
+      .filter(([name]) => !newest.includes(name as keyof NotificationSettings))));
+    if (!saved) setFailedSettings(current => [...current, ...newest]);
+  }, [forgetFailure, saveSettings]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
@@ -499,11 +528,15 @@ export default function App() {
     if (!isAuthenticated || !username) return;
     let cached;
     try { cached = JSON.parse(localStorage.getItem(notifyKey) ?? "null"); } catch { cached = null; }
-    setNotifyBefore(validNotifyBefore(cached) ? cached : undefined);
+    setNotifySettings(readNotificationSettings(cached));
+    setUnsavedSettings({});
+    setFailedSettings([]);
+    newestChoice.current = {};
+    saveQueue.current = Promise.resolve();
     notifyVersion.current++;
-    savingLead.current = false;
-    void refreshLead();
-  }, [isAuthenticated, username, notifyKey, refreshLead]);
+    savingSettings.current = false;
+    void refreshSettings();
+  }, [isAuthenticated, username, notifyKey, refreshSettings]);
 
   useEffect(() => {
     if (isAuthenticated && !username) return;
@@ -604,7 +637,7 @@ export default function App() {
     if (!isAuthenticated) return;
 
     function syncOfflineTaskChanges() {
-      void refreshLead();
+      void refreshSettings();
       void refreshPreference();
       void reloadTasksFromServer().catch((error) => {
         console.error(error);
@@ -649,7 +682,7 @@ export default function App() {
       window.removeEventListener("online", onOnline);
       stopWatchingAccount();
     };
-  }, [isAuthenticated, reloadTasksFromServer, refreshPreference, refreshLead]);
+  }, [isAuthenticated, reloadTasksFromServer, refreshPreference, refreshSettings]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -681,6 +714,7 @@ export default function App() {
   useEffect(() => {
     lastNotificationCheckRef.current = null;
     waitingSince.current = undefined;
+    dailySince.current = Date.now();
   }, [canUseBackgroundPush, isAuthenticated, session, username]);
 
   useEffect(() => {
@@ -699,12 +733,13 @@ export default function App() {
       const notification = new Notification(title, {
         body,
         icon: "/tasktide.svg",
-        ...(firedKey.startsWith("task:") && { tag: firedKey }),
+        tag: firedKey,
       });
 
       notification.onclick = () => {
         window.focus();
         notification.close();
+        navigate("/");
       };
 
       recordNotificationFired(firedKey, now);
@@ -719,22 +754,23 @@ export default function App() {
 
       pruneStoredNotificationHistory(now);
 
-      [10, 21].forEach((hour) => {
-        const scheduledTime = dayjs(now).hour(hour).minute(0).second(0).millisecond(0).valueOf();
-
-        if (scheduledTime > windowStart && scheduledTime <= nowTime) {
-          maybeShowNotification(
-            t("notifications.dailyReminderTitle"),
-            t("notifications.dailyReminderBody"),
-            `daily:${dayjs(now).format("YYYY-MM-DD")}:${hour}`,
-            now
-          );
+      if (notifySettings) {
+        for (const day of [dayjs(now).subtract(1, "day"), dayjs(now)]) {
+          for (const [kind, time] of [["morning", notifySettings.morningTime], ["evening", notifySettings.eveningTime]] as const) {
+            if (time === "off") continue;
+            const scheduled = day.hour(Number(time.slice(0, 2))).minute(Number(time.slice(3))).second(0).millisecond(0);
+            if (!(+scheduled > dailySince.current && +scheduled <= nowTime) || (!day.isSame(now, "day") && nowTime - +scheduled > 2 * 60000)) continue;
+            const date = day.format("YYYY-MM-DD");
+            const message = writeDay(t, collectDay(tasksRef.current, date), kind);
+            if (message) maybeShowNotification(message.title, message.body, `daily:${username}:${date}:${kind}`, now);
+          }
         }
-      });
+        dailySince.current = nowTime;
+      }
 
       const from = waitingSince.current ?? windowStart;
-      waitingSince.current = notifyBefore === undefined ? from : undefined;
-      for (const { task, start, tomorrow, id } of startNotices(tasksRef.current, from, nowTime, notifyBefore ?? NO_NOTIFICATION)) {
+      waitingSince.current = notifySettings === undefined ? from : undefined;
+      for (const { task, start, tomorrow, id } of startNotices(tasksRef.current, from, nowTime, notifySettings?.notifyBefore ?? NO_NOTIFICATION)) {
         const time = new Intl.DateTimeFormat(currentLanguage, {
           timeZone: here ?? undefined, hour: "numeric", minute: "2-digit",
         }).format(start);
@@ -750,14 +786,14 @@ export default function App() {
     const intervalId = setInterval(checkNotifications, 60000);
 
     return () => clearInterval(intervalId);
-  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, notifyBefore, session, t, username]);
+  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, navigate, notifySettings, session, t, username]);
 
   const handleLogout = () => {
     void disablePushNotifications("logout").catch((error) => {
       console.error(error);
     });
     notifyVersion.current++;
-    savingLead.current = false;
+    savingSettings.current = false;
     sessionGeneration.current++;
     setSession(sessionGeneration.current);
     taskReload.current = undefined;
@@ -1056,7 +1092,7 @@ export default function App() {
                 )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PageLoadingFallback />}>
-                  <NotifyBeforeContext.Provider value={{ value: notifyBefore ?? 15, save: saveLead }}>
+                  <NotificationSettingsContext.Provider value={{ ...(notifySettings ?? defaultSettings), ...unsavedSettings, failed: failedSettings, forgetFailure, save: chooseSettings }}>
                   <Routes>
                     <Route
                       path="/reminders"
@@ -1135,7 +1171,7 @@ export default function App() {
                       }
                     />
                   </Routes>
-                  </NotifyBeforeContext.Provider>
+                  </NotificationSettingsContext.Provider>
                   </Suspense>
                 </ChunkErrorBoundary>
               </Box>

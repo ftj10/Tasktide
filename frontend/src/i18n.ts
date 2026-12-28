@@ -193,6 +193,9 @@ const resources = {
         notifications: {
           title: "Notifications",
           device: "On this device",
+          morningTime: "Morning message", morningTimeHint: "Today's tasks and deadlines ahead. Without it, nothing reminds you of a deadline early.",
+          eveningTime: "Evening message", eveningTimeHint: "What is still open today. If everything is done, there is no message.",
+          timeOf: "{{name}}: time",
           turnOff: "Turn off notifications",
           checking: "Checking notifications…",
           on: "This device gets notifications.",
@@ -276,8 +279,13 @@ const resources = {
         }
       },
       notifications: {
-        dailyReminderTitle: "Daily Reminder",
-        dailyReminderBody: "Don't forget your tasks for today.",
+        daily: {
+          morning_one: "{{count}} task today", morning_other: "{{count}} tasks today",
+          evening_one: "{{count}} task still open today", evening_other: "{{count}} tasks still open today",
+          due: "{{title}} (due today)", tomorrow: "Due tomorrow: {{names}}", ahead: "Due in {{count}} days: {{names}}",
+          allDay: "All day: {{names}}", overdue: "{{count}} overdue", more: " and {{count}} more",
+          comma: ", ", separator: " · ", untitled: "Untitled task",
+        },
         zoneTitle: "Time zone",
         zoneNow: "Now: {{zone}}",
         repeatTravel: "Repeating tasks when I travel",
@@ -288,6 +296,8 @@ const resources = {
         zoneFailed: "Couldn’t save. Your previous choice is still in use.",
         zoneChanged: "You are in another time zone now: {{zone}}. Tasks that follow you show the time here.",
         taskStartingSoonTitle: "Task Starting Soon: {{title}}",
+        deadlineHint: "Named in your morning message.",
+        deadlineChoice: { 1: "1 day before", 3: "3 days before", 7: "1 week before", "-1": "Don't remind me" },
         notify: "Notify me", settings: "As in Settings ({{value}})", series: "Same as the other days ({{value}})",
         defaultLead: "Before a start, for tasks without their own choice",
         none: "Don't notify me", atStart: "At the start", other: "Other", before: "Minutes before",
@@ -452,6 +462,10 @@ const resources = {
             title: "Choose when a task notifies you",
             text: "What it does:\nTells you before a task starts, as early as you want. The usual time is 15 minutes before.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under Notify me, choose a time or Don't notify me. Choose Other to type the minutes yourself. You only see Notify me if the task has a start time.\n3. Click Save.\n\nFor all tasks without their own choice:\n1. Open Settings and find Notifications.\n2. Change the time under Before a start.\n\nNotifications must be on for each device where you want them."
           },
+          "daily-messages": {
+            title: "Choose your morning and evening messages",
+            text: "What it does:\nThe morning message names today's tasks and deadlines ahead. The evening message names what is still open today. If there is nothing to say, no message comes.\n\nHow to use:\n1. Open Settings and find Notifications.\n2. Choose the time beside Morning message or Evening message, or switch the message off.\n\nFor a deadline:\n1. Open the task and choose Edit.\n2. Under Deadline reminder, choose 1 day, 3 days or 1 week before, or Don't remind me."
+          },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction. If the task has a deadline, pick No planned day instead.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
             question: "Style a note",
@@ -557,8 +571,8 @@ const resources = {
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note, and Add to Plan turns the reminder into tasks. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
           step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
           step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
-          step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications.",
-          step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications.",
+          step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
+          step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
           step7Desktop: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
           step7Mobile: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
         },
@@ -638,6 +652,10 @@ const resources = {
           noNotice: {
             question: "Why did I get no notification before a task?",
             answer: "Check these points:\n- The task needs a start time.\n- Under Notify me in the task, Don't notify me must not be chosen. If it says As in Settings, look under Notifications in Settings.\n- A finished task sends nothing. A repeating task that needs no ticking does notify you.\n- If you add a task later than its notification would have come, there is none. For example, a task at 2:00 PM with 15 minutes before, added at 1:50 PM.\n- Notifications must be on for this device."
+          },
+          noDaily: {
+            question: "Why did I get no morning or evening message?",
+            answer: "Usually there was nothing to say:\n- The morning message needs a task or an all-day event today, or a deadline to name. Overdue tasks alone don't bring one.\n- The evening message only comes if one of today's tasks is still open.\n- Repeating tasks that need no ticking are not counted.\n\nAlso check Notifications in Settings: the message must be switched on, and notifications must be on for this device."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -879,6 +897,7 @@ const resources = {
         syllabusUnavailable: "The syllabus import couldn't be opened. Check your connection and try again.",
         field: {
           time: "Time", mapProvider: "Map Provider", title: "Title", date: "Date", endDate: "End date", startTime: "Start time", endTime: "End time", location: "Location", note: "Note",
+          deadlineNotice: "Deadline reminder",
           priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section", notify: "Notify me", travel: "When I travel",
           interval: "Repeat every", weekdays: "Weekdays", monthDays: "Days of the month", until: "Repeat until",
         },
@@ -893,6 +912,7 @@ const resources = {
           title: "The title is missing.", beginDate: "The date is missing or not valid.", endDate: "The end date is missing or not valid.",
           time: "A time is not valid.", timeWithoutDay: "A time needs a date.", until: "The repetition needs an end date that is not before its start.",
           value: "{{field}} can't be \"{{value}}\".", tooLong: "{{field}} is too long.", unknownField: "TaskTide doesn't know \"{{value}}\".",
+          needsDeadline: "{{field}} needs a deadline.",
           unknownAction: "TaskTide can't do this: {{value}}", needsDay: "{{field}} needs a date.", needsTime: "\"{{field}}\" needs a start time.",
           notWithRepeat: "A repeating task can't have this: {{field}}.", sectionWithDay: "A task with a date or deadline can't also have a section.",
           parentNotLoaded: "The bigger task isn't loaded right now.", parentMissing: "The bigger task can't be found.", parentOtherList: "Its bigger task comes from another list. Choose it again.",
@@ -1352,6 +1372,9 @@ const resources = {
         notifications: {
           title: "通知",
           device: "在这台设备上",
+          morningTime: "早上的消息", morningTimeHint: "今天的任务和临近的截止日期。关闭后，不会提前提醒截止日期。",
+          eveningTime: "傍晚的消息", eveningTimeHint: "今天还没完成的任务。都做完了就不发送。",
+          timeOf: "{{name}}：时间",
           turnOff: "关闭通知",
           checking: "正在检查通知设置…",
           on: "这台设备会收到通知。",
@@ -1435,8 +1458,12 @@ const resources = {
         }
       },
       notifications: {
-        dailyReminderTitle: "每日提醒",
-        dailyReminderBody: "别忘了今天的任务。",
+        daily: {
+          morning: "今天有 {{count}} 项任务", evening: "今天还有 {{count}} 项任务未完成",
+          due: "{{title}}（今天截止）", tomorrow: "明天截止：{{names}}", ahead: "{{count}} 天后截止：{{names}}",
+          allDay: "全天：{{names}}", overdue: "{{count}} 项已逾期", more: "，还有 {{count}} 项",
+          comma: "、", separator: "；", untitled: "未命名任务",
+        },
         zoneTitle: "时区",
         zoneNow: "现在:{{zone}}",
         repeatTravel: "旅行时的重复任务",
@@ -1447,6 +1474,8 @@ const resources = {
         zoneFailed: "保存失败，仍使用之前的选择。",
         zoneChanged: "你现在在另一个时区:{{zone}}。跟随你的任务会显示这里的时间。",
         taskStartingSoonTitle: "任务即将开始：{{title}}",
+        deadlineHint: "会在早上的消息中提到。",
+        deadlineChoice: { 1: "提前 1 天", 3: "提前 3 天", 7: "提前 1 周", "-1": "不提醒" },
         notify: "通知我", settings: "按设置（{{value}}）", series: "与其他日子相同（{{value}}）",
         defaultLead: "任务开始前（适用于没有单独设置的任务）",
         none: "不通知", atStart: "开始时", other: "其他", before: "提前几分钟",
@@ -1610,6 +1639,10 @@ const resources = {
             title: "选择任务何时通知你",
             text: "作用：\n在任务开始前通知你，提前多久由你决定。默认提前 15 分钟。\n\n只改一个任务：\n1. 打开任务，选择「编辑」。\n2. 在「通知我」中选择时间，或选择「不通知」。想自己输入分钟数，请选「其他」。任务有开始时间才会显示「通知我」。\n3. 点击「保存」。\n\n改所有没有单独设置的任务：\n1. 打开「设置」，找到「通知」。\n2. 在「任务开始前」中修改时间。\n\n想在哪些设备上收到通知，就要在哪些设备上开启。"
           },
+          "daily-messages": {
+            title: "设置早上和傍晚的消息",
+            text: "作用：\n早上的消息会列出今天的任务和临近的截止日期，傍晚的消息会列出今天还没完成的任务。没有内容时不会发送。\n\n使用方法：\n1. 打开「设置」，找到「通知」。\n2. 在「早上的消息」或「傍晚的消息」旁选择时间，也可以把它关掉。\n\n设置截止日期提醒：\n1. 打开任务，选择「编辑」。\n2. 在「截止日期提醒」中选择提前 1 天、3 天或 1 周，或选择「不提醒」。"
+          },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。有截止日期的任务请选「不安排日期」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
             question: "设置备注样式",
@@ -1715,8 +1748,8 @@ const resources = {
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注；点「添加到计划」可以把它变成任务。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
           step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
           step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
-          step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。",
-          step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。",
+          step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。之后早上的消息会列出今天的任务，傍晚的消息会列出还没完成的任务。",
+          step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。之后早上的消息会列出今天的任务，傍晚的消息会列出还没完成的任务。",
           step7Desktop: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。",
           step7Mobile: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。"
         },
@@ -1796,6 +1829,10 @@ const resources = {
           noNotice: {
             question: "为什么任务开始前没有收到通知？",
             answer: "请检查以下几点：\n- 任务要有开始时间。\n- 任务的「通知我」不能是「不通知」。如果显示「按设置」，请查看「设置」中的「通知」。\n- 已完成的任务不会发通知。不需要勾选的重复任务会通知你。\n- 添加任务时，如果通知时间已经过了，就不会再发。例如下午 1:50 才添加一个 2:00 开始、提前 15 分钟通知的任务。\n- 这台设备要开启通知。"
+          },
+          noDaily: {
+            question: "为什么没有收到早上或傍晚的消息？",
+            answer: "通常是因为没有需要通知的内容：\n- 今天有任务、有全天活动，或有需要提醒的截止日期时，才会发早上的消息。只有逾期任务时不会发送。\n- 今天还有任务没完成时，才会发傍晚的消息。\n- 不需要勾选的重复任务不计算在内。\n\n另外请查看「设置」中的「通知」：这条消息要打开，这台设备也要开启通知。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2036,6 +2073,7 @@ const resources = {
         lostDays: "{{count}} 天的单日修改和勾选记录会丢失。",
         field: {
           time: "时间", mapProvider: "地图提供商", title: "标题", date: "日期", endDate: "结束日期", startTime: "开始时间", endTime: "结束时间", location: "地点", note: "备注",
+          deadlineNotice: "截止日期提醒",
           priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置", notify: "通知我", travel: "旅行时",
           interval: "重复间隔", weekdays: "星期", monthDays: "每月日期", until: "重复截止日期",
         },
@@ -2050,6 +2088,7 @@ const resources = {
           title: "缺少标题。", beginDate: "日期缺失或无效。", endDate: "结束日期缺失或无效。",
           time: "时间无效。", timeWithoutDay: "设置时间前需要有日期。", until: "重复需要有结束日期，而且不能早于开始日期。",
           value: "「{{field}}」不能是“{{value}}”。", tooLong: "「{{field}}」太长。", unknownField: "TaskTide 不认识“{{value}}”。",
+          needsDeadline: "「{{field}}」需要截止日期。",
           unknownAction: "TaskTide 不能执行此操作：{{value}}", needsDay: "「{{field}}」需要有日期。", needsTime: "「{{field}}」需要有开始时间。",
           notWithRepeat: "重复任务不能设置「{{field}}」。", sectionWithDay: "有日期或截止日期的任务不能再指定位置。",
           parentNotLoaded: "所属的大任务目前还没加载。", parentMissing: "找不到所属的大任务。", parentOtherList: "所属的大任务来自另一个列表，请重新选择。",

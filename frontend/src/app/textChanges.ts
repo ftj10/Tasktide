@@ -28,7 +28,7 @@ type Fields = Record<string, unknown>;
 const FREQUENCIES: Record<string, RepeatFrequency> = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" };
 const SECTIONS: Record<string, TaskHorizon> = { next: "NEXT", horizon: "HORIZON", direction: "DIRECTION" };
 const ADD_FIELDS = ["action", "ref", "title", "date", "endDate", "startTime", "endTime", "location", "note", "priority",
-  "deadline", "needsTicking", "repeat", "parent", "section", "travel", "notify"];
+  "deadline", "deadlineNotice", "needsTicking", "repeat", "parent", "section", "travel", "notify"];
 const REPEAT_FIELDS = ["every", "interval", "weekdays", "monthDays", "until"];
 
 function isObject(value: unknown): value is Fields {
@@ -139,6 +139,9 @@ function readFields(change: Fields, problems: Problem[]) {
   const startTime = read("startTime", isTime);
   const endTime = read("endTime", isTime);
   const section = read("section", value => Object.hasOwn(SECTIONS, value));
+  const choice = change.deadlineNotice;
+  const deadlineNotice: Task["deadlineNotice"] = choice === "none" ? -1 : choice === 3 || choice === 7 ? choice : null;
+  if (choice != null && choice !== 1 && deadlineNotice === null) problems.push(problem("value", "deadlineNotice", choice));
   const notify = change.notify === "none" ? NO_NOTIFICATION : isWhole(change.notify, 0, 1440) ? change.notify : null;
   if (change.notify != null && notify === null) problems.push(problem("value", "notify", change.notify));
   const travel = read("travel", value => value === "follow" || value === "keep") as "" | "follow" | "keep";
@@ -148,16 +151,17 @@ function readFields(change: Fields, problems: Problem[]) {
   if (given("needsTicking") && typeof change.needsTicking !== "boolean") problems.push(problem("value", "needsTicking", change.needsTicking));
   const beforeRepeat = problems.length;
   const recurrence = given("repeat") ? readRepeat(change.repeat, problems) : undefined;
-  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, travel, notify, location, description, recurrence };
+  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, deadlineNotice, startTime, endTime, section, travel, notify, location, description, recurrence };
 }
 
 function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const problems = listUnknown(change, ADD_FIELDS);
-  const { given, title, date, endDate, deadline, startTime, endTime, section, travel, notify, location, description, recurrence } = readFields(change, problems);
+  const { given, title, date, endDate, deadline, deadlineNotice, startTime, endTime, section, travel, notify, location, description, recurrence } = readFields(change, problems);
   if (!given("date")) {
     for (const name of ["startTime", "endTime", "endDate", "repeat"]) if (given(name)) problems.push(problem("needsDay", name));
     if (change.needsTicking === false && !given("repeat")) problems.push(problem("needsDay", "needsTicking"));
   }
+  if (given("deadlineNotice") && (given("repeat") || !deadline)) problems.push(problem(given("repeat") ? "notWithRepeat" : "needsDeadline", "deadlineNotice"));
   if (change.notify === null) problems.push(problem("value", "notify", null));
   if (notify != null && !startTime) problems.push(problem("needsTime", "notify"));
   if (travel && !startTime) problems.push(problem("needsTime", "travel"));
@@ -176,6 +180,7 @@ function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   if (recurrence) {
     Object.assign(task, { type: "RECURRING", date: undefined, endDate: undefined, horizon: null, trackCompletion: needsTicking, recurrence });
   } else {
+    task.deadlineNotice = deadlineNotice;
     task.deadline = deadline || null;
     task.trackCompletion = !date || needsTicking;
     if (date && endDate) task.endDate = endDate;
@@ -215,7 +220,7 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
   problems.push(...listUnknown(raw, action === "editDay" ? Object.keys(dayFields) : ADD_FIELDS.slice(2)));
   const fields = readFields(raw, problems);
   if ("needsTicking" in raw && !fields.given("needsTicking")) problems.push(problem("value", "needsTicking", raw.needsTicking));
-  const parsed = { notify: fields.notify, title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
+  const parsed = { deadlineNotice: fields.deadlineNotice, notify: fields.notify, title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
     date: fields.date || null, deadline: fields.deadline || null, endDate: fields.endDate || null,
     section: SECTIONS[fields.section] ?? null, note: fields.description, priority: isWhole(raw.priority, 1, 5) ? raw.priority : 5,
     parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true, travel: fields.travel || null };

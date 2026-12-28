@@ -32,6 +32,8 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER', required: true },
   email: { type: String, default: null },
   notifyBefore: Number,
+  morningTime: String,
+  eveningTime: String,
   repeatTimes: { type: String, enum: ['keep', 'follow'] },
   repeatTimeZone: String,
   shareTraining: { type: Boolean },
