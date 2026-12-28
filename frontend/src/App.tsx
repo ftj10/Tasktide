@@ -2,6 +2,7 @@
 // OUTPUT: Routed planner shell with navigation, release notes, and page-level task/reminder flows
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
 import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
+import { copyToClipboard, formatReminderForCopy } from "./app/clipboard";
 import { toPlainText } from "./app/noteMarkup";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -41,15 +42,14 @@ import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 
 import type { Task, Reminder } from "./types";
 import {
-  createReminder,
   createTask,
-  deleteReminder,
   deleteTask,
   newDeletionId,
   addSavedAccount,
   getUsername,
   getAuthGeneration,
   loadSession,
+  loadCachedReminders,
   loadReminders,
   loadTasks,
   logoutUser,
@@ -59,7 +59,8 @@ import {
   isTaskCachePartial,
   routineReviewKey,
   hasSavedTaskList,
-  updateReminder,
+  saveReminder,
+  takeLostReminders,
   updateTask,
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
@@ -84,14 +85,12 @@ import { areTasksEqual } from "./app/tasks";
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
 import { PlanPage } from "./pages/PlanPage";
+import { ReminderPage } from "./pages/ReminderPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingTooltip } from "./components/OnboardingTooltip";
 import { getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "./app/helpCenter";
 
-const ReminderPage = lazy(() =>
-  import("./pages/ReminderPage").then((module) => ({ default: module.ReminderPage }))
-);
 const WeekPage = lazy(() =>
   import("./pages/WeekPage").then((module) => ({ default: module.WeekPage }))
 );
@@ -351,7 +350,8 @@ export default function App() {
   const loadedGeneration = useRef(-1);
   const reviewLoadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
-  const reminderSyncQueue = useRef(Promise.resolve());
+  const reminderReload = useRef<Promise<void> | undefined>(undefined);
+  const reloadRemindersAgain = useRef(false);
   const notificationOwner = useRef<string | null>(null);
   const lastNotificationCheckRef = useRef<number | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
@@ -471,13 +471,31 @@ export default function App() {
     await reloadTasksFromServer();
   }, [reloadTasksFromServer, session]);
 
-  async function reloadRemindersFromServer() {
+  const reloadRemindersFromServer = useCallback(() => {
     const generation = sessionGeneration.current;
-    const serverReminders = await loadReminders();
-    if (generation !== sessionGeneration.current) return;
-    remindersRef.current = serverReminders;
-    setReminders(serverReminders);
-  }
+    const reload = async () => {
+      do {
+        reloadRemindersAgain.current = false;
+        const rows = await loadReminders();
+        if (generation !== sessionGeneration.current) return;
+        remindersRef.current = rows;
+        setReminders(rows);
+        for (const item of takeLostReminders()) {
+          const text = formatReminderForCopy(item);
+          setToast(undefined);
+          showToast(translations.t("reminder.notSaved", { title: toPlainText(item.title) }), "warning", {
+            copyFallbackText: text,
+            actionLabel: translations.t("note.copyDraft"), onAction: () => copyToClipboard(text),
+          });
+        }
+      } while (reloadRemindersAgain.current);
+    };
+    reloadRemindersAgain.current = true;
+    reminderReload.current ??= reload().finally(() => {
+      if (generation === sessionGeneration.current) reminderReload.current = undefined;
+    });
+    return reminderReload.current;
+  }, [showToast]);
 
   useEffect(() => {
     tasksRef.current = tasks;
@@ -519,10 +537,12 @@ export default function App() {
     void reloadTasksFromServer().catch(console.error).finally(() => {
       if (generation === sessionGeneration.current) setIsLoaded(true);
     });
+    remindersRef.current = loadCachedReminders();
+    setReminders(remindersRef.current);
     void reloadRemindersFromServer().catch(console.error);
     void fetchUserProfile();
     void fetchAccountConnections();
-  }, [isAuthenticated, reloadTasksFromServer]);
+  }, [isAuthenticated, reloadTasksFromServer, reloadRemindersFromServer]);
 
   useEffect(() => {
     if (!isAuthenticated || !username) return;
@@ -586,37 +606,6 @@ export default function App() {
       });
   }
 
-  function queueReminderSync(prevReminders: Reminder[], nextReminders: Reminder[]) {
-    const prevById = new Map(prevReminders.map((reminder) => [reminder.id, reminder]));
-    const nextById = new Map(nextReminders.map((reminder) => [reminder.id, reminder]));
-
-    const createdReminders = nextReminders.filter((reminder) => !prevById.has(reminder.id));
-    const updatedReminders = nextReminders.filter((reminder) => {
-      const previousReminder = prevById.get(reminder.id);
-      return previousReminder && !areRemindersEqual(previousReminder, reminder);
-    });
-    const deletedReminderIds = prevReminders
-      .filter((reminder) => !nextById.has(reminder.id))
-      .map((reminder) => reminder.id);
-
-    const generation = sessionGeneration.current;
-    reminderSyncQueue.current = reminderSyncQueue.current
-      .then(async () => {
-        if (generation !== sessionGeneration.current) return;
-        await Promise.all([
-          ...createdReminders.map((reminder) => createReminder(reminder)),
-          ...updatedReminders.map((reminder) => updateReminder(reminder)),
-          ...deletedReminderIds.map((reminderId) => deleteReminder(reminderId)),
-        ]);
-      })
-      .catch((error) => {
-        console.error(error);
-        void reloadRemindersFromServer().catch((reloadError) => {
-          console.error(reloadError);
-        });
-      });
-  }
-
   function handleSetTasks(nextTasks: Task[]) {
     if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
@@ -627,16 +616,29 @@ export default function App() {
   }
 
   function handleSetReminders(nextReminders: Reminder[]) {
-    const previousReminders = remindersRef.current;
-    remindersRef.current = nextReminders;
-    setReminders(nextReminders);
-    queueReminderSync(previousReminders, nextReminders);
+    if (session !== sessionGeneration.current) return;
+    const previous = new Map(remindersRef.current.map(item => [item.id, item]));
+    const changes: Reminder[] = [];
+    const rows = nextReminders.map(item => {
+      const before = previous.get(item.id);
+      if (before && areRemindersEqual(before, item)) return item;
+      const saved = before && Date.parse(before.updatedAt) > Date.parse(item.updatedAt)
+        ? { ...item, updatedAt: before.updatedAt } : item;
+      changes.push(saved);
+      return saved;
+    });
+    remindersRef.current = rows;
+    setReminders(rows);
+    void Promise.all(changes.map(item => saveReminder(item))).then(() => {
+      if (session === sessionGeneration.current) return reloadRemindersFromServer();
+    }).catch(console.error);
   }
 
   useEffect(() => {
     if (!isAuthenticated) return;
 
     function syncOfflineTaskChanges() {
+      void reloadRemindersFromServer().catch(console.error);
       void refreshSettings();
       void refreshPreference();
       void reloadTasksFromServer().catch((error) => {
@@ -682,7 +684,7 @@ export default function App() {
       window.removeEventListener("online", onOnline);
       stopWatchingAccount();
     };
-  }, [isAuthenticated, reloadTasksFromServer, refreshPreference, refreshSettings]);
+  }, [isAuthenticated, reloadTasksFromServer, reloadRemindersFromServer, refreshPreference, refreshSettings]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -799,7 +801,8 @@ export default function App() {
     taskReload.current = undefined;
     taskSyncQueue.current = Promise.resolve();
     hasRefusedChanges.current = false;
-    reminderSyncQueue.current = Promise.resolve();
+    reminderReload.current = undefined;
+    remindersRef.current = [];
     void logoutUser();
     setToast(undefined);
     setDraftNotices([]);
@@ -864,7 +867,7 @@ export default function App() {
     );
   }
 
-  if (!isLoaded) {
+  if (!isLoaded && location.pathname !== "/reminders") {
     return (
       <Box
         sx={{

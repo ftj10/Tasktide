@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Reminders without a connection
+Update Date: 2026-12-28
+
+- A reminder that was added, changed or finished offline used to be lost without a word. `storage.ts` now keeps two entries per account: the last known list and the waiting changes. `saveReminder` stores first and then sends; `loadReminders` sends what waits, reads the list and puts waiting changes on top.
+- For each reminder only the last whole state waits, and it is always sent with `POST`. So a finished reminder that the server has already cleaned up comes back when an offline edit arrives. `createReminder`, `updateReminder` and `deleteReminder` are gone from the app; the page never deleted.
+- Server: `saveReminder` in `server.js` serves `POST` and `PUT`. The later `updatedAt` wins, and the comparison is in the filter of the write. An older edit gets `stored: false`; the app does not need to read it, because it keeps the later of the sent and the known version until the next read. Edit times in the future or unreadable count as now. Only known fields are stored, and an invalid reminder is answered with 400 instead of 500. `PUT` stays for tabs that still run the old app.
+- The app raises the edit time to the one of the version that was changed, so an edit on a device with a slow clock is not lost.
+- One run at a time sends for an account. A lost answer is harmless, because the same state is sent again. A 500 for one reminder does not hold up the others. If a reminder changes while the list is being read, here or in another tab, the list is read again.
+- A refresh that is asked for during a running one follows after it. The running one can hang on a request from the old connection and fail; the next one sends what was left.
+- If the device cannot store a change, it is kept in memory for one attempt. Lost and refused reminders (400, 413) are named once, with Copy. A known list that cannot be stored stays in memory, so a full device does not go back to an older one. Otherwise the stored one counts, because another tab may have saved something newer.
+- `ReminderPage` is imported directly, like Plan and Day, and does not wait for the tasks. An edited reminder keeps its place in the list.
+- Codex built it; Claude fixed the findings of the review. Two one-time tests, each with 1,500 random sequences of edits, lost connections, lost answers and a second device, one of them with two tabs, always ended with the latest edit everywhere. No tab ever showed something older than the last edit on the device.
+- Known limits: on a completely full device the language library cannot read its setting, so the app uses the language of the browser. An offline edit made on a device with a slow clock, without having seen the newer version, can lose.
+
 ## Unreleased (planned for 2.16.0): Morning and evening messages
 Update Date: 2026-12-28
 

@@ -391,6 +391,7 @@ const resources = {
         }
       },
       reminder: {
+        notSaved: "“{{title}}” could not be saved. Copy it to keep it.",
         copy: "Copy title and note",
         copied: "Copied!",
         title: "Active Reminders",
@@ -573,8 +574,8 @@ const resources = {
           step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
           step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
           step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
-          step7Desktop: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
-          step7Mobile: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
+          step7Desktop: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan, Day and Reminders open without a connection, and your changes to tasks and reminders are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
+          step7Mobile: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan, Day and Reminders open without a connection, and your changes to tasks and reminders are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
         },
         faq: {
           "whereDay": { question: "Where did Today go?", answer: "Plan is now the home page, and Up Next starts with today's tasks. The old Today page is now called Day. To open it, choose Calendar, then Day. Calendar opens the view you used last on this device." },
@@ -605,6 +606,10 @@ const resources = {
             question: "How do reminders differ from tasks?",
             answer: "Tasks can have a date, a time and repeats, and appear on Plan and in Calendar. Reminders are simple notes that stay visible until you mark them done. Completing a reminder removes it from the active list and shows a completion message."
           },
+          reminderDevices: {
+            question: "I changed a reminder on two devices. Which change stays?",
+            answer: "The later one, for the whole reminder. A change made without a connection counts from the time you made it, not from the time it was sent. So if you edit a reminder offline and later mark it done on another device, it stays done."
+          },
           copyReminder: {
             question: "What does the copy button on a reminder copy?",
             answer: "It copies the title, a blank line, then the note exactly as written, including any style marks. If the note is blank, it copies only the title."
@@ -627,7 +632,7 @@ const resources = {
           },
           q7: {
             question: "What happens if a save request fails?",
-            answer: "Task changes stay visible and are saved when you are online again. A reminder can't be saved without a connection. If a help question fails to send, your draft stays in the box."
+            answer: "Changes to tasks and reminders stay visible and are saved when you are online again. If a reminder can't be saved at all, for example because the storage of your browser is full, TaskTide says so and lets you copy the text. If a help question fails to send, your draft stays in the box."
           },
           q8: {
             question: "Can I change the language before logging in?",
@@ -671,7 +676,7 @@ const resources = {
           },
           q16: {
             question: "Can I use TaskTide offline?",
-            answer: "Yes, once you have opened TaskTide online on this device while signed in. You don't have to install it. Offline you can see, add, edit, finish and delete tasks. The changes are saved when you are online again. Reminders, imports and settings need a connection."
+            answer: "Yes, once you have opened TaskTide online on this device while signed in. You don't have to install it. Offline you can see, add, edit and finish tasks and reminders, and delete tasks. The changes are saved when you are online again. Imports and settings need a connection."
           },
           q17: {
             question: "Can I skip or repeat the app tour?",
@@ -1568,6 +1573,7 @@ const resources = {
         }
       },
       reminder: {
+        notSaved: "无法保存“{{title}}”。请复制内容以免丢失。",
         copy: "复制标题和备注",
         copied: "已复制！",
         title: "进行中的提醒",
@@ -1750,8 +1756,8 @@ const resources = {
           step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
           step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。之后早上的消息会列出今天的任务，傍晚的消息会列出还没完成的任务。",
           step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。之后早上的消息会列出今天的任务，傍晚的消息会列出还没完成的任务。",
-          step7Desktop: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。",
-          step7Mobile: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。"
+          step7Desktop: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」、日视图和「提醒」离线也能打开，任务和提醒的更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。",
+          step7Mobile: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」、日视图和「提醒」离线也能打开，任务和提醒的更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。"
         },
         faq: {
           "whereDay": { question: "原来的今天页面去哪了？", answer: "首页现在是「计划」，「接下来」最先显示今天的任务。原来的今天页面现在叫日视图：打开「日历」，选择「日」。「日历」会打开这台设备上次使用的视图。" },
@@ -1782,6 +1788,10 @@ const resources = {
             question: "提醒和任务有什么不同？",
             answer: "任务可以设置日期、时间和重复，会显示在「计划」和「日历」中。提醒是会一直显示的简短备忘。完成提醒后，它会从进行中列表移除，并显示完成提示。"
           },
+          reminderDevices: {
+            question: "我在两台设备上改了同一条提醒，会保留哪一个？",
+            answer: "保留较晚的那次更改，并以整条提醒为准。离线时的更改按你修改的时间计算，而不是发送的时间。例如，你先离线编辑了一条提醒，之后在另一台设备上把它标为完成，它就会保持完成。"
+          },
           copyReminder: {
             question: "提醒上的复制按钮会复制什么？",
             answer: "先复制标题，空一行后按原样复制备注，包括所有样式标记。如果备注为空或只有空白字符，就只复制标题。"
@@ -1804,7 +1814,7 @@ const resources = {
           },
           q7: {
             question: "如果保存请求失败会怎样？",
-            answer: "任务的更改会继续显示，重新联网后保存。没有网络时，提醒无法保存。如果帮助问题发送失败，草稿会保留在输入框中。"
+            answer: "任务和提醒的更改会继续显示，重新联网后保存。如果提醒完全无法保存（例如浏览器的存储空间已满），TaskTide 会告诉你，并让你复制内容。如果帮助问题发送失败，草稿会保留在输入框中。"
           },
           q8: {
             question: "我可以在登录前切换语言吗？",
@@ -1848,7 +1858,7 @@ const resources = {
           },
           q16: {
             question: "可以离线使用 TaskTide 吗？",
-            answer: "可以。只要在这台设备上登录并联网打开过一次即可，不必安装。离线时可以查看、添加、编辑、完成和删除任务，重新联网后会保存更改。提醒、导入和设置需要联网。"
+            answer: "可以。只要在这台设备上登录并联网打开过一次即可，不必安装。离线时可以查看、添加、编辑和完成任务与提醒，也可以删除任务，重新联网后会保存更改。导入和设置需要联网。"
           },
           q17: {
             question: "可以跳过或重看应用引导吗？",

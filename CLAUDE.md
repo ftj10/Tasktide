@@ -176,7 +176,7 @@ Background processes run alongside the server: `notificationScheduler.js` (remin
 
 ### Frontend Page Architecture
 
-`App.tsx` holds global auth state and sets up React Router. **`PlanPage.tsx`** (default route `/`) and **`TodayPage.tsx`** (`/day`) are **eager-loaded**, so both open offline; all other pages (`WeekPage`, `MonthPage`, `HelpPage`, `ReminderPage`) and `ReleaseNotesCenter` are **lazy-loaded** via `React.lazy`. The Calendar entry opens the last used of `/day`, `/week` and `/month`; `/plan` and `/?date=` redirect. The Vite build splits MUI/Emotion into `mui-vendor.js` and FullCalendar into `calendar-vendor.js`.
+`App.tsx` holds global auth state and sets up React Router. **`PlanPage.tsx`** (default route `/`), **`TodayPage.tsx`** (`/day`) and **`ReminderPage.tsx`** (`/reminders`) are **eager-loaded**, so they open offline; all other pages (`WeekPage`, `MonthPage`, `HelpPage`) and `ReleaseNotesCenter` are **lazy-loaded** via `React.lazy`. The Calendar entry opens the last used of `/day`, `/week` and `/month`; `/plan` and `/?date=` redirect. The Vite build splits MUI/Emotion into `mui-vendor.js` and FullCalendar into `calendar-vendor.js`.
 
 ### Key Frontend Modules
 

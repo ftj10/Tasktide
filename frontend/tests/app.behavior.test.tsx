@@ -22,9 +22,9 @@ const storageMocks = vi.hoisted(() => ({
   createTask: vi.fn(),
   updateTask: vi.fn(),
   deleteTask: vi.fn(),
-  createReminder: vi.fn(),
-  updateReminder: vi.fn(),
-  deleteReminder: vi.fn(),
+  loadCachedReminders: vi.fn().mockReturnValue([]),
+  saveReminder: vi.fn(),
+  takeLostReminders: vi.fn().mockReturnValue([]),
   logoutUser: vi.fn(),
   addSavedAccount: vi.fn(),
 }));
@@ -40,9 +40,9 @@ vi.mock("../src/app/storage", async () => {
     createTask: storageMocks.createTask,
     updateTask: storageMocks.updateTask,
     deleteTask: storageMocks.deleteTask,
-    createReminder: storageMocks.createReminder,
-    updateReminder: storageMocks.updateReminder,
-    deleteReminder: storageMocks.deleteReminder,
+    loadCachedReminders: storageMocks.loadCachedReminders,
+    saveReminder: storageMocks.saveReminder,
+    takeLostReminders: storageMocks.takeLostReminders,
     logoutUser: storageMocks.logoutUser,
     addSavedAccount: storageMocks.addSavedAccount,
     rolloverIfNeeded: (tasks: unknown) => tasks,
@@ -71,9 +71,9 @@ describe("App behavior", () => {
     storageMocks.createTask.mockReset().mockResolvedValue(undefined);
     storageMocks.updateTask.mockReset().mockResolvedValue(undefined);
     storageMocks.deleteTask.mockReset().mockResolvedValue(undefined);
-    storageMocks.createReminder.mockReset().mockResolvedValue(undefined);
-    storageMocks.updateReminder.mockReset().mockResolvedValue(undefined);
-    storageMocks.deleteReminder.mockReset().mockResolvedValue(undefined);
+    storageMocks.loadCachedReminders.mockReset().mockReturnValue([]);
+    storageMocks.saveReminder.mockReset().mockResolvedValue(undefined);
+    storageMocks.takeLostReminders.mockReset().mockReturnValue([]);
     storageMocks.logoutUser.mockReset();
     storageMocks.addSavedAccount.mockReset();
     await i18n.changeLanguage("en");
@@ -850,6 +850,58 @@ describe("App behavior", () => {
     expect(posted[1]).toEqual({ user: "tom", title: "Second" });
   });
 
+  it("shows cached reminders before either read finishes and coalesces refresh events", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const cached = { id: "r", title: "Cached", content: "", emergency: 1, done: false,
+      createdAt: "2025-01-01", updatedAt: "2025-01-01" };
+    storageMocks.loadCachedReminders.mockReturnValue([cached]);
+    storageMocks.loadTasks.mockReturnValue(new Promise(() => {}));
+    let finish!: () => void;
+    storageMocks.loadReminders.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve([cached]); }));
+    renderWithProviders(<App />, "/reminders");
+    expect(await screen.findByText("Cached")).toBeVisible();
+    fireEvent(window, new Event("focus"));
+    fireEvent(window, new Event("focus"));
+    expect(storageMocks.loadReminders).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(storageMocks.loadReminders).toHaveBeenCalledTimes(2);
+    for (const event of ["online", "focus", "visibilitychange"]) {
+      storageMocks.loadReminders.mockClear();
+      await act(async () => { fireEvent(event === "visibilitychange" ? document : window, new Event(event)); });
+      expect(storageMocks.loadReminders).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("keeps a newer edit time and offers a lost reminder once with its original title and note", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const row = { id: "r", title: "**Trip**", content: "Tickets", emergency: 2, done: false,
+      createdAt: "2025-01-01", updatedAt: "2999-01-01T00:00:00.000Z" };
+    storageMocks.loadReminders.mockResolvedValue([row]);
+    storageMocks.saveReminder.mockImplementation(async item => {
+      storageMocks.takeLostReminders.mockReturnValueOnce([item]);
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      renderWithProviders(<App />, "/reminders");
+      fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+      expect(storageMocks.saveReminder).toHaveBeenCalledWith({ ...row, done: true });
+      const warning = "“Trip” could not be saved. Copy it to keep it.";
+      expect(await screen.findByText(warning)).toBeVisible();
+      await waitFor(() => expect(screen.queryByText("Reminder completed")).toBeNull());
+      expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Copy my text" }));
+      expect(writeText).toHaveBeenCalledWith("**Trip**\n\nTickets");
+      await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+      await act(async () => { fireEvent(window, new Event("focus")); });
+      expect(screen.queryByText(warning)).toBeNull();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("shows checklist Undo and clears the action for the next normal toast", async () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     storageMocks.loadReminders.mockResolvedValue([{
@@ -903,8 +955,8 @@ describe("App behavior", () => {
       done: false, createdAt: "2026-12-02", updatedAt: "2026-12-02" };
     storageMocks.loadReminders.mockResolvedValueOnce([reminder]).mockResolvedValue([{ ...reminder, id: "second", title: "Travel" }]);
     let conflict!: () => void;
-    storageMocks.updateReminder.mockImplementation(() => new Promise((_, reject) => {
-      conflict = () => reject(new Error("Sync conflict"));
+    storageMocks.saveReminder.mockImplementation(() => new Promise<void>(resolve => {
+      conflict = resolve;
     }));
     storageMocks.loadTasks.mockResolvedValue([{ id: "class", title: "Class", type: "RECURRING",
       beginDate: "2020-01-01", recurrence: { frequency: "WEEKLY" } }]);
@@ -915,7 +967,7 @@ describe("App behavior", () => {
     fireEvent.doubleClick(screen.getByText("Pack"));
     const text = "带证件\n**Bring ID**";
     fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: text } });
-    await waitFor(() => expect(storageMocks.updateReminder).toHaveBeenCalled());
+    await waitFor(() => expect(storageMocks.saveReminder).toHaveBeenCalled());
     vi.useFakeTimers();
     await act(async () => conflict());
     await act(() => vi.advanceTimersByTimeAsync(10));
@@ -960,8 +1012,8 @@ describe("App behavior", () => {
     }));
     storageMocks.loadReminders.mockResolvedValueOnce(items).mockResolvedValueOnce(items.slice(1)).mockResolvedValue([]);
     const conflicts: Array<() => void> = [];
-    storageMocks.updateReminder.mockImplementation(() => new Promise((_, reject) => {
-      conflicts.push(() => reject(new Error("Sync conflict")));
+    storageMocks.saveReminder.mockImplementation(() => new Promise<void>(resolve => {
+      conflicts.push(resolve);
     }));
     renderWithProviders(<App />, "/reminders");
     for (const [index, item] of items.entries()) {

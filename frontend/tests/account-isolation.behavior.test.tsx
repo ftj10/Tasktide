@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import App from "../src/App";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { addSavedAccount, logoutUser, resumeTaskSync, setAuth } from "../src/app/storage";
+import { addSavedAccount, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } from "../src/app/storage";
 import i18n from "../src/i18n";
 import type { Reminder, Task } from "../src/types";
 import { renderWithProviders } from "./test-utils";
@@ -17,7 +17,7 @@ const QUEUE = "tasktide_tasks_sync_queue_v1";
 const CACHE = "tasktide_tasks_cache_v1";
 const now = new Date().toISOString();
 const buildTask = (title: string): Task => ({ id: title, title, type: "ONCE", date: dayjs().format("YYYY-MM-DD"), createdAt: now, updatedAt: now });
-const buildReminder = (title: string) => ({ id: title, title, content: "", done: false, createdAt: now, updatedAt: now }) as unknown as Reminder;
+const buildReminder = (title: string): Reminder => ({ id: title, title, content: "", emergency: 5, done: false, createdAt: now, updatedAt: now });
 
 let week: { tasks: Task[]; setTasks: (tasks: Task[]) => void; reloadTasks?: () => Promise<void> };
 let reminderPage: { setReminders: (reminders: Reminder[]) => void };
@@ -162,6 +162,12 @@ it("does not send a waiting reminder as the next account", async () => {
   setAuth("bob");
   await settle();
   expect(sent).toEqual(["ann:One"]);
+  expect(loadCachedReminders()).toEqual([]);
+  cookie = "ann";
+  setAuth("ann");
+  expect(loadCachedReminders()).toEqual([buildReminder("One"), buildReminder("Two")]);
+  await loadReminders();
+  expect(sent).toEqual(["ann:One", "ann:One", "ann:Two"]);
 });
 
 it("reads the tasks again when they changed during a reload", async () => {

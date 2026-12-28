@@ -149,3 +149,12 @@ it.each(["en", "zh"])("guides readers through adding tasks with an AI in %s", la
   expect(t("help.faq.q42.answer")).toContain(t("textChanges.withTasks"));
   for (const id of [42, 43, 44]) expect(t("help.faq.q" + id + ".question")).toMatch(language === "zh" ? /？$/ : /\?$/);
 });
+
+it.each([["en", /reminders and|and reminders/, /Reminders[^.]*need a connection|reminder can't be saved without/], ["zh", /提醒/, /提醒、导入|没有网络时，提醒无法/]] as const)(
+  "says in %s that reminders work without a connection", async (language, says, old) => {
+    const t = i18n.getFixedT(language);
+    for (const key of ["guides.step7Desktop", "guides.step7Mobile", "faq.q7.answer", "faq.q16.answer"]) {
+      expect(t("help." + key)).toMatch(says);
+      expect(t("help." + key)).not.toMatch(old);
+    }
+  });

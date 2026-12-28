@@ -1338,87 +1338,94 @@ test('a request that waits behind a failed one still runs', async t => {
   assert.deepEqual(accounts.current.map(row => row.endpoint), ['phone']);
 });
 
-test('behavior: reminder create stores one reminder for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
-  Reminder.deleteMany = async () => ({ deletedCount: 0 });
+function reminderStore(t, rows, unique = false) {
+  t.mock.method(jwt, 'verify', (_, __, callback) => callback(null, { userId: 'user-1' }));
+  t.mock.method(Reminder, 'deleteMany', async () => ({}));
+  const find = ({ id, userId }) => rows.find(row => row.id === id && row.userId === userId);
+  t.mock.method(Reminder, 'exists', async filter => Boolean(find(filter)));
+  t.mock.method(Reminder, 'create', async value => {
+    if (unique && find(value)) throw Object.assign(new Error(), { code: 11000 });
+    rows.push(value);
+  });
+  t.mock.method(Reminder, 'updateOne', async (filter, { $set }, options) => {
+    assert.equal(options.runValidators, true);
+    assert.ok(!options.upsert);
+    const row = find(filter);
+    if ($set.emergency === 'bad') throw Object.assign(new Error(), { name: 'CastError' });
+    if (!$set.title || $set.title === 'invalid') throw Object.assign(new Error(), { name: 'ValidationError' });
+    const matches = row && filter.$or.some(({ updatedAt }) =>
+      updatedAt === null ? row.updatedAt == null :
+        row.updatedAt <= updatedAt.$lte || row.updatedAt > updatedAt.$gt);
+    if (matches) Object.assign(row, $set);
+    return { matchedCount: matches ? 1 : 0 };
+  });
+  return (body, method = 'POST') => invokeApp(app, method === 'POST' ? '/reminders' : '/reminders/r', {
+    method, headers: { Authorization: 'Bearer token' }, body: { id: 'r', title: 'New', ...body },
+  });
+}
 
-  let updateFilter;
-  let updatePayload;
-  let updateOptions;
-  Reminder.updateOne = async (filter, payload, options) => {
-    updateFilter = filter;
-    updatePayload = payload;
-    updateOptions = options;
-    return { upsertedCount: 1 };
-  };
+const early = '2020-01-01T00:00:00.000Z';
+const late = '2021-01-01T00:00:00.000Z';
+const future = '2999-01-01T00:00:00.000Z';
 
-  const result = await invokeApp(app, '/reminders', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer token' },
-    body: {
-      id: 'reminder-2',
-      title: 'Write summary',
-      content: 'Send the weekly recap',
-      emergency: 2,
-      done: false,
-    },
+for (const method of ['POST', 'PUT']) {
+  test(method + ' compares reminder times within the account and replaces the whole reminder', async t => {
+    const other = { id: 'r', userId: 'other', title: 'Private' };
+    const rows = [other];
+    const save = reminderStore(t, rows);
+    assert.equal((await save({}, 'PUT')).statusCode, 404);
+    assert.equal((await save({ updatedAt: '2020-01-01T01:00:00+01:00', userId: 'other', _id: 'x', __v: 2 })).statusCode, 201);
+    const row = rows[1];
+    assert.equal(row.updatedAt, early);
+    assert.equal(row.userId, 'user-1');
+    assert.equal(row._id, undefined);
+    assert.equal(row.__v, undefined);
+    for (const updatedAt of [early, late]) {
+      assert.equal((await save({ updatedAt, title: updatedAt, done: true }, method)).statusCode, 200);
+      assert.equal(row.title, updatedAt);
+    }
+    const stale = await save({ updatedAt: early }, method);
+    assert.equal(stale.statusCode, 200);
+    assert.deepEqual(stale.json, { message: 'Changed later', stored: false });
+    assert.equal(row.title, late);
+    assert.equal(rows.length, 2);
+    assert.equal(other.title, 'Private');
+    for (const time of [undefined, future]) {
+      row.updatedAt = time;
+      await save({ updatedAt: early }, method);
+      assert.equal(row.updatedAt, early);
+      assert.equal(row.done, false);
+    }
+    for (const updatedAt of [undefined, 'bad', future]) {
+      row.updatedAt = early;
+      const start = new Date().toISOString();
+      await save({ updatedAt }, method);
+      assert.ok(row.updatedAt >= start && row.updatedAt <= new Date().toISOString());
+    }
   });
 
-  assert.equal(result.statusCode, 201);
-  assert.deepEqual(result.json, { message: 'Created' });
-  assert.deepEqual(updateFilter, { id: 'reminder-2', userId: 'user-1' });
-  assert.deepEqual(updatePayload, {
-    $set: {
-      id: 'reminder-2',
-      title: 'Write summary',
-      content: 'Send the weekly recap',
-      emergency: 2,
-      done: false,
-      userId: 'user-1',
-    },
+  test(method + ' rejects invalid reminder fields', async t => {
+    const save = reminderStore(t, []);
+    for (const body of [{ id: 1 }, { id: ' ' }, { id: null }, { title: '' }, { title: 'invalid' }, { emergency: 'bad' }]) {
+      const result = await save(body, method);
+      assert.equal(result.statusCode, 400);
+      assert.ok(result.json.error);
+    }
   });
-  assert.deepEqual(updateOptions, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
-});
+}
 
-test('behavior: reminder update rewrites one reminder for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
-  Reminder.deleteMany = async () => ({ deletedCount: 0 });
-
-  let updateFilter;
-  let updatePayload;
-  let updateOptions;
-  Reminder.findOneAndUpdate = async (filter, payload, options) => {
-    updateFilter = filter;
-    updatePayload = payload;
-    updateOptions = options;
-    return { ...payload };
-  };
-
-  const result = await invokeApp(app, '/reminders/reminder-2', {
-    method: 'PUT',
-    headers: { Authorization: 'Bearer token' },
-    body: {
-      id: 'reminder-2',
-      title: 'Write summary',
-      content: 'Send the updated weekly recap',
-      emergency: 1,
-      done: true,
-    },
+for (const times of [[early, late], [late, early]]) {
+  test('concurrent reminder creation starting with ' + times[0], async t => {
+    const rows = [];
+    const save = reminderStore(t, rows, true);
+    Reminder.exists.mock.mockImplementation(async () => false);
+    const results = await Promise.all(times.map(updatedAt => save({ updatedAt, title: updatedAt })));
+    assert.equal(Reminder.create.mock.callCount(), 2);
+    assert.deepEqual(results.map(r => r.statusCode).sort(), [200, 201]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].title, late);
   });
-
-  assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Updated' });
-  assert.deepEqual(updateFilter, { id: 'reminder-2', userId: 'user-1' });
-  assert.deepEqual(updatePayload, {
-    id: 'reminder-2',
-    title: 'Write summary',
-    content: 'Send the updated weekly recap',
-    emergency: 1,
-    done: true,
-    userId: 'user-1',
-  });
-  assert.deepEqual(updateOptions, { returnDocument: 'after', runValidators: true });
-});
+}
 
 test('behavior: reminder delete removes one reminder for the authenticated user', async () => {
   jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1', username: 'tom' });
