@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { formatPlanDate, formatTaskTime } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { describeRepeat } from "../app/repeatText";
-import { getTaskOccurrenceSnapshotFromNormalizedTask, isRecurringTask, isScheduleOnly, normalizeTask } from "../app/tasks";
-import { difference, values, type Patch } from "../app/taskEdits";
+import { getTaskOccurrenceSnapshotFromNormalizedTask, isRecurringTask, isScheduleOnly, normalizeTask, shownRepetition } from "../app/tasks";
+import { nextRepeatStart, repeatSettings, repeatZone, timeHere, zoneName } from "../app/timeZones";
+import { difference, travelOf, values, type Patch } from "../app/taskEdits";
 import { reviewedTasks, type ChangeRow, type Problem, type RowCheck } from "../app/textChanges";
 import type { Task } from "../types";
 import { NoteMarkup } from "./NoteMarkup";
@@ -45,21 +46,39 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     if (!row.change || !before) return onChange(row.key, { task, problems: [], ticked: true });
     const set = difference(before, normalizeTask(task));
     if (isRecurringTask(before) !== isRecurringTask(task)) set.needsTicking = task.trackCompletion !== false;
+    const original = (row.correction?.proposal ?? row.change).set;
+    if ("travel" in original && task.startTime) set.travel = original.travel;
     if (set.repeat === null) set.date = task.date ?? null;
     if (set.date && task.endDate) set.endDate = task.endDate;
-    onChange(row.key, { change: { ...row.change, set, addNote: undefined }, accepted: version, problems: [], ticked: true,
+    const schedule = ["date", "endDate", "startTime", "endTime", "repeat"] as const;
+    const untouched = !checks.get(row.key)!.problems.length && !schedule.some(field => field in difference(editing.task, normalizeTask(task)));
+    if (untouched) for (const field of schedule) {
+      delete set[field];
+      if (field in row.change.set) Object.assign(set, { [field]: row.change.set[field] });
+    }
+    const zone = untouched ? row.change.zone : task.timeZone;
+    onChange(row.key, { change: { ...row.change, set, zone, addNote: undefined }, accepted: version, problems: [], ticked: true,
       correction: { note: before.description, location: before.location, proposal: row.correction?.proposal ?? row.change } });
   }
 
   function explain({ key, field, value }: Problem) {
     return t(key, { value, field: field && t("textChanges.field." + field) });
   }
-  function describe(task: Task) {
+  function times(task: Task, day?: string) {
+    const text = [task.startTime, task.endTime].filter(Boolean).map(time => formatTaskTime(time!, language)).join(" – ");
+    const timeZone = isRecurringTask(task) && task.startTime ? repeatZone(task) : null;
+    const shown = timeZone && timeHere(day ? { ...task, type: "ONCE", date: day, endDate: day, timeZone, timeMode: "follow" }
+      : nextRepeatStart({ ...task, occurrenceOverrides: undefined }));
+    return shown ? t("textChanges.zoneTime", { times: text, zone: zoneName(timeZone, i18n.language), here: formatTaskTime(shown.time, language),
+      shift: shown.shift ? t("dialog." + shown.shift) : "" }) : text;
+  }
+  function describe(task: Task, change?: ChangeRow["change"]) {
     const parent = task.parentId && allTasks.find(item => item.id === task.parentId);
     const repeats = isRecurringTask(task);
     return [
       task.beginDate && formatPlanDate(language, today, task.beginDate, repeats || (task.endDate ?? "") < task.beginDate ? undefined : task.endDate),
-      [task.startTime, task.endTime].filter(Boolean).map(time => formatTaskTime(time!, language)).join(" – "),
+      change ? times(task, change.day) : times({ ...task, timeZone: null, timeMode: "keep" }),
+      !change && task.startTime && task.timeMode && t("textChanges.field.travel") + ": " + display("travel", task, false),
       repeats && describeRepeat(t, task),
       repeats && task.recurrence?.until && t("textChanges.until", { date: formatPlanDate(language, today, task.recurrence.until) }),
       task.deadline && t("plan.due", { date: formatPlanDate(language, today, task.deadline) }),
@@ -67,12 +86,16 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
       parent && t("plan.supports", { title: toPlainText(parent.title) }),
     ].filter(Boolean).join(" · ");
   }
-  function display(field: keyof Patch, task: Task, full: boolean) {
-    const value = values(task)[field];
-    if (field === "startTime") {
-      const start = task.startTime ? formatTaskTime(task.startTime, language) : t("textChanges.none");
-      return task.endTime ? start + " – " + formatTaskTime(task.endTime, language) : start;
+  function display(field: keyof Patch, task: Task, full: boolean, day?: string) {
+    if (field === "travel") {
+      const travel = travelOf(task);
+      if (!travel && !isRecurringTask(task)) return t("textChanges.none");
+      return t(!travel ? repeatSettings.repeatTimes === "follow" ? "dialog.repeatFollow" : "dialog.repeatKeep"
+        : travel === "keep" ? "dialog.keepTime" : "dialog.followZone");
     }
+    const value = values(task)[field];
+    if (field === "startTime") return task.startTime ? times(task, day)
+      : t("textChanges.none") + (task.endTime ? " – " + formatTaskTime(task.endTime, language) : "");
     if (field === "date" && task.beginDate) return formatPlanDate(language, today, task.beginDate,
       task.endDate && task.endDate >= task.beginDate ? task.endDate : undefined);
     if (value == null || value === "") return t("textChanges.none");
@@ -93,10 +116,12 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
       field === "endDate" ? "date" : field === "endTime" ? "startTime" : field));
     if (("date" in changed || "deadline" in changed) && !["HORIZON", "DIRECTION"].includes(after.horizon ?? "")) fields.delete("section");
     if (display("date", before, full) === display("date", after, full)) fields.delete("date");
+    if (row.change && "travel" in row.change.set && travelOf(before) !== travelOf(after)) fields.add("travel");
+    const day = row.change?.day;
     return [...fields].map(field => {
       const onlyAppend = field === "note" && append && !("note" in row.change!.set);
       const text = onlyAppend ? t("textChanges.append", { text: full || append.length <= 100 ? append : append.slice(0, 100) + "…" })
-        : t("textChanges.difference", { field: t("textChanges.field." + (field === "startTime" ? "time" : field)), before: display(field, before, full), after: display(field, after, full) });
+        : t("textChanges.difference", { field: t("textChanges.field." + (field === "startTime" ? "time" : field)), before: display(field, before, full, day), after: display(field, after, full, day) });
       return <Typography key={field} component="span" variant="body2" sx={{ display: "block", whiteSpace: "pre-wrap",
         ...(field === "note" && { pl: 1, ml: 0.5, borderLeft: 2, borderColor: "divider" }) }}>{text}</Typography>;
     });
@@ -116,9 +141,11 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     const title = heading ? toPlainText(heading.title) || t("textChanges.untitled") : row.label;
     const open = detail === row.key;
     const action = row.change?.action;
-    const day = row.change?.day && new Intl.DateTimeFormat(language, { weekday: "short", month: "short", day: "numeric",
-      year: row.change.day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" })
-      .format(new Date(row.change.day + "T12:00"));
+    const shownDay = row.change?.day && live && isRecurringTask(live) && !problems.some(({ key }) => key.endsWith(".invalidDay"))
+      ? shownRepetition(normalizeTask(live), row.change.day).shownDay : row.change?.day;
+    const day = shownDay && new Intl.DateTimeFormat(language, { weekday: "short", month: "short", day: "numeric",
+      year: shownDay.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" })
+      .format(new Date(shownDay + "T12:00"));
     const repeating = before && isRecurringTask(before);
     const lostDays = action === "edit" && repeating && after && !isRecurringTask(after)
       ? Object.values(before.occurrenceOverrides ?? {}).filter(entry => Object.values(entry).some(value => value != null)).length : 0;
@@ -135,7 +162,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
           sx={{ minHeight: 44, px: 0.5, justifyContent: "space-between", textAlign: "left", textTransform: "none" }}>
           <Box component="span" sx={{ minWidth: 0 }}>
             <Typography component="span" sx={{ display: "block", fontWeight: 600 }}>{heading?.title ? <NoteMarkup source={heading.title} mode="title"/> : title}</Typography>
-            <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "block" }}>{label || describe(task)}</Typography>
+            <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "block" }}>{label || describe(task, row.change)}</Typography>
             {before && after && lines(row, before, after, open)}
             {lostDays > 0 && <Typography component="span" variant="body2">{t("textChanges.lostDays", { count: lostDays })}</Typography>}
           </Box>
@@ -143,7 +170,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
         {[...new Set([...problems.map(explain), ...(changed ? [t("textChanges.stale")] : []), ...(duplicate ? [t("textChanges.duplicate")] : [])])].map(text =>
           <Typography key={text} variant="body2" color={problems.length ? "error" : "warning.dark"} sx={{ px: 0.5, pb: 0.5 }}>{text}</Typography>)}
         {open && task && <Box sx={{ px: 0.5, pb: 1 }}>
-          {action && <Typography variant="body2">{describe(task)}</Typography>}
+          {action && <Typography variant="body2">{describe(task, row.change)}</Typography>}
           <Typography variant="body2" color="text.secondary">{[t("textChanges.priority", { value: task.emergency }), task.location,
             isScheduleOnly(task) && t("textChanges.notTicked")].filter(Boolean).join(" · ")}</Typography>
           {!after && task.description && <Typography component="div" variant="body2" sx={{ whiteSpace: "pre-wrap", my: 0.5, pl: 1, borderLeft: 2, borderColor: "divider" }}><NoteMarkup source={task.description} mode="note"/></Typography>}

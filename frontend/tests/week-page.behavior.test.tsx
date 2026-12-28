@@ -747,6 +747,8 @@ it("draws a shifted Sunday through Monday and edits the original day's event", a
     expect(screen.getByText("Editing occurrence on 2026-01-13")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "This day only" }));
     expect(save.mock.lastCall?.[0][0].occurrenceOverrides).toEqual({ "2026-01-12": { title: "Guest", startTime: "22:30", endTime: "23:00" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add Task" }));
+    expect(await screen.findByLabelText("Begin date")).toHaveValue("2026-01-13");
   } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); }
 });
 

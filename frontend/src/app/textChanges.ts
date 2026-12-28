@@ -1,4 +1,4 @@
-import { shownTask, storedTask } from "./timeZones";
+import { hasTime, nextRepeatStart, shownTask, storedTask, timeHere } from "./timeZones";
 import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskHorizon } from "../types";
 import type { ListSnapshot } from "./changePrompt";
@@ -7,7 +7,7 @@ import { toPlainText } from "./noteMarkup";
 import { conflicts, dayFields, preview, type Action, type Edit } from "./taskEdits";
 import { listParents } from "./plan";
 import { isTime, listTaskProblems, taskProblemText } from "./taskRules";
-import { getTaskOccurrence, isRecurringTask, MAX_REPEAT_INTERVAL, newOneTimeTask, normalizeTask } from "./tasks";
+import { isRecurringTask, isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, normalizeTask, shownRepetitions } from "./tasks";
 
 export const MAX_CHANGES = 100;
 const MAX_ANSWER = 200_000;
@@ -27,7 +27,7 @@ type Fields = Record<string, unknown>;
 const FREQUENCIES: Record<string, RepeatFrequency> = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" };
 const SECTIONS: Record<string, TaskHorizon> = { next: "NEXT", horizon: "HORIZON", direction: "DIRECTION" };
 const ADD_FIELDS = ["action", "ref", "title", "date", "endDate", "startTime", "endTime", "location", "note", "priority",
-  "deadline", "needsTicking", "repeat", "parent", "section"];
+  "deadline", "needsTicking", "repeat", "parent", "section", "travel"];
 const REPEAT_FIELDS = ["every", "interval", "weekdays", "monthDays", "until"];
 
 function isObject(value: unknown): value is Fields {
@@ -138,22 +138,24 @@ function readFields(change: Fields, problems: Problem[]) {
   const startTime = read("startTime", isTime);
   const endTime = read("endTime", isTime);
   const section = read("section", value => Object.hasOwn(SECTIONS, value));
+  const travel = read("travel", value => value === "follow" || value === "keep") as "" | "follow" | "keep";
   const location = read("location");
   const description = read("note");
   if (given("priority") && !isWhole(change.priority, 1, 5)) problems.push(problem("value", "priority", change.priority));
   if (given("needsTicking") && typeof change.needsTicking !== "boolean") problems.push(problem("value", "needsTicking", change.needsTicking));
   const beforeRepeat = problems.length;
   const recurrence = given("repeat") ? readRepeat(change.repeat, problems) : undefined;
-  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, location, description, recurrence };
+  return { validRepeat: problems.length === beforeRepeat, given, title, date, endDate, deadline, startTime, endTime, section, travel, location, description, recurrence };
 }
 
 function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const problems = listUnknown(change, ADD_FIELDS);
-  const { given, title, date, endDate, deadline, startTime, endTime, section, location, description, recurrence } = readFields(change, problems);
+  const { given, title, date, endDate, deadline, startTime, endTime, section, travel, location, description, recurrence } = readFields(change, problems);
   if (!given("date")) {
     for (const name of ["startTime", "endTime", "endDate", "repeat"]) if (given(name)) problems.push(problem("needsDay", name));
     if (change.needsTicking === false && !given("repeat")) problems.push(problem("needsDay", "needsTicking"));
   }
+  if (travel && !startTime) problems.push(problem("needsTime", "travel"));
   if (given("repeat")) {
     if (endDate && endDate !== date) problems.push(problem("notWithRepeat", "endDate"));
     for (const name of ["deadline", "parent", "section"]) if (given(name)) problems.push(problem("notWithRepeat", name));
@@ -162,6 +164,7 @@ function readAdd(change: Fields): { task: Task; problems: Problem[] } {
   const task: Task = {
     ...newOneTimeTask(date || null, title), location, description, startTime, endTime,
     emergency: isWhole(change.priority, 1, 5) ? change.priority : 5,
+    timeMode: recurrence || travel === "keep" ? travel || null : null,
   };
   const needsTicking = typeof change.needsTicking === "boolean" ? change.needsTicking : !recurrence;
   if (recurrence) {
@@ -179,7 +182,16 @@ function isAction(value: unknown): value is Action {
   return ["edit", "editDay", "skipDay", "finish", "reopen", "delete"].some(action => action === value);
 }
 
-function readExisting(key: string, change: Fields, action: Action, snapshot: ListSnapshot): ChangeRow {
+// INPUT: a repeating task, a day here and what the answer does with it
+// OUTPUT: the day that this repetition has in the zone of the task
+// EFFECT: none; of two repetitions on one day here, it takes the one that can still be finished or reopened
+function findOriginalDay(task: Task, day: string, action: Action) {
+  const items = [...shownRepetitions(normalizeTask(task), day)];
+  const fits = (action === "finish" || action === "reopen") && items.find(item => !item.completedAt === (action === "finish"));
+  return (fits || items[0])?.originalDay;
+}
+
+function readExisting(key: string, change: Fields, action: Action, snapshot: ListSnapshot, tasks: Map<string, Task>): ChangeRow {
   const name = typeof change.task === "string" ? change.task : "";
   const target = /^T[1-9]\d*$/.test(name) && snapshot.tasks[Number(name.slice(1)) - 1];
   if (!target) return { key, label: name, problems: [problem("unknownTask")], ticked: false };
@@ -187,8 +199,11 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
   const editing = action === "edit" || action === "editDay";
   const hasDay = action !== "edit" && action !== "delete";
   const problems = listUnknown(change, ["action", "task", ...(editing ? ["set", "addNote"] : []), ...(hasDay ? ["day"] : [])]);
-  const day = typeof change.day === "string" && isYmd(change.day) ? change.day : undefined;
-  if (hasDay && change.day != null && !day) problems.push(problem("invalidDay"));
+  const given = typeof change.day === "string" && isYmd(change.day) ? change.day : undefined;
+  const task = tasks.get(target.id);
+  const original = given && hasDay && task && isRecurringTask(task) ? findOriginalDay(task, given, action) : given;
+  const day = original ?? given;
+  if (hasDay && change.day != null && !original) problems.push(problem("invalidDay"));
   const reset = Object.keys(raw).filter(field => raw[field] === null);
   if (change.set != null && !isObject(change.set)) problems.push(problem("badSet"));
   problems.push(...listUnknown(raw, action === "editDay" ? Object.keys(dayFields) : ADD_FIELDS.slice(2)));
@@ -197,7 +212,7 @@ function readExisting(key: string, change: Fields, action: Action, snapshot: Lis
   const parsed = { title: fields.title, startTime: fields.startTime, endTime: fields.endTime, location: fields.location,
     date: fields.date || null, deadline: fields.deadline || null, endDate: fields.endDate || null,
     section: SECTIONS[fields.section] ?? null, note: fields.description, priority: isWhole(raw.priority, 1, 5) ? raw.priority : 5,
-    parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true };
+    parent: null, repeat: fields.recurrence ?? null, needsTicking: raw.needsTicking === true, travel: fields.travel || null };
   const set: Edit["set"] = Object.fromEntries(Object.entries(parsed).filter(([field]) => Object.hasOwn(raw, field)
     && !problems.some(issue => issue.field === field) && (field !== "repeat" || fields.validRepeat)));
   const addNote = typeof change.addNote === "string" ? change.addNote.trim() : "";
@@ -223,13 +238,14 @@ export function parseAnswer(text: string, snapshot: ListSnapshot | null, tasks: 
   if (!input.length) return { error: "empty" };
   if (input.length > MAX_CHANGES) return { error: "tooMany" };
   if (input.every(change => isObject(change) && change.title === EXAMPLE_TITLE)) return { error: "ownPrompt" };
+  const live = new Map(tasks.map(task => [task.id, task]));
   const rows = changes.map((change, index): ChangeRow => {
     const key = String(index);
     if (isObject(change) && change.action === "add") {
       const { task, problems } = readAdd(change);
       return { key, label: task.title, task, problems, ticked: true };
     }
-    if (isObject(change) && isAction(change.action) && sameList) return readExisting(key, change, change.action, snapshot);
+    if (isObject(change) && isAction(change.action) && sameList) return readExisting(key, change, change.action, snapshot, live);
     return { key, label: shorten(change, 120), ticked: false,
       problems: [problem("unknownAction", undefined, isObject(change) ? change.action ?? "–" : "–")] };
   });
@@ -262,9 +278,9 @@ const plainTitle = (task: Task) => singleLine(toPlainText(task.title).replace(/[
 
 function looksSame(old: Task, added: Task) {
   if (!isRecurringTask(old)) return !isRecurringTask(added) && (old.date ?? old.deadline ?? "") === (added.date ?? added.deadline ?? "");
-  if (!isRecurringTask(added)) return !!added.date && !!getTaskOccurrence(old, added.date);
+  if (!isRecurringTask(added)) return !!added.date && [...shownRepetitions(normalizeTask(old), added.date)].some(item => !item.completedAt || isScheduleOnly(old));
   const until = old.recurrence?.until;
-  return (old.startTime || "") === (added.startTime || "") && (!until || until >= (added.beginDate ?? ""));
+  return (timeHere(nextRepeatStart(normalizeTask({ ...old, occurrenceOverrides: undefined })))?.time ?? (old.startTime || "")) === (added.startTime || "") && (!until || until >= (added.beginDate ?? ""));
 }
 
 // INPUT: the rows of an answer, the current tasks and today
@@ -342,7 +358,7 @@ export function checkRows(rows: ChangeRow[], tasks: Task[], today: string, compl
       const included = row.ticked && !stale && !problems.length;
       if (included && view) {
         used.set(id, [...previous, change]);
-        if (view.result && final) view.result = { ...source, updatedAt: stamp, occurrenceOverrides: view.result.occurrenceOverrides };
+        if (view.result && final) view.result = { ...source, timeZone: hasTime(source) ? source.timeZone : view.result.timeZone, updatedAt: stamp, occurrenceOverrides: view.result.occurrenceOverrides };
         if (view.result) current.set(id, view.result);
         else current.delete(id);
       }

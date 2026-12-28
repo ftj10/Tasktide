@@ -83,10 +83,10 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-notifications-design.md), approved 2026-12-26.
 
 - [x] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
-- [ ] Time zones, before Run 2 ([design](../specs/2026-12-27-time-zones-design.md)):
+- [x] Time zones, before Run 2 ([design](../specs/2026-12-27-time-zones-design.md)):
   - [x] One-time tasks: the time zone is stored, times are shown in the time of here, "When I travel" in the editor, the message 15 minutes before
   - [x] Repeating tasks: the setting, "When I travel", days that change, the message 15 minutes before
-  - [ ] Calendars: import and export, and "Add or change with AI"
+  - [x] Calendars: import and export, and "Add or change with AI"
 - [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
 - [ ] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
 - [ ] Run 4: a reminder added or changed without a connection is kept and sent later (8)
@@ -163,6 +163,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 - [ ] Open GitHub issues 18 and 22 describe deleting forgotten tasks, which Phase 0 reversed. Close or update them once Phase 0 is committed
 - [x] The result message of deleting a whole syllabus on Plan or Week can still appear after logging out and signing in as someone else. Fixed with Undo (2026-12-25)
+- [ ] Corrections made in the review of a syllabus import are lost when the unfinished import is resumed after a reload. The tasks start again as first read. Reported in review (2026-12-28)
 - [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
 - [ ] On a very slow connection, the answer to signing out can arrive after the next sign-in and end that new login. The person has to sign in again. Seen in a test with a delay of 4 seconds (2026-12-25)
@@ -234,6 +235,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.
 - Added: One-time tasks follow you to another time zone. A 2 PM meeting shows the right local time where you are, and its notification comes at the right moment. Choose When I travel in the task to keep the clock time instead.
 - Added: Repeating tasks keep their clock time when you travel. If a weekly call should show the local time instead, choose Follow my time zone in that task, or in Settings for all of them.
+- Improved: Calendar files keep their time zones. An event from another place shows the right time where you are, and exported tasks are right in other calendars too.
+- Added: Your own AI can also choose what happens to a task when you travel.
 - Fixed: If you move a task to a later time after its notification, you get a new one.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
@@ -285,7 +288,10 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 改进：通知在「设置」中有了自己的位置，并会显示这台设备是否会收到通知。
 - 修复：关闭通知后会一直保持关闭，设备只会收到当前登录账号的通知。
 - 新增：一次性任务会跟随您到其他时区。下午 2 点的会议会显示为您所在地的正确时间，通知也会准时发送。如需保持原来的钟点，可在任务的「旅行时」中选择。
+- 新增：旅行时，重复任务保持原来的钟点。如果每周的通话应显示当地时间，可在该任务中选择「跟随我的时区」，或在「设置」中为所有重复任务选择。
 - 修复：收到通知后把任务改到更晚的时间，会再收到一次新的通知。
+- 改进：日历文件会保留时区。来自其他地方的事件会显示您所在地的正确时间，导出的任务在其他日历中也会显示正确的时间。
+- 新增：您自己的 AI 也可以选择旅行时任务的时间是否改变。
 
 ## Not planned
 

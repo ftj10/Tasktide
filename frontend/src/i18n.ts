@@ -303,6 +303,8 @@ const resources = {
         importIcsInput: "Import ICS file",
         importSuccess: "Imported {{count}} tasks from {{name}}.",
         importSuccessWithSkipped: "Imported {{count}} tasks from {{name}} and skipped {{skipped}} unsupported entries.",
+        importUnknownZones_one: "{{count}} event has a time zone that TaskTide does not know. Please check its time.",
+        importUnknownZones_other: "{{count}} events have a time zone that TaskTide does not know. Please check their times.",
         importEmpty: "No importable events were found in {{name}}.",
         importError: "We couldn't import {{name}}.",
         importPartly: "Some events in {{name}} were deleted in the meantime, so they were not imported. Choose the file again to bring them back.",
@@ -620,7 +622,7 @@ const resources = {
           },
           timeZone: {
             question: "Which times change when I travel?",
-            answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. Repeating tasks do this only if you choose Follow my time zone, in the task or for all of them in Settings. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- All other repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nIf a repeating task moves past midnight, it appears on the day it has where you are. When you edit it, you see the time in its own time zone, with the time here below.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
+            answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. Repeating tasks do this only if you choose Follow my time zone, in the task or for all of them in Settings. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- All other repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time. Exams and other one-time events from a syllabus start with this choice.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nIf a repeating task moves past midnight, it appears on the day it has where you are. When you edit it, you see the time in its own time zone, with the time here below.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -644,11 +646,11 @@ const resources = {
           },
           q11: {
             question: "What does the ICS importer support?",
-            answer: "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules. If the file has one-time events, you can put them all under one bigger task. Importing the same file again keeps the deadlines and bigger tasks you chose, unless you pick another one."
+            answer: "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules. If the file has one-time events, you can put them all under one bigger task. Importing the same file again keeps the deadlines and bigger tasks you chose, unless you pick another one.\n\nAn event from another time zone shows the right time where you are. An event without a time zone keeps the time in the file. Importing the file again keeps your choice under When I travel. If TaskTide doesn't know a time zone, it says so after the import. Please check those times."
           },
           q18: {
             question: "How do I export my tasks to a calendar app?",
-            answer: "In Settings, click Export ICS. Choose whether to include all tasks, incomplete tasks only, or tasks within a date range, then click Download .ics. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports the ICS format."
+            answer: "In Settings, click Export ICS. Choose whether to include all tasks, incomplete tasks only, or tasks within a date range, then click Download .ics. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports the ICS format. Tasks that follow your time zone show the right time there too."
           },
           q19: {
             question: "What does the Stats page show?",
@@ -740,7 +742,7 @@ const resources = {
           },
           q42: {
             question: "Can TaskTide or the AI see my tasks when I add or change with AI?",
-            answer: "TaskTide sends nothing to an AI. You copy the text and paste it yourself. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. Your notes, locations and times are never in it."
+            answer: "TaskTide sends nothing to an AI. You copy the text and paste it yourself. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. If a repeating task follows another time zone, it also contains that zone and yours. Your notes, locations and times are never in it."
           },
           q43: {
             question: "Why can't I tick a line of the AI's answer?",
@@ -820,7 +822,7 @@ const resources = {
         words: "What do you want to add or change?",
         wordsHint: "Write or dictate it in your own words, for example: add gym every Monday at 6 pm and move my bank call to tomorrow.",
         withTasks: "Let the AI see my open tasks",
-        withTasksHint: "The AI can suggest changes. It sees titles, days, repetition, links and what you finished in the last 7 days. Notes, locations and times stay private.",
+        withTasksHint: "The AI can suggest changes. It sees titles, days, repetition, links and what you finished in the last 7 days. If a repeating task follows another time zone, it also sees that zone and yours. Notes, locations and times stay private.",
         listLoading: "Loading your tasks…",
         listMissing: "Your tasks couldn't be loaded completely, so the AI can't see them now.",
         privacy: "Nothing is sent now. You paste the text into your AI yourself.",
@@ -841,7 +843,7 @@ const resources = {
         change: "Change {{count}}", delete: "Delete {{count}}", changes: "Changes ({{count}})", deletions: "Delete ({{count}})",
         action: { edit: "Change", editDay: "Only {{day}}", skipDay: "Skip {{day}}", finish: "Finish", reopen: "Open again", delete: "Delete" },
         series: "Repeating task", none: "none", yes: "yes", no: "no", append: "Add to note: {{text}}",
-        difference: "{{field}}: {{before}} → {{after}}", stale: "This task has changed since you copied the list.",
+        difference: "{{field}}: {{before}} → {{after}}", zoneTime: "{{times}}, {{zone}} (here {{here}}{{shift}})", stale: "This task has changed since you copied the list.",
         apply_one: "Apply {{count}} change", apply_other: "Apply {{count}} changes",
         askDelete_one: "Delete this task?", askDelete_other: "Delete these {{count}} tasks?",
         restore: "You can restore them for 1 hour.", also_one: "The other change is applied too.", also_other: "The other {{count}} changes are applied too.",
@@ -862,7 +864,7 @@ const resources = {
         syllabusUnavailable: "The syllabus import couldn't be opened. Check your connection and try again.",
         field: {
           time: "Time", mapProvider: "Map Provider", title: "Title", date: "Date", endDate: "End date", startTime: "Start time", endTime: "End time", location: "Location", note: "Note",
-          priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section",
+          priority: "Priority", deadline: "Deadline", needsTicking: "Ticking off", repeat: "Repeat", parent: "Bigger task", section: "Section", travel: "When I travel",
           interval: "Repeat every", weekdays: "Weekdays", monthDays: "Days of the month", until: "Repeat until",
         },
         problem: {
@@ -876,7 +878,7 @@ const resources = {
           title: "The title is missing.", beginDate: "The date is missing or not valid.", endDate: "The end date is missing or not valid.",
           time: "A time is not valid.", timeWithoutDay: "A time needs a date.", until: "The repetition needs an end date that is not before its start.",
           value: "{{field}} can't be \"{{value}}\".", tooLong: "{{field}} is too long.", unknownField: "TaskTide doesn't know \"{{value}}\".",
-          unknownAction: "TaskTide can't do this: {{value}}", needsDay: "{{field}} needs a date.",
+          unknownAction: "TaskTide can't do this: {{value}}", needsDay: "{{field}} needs a date.", needsTime: "\"{{field}}\" needs a start time.",
           notWithRepeat: "A repeating task can't have this: {{field}}.", sectionWithDay: "A task with a date or deadline can't also have a section.",
           parentNotLoaded: "The bigger task isn't loaded right now.", parentMissing: "The bigger task can't be found.", parentOtherList: "Its bigger task comes from another list. Choose it again.",
           parentNotIncluded: "Its bigger task \"{{value}}\" isn't being added.", parentCannot: "\"{{value}}\" can't take steps. Choose an open item from On the Horizon or Long-Term Direction.",
@@ -1445,6 +1447,8 @@ const resources = {
         importIcsInput: "导入 ICS 文件",
         importSuccess: "已从 {{name}} 导入 {{count}} 个任务。",
         importSuccessWithSkipped: "已从 {{name}} 导入 {{count}} 个任务，并跳过 {{skipped}} 个暂不支持的条目。",
+        importUnknownZones_one: "有 {{count}} 个事件的时区 TaskTide 不认识，请检查它的时间。",
+        importUnknownZones_other: "有 {{count}} 个事件的时区 TaskTide 不认识，请检查它们的时间。",
         importEmpty: "{{name}} 中没有可导入的事件。",
         importError: "无法导入 {{name}}。",
         importPartly: "{{name}} 中的部分事件刚刚被删除，因此没有导入。再次选择该文件即可恢复。",
@@ -1762,7 +1766,7 @@ const resources = {
           },
           timeZone: {
             question: "旅行时哪些任务的时间会变？",
-            answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。重复任务只有在选择「跟随我的时区」后才会这样，可以在任务中选，也可以在「设置」中为所有重复任务选。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 其他重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n如果重复任务因此跨过午夜，它会显示在你所在地的那一天。编辑时显示的是任务自己时区的时间，下面会写出这里的时间。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
+            answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。重复任务只有在选择「跟随我的时区」后才会这样，可以在任务中选，也可以在「设置」中为所有重复任务选。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 其他重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。从课程大纲导入的考试等一次性事件默认使用这个选项。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n如果重复任务因此跨过午夜，它会显示在你所在地的那一天。编辑时显示的是任务自己时区的时间，下面会写出这里的时间。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -1786,11 +1790,11 @@ const resources = {
           },
           q11: {
             question: "ICS 导入功能支持什么？",
-            answer: "在日视图或「设置」中点「导入 ICS」，可以把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。文件中有一次性事件时，可以把它们都放到一个大任务下。再次导入同一个文件会保留你设置的截止日期和大任务，除非你另选一个。"
+            answer: "在日视图或「设置」中点「导入 ICS」，可以把日历事件变成任务。支持标题、备注、地点、定时事件、跨天事件和常见重复规则。文件中有一次性事件时，可以把它们都放到一个大任务下。再次导入同一个文件会保留你设置的截止日期和大任务，除非你另选一个。\n\n来自其他时区的事件会显示你所在地的正确时间。没有时区的事件保持文件中的时间。再次导入时，你在「旅行时」中的选择会保留。如果 TaskTide 不认识某个时区，导入后会提示你，请检查那些时间。"
           },
           q18: {
             question: "如何把任务导出到日历应用？",
-            answer: "在「设置」点击「导出 ICS」，选择导出所有任务、仅未完成任务或指定日期范围内的任务，然后点击「下载 .ics」。用 Apple 日历、Google 日历、Outlook 或任何支持 ICS 格式的应用打开下载的文件即可。"
+            answer: "在「设置」点击「导出 ICS」，选择导出所有任务、仅未完成任务或指定日期范围内的任务，然后点击「下载 .ics」。用 Apple 日历、Google 日历、Outlook 或任何支持 ICS 格式的应用打开下载的文件即可。跟随时区的任务在那里也会显示正确的时间。"
           },
           q19: {
             question: "统计页面显示什么？",
@@ -1882,7 +1886,7 @@ const resources = {
           },
           q42: {
             question: "用 AI 添加或修改任务时，TaskTide 或 AI 能看到我的任务吗？",
-            answer: "TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成的任务和最近 7 天完成的任务，内容是标题、日期、重复方式和所属的大任务。备注、地点和具体时间始终不会包含在内。"
+            answer: "TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成的任务和最近 7 天完成的任务，内容是标题、日期、重复方式和所属的大任务。如果有重复任务跟随另一个时区，还会包含那个时区和你的时区。备注、地点和具体时间始终不会包含在内。"
           },
           q43: {
             question: "为什么 AI 回答中的某一行不能勾选？",
@@ -1962,7 +1966,7 @@ const resources = {
         words: "你想添加或修改什么？",
         wordsHint: "用自己的话写或说出来，例如：添加每周一晚上 6 点健身，把给银行打电话改到明天。",
         withTasks: "让 AI 看到我未完成的任务",
-        withTasksHint: "AI 可以建议修改任务。它会看到标题、日期、重复方式、关联和最近 7 天完成的任务，但看不到备注、地点或具体时间。",
+        withTasksHint: "AI 可以建议修改任务。它会看到标题、日期、重复方式、关联和最近 7 天完成的任务，如果有重复任务跟随另一个时区，它还会看到那个时区和你的时区。它看不到备注、地点或具体时间。",
         listLoading: "正在加载任务…",
         listMissing: "任务没有完整加载，AI 暂时看不到它们。",
         privacy: "现在不会发送任何内容，文字由你自己粘贴给 AI。",
@@ -1983,7 +1987,7 @@ const resources = {
         change: "修改 {{count}} 项", delete: "删除 {{count}} 项", changes: "修改（{{count}}）", deletions: "删除（{{count}}）",
         action: { edit: "修改", editDay: "仅限{{day}}", skipDay: "跳过{{day}}", finish: "完成", reopen: "重新打开", delete: "删除" },
         series: "重复任务", none: "无", yes: "是", no: "否", append: "追加备注：{{text}}",
-        difference: "{{field}}：{{before}} → {{after}}", stale: "你复制列表后，这个任务有了变化。",
+        difference: "{{field}}：{{before}} → {{after}}", zoneTime: "{{times}}，{{zone}}（这里是{{shift}}{{here}}）", stale: "你复制列表后，这个任务有了变化。",
         apply: "应用 {{count}} 项更改", askDelete: "删除这 {{count}} 个任务吗？",
         restore: "1 小时内可以恢复。", also: "另外 {{count}} 项更改也会一起应用。",
         deleteApply: "删除并应用", undoDelete: "撤销删除",
@@ -2003,7 +2007,7 @@ const resources = {
         lostDays: "{{count}} 天的单日修改和勾选记录会丢失。",
         field: {
           time: "时间", mapProvider: "地图提供商", title: "标题", date: "日期", endDate: "结束日期", startTime: "开始时间", endTime: "结束时间", location: "地点", note: "备注",
-          priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置",
+          priority: "优先级", deadline: "截止日期", needsTicking: "是否需要勾选", repeat: "重复", parent: "所属的大任务", section: "所在位置", travel: "旅行时",
           interval: "重复间隔", weekdays: "星期", monthDays: "每月日期", until: "重复截止日期",
         },
         problem: {
@@ -2017,7 +2021,7 @@ const resources = {
           title: "缺少标题。", beginDate: "日期缺失或无效。", endDate: "结束日期缺失或无效。",
           time: "时间无效。", timeWithoutDay: "设置时间前需要有日期。", until: "重复需要有结束日期，而且不能早于开始日期。",
           value: "「{{field}}」不能是“{{value}}”。", tooLong: "「{{field}}」太长。", unknownField: "TaskTide 不认识“{{value}}”。",
-          unknownAction: "TaskTide 不能执行此操作：{{value}}", needsDay: "「{{field}}」需要有日期。",
+          unknownAction: "TaskTide 不能执行此操作：{{value}}", needsDay: "「{{field}}」需要有日期。", needsTime: "「{{field}}」需要有开始时间。",
           notWithRepeat: "重复任务不能设置「{{field}}」。", sectionWithDay: "有日期或截止日期的任务不能再指定位置。",
           parentNotLoaded: "所属的大任务目前还没加载。", parentMissing: "找不到所属的大任务。", parentOtherList: "所属的大任务来自另一个列表，请重新选择。",
           parentNotIncluded: "所属的大任务「{{value}}」没有被添加。", parentCannot: "「{{value}}」不能添加步骤。请从「近期计划」或「长期方向」中选择未完成的任务。",

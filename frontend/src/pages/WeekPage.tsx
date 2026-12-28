@@ -71,6 +71,7 @@ export function WeekPage(props: {
   const openQuestion = useRef(deleteTask);
   useEffect(() => { openQuestion.current = deleteTask; }, [deleteTask]);
   const [defaultDate, setDefaultDate] = useState<string | undefined>();
+  const [editingDay, setEditingDay] = useState<string>();
   const [defaultEndDate, setDefaultEndDate] = useState<string | undefined>();
   const [defaultStartTime, setDefaultStartTime] = useState<string | undefined>();
   const [defaultEndTime, setDefaultEndTime] = useState<string | undefined>();
@@ -189,7 +190,7 @@ export function WeekPage(props: {
         editingSourceTask: source,
         scheduleIsStored: true,
         scope,
-        occurrenceDateYmd: defaultDate,
+        occurrenceDateYmd: editingDay,
       });
     if (next === current) {
       showToast?.(t("toast.taskAlreadyDeleted"), "info");
@@ -500,7 +501,8 @@ export function WeekPage(props: {
             (info.event.extendedProps.occurrenceDate as string | undefined) ?? info.event.startStr.slice(0, 10);
           setEditingSourceTask(task);
           setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(task), occurrenceDate) ?? task);
-          setDefaultDate(occurrenceDate);
+          setEditingDay(occurrenceDate);
+          setDefaultDate(info.event.startStr.slice(0, 10));
           setDefaultStartTime(undefined);
           setDefaultEndTime(undefined);
           setDialogOpen(true);
@@ -814,7 +816,7 @@ export function WeekPage(props: {
         mode={editing ? "edit" : "create"}
         task={editing}
         getTasks={getTasks}
-        occurrenceDateYmd={editing ? defaultDate : undefined}
+        occurrenceDateYmd={editing ? editingDay : undefined}
         defaultDateYmd={defaultDate || ""}
         defaultEndDateYmd={defaultEndDate}
         defaultStartTime={defaultStartTime}
@@ -828,7 +830,7 @@ export function WeekPage(props: {
           setDeleteTask({
             task,
             scope,
-            occurrenceDateYmd: defaultDate,
+            occurrenceDateYmd: editingDay,
           });
         }}
       />

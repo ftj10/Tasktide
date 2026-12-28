@@ -1,5 +1,6 @@
 import { EVERY, type TextDraft } from "./changePrompt";
 import { values, type Patch } from "./taskEdits";
+import { normalizeTask, shownRepetition } from "./tasks";
 import type { ChangeRow } from "./textChanges";
 import type { Task } from "../types";
 
@@ -68,7 +69,7 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
     if (task) {
       const confirmed = saved.find(item => item.id === task.id);
       if (!confirmed || (confirmed.parentId && !names.has(confirmed.parentId))) return;
-      const data = values(confirmed);
+      const data: Patch = { ...values(confirmed), travel: confirmed.timeMode };
       const add = fields(data);
       if (!add.date) delete add.needsTicking;
       if (add.date === add.endDate) delete add.endDate;
@@ -107,7 +108,9 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
     }
     const hasFields = Object.values(patch).some(value => value !== undefined);
     if ((action === "edit" || action === "editDay") && !hasFields && !appended) return;
-    return { action, task: target, day, set: hasFields ? patch : undefined, addNote: appended || undefined };
+    const source = before.find(task => task.id === id);
+    const shownDay = day && source?.type === "RECURRING" ? shownRepetition(normalizeTask(source), day).shownDay : day;
+    return { action, task: target, day: shownDay, set: hasFields ? patch : undefined, addNote: appended || undefined };
   });
   if (changes.some(change => !change)) return;
   const marker = "\nMy open tasks:\n";
@@ -116,6 +119,6 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
   const wordsStart = draft.prompt.indexOf(wordsMarker);
   if (wordsStart < 0) return;
   const end = wordsStart - 1;
-  const taskList = draft.snapshot && start >= 0 && end > start ? draft.prompt.slice(start + marker.length, end) : "";
+  const taskList = draft.snapshot && start >= 0 && end > start ? draft.prompt.slice(start + marker.length, end).replace(/,"timeZone":"[^"]*"/g, "") : "";
   return { changes, taskList, words: draft.prompt.slice(wordsStart + wordsMarker.length) };
 }

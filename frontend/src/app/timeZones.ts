@@ -13,6 +13,15 @@ function deviceTimeZone() {
   }
 }
 
+export function isSameZone(first: string, second: string) {
+  const name = (timeZone: string) => new Intl.DateTimeFormat("en", { timeZone }).resolvedOptions().timeZone;
+  try {
+    return first === second || name(first) === name(second);
+  } catch {
+    return false;
+  }
+}
+
 export let here = deviceTimeZone();
 
 export type RepeatSettings = { repeatTimes: "keep" | "follow"; repeatTimeZone: string | null };
@@ -54,7 +63,7 @@ export function local(ms: number, zone: string) {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
 
-function moment(date: string, time: string, zone: string) {
+export function moment(date: string, time: string, zone: string) {
   const wall = Date.parse(`${date}T${time.padStart(5, "0")}:00Z`);
   const at = (ms: number) => {
     const value = local(ms, zone);
@@ -116,7 +125,7 @@ export function sameSchedule(a: Task, b: Task) {
     && (a.startTime || "") === (b.startTime || "") && (a.endTime || "") === (b.endTime || "");
 }
 
-function hasTime(task: Task) {
+export function hasTime(task: Task) {
   return !!task.startTime || Object.values(task.occurrenceOverrides ?? {}).some(override => override.startTime != null);
 }
 
@@ -185,6 +194,16 @@ export function nextRepeatStart(task: Task) {
     }
     start = end;
   }
+}
+
+// INPUT: one start of a task in its own zone
+// OUTPUT: the time here and on which side of its day it is, or undefined when both are the same
+// EFFECT: none
+export function timeHere(task?: Task) {
+  if (!task) return;
+  const { date, startTime } = shownTask(task);
+  if (date === task.date && startTime === task.startTime) return;
+  return { time: startTime!, shift: date === task.date ? undefined : date! > task.date! ? "nextDayShift" as const : "previousDayShift" as const };
 }
 
 export function travelNotice(tasks: Task[], zone: string | null, language: string) {

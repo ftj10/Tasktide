@@ -10,7 +10,7 @@ import type { Task } from "../types";
 import { ImportParentChoice } from "./ImportParentChoice";
 
 type Phase = "idle" | "reading" | "asking" | "saving";
-type Calendar = IcsImportResult & { name: string };
+type Calendar = IcsImportResult & { name: string; text: string };
 type Options = {
   importButtonRef: RefObject<HTMLElement | null>;
   getTasks: () => Task[];
@@ -51,7 +51,7 @@ export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded
     try {
       const current = getTasks();
       const kept: string[] = [];
-      const merged = mergeImportedTasks(file.tasks, current, kept);
+      const merged = mergeImportedTasks(parseIcsTasks(file.text, current).tasks, current, kept);
       const items = applyImportParent(merged, current, answer, today());
       if (!canSend()) return report(t("importParent.accountChanged"));
       if (!items) return report(t("plan.parentGone"));
@@ -59,7 +59,7 @@ export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded
       setPending(undefined);
       changePhase("idle");
       if (!complete) return showToast?.(t("today.importPartly", { name: file.name }), "warning");
-      showToast?.(calendarImportMessage(t, file.name, merged.length, file.skippedCount, kept), "success");
+      showToast?.(calendarImportMessage(t, file.name, merged.length, file.skippedCount, kept, file.unknownZones), file.unknownZones ? "warning" : "success");
     } catch {
       report(t("today.importError", { name: file.name }));
     }
@@ -74,7 +74,8 @@ export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded
     const owner = getUsername();
     changePhase("reading");
     try {
-      const parsed = { ...parseIcsTasks(await file.text()), name: file.name };
+      const text = await file.text();
+      const parsed = { ...parseIcsTasks(text), name: file.name, text };
       if (!parsed.tasks.length) {
         showToast?.(t("today.importEmpty", { name: file.name }), "error");
       } else if (ensureTasksLoaded && !await ensureTasksLoaded()) {

@@ -233,6 +233,7 @@ export default function App() {
         || !["keep", "follow"].includes(data?.repeatTimes)) return false;
       const value = setRepeatSettings(data);
       setSettings(value);
+      setRepeatFailed(false);
       try { localStorage.setItem("tasktide_repeat:" + username.toLowerCase(), JSON.stringify(value)); } catch { return true; }
       return true;
     } catch {

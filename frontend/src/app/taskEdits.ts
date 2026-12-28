@@ -1,4 +1,4 @@
-import { shownTask, storedTask, zoneForDay } from "./timeZones";
+import { here, repeatZone, shownTask, storedTask, zoneForDay } from "./timeZones";
 import type { Task } from "../types";
 import { moveTask } from "./plan";
 import { listTaskProblems, taskProblemText } from "./taskRules";
@@ -15,13 +15,22 @@ export function values(task: Task) {
     repeat: task.recurrence?.frequency === "NONE" ? null : task.recurrence ?? null,
   };
 }
-export type Patch = Partial<ReturnType<typeof values>>;
+export type Patch = Partial<ReturnType<typeof values>> & { travel?: Task["timeMode"] };
+
+// INPUT: a task
+// OUTPUT: what the editor shows under "When I travel"; null is "As in Settings", or nothing without a time
+// EFFECT: none
+export function travelOf(task: Task): Task["timeMode"] {
+  if (task.type === "RECURRING") return task.timeMode ?? null;
+  if (!task.startTime) return null;
+  return task.timeMode === "keep" || !task.timeZone ? "keep" : "follow";
+}
 export const dayFields = { title: "title", startTime: "startTime", endTime: "endTime", location: "location", note: "description", priority: "emergency" } as const;
 export type Action = "edit" | "editDay" | "skipDay" | "finish" | "reopen" | "delete";
-export type Edit = { action: Action; day?: string; reset?: string[]; id: string; updatedAt: string; set: Patch; addNote?: string };
+export type Edit = { action: Action; day?: string; reset?: string[]; id: string; updatedAt: string; set: Patch; addNote?: string; zone?: string | null };
 
 export function difference(before: Task, after: Task): Patch {
-  const old = values(before);
+  const old: Patch = values(before);
   return Object.fromEntries(Object.entries(values(after)).filter(([name, value]) =>
     JSON.stringify(old[name as keyof Patch]) !== JSON.stringify(value)));
 }
@@ -37,10 +46,11 @@ function validate(before: Task, after: Task, problems: Problem[], timesChanged =
   }
 }
 
-function editTask(task: Task, { set, addNote }: Edit, stamp: string, problems: Problem[]) {
-  const before = shownTask(task);
-  const wasSeries = before.type === "RECURRING";
+function editTask(task: Task, { set, addNote, zone }: Edit, stamp: string, problems: Problem[]) {
+  const wasSeries = task.type === "RECURRING";
   const recurring = set.repeat === undefined ? wasSeries : !!set.repeat;
+  const timed = zone !== undefined || wasSeries !== recurring || ["date", "endDate", "startTime", "endTime"].some(field => field in set);
+  const before = shownTask(set.travel === undefined || timed ? task : { ...task, timeMode: recurring || set.travel === "keep" ? set.travel : null });
   const moved = set.date === undefined || (set.date === null && !before.beginDate) || recurring ? before : moveTask(before, set.date ? { date: set.date } : "NEXT", stamp);
   const fields = { ...values(moved), ...set };
   if (set.date === null && !recurring) {
@@ -63,8 +73,10 @@ function editTask(task: Task, { set, addNote }: Edit, stamp: string, problems: P
     }
     if (set.section && (fields.date || fields.deadline)) refuse("sectionWithDay");
   }
+  if (set.travel && !fields.startTime) refuse("needsTime", "travel");
+  const timeMode = set.travel === undefined ? moved.timeMode : recurring || set.travel === "keep" ? set.travel : null;
   const next: Task = {
-    ...moved, title: fields.title, startTime: fields.startTime, endTime: fields.endTime,
+    ...moved, timeMode, title: fields.title, startTime: fields.startTime, endTime: fields.endTime,
     type: recurring ? "RECURRING" : "ONCE", weekday: undefined, recurrence: fields.repeat ?? { frequency: "NONE" },
     beginDate: fields.date || undefined, date: recurring ? undefined : fields.date,
     endDate: recurring ? undefined : fields.endDate || fields.date || undefined,
@@ -74,10 +86,15 @@ function editTask(task: Task, { set, addNote }: Edit, stamp: string, problems: P
     trackCompletion: set.needsTicking ?? (wasSeries !== recurring ? !recurring : moved.trackCompletion),
     updatedAt: stamp,
   };
+  if (!recurring && set.travel !== undefined && (timed || (!task.timeZone && set.travel !== "keep"))) next.timeZone = here;
   if (addNote && next.description!.length > 10000) refuse("tooLong", "note");
-  const saved = saveTaskCollection([task], next, { editingSourceTask: task })[0];
-  validate(task, storedTask(next, task), problems);
-  if (!problems.length && !Object.keys(difference(before, shownTask(saved))).length) refuse("unchanged");
+  const listedZone = repeatZone(task);
+  const countsHere = wasSeries && set.travel !== undefined && (timed || !!set.repeat) && (!listedZone || listedZone === here);
+  const source = wasSeries && zone !== undefined ? { ...task, timeZone: zone } : countsHere ? { ...task, timeZone: here } : task;
+  const saved = saveTaskCollection([source], next, { editingSourceTask: source })[0];
+  validate(task, storedTask(next, source), problems);
+  if (!problems.length && !Object.keys(difference(before, shownTask(saved))).length &&
+    (set.travel === undefined || travelOf(task) === travelOf(saved))) refuse("unchanged");
   return saved;
 }
 
@@ -111,7 +128,8 @@ export function preview(task: Task, change: Edit, stamp: string, problems: Probl
   }
   const recurring = source.type === "RECURRING";
   const single = action === "skipDay" || action === "editDay";
-  const before = day ? getTaskOccurrenceSnapshotFromNormalizedTask(source, day) : shownTask(source);
+  const before = problems.some(issue => issue.key === "textChanges.problem.invalidDay") ? null
+    : day ? getTaskOccurrenceSnapshotFromNormalizedTask(shownTask(source), day) : shownTask(source);
   if ((!recurring && single) || (recurring && !day) || !before) {
     if (!problems.some(issue => issue.key === "textChanges.problem.invalidDay")) problems.push({ key: "textChanges.problem.invalidDay" });
     return { before: source };

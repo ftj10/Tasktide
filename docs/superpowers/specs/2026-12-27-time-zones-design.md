@@ -146,14 +146,14 @@ After that, "Notify me" and the other steps of the notifications design follow.
 
 ## 12. Done when
 
-- [ ] A meeting made in Vancouver at 14:00 is shown at 17:00 in Toronto in summer (16:00 in winter) and at 14:00 again in Vancouver, also offline, and its message comes at the same moment
-- [ ] Daily medicine at 8:00 stays at 8:00, with its message at 7:45 by the clock of the device
-- [ ] A weekly meeting with "Follow my time zone" is right in both places, also in the weeks between two clock changes
-- [ ] 22:00 in Vancouver is shown on the next day in Toronto, and a tick there counts in Vancouver for the original day
-- [ ] The setting changes all repeating tasks without their own choice, and changing it back shows the old times
-- [ ] Existing tasks look exactly as before, until the setting is changed
-- [ ] In Toronto, ticking a Vancouver meeting or changing its title does not change its moment, also offline and with two devices
-- [ ] A task whose shown day is after its deadline can still be ticked and renamed
-- [ ] Only changing the time zone of the device sends nothing to the server
-- [ ] A calendar with events in Vancouver time imported in Toronto shows the right times. Exporting and importing it again gives the same moments
-- [ ] Everything works in English and Chinese, at desktop and phone size
+- [x] A meeting made in Vancouver at 14:00 is shown at 17:00 in Toronto in summer (16:00 in winter) and at 14:00 again in Vancouver, also offline, and its message comes at the same moment
+- [x] Daily medicine at 8:00 stays at 8:00, with its message at 7:45 by the clock of the device
+- [x] A weekly meeting with "Follow my time zone" is right in both places, also in the weeks between two clock changes
+- [x] 22:00 in Vancouver is shown on the next day in Toronto, and a tick there counts in Vancouver for the original day
+- [x] The setting changes all repeating tasks without their own choice, and changing it back shows the old times
+- [x] Existing tasks look exactly as before, until the setting is changed
+- [x] In Toronto, ticking a Vancouver meeting or changing its title does not change its moment, also offline and with two devices
+- [x] A task whose shown day is after its deadline can still be ticked and renamed
+- [x] Only changing the time zone of the device sends nothing to the server
+- [x] A calendar with events in Vancouver time imported in Toronto shows the right times. Exporting and importing it again gives the same moments
+- [x] Everything works in English and Chinese, at desktop and phone size

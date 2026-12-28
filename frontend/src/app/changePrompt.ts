@@ -1,11 +1,11 @@
-import { shownTask } from "./timeZones";
+import { hasTime, here, isSameZone, repeatZone, shownTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { Task } from "../types";
 import { isYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
 import { listParents } from "./plan";
 import { textChangesKey } from "./storage";
-import { isScheduleOnly, normalizeTask } from "./tasks";
+import { isScheduleOnly, normalizeTask, shownRepetition } from "./tasks";
 
 export type ListSnapshot = { code: string; tasks: { id: string; updatedAt: string }[] };
 export type TextStep = "write" | "prompt" | "paste";
@@ -33,8 +33,8 @@ function recent(task: Task, today: string) {
     const finishedOn = finished(task.completedAt);
     return finishedOn ? { finishedOn } : undefined;
   }
-  const finishedDays = Object.entries(task.occurrenceOverrides ?? {}).flatMap(([day, entry]) =>
-    !entry.deleted && finished(entry.completedAt) ? [day] : []).sort();
+  const finishedDays = [...new Set(Object.entries(task.occurrenceOverrides ?? {}).flatMap(([day, entry]) =>
+    !entry.deleted && finished(entry.completedAt) ? [shownRepetition(task, day).shownDay] : []))].sort();
   return finishedDays.length ? { finishedDays } : undefined;
 }
 
@@ -54,6 +54,11 @@ export function buildSnapshot(tasks: Task[], today: string, last?: ListSnapshot 
   return { code, tasks: listed };
 }
 
+function otherZone(task: Task) {
+  const zone = task.type === "RECURRING" && hasTime(task) ? repeatZone(task) : null;
+  return zone && here && !isSameZone(zone, here) ? zone : undefined;
+}
+
 function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
   const byId = new Map(tasks.map(task => [task.id, shownTask(normalizeTask(task))]));
   const names = new Map(snapshot.tasks.map(({ id }, index) => [id, "T" + (index + 1)]));
@@ -66,6 +71,7 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
       task: names.get(id), title: toPlainText(task.title).replace(/\s+/g, " ").trim(),
       date: task.beginDate, endDate: task.endDate !== task.beginDate ? task.endDate : undefined, deadline: task.deadline ?? undefined,
       repeat: frequency === "NONE" ? undefined : { every: EVERY[frequency], interval: interval > 1 ? interval : undefined, weekdays, monthDays, until: until ?? undefined },
+      timeZone: otherZone(task),
       parent: task.parentId ? names.get(task.parentId) : undefined,
       canHaveSteps: bigger.has(id) || undefined,
       needsTicking: isScheduleOnly(task) ? false : undefined, ...recent(task, today),
@@ -79,10 +85,12 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
 // EFFECT: none
 export function buildPrompt(words: string, today: string, list?: { snapshot: ListSnapshot; tasks: Task[] }) {
   const code = list ? `  "list": "${list.snapshot.code}",\n` : "";
+  const listed = new Set(list?.snapshot.tasks.map(({ id }) => id));
+  const zones = !!list?.tasks.some(task => listed.has(task.id) && otherZone(normalizeTask(task)));
   const parent = list
     ? "the \"ref\" of another task in this answer, or the name (T1, T2, …) of a task below that says \"canHaveSteps\""
     : "the \"ref\" of another task in this answer";
-  return `${list ? "Use what I say below to add or change tasks in my planner, TaskTide." : "Turn what I say below into tasks for my planner, TaskTide."} Today is ${dayjs(today).locale("en").format("dddd")}, ${today}.
+  return `${list ? "Use what I say below to add or change tasks in my planner, TaskTide." : "Turn what I say below into tasks for my planner, TaskTide."} Today is ${dayjs(today).locale("en").format("dddd")}, ${today}.${zones ? ` I am in the time zone ${here}.` : ""}
 
 Answer with one JSON object and nothing else:
 {
@@ -102,6 +110,7 @@ Fields of a task. Only "action" and "title" are required. Leave out what does no
 - section: only for tasks without date and deadline. "next" for soon, "horizon" for the coming weeks, "direction" for a long-term goal
 - ref: a name you give to a task, such as "N1", so that others can point to it
 - parent: the bigger task this is a step of: ${parent}. A bigger task must be in the section "horizon" or "direction", or be planned for at least 7 days from today
+- travel: only if I say what should happen to the time when I travel. "follow" for the same moment everywhere, such as an online meeting. "keep" for the same clock time everywhere, such as medicine. Only for tasks with a start time
 - priority: 1 (most urgent) to 5. Suggest one
 - location: text. note: text. For a checklist, start each line of the note with "- [ ] "
 
@@ -114,7 +123,8 @@ ${list ? `- Do not add a task that is already in my list.
 
 - Use only the names in this list for existing tasks. Send only the fields that change. If you change repeat, give the complete repeat settings, including interval and until when they stay the same.
 - Never delete unless I asked for it. To skip one day of a repeating task use skipDay, not delete.
-- Do not use days or times I did not give.
+- Do not use days or times I did not give.${zones ? `
+- date, repeat, startTime and endTime of a task with "timeZone" are in that time zone. If I say a time without a place, I mean my own time zone, so convert it. "day" and finishedDays are always days in my time zone.` : ""}
 
 Other actions inside changes:
 - {"action":"edit","task":"T1","set":{"priority":2},"addNote":"Shop closed"} changes the whole task or series. Use set, addNote (append a line), or both. In set use any task field except action and ref. null clears a field. To stop repeating set repeat to null and include date.

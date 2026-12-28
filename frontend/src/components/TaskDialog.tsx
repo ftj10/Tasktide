@@ -33,7 +33,7 @@ import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../type
 import { weekdayISO } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { findPlace, listParents } from "../app/plan";
-import { here, nextRepeatStart, repeatSettings, repeatZone, zoneName, sameSchedule, shownTask, storedTask } from "../app/timeZones";
+import { here, nextRepeatStart, repeatSettings, repeatZone, timeHere, zoneName, sameSchedule, shownTask, storedTask } from "../app/timeZones";
 import { isTime, listTaskProblems } from "../app/taskRules";
 import { shownRepetition, isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
@@ -193,11 +193,8 @@ export function TaskDialog(props: {
     const candidate = !repeating ? saved : props.occurrenceDateYmd
       ? { ...saved, type: "ONCE" as const, date: props.occurrenceDateYmd, timeZone: ownZone, timeMode: "follow" as const }
       : nextRepeatStart(saved);
-    if (candidate) {
-      const shown = shownTask(candidate);
-      if (shown.date !== candidate.date || shown.startTime !== candidate.startTime) hint = t("dialog.hereTime", { zone: zoneName(ownZone, i18n.language), time: shown.startTime,
-        shift: shown.date === candidate.date ? "" : t(shown.date! > candidate.date! ? "dialog.nextDayShift" : "dialog.previousDayShift") });
-    }
+    const shown = timeHere(candidate);
+    if (shown) hint = t("dialog.hereTime", { zone: zoneName(ownZone, i18n.language), time: shown.time, shift: shown.shift ? t("dialog." + shown.shift) : "" });
   }
   const problems = listTaskProblems(saved, false, creating ? undefined : base);
   const afterDeadline = problems.includes("afterDeadline");
