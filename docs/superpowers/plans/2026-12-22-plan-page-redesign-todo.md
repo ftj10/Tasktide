@@ -83,6 +83,10 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-notifications-design.md), approved 2026-12-26.
 
 - [x] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
+- [ ] Time zones, before Run 2 ([design](../specs/2026-12-27-time-zones-design.md)):
+  - [ ] One-time tasks: the time zone is stored, times are shown in the time of here, "When I travel" in the editor, the message 15 minutes before
+  - [ ] Repeating tasks: the setting, "When I travel", days that change, the message 15 minutes before
+  - [ ] Calendars: import and export, and "Add or change with AI"
 - [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
 - [ ] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
 - [ ] Run 4: a reminder added or changed without a connection is kept and sent later (8)
