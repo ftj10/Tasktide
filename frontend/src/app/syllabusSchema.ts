@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { Task, TaskRecurrence } from "../types";
 import { toYmd, ymd } from "./date";
+import { here } from "./timeZones";
 
 export const SourceTypeSchema = z.enum([
   "final",
@@ -74,6 +75,8 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
       id,
       title: draft.title,
       type: "ONCE",
+      timeZone: date && draft.startTime ? here : null,
+      timeMode: "keep",
       trackCompletion: true,
       date,
       beginDate: date ?? undefined,
@@ -101,6 +104,7 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
     id,
     title: draft.title,
     type: "RECURRING",
+    timeZone: draft.startTime ? here : null,
     trackCompletion: false,
     beginDate: toYmd(draft.termStart) ?? ymd(dayjs()),
     endDate: termEnd,

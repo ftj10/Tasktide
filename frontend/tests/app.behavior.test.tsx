@@ -293,6 +293,19 @@ describe("App behavior", () => {
       expect(screen.queryByText(/previous choice/)).toBeNull();
     });
 
+    it("takes the message away once the setting was read again", async () => {
+      renderWithProviders(<App/>, "/settings");
+      await radio("Follow my time zone");
+      await calls[0].answer(keep);
+      fireEvent.click(await radio("Follow my time zone"));
+      await calls[1].answer({}, 500);
+      expect(screen.getByText(/previous choice/)).toBeVisible();
+      await focus();
+      await calls[2].answer(follow);
+      expect(await radio("Follow my time zone")).toBeChecked();
+      expect(screen.queryByText(/previous choice/)).toBeNull();
+    });
+
     it("waits for the setting of another device before saying that times changed", async () => {
       zone.mockReturnValue({ ...options, timeZone: "America/Vancouver" });
       renderWithProviders(<App/>);

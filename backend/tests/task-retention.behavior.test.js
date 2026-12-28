@@ -291,7 +291,7 @@ test('cleanup uses the last scheduled day with two UTC days of grace', async () 
     { date: old, completedAt: new Date('2026-04-26') },
   ].map(task => ({ type: 'ONCE', trackCompletion: false, completedAt: null, deletedAt: null, ...task }));
   const model = createRetentionTaskModel([], [{ _id: 'series', occurrenceOverrides: {
-    '2026-03-27': tick, '2026-03-26': tick,
+    '2026-03-27': tick, '2026-03-26': tick, '2026-03-25': tick,
   } }]);
   model.deleteMany = async filter => {
     assert.deepEqual(tasks.filter(sift(filter)), tasks.slice(0, 3));
@@ -300,7 +300,7 @@ test('cleanup uses the last scheduled day with two UTC days of grace', async () 
   const writes = [];
   model.updateOne = async (_, update) => writes.push(update.$set.occurrenceOverrides);
   await cleanupTaskRetention({ taskModel: model, now: new Date('2026-04-27T00:15:00Z') });
-  assert.deepEqual(writes, [{ '2026-03-27': tick }]);
+  assert.deepEqual(writes, [{ '2026-03-27': tick, '2026-03-26': tick }]);
 });
 
 test('deleted tasks are kept for 30 days after deletion and restored ones for 30 days after restoring', async () => {

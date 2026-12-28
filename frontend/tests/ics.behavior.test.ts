@@ -274,9 +274,9 @@ it("clears the deadline and the parent when an imported event starts repeating",
   expect(kept).toEqual([]);
 });
 
-it("re-imports the file schedule and clears its zone while keeping the travel choice", async () => {
+it("re-imports the file schedule while keeping the travel choice, and sends zone and choice also when they are empty", async () => {
   const { tasks } = parseIcsTasks(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", "SUMMARY:Lab",
-    "DTSTART:20260420T090000", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+    "DTSTART;VALUE=DATE:20260420", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
   const [updated] = mergeImportedTasks(tasks, [{ ...tasks[0], startTime: "15:00",
     timeZone: "America/Toronto", timeMode: "keep" }]);
   const fetchMock = vi.fn<(url: string, request: RequestInit) => Promise<Response>>(async () => Response.json({ stored: true }));

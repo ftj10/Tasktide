@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Calendar files and AI changes know time zones
+Update Date: 2026-12-27
+
+- `ics.ts` reads `TZID`, with the names of the browser, the names Outlook uses (`windowsZones.ts`, 142 entries) and paths such as `/x/America/Vancouver`. An unknown name, or one written as an offset, is read as the clock time here; the message after the import counts such events and is a warning. Offsets count as unknown because the server does not store them.
+- The task gets the zone of its event. UTC becomes the zone of here. Without a zone, a one-time event keeps its clock time and a repeating one is "As in Settings". A repeating event from another zone follows. Rules, excluded and changed days and the last day of a UTC series are all moved by the same amount as its first day. Converting each one by itself would miss its repetition once the clocks have changed.
+- A monthly UTC event stays in UTC and follows if its days here would fall into another month, or into days that some months do not have, because no day number can say "the last day of the month before". A one-time UTC event in the hour that comes twice in autumn stays in UTC too, because a clock time there has two meanings.
+- Importing again keeps the user's choice. An event without a zone, or an unchanged UTC event, keeps the zone it was saved with, so importing after a flight moves nothing. `useCalendarImport` therefore reads the file a second time with the tasks of that moment.
+- `UNTIL` with a time before the start leaves out that day, also without a zone, as other calendars do. The year 9999 counts as no end. A changed day no longer takes the end of the series when the file has none.
+- Export writes following one-time tasks in UTC and following repeating ones with `TZID`. A series whose zone this browser does not know is written without one instead of stopping the whole export.
+- Syllabus import: one-time items get "Keep the same clock time", also without a time, because exams often get their time later. Repeating ones are "As in Settings".
+- "Add or change with AI": the new field `travel` sets "When I travel". Days in the list and in an answer are the days shown here; `parseAnswer` turns them into original days at once. The copied text names a time zone only if a repeating task follows another one. If an answer changes a day or a time, everything counts as shown here; only a task whose zone was in the list keeps that zone. The review names the zone and the time here. Zone names are removed from training examples. When a row is corrected in the review and its day and times were not touched, the change keeps its own; otherwise the row remembers the zone that the editor showed (`zone` in `Edit`, never part of an answer).
+- Also fixed after a second review of the step before: the cleanup waits two days for changed and skipped days too, the message about a failed setting goes away after a successful read, and a new task in Week starts on the clicked day.
+- Known limits: exported files have no `VTIMEZONE` block. A changed day that was moved to another date stays on its old day, `DURATION` is ignored, and a repeating event that ends after midnight has no end time. A task over several days without an end time comes back from a file with one. "Keep the same clock time" on an event that is stored in UTC shows the UTC clock. If one answer removes the time of a series and gives one of its days a time, the result depends on the order of the two changes. Corrections made in the review of an unfinished syllabus import are lost when it is resumed, as before.
+
 ## Unreleased (planned for 2.16.0): Repeating tasks can follow the time zone
 Update Date: 2026-12-27
 
@@ -12,7 +26,6 @@ Update Date: 2026-12-27
 - The notice about another time zone waits for the setting to be read, so a choice made on another device counts.
 - A changed day that no longer matches the repeat rule, such as a finished one, is compared with its own values when it is edited, so a change back to the value of the series is kept.
 - Codex reached its usage limit shortly before the end. Claude finished the work and fixed what four reviews found.
-- Known limits: as below, calendar files and syllabus import do not store a time zone yet. With the setting on, such tasks count as made in `repeatTimeZone`, so this must not be released before the next step.
 
 ## Unreleased (planned for 2.16.0): One-time tasks follow the time zone
 Update Date: 2026-12-27
@@ -27,7 +40,7 @@ Update Date: 2026-12-27
 - The rules for clocks come from the browser and from Node. British Columbia and Alberta stopped changing their clocks in 2026. Node versions before 22.24 do not know this and send messages there an hour late in winter, for all tasks. `engines` in `backend/package.json` therefore asks for a current Node 22. The browser check found this, not the tests.
 - The server stores zone names in one spelling, because every spelling would get its own formatter in memory. It stores an unknown name as null: refusing it would have made the app drop the task.
 - The cleanup of old one-time events waits one more day, because two zones can be two calendar days apart. The time grid in Week starts earlier than 6:00 when a task is earlier, and at 0:00 when one runs past midnight.
-- Known limits: calendar files and syllabus import do not know time zones yet, and an answer in "Add or change with AI" cannot set "When I travel". Both come before the release. A window that still has the old version shows times unconverted until it is reloaded. After a flight, the text of a message can show the old time until TaskTide is opened once.
+- Known limits: a window that still has the old version shows times unconverted until it is reloaded. After a flight, the text of a message can show the old time until TaskTide is opened once.
 
 ## Unreleased (planned for 2.16.0): Turning notifications off lasts
 Update Date: 2026-12-26
