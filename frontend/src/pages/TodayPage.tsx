@@ -68,6 +68,10 @@ import { getPriorityAccent, pastTaskColors } from "../app/priorities";
 import { useCalendarImport } from "../components/useCalendarImport";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
+function cardId(task: Task & { originalDay?: string }) {
+  return task.originalDay ? task.id + "::" + task.originalDay : task.id;
+}
+
 export function TodayPage(props: {
   tasks: Task[];
   getTasks?: () => Task[];
@@ -133,8 +137,8 @@ export function TodayPage(props: {
   const getTasks = props.getTasks ?? (() => latestTasks.current);
   const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
-    const task = tasks.find(item => item.id === id);
-    const override = task?.occurrenceOverrides?.[selectedDay];
+    const task = [...allDayTasks, ...timedTasks, ...overdueTasks].find(item => cardId(item) === id);
+    const override = task?.occurrenceOverrides?.[task && "originalDay" in task && typeof task.originalDay === "string" ? task.originalDay : selectedDay];
     return !task || !!override?.deleted || (!isScheduleOnly(task) && !!(task.completedAt || override?.completedAt));
   }, showToast);
 
@@ -238,22 +242,23 @@ export function TodayPage(props: {
     nextFocus.current = [];
   });
 
-  function tick(id: string, look: TaskLook, overdue: boolean) {
+  function tick(card: Task & { originalDay?: string }, look: TaskLook, overdue: boolean) {
+    const id = card.id;
     const current = getTasks();
     const task = current.find(item => item.id === id);
     if (!task) return missing();
-    const occurrenceDateYmd = isRecurringTask(task) ? selectedDay : undefined;
+    const occurrenceDateYmd = isRecurringTask(task) ? card.originalDay ?? selectedDay : undefined;
     if (isScheduleOnly(task)) return;
-    if (!overdue && taskLookForDate(task, selectedDay, todayYmd) !== look) return;
+    if (!overdue && taskLookForDate(task, selectedDay, todayYmd, card.originalDay) !== look) return;
     if (look === "done") {
       setTasks(reopenTaskInCollection(current, id, { occurrenceDateYmd }));
       return;
     }
-    if (look === "open" && document.activeElement?.id === "day-check-" + id) {
+    if (look === "open" && document.activeElement?.id === "day-check-" + cardId(card)) {
       const cards = [...overdueTasks, ...allDayTasks, ...timedTasks];
-      const index = cards.findIndex(item => item.id === id);
+      const index = cards.findIndex(item => cardId(item) === cardId(card));
       nextFocus.current = [...cards.slice(index + 1), ...cards.slice(0, index).reverse()]
-        .map(item => "day-check-" + item.id).concat("today-add-task-button");
+        .map(item => "day-check-" + cardId(item)).concat("today-add-task-button");
     }
     setTasks(completeTaskInCollection(current, id, { occurrenceDateYmd }));
     showToast?.(t("toast.taskDone"), "success", {
@@ -307,15 +312,16 @@ export function TodayPage(props: {
     window.open(url, "_blank");
   };
 
-  function openTaskEditor(task: Task) {
+  function openTaskEditor(task: Task & { originalDay?: string }) {
     const sourceTask = getTasks().find((item) => item.id === task.id);
     if (!sourceTask) return missing();
     setEditingSourceTask(sourceTask);
-    setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), selectedDay) ?? normalizeTask(sourceTask));
-    setDialogDay(selectedDay);
+    setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), task.originalDay ?? selectedDay) ?? normalizeTask(sourceTask));
+    setDialogDay(task.originalDay ?? selectedDay);
   }
 
-  const renderTaskCard = (task: Task & { look?: TaskLook }, options: { overdue?: boolean } = {}) => {
+  const renderTaskCard = (task: Task & { look?: TaskLook; originalDay?: string }, options: { overdue?: boolean } = {}) => {
+    const key = cardId(task);
     const look = task.look ?? "open";
     const muted = look !== "open" && look !== "missed";
     const color = muted ? pastTaskColors.text : getPriorityAccent(task.emergency ?? 5);
@@ -323,8 +329,8 @@ export function TodayPage(props: {
 
     return (
       <Card
-        key={task.id}
-        onDoubleClick={event => { if (look !== "done" && !scopeRequest) editor.open(event, task.id, task.description ?? ""); }}
+        key={key}
+        onDoubleClick={event => { if (look !== "done" && !scopeRequest) editor.open(event, key, task.description ?? ""); }}
         sx={{
           mb: 1.25,
           position: "relative",
@@ -332,7 +338,7 @@ export function TodayPage(props: {
           borderRadius: 2,
           transition: "transform 180ms ease, box-shadow 180ms ease",
           "&:hover": {
-            transform: editor.edit?.id === task.id ? "none" : "translateY(-2px)",
+            transform: editor.edit?.id === key ? "none" : "translateY(-2px)",
             boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
           },
           "&::before": {
@@ -356,9 +362,9 @@ export function TodayPage(props: {
             spacing={2}
           >
             <Box sx={{ position: "relative", pl: isScheduleOnly(task) ? 0 : "36px", maxWidth: "100%", minWidth: 0, flexGrow: 1, overflowWrap: "anywhere" }}>
-              {!isScheduleOnly(task) && <Checkbox checked={look === "done"} inputProps={{ id: "day-check-" + task.id, "aria-label": toPlainText(task.title),
-                  "aria-describedby": look === "done" || look === "missed" ? "day-status-" + task.id : undefined }}
-                onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task.id, look, !!options.overdue); }}
+              {!isScheduleOnly(task) && <Checkbox checked={look === "done"} inputProps={{ id: "day-check-" + key, "aria-label": toPlainText(task.title),
+                  "aria-describedby": look === "done" || look === "missed" ? "day-status-" + key : undefined }}
+                onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task, look, !!options.overdue); }}
                 sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />}
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography
@@ -382,8 +388,8 @@ export function TodayPage(props: {
                     fontSize: "0.7rem",
                   }}
                 />
-                {look === "missed" && <Chip size="small" id={"day-status-" + task.id} label={t("today.missed")} />}
-                {look === "done" && <Box component="span" id={"day-status-" + task.id} sx={visuallyHidden}>{t("today.done")}</Box>}
+                {look === "missed" && <Chip size="small" id={"day-status-" + key} label={t("today.missed")} />}
+                {look === "done" && <Box component="span" id={"day-status-" + key} sx={visuallyHidden}>{t("today.done")}</Box>}
                 {options.overdue && (
                   <Chip
                     label={t("today.overdue")}
@@ -423,7 +429,7 @@ export function TodayPage(props: {
                 </Stack>
               )}
 
-              {(task.description || editor.edit?.id === task.id) && (
+              {(task.description || editor.edit?.id === key) && (
                 <Typography component="div"
                   variant="body2"
                   color="text.secondary"
@@ -434,12 +440,12 @@ export function TodayPage(props: {
                   }}
                 >
                   {look === "done" ? <NoteMarkup mode="note" source={task.description ?? ""} /> : <EditableNote
-                    id={task.id}
+                    id={key}
                     source={task.description ?? ""}
                     editor={editor}
                     paused={!!scopeRequest}
-                    onToggleCheckbox={offset => toggleCheckbox(task, offset)}
-                    onSave={text => submitNote(task, text)}
+                    onToggleCheckbox={offset => toggleCheckbox(task, offset, task.originalDay)}
+                    onSave={text => submitNote(task, text, task.originalDay)}
                   />}
                 </Typography>
               )}

@@ -210,3 +210,19 @@ it.each([["2026-12-02", "done"], ["2026-12-02", "lecture"], ["2026-10-24", "old"
     } finally { vi.useRealTimers(); }
   }
 );
+
+it("lists an overnight repetition only in the starting cell with the local end", async () => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00"));
+  try {
+    const date = "2026-01-14";
+    renderWithProviders(<MonthPage tasks={[{ id: "r", type: "RECURRING", title: "Lab", beginDate: date, createdAt: date, updatedAt: date,
+      recurrence: { frequency: "DAILY", until: date }, timeMode: "follow", timeZone: "America/Vancouver", startTime: "20:00", endTime: "22:00" }]}/>);
+    expect(document.getElementById("tasks-" + date)).toHaveTextContent("11:00 PM – 1:00 AM");
+    expect(document.getElementById("tasks-2026-01-15")).not.toHaveTextContent("Lab");
+  } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); }
+});

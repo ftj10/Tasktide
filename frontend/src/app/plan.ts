@@ -2,7 +2,7 @@ import { shownTask, storedTask } from "./timeZones";
 import dayjs from "dayjs";
 import { weekdayISO, ymd } from "./date";
 import type { Task, TaskHorizon } from "../types";
-import { normalizeTask, getTaskOccurrence, isScheduleOnly, listRecurringOccurrenceDatesForNormalizedTask } from "./tasks";
+import { shownRepetition, shownRepetitions, normalizeTask, getTaskOccurrence, isScheduleOnly } from "./tasks";
 
 export type PlanGroup = "today" | "scheduled" | "overdue" | "anytime" | "later" | "old" | "done" | "horizon" | "direction";
 export type NextStep = { task: Task; when?: "overdue" | "today" | { value: number; unit: "day" | "week" | "month" | "year" } };
@@ -28,16 +28,22 @@ function compareRows(a: PlanRowData, b: PlanRowData) {
 // EFFECT: none; older misses are ignored even when the latest one is done or skipped
 function recurringRow(task: Task, todayYmd: string): { group: "today" | "overdue" | "later"; row: PlanRowData } | undefined {
   const today = dayjs(todayYmd);
-  const dates = listRecurringOccurrenceDatesForNormalizedTask(task, today.subtract(30, "day"), today.add(7, "day"));
-  const latest = dates.filter(date => date <= todayYmd).at(-1);
-  const current = latest && getTaskOccurrence(task, latest);
-  if (current) return { group: latest === todayYmd ? "today" : "overdue", row: row(current, latest) };
+  const start = ymd(today.subtract(30, "day"));
+  const end = ymd(today.add(7, "day"));
   const { frequency, interval, weekdays } = task.recurrence ?? {};
-  if ((interval ?? 1) === 1 && (frequency === "DAILY" || (frequency === "WEEKLY" && weekdays?.length === 7))) return;
-  for (const date of dates) {
-    const next = date > todayYmd && getTaskOccurrence(task, date);
-    if (next) return { group: "later", row: row(next, date) };
+  const daily = (interval ?? 1) === 1 && (frequency === "DAILY" || (frequency === "WEEKLY" && weekdays?.length === 7));
+  let latest: ReturnType<typeof shownRepetition> | undefined;
+  for (const item of shownRepetitions(task, start, end, undefined, true)) {
+    const open = !item.deleted && !item.completedAt;
+    if (item.shownDay <= todayYmd) {
+      latest = open ? item : undefined;
+      if (item.shownDay === todayYmd && open) return { group: "today", row: row(item, item.originalDay, todayYmd) };
+    } else {
+      if (latest || daily) break;
+      if (open) return { group: "later", row: row(item, item.originalDay, item.shownDay) };
+    }
   }
+  if (latest) return { group: "overdue", row: row(latest, latest.originalDay, latest.shownDay) };
 }
 
 const distance = (group?: PlanGroup) => group === "direction" ? 2 : group === "horizon" ? 1 : 0;
@@ -119,14 +125,16 @@ function layOut(tasks: Task[], todayYmd: string) {
     const lastDay = task.endDate ?? planDate;
     if (task.type === "RECURRING") {
       if (isScheduleOnly(task)) {
-        const occurrence = getTaskOccurrence(task, todayYmd);
-        if (occurrence) put("scheduled", row(occurrence, todayYmd));
+        for (const item of shownRepetitions(task, todayYmd)) put("scheduled", row(item, item.originalDay, todayYmd));
         continue;
       }
       const current = recurringRow(task, todayYmd);
       if (current) put(current.group, current.row);
       for (const [date, override] of Object.entries(task.occurrenceOverrides ?? {})) {
-        if (!override.deleted && doneToday(override.completedAt)) put("done", row({ ...task, ...override }, date));
+        if (!override.deleted && doneToday(override.completedAt)) {
+          const item = shownRepetition(task, date);
+          put("done", row(item, date, item.shownDay));
+        }
       }
     } else if (isScheduleOnly(task) && task.date) {
       if (lastDay! >= todayYmd) open.set(task.id, { ...row(task), group: "scheduled" });

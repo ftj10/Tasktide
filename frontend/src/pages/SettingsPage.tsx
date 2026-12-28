@@ -37,6 +37,7 @@ import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
 import { NotificationsCard } from "../components/NotificationsCard";
+import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
 import { AdminRestore } from "../components/AdminRestore";
@@ -69,6 +70,9 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 type SettingsPageProps = {
+  saveRepeatTimes?: (mode: "keep" | "follow") => Promise<void>;
+  savingRepeat?: "keep" | "follow";
+  repeatFailed?: boolean;
   tasks: Task[];
   setTasks: (tasks: Task[]) => void;
   onTaskDialogVisibilityChange?: (open: boolean) => void;
@@ -95,6 +99,9 @@ function subscribeToProfileChanges(refresh: () => void) {
 }
 
 export function SettingsPage({
+  saveRepeatTimes,
+  savingRepeat,
+  repeatFailed = false,
   tasks,
   getTasks,
   setTasks,
@@ -589,6 +596,7 @@ export function SettingsPage({
           initial={training?.owner === signedInUsername ? training.enabled : undefined}/>}
         <RecentlyDeletedCard username={recoveryUsername} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
 
+        {signedInUsername && saveRepeatTimes && <TimeZoneCard key={`zone:${signedInUsername}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
         {signedInUsername && <NotificationsCard key={`notifications:${signedInUsername}`} owner={signedInUsername} />}
         <Card variant="outlined">
           <CardContent>

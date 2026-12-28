@@ -73,6 +73,254 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it("loads repeat clocks from cache offline, then syncs on focus without replacing an editor", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-10T12:00"));
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "America/Toronto" });
+    const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const setting = { repeatTimes: "follow", repeatTimeZone: "America/Vancouver" };
+    localStorage.setItem("tasktide_repeat:tom", JSON.stringify(setting));
+    storageMocks.loadTasks.mockResolvedValue([{ id: "r", title: "Lab", beginDate: "2026-01-10", type: "RECURRING",
+      recurrence: { frequency: "DAILY" }, startTime: "09:00" }]);
+    const request = vi.fn(async (url: string) => Response.json(url.endsWith("/time-zone") ? { ...setting, repeatTimes: "keep" } : {}));
+    vi.stubGlobal("fetch", request);
+    try {
+      renderWithProviders(<App/>);
+      fireEvent.click(await screen.findByRole("button", { name: "Details for Lab" }));
+      expect(screen.getByText("12:00 PM")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const title = screen.getByLabelText("Task name");
+      fireEvent.change(title, { target: { value: "Draft" } });
+      expect(screen.getByText(/Here it is 12:00/)).toBeVisible();
+      zone.mockReturnValue({ ...options, timeZone: "UTC" });
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(screen.getByText(/Here it is 17:00/)).toBeVisible();
+      network.mockReturnValue(true);
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(request).toHaveBeenCalledWith("/api/user/time-zone", { credentials: "include" });
+      expect(screen.queryByText(/Here it is/)).toBeNull();
+      expect(screen.getByLabelText("Task name")).toBe(title);
+      expect(title).toHaveValue("Draft");
+      expect(JSON.parse(localStorage.getItem("tasktide_repeat:tom")!).repeatTimes).toBe("keep");
+    } finally { zone.mockRestore(); network.mockRestore(); }
+  });
+
+  it("saves account clocks without a task read, disables offline and rolls back a failed save", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+    const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    let finish!: (response: Response) => void;
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/time-zone")) return Response.json({});
+      if (init?.method === "PUT") return new Promise<Response>(resolve => { finish = resolve; });
+      return Response.json({ repeatTimes: "keep", repeatTimeZone: null });
+    });
+    vi.stubGlobal("fetch", request);
+    try {
+      renderWithProviders(<App/>, "/settings");
+      const follow = await screen.findByRole("radio", { name: "Follow my time zone" });
+      const keep = screen.getByRole("radio", { name: "Keep the same clock time" });
+      expect(keep).toBeChecked();
+      expect(screen.getByText("Now: Eastern Time")).toBeVisible();
+      fireEvent.click(follow);
+      expect(follow).toBeDisabled();
+      expect(request).toHaveBeenCalledWith("/api/user/time-zone", expect.objectContaining({ method: "PUT", credentials: "include",
+        body: JSON.stringify({ repeatTimes: "follow", timeZone: "America/Toronto" }) }));
+      await act(async () => finish(Response.json({ repeatTimes: "follow", repeatTimeZone: "America/Toronto" })));
+      expect(screen.getByText("Older repeating tasks count as made in Eastern Time.")).toBeVisible();
+      fireEvent.click(keep);
+      await act(async () => finish(new Response("", { status: 500 })));
+      expect(follow).toBeChecked();
+      expect(screen.getByText(/previous choice/i)).toBeVisible();
+      expect(storageMocks.loadTasks).toHaveBeenCalledOnce();
+      network.mockReturnValue(false);
+      fireEvent(window, new Event("offline"));
+      expect(follow).toBeDisabled();
+      expect(keep).toBeDisabled();
+    } finally { zone.mockRestore(); network.mockRestore(); }
+  });
+
+  it("ignores a repeat preference arriving after logout and a new login", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const storage = await import("../src/app/storage");
+    const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/time-zone") && storage.getUsername() === "tom") return new Promise<Response>(resolve => { finish = resolve; });
+      if (url.endsWith("/login")) {
+        owner.mockReturnValue("bob");
+        return Response.json({ username: "bob", role: "USER" });
+      }
+      return Response.json({});
+    }));
+    localStorage.setItem("tasktide_repeat:tom", JSON.stringify({ repeatTimes: "follow", repeatTimeZone: "UTC" }));
+    try {
+      renderWithProviders(<App/>, "/settings");
+      expect(await screen.findByRole("radio", { name: "Follow my time zone" })).toBeChecked();
+      fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+      fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
+      fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
+      fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+      await waitFor(() => expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2));
+      await act(async () => finish(Response.json({ repeatTimes: "follow", repeatTimeZone: "Asia/Shanghai" })));
+      const { repeatSettings } = await import("../src/app/timeZones");
+      expect(repeatSettings).toEqual({ repeatTimes: "keep", repeatTimeZone: null });
+      expect(localStorage.getItem("tasktide_repeat:bob")).toBeNull();
+    } finally { owner.mockRestore(); }
+  });
+
+  it.each(["America/Toronto", "America/Vancouver"])("fires following repeat overrides once around midnight in %s", async timeZone => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone });
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    const setting = { repeatTimes: "follow", repeatTimeZone: "America/Toronto" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/time-zone") ? setting : {})));
+    const date = "2026-01-11";
+    const task = { id: "r", title: "Call", type: "RECURRING", beginDate: date, recurrence: { frequency: "DAILY" }, startTime: "10:00" };
+    const series = (override: object) => ({ ...task, occurrenceOverrides: { [date]: { startTime: "00:05", ...override } } });
+    storageMocks.loadTasks.mockResolvedValue([series({}), { ...series({ deleted: true }), id: "gone" }, { ...series({ completedAt: date }), id: "done" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-11T04:49:30Z"));
+    try {
+      await act(async () => { renderWithProviders(<App/>); });
+      const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      await tick();
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at " + (timeZone === "America/Toronto" ? "12:05 AM" : "9:05 PM") }));
+      expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:r:2026-01-11:00:05:America/Toronto");
+      spy.mockReturnValue({ ...options, timeZone: "UTC" });
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await tick();
+      expect(notify).toHaveBeenCalledOnce();
+      storageMocks.loadTasks.mockResolvedValue([series({ startTime: "00:07" })]);
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await tick();
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:r:2026-01-11:00:07:America/Toronto");
+    } finally { spy.mockRestore(); }
+  });
+
+  describe("repeat clocks", () => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const follow = { repeatTimes: "follow", repeatTimeZone: "America/Vancouver" };
+    const keep = { ...follow, repeatTimes: "keep" };
+    const lab = { id: "r", title: "Lab", beginDate: "2026-01-01", type: "RECURRING", recurrence: { frequency: "DAILY" }, startTime: "09:00", trackCompletion: true };
+    let zone: ReturnType<typeof vi.spyOn>;
+    let calls: { method: string; answer: (value: object, status?: number) => Promise<void> }[];
+    const focus = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+    const radio = (name: string) => screen.findByRole("radio", { name });
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-01-10T12:00"));
+      zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "America/Toronto" });
+      localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+      storageMocks.loadTasks.mockResolvedValue([lab]);
+      calls = [];
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url.endsWith("/time-zone")
+        ? new Promise<Response>(resolve => calls.push({ method: init?.method ?? "GET",
+          answer: (value, status = 200) => act(async () => resolve(Response.json(value, { status }))) }))
+        : Promise.resolve(Response.json({}))));
+    });
+    afterEach(() => { zone.mockRestore(); });
+
+    it("keeps the last choice when the login expires", async () => {
+      const storage = await import("../src/app/storage");
+      const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
+      try {
+        renderWithProviders(<App/>);
+        await screen.findByRole("button", { name: "Details for Lab" });
+        await calls[0].answer(follow);
+        expect(screen.getByText("12:00 PM")).toBeVisible();
+        owner.mockReturnValue("");
+        await focus();
+        fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Details for Lab" })).toBeNull());
+        fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+        expect(await screen.findByText("12:00 PM")).toBeVisible();
+      } finally { owner.mockRestore(); }
+    });
+
+    it("sends no choice once another window has switched the account", async () => {
+      const storage = await import("../src/app/storage");
+      const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
+      try {
+        renderWithProviders(<App/>, "/settings");
+        await radio("Follow my time zone");
+        await calls[0].answer(keep);
+        owner.mockReturnValue("bob");
+        await act(async () => fireEvent.click(await radio("Follow my time zone")));
+        expect(calls.filter(call => call.method === "PUT")).toEqual([]);
+      } finally { owner.mockRestore(); }
+    });
+
+    it("lets a new choice win over older answers and refreshes, on, off and on again", async () => {
+      renderWithProviders(<App/>, "/settings");
+      fireEvent.click(await radio("Follow my time zone"));
+      await focus();
+      expect(calls.map(call => call.method)).toEqual(["GET", "PUT"]);
+      await calls[1].answer(follow);
+      await calls[0].answer(keep);
+      expect(await radio("Follow my time zone")).toBeChecked();
+      for (const [name, value, time] of [["Keep the same clock time", keep, "9:00 AM"], ["Follow my time zone", follow, "12:00 PM"]] as const) {
+        fireEvent.click(await radio(name));
+        await calls.at(-1)!.answer(value);
+        fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+        expect(await screen.findByText(time)).toBeVisible();
+        fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      }
+    });
+
+    it("stays disabled while saving, also after leaving Settings", async () => {
+      renderWithProviders(<App/>, "/settings");
+      await radio("Follow my time zone");
+      await calls[0].answer(keep);
+      fireEvent.click(await radio("Follow my time zone"));
+      fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+      await screen.findByRole("button", { name: "Details for Lab" });
+      fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      expect(await radio("Follow my time zone")).toBeChecked();
+      expect(await radio("Follow my time zone")).toBeDisabled();
+      await calls[1].answer({}, 500);
+      expect(await radio("Keep the same clock time")).toBeChecked();
+      expect(screen.getByText(/previous choice/)).toBeVisible();
+      fireEvent.click(await radio("Follow my time zone"));
+      expect(screen.queryByText(/previous choice/)).toBeNull();
+      await calls[2].answer(follow);
+      expect(await radio("Follow my time zone")).toBeEnabled();
+      expect(screen.queryByText(/previous choice/)).toBeNull();
+    });
+
+    it("waits for the setting of another device before saying that times changed", async () => {
+      zone.mockReturnValue({ ...options, timeZone: "America/Vancouver" });
+      renderWithProviders(<App/>);
+      await screen.findByRole("button", { name: "Details for Lab" });
+      await calls[0].answer(keep);
+      zone.mockReturnValue({ ...options, timeZone: "America/Toronto" });
+      await focus();
+      expect(screen.queryByText(/another time zone/)).toBeNull();
+      await calls.at(-1)!.answer(follow);
+      expect(await screen.findByText(/another time zone now: Eastern Time/)).toBeInTheDocument();
+    });
+
+    it("sends only the latest message after a long sleep", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-09T20:00Z"));
+      const notify = vi.fn(function () {});
+      vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+      storageMocks.loadTasks.mockResolvedValue([{ ...lab, timeZone: "America/Toronto", timeMode: "follow" },
+        { ...lab, id: "o", type: "ONCE", date: "2026-01-10", timeZone: "America/Toronto", recurrence: undefined }]);
+      await act(async () => { renderWithProviders(<App/>); });
+      vi.setSystemTime(new Date("2026-01-12T15:00Z"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      const sent = notify.mock.calls.filter(call => /Lab/.test(String((call as unknown[])[0])));
+      expect(sent).toHaveLength(1);
+      expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:r:2026-01-12:");
+    });
+  });
+
   it("refreshes the visible time and syncs on return without losing typed edits", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-10T12:00:00"));

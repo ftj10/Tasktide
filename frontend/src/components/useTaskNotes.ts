@@ -33,7 +33,7 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
 
   const checkboxScopes = useRef(new Map<string, TaskSaveScope>());
 
-  function toggleCheckbox(task: Task, offset: number, selectedDay = defaultDay) {
+  function toggleCheckbox(task: Task & { shownDay?: string }, offset: number, selectedDay = defaultDay) {
     const before = task.description ?? "";
     function choose(scope: TaskSaveScope) {
       if (isRecurringTask(task)) checkboxScopes.current.set(task.id, scope);
@@ -50,17 +50,17 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
       });
     }
     const remembered = checkboxScopes.current.get(task.id);
-    if (isRecurringTask(task) && !remembered) setScopeRequest({ choose, date: selectedDay });
+    if (isRecurringTask(task) && !remembered) setScopeRequest({ choose, date: task.shownDay ?? selectedDay });
     else choose(remembered ?? "series");
   }
 
-  function submitNote(task: Task, text: string, selectedDay = defaultDay) {
+  function submitNote(task: Task & { shownDay?: string }, text: string, selectedDay = defaultDay) {
     function choose(scope: TaskSaveScope) {
       const saved = saveNote(selectedDay, task.id, text, scope);
       editor.setEdit(undefined);
       if (saved) showToast?.(t("toast.taskUpdated"));
     }
-    if (isRecurringTask(task)) setScopeRequest({ choose, date: selectedDay });
+    if (isRecurringTask(task)) setScopeRequest({ choose, date: task.shownDay ?? selectedDay });
     else choose("series");
   }
 

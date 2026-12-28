@@ -33,9 +33,9 @@ import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../type
 import { weekdayISO } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { findPlace, listParents } from "../app/plan";
-import { here, sameSchedule, shownTask, storedTask } from "../app/timeZones";
-import { listTaskProblems } from "../app/taskRules";
-import { isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { here, nextRepeatStart, repeatSettings, repeatZone, zoneName, sameSchedule, shownTask, storedTask } from "../app/timeZones";
+import { isTime, listTaskProblems } from "../app/taskRules";
+import { shownRepetition, isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
@@ -63,7 +63,7 @@ export function TaskDialog(props: {
   onDelete?: (id: string, scope?: TaskSaveScope) => void;
   onMoveOccurrenceToToday?: (task: Task, fromDateYmd: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const base = useMemo(() => {
@@ -173,17 +173,32 @@ export function TaskDialog(props: {
   }, [base, props.defaultDateYmd, props.open]);
 
   const preview = buildPreviewTask();
-  const travel = choice ?? base.timeMode ?? (creating || base.timeZone || !sameSchedule(preview, base) ? "follow" : "keep");
+  const repeating = repeatFrequency !== "NONE";
+  const travel = repeating ? preview.timeMode ?? "" : preview.timeMode ?? (creating || base.timeZone || !sameSchedule(preview, base) ? "follow" : "keep");
+  const shownDay = props.occurrenceDateYmd && base.type === "RECURRING"
+    ? shownRepetition(base, props.occurrenceDateYmd).shownDay : props.occurrenceDateYmd;
   useEffect(() => {
-    if (!props.open || props.unsaved || scheduleTouched || !base.timeZone || base.type !== "ONCE" || !base.date) return;
-    const shown = shownTask({ ...base, timeMode: travel }, zone);
+    if (!props.open || repeating || props.unsaved || scheduleTouched || !base.timeZone || base.type !== "ONCE" || !base.date) return;
+    const shown = shownTask({ ...base, timeMode: travel || null }, zone);
     setBeginDate(shown.date!);
     setEndDate(shown.endDate || shown.date!);
     setStartTime(shown.startTime || "");
     setEndTime(shown.endTime || "");
-  }, [base, props.open, props.unsaved, scheduleTouched, travel, zone]);
+  }, [base, props.open, props.unsaved, repeating, scheduleTouched, travel, zone]);
 
   const saved = props.unsaved ? preview : storedTask(preview, creating ? undefined : base);
+  const ownZone = repeating ? repeatZone(saved) : base.type === "RECURRING" && travel === "follow" ? saved.timeZone : null;
+  let hint = "";
+  if (!props.unsaved && zone && ownZone && zone !== ownZone && isTime(startTime)) {
+    const candidate = !repeating ? saved : props.occurrenceDateYmd
+      ? { ...saved, type: "ONCE" as const, date: props.occurrenceDateYmd, timeZone: ownZone, timeMode: "follow" as const }
+      : nextRepeatStart(saved);
+    if (candidate) {
+      const shown = shownTask(candidate);
+      if (shown.date !== candidate.date || shown.startTime !== candidate.startTime) hint = t("dialog.hereTime", { zone: zoneName(ownZone, i18n.language), time: shown.startTime,
+        shift: shown.date === candidate.date ? "" : t(shown.date! > candidate.date! ? "dialog.nextDayShift" : "dialog.previousDayShift") });
+    }
+  }
   const problems = listTaskProblems(saved, false, creating ? undefined : base);
   const afterDeadline = problems.includes("afterDeadline");
   const badDeadline = problems.includes("deadline");
@@ -223,8 +238,9 @@ export function TaskDialog(props: {
     const isRecurring = recurrence.frequency !== "NONE";
     return {
       ...base,
-      timeMode: choice === "follow" ? null : choice ?? base.timeMode,
-      timeZone: !props.unsaved && ((scheduleTouched && base.timeZone) || (choice === "follow" && !base.timeZone)) ? zone : base.timeZone,
+      timeMode: isRecurring ? (choice === undefined ? base.timeMode : choice)
+        : choice === "follow" ? null : choice === undefined ? base.timeMode : choice,
+      timeZone: !isRecurring && !props.unsaved && ((scheduleTouched && base.timeZone) || (choice === "follow" && !base.timeZone)) ? zone : base.timeZone,
       trackCompletion: undated ? true : finishedOnce ? base.trackCompletion : trackCompletion,
       title: title.trim(),
       type: isRecurring ? "RECURRING" : "ONCE",
@@ -281,7 +297,8 @@ export function TaskDialog(props: {
     if (!props.open) return;
     const task = buildTask();
     const settingChanged = trackingTouched && trackCompletion !== base.trackCompletion;
-    props.onSave(scope === "single" && !settingChanged ? { ...task, trackCompletion: undefined } : task, scope);
+    props.onSave(scope === "single" ? { ...task, trackCompletion: settingChanged ? trackCompletion : undefined,
+      timeMode: choice === undefined ? undefined : task.timeMode } : task, scope);
     setScopeDialogOpen(false);
     props.onClose();
   }
@@ -345,7 +362,8 @@ export function TaskDialog(props: {
           },
         }}
       >
-        <DialogTitle>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}</DialogTitle>
+        <DialogTitle>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}
+          {shownDay && shownDay !== props.occurrenceDateYmd && " · " + shownDay}</DialogTitle>
 
         <Box
           component="form"
@@ -478,16 +496,19 @@ export function TaskDialog(props: {
               />
             </Stack>}
 
-            {!props.unsaved && !undated && repeatFrequency === "NONE" && startTime && (
+            {!props.unsaved && !undated && startTime && (
               <FormControl fullWidth>
                 <InputLabel shrink htmlFor={parentFieldId + "-travel"}>{t("dialog.travel")}</InputLabel>
                 <Select native notched label={t("dialog.travel")} value={travel}
                   inputProps={{ id: parentFieldId + "-travel" }}
                   sx={{ minHeight: 44, "& select": { minHeight: 44, boxSizing: "border-box", py: 1 } }}
-                  onChange={event => setChoice(event.target.value === "keep" ? "keep" : "follow")}>
-                  <option value="follow">{t("dialog.followZone")}</option>
+                  onChange={event => setChoice(event.target.value === "keep" ? "keep" : event.target.value === "follow" ? "follow" : null)}>
+                  {repeating ? <option value="">{t(repeatSettings.repeatTimes === "follow" ? "dialog.repeatFollow" : "dialog.repeatKeep")}</option>
+                    : <option value="follow">{t("dialog.followZone")}</option>}
                   <option value="keep">{t("dialog.keepTime")}</option>
+                  {repeating && <option value="follow">{t("dialog.followZone")}</option>}
                 </Select>
+                {hint && <Typography role="status" variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>{hint}</Typography>}
               </FormControl>
             )}
 
@@ -682,7 +703,7 @@ export function TaskDialog(props: {
         open={scopeDialogOpen}
         onChoose={saveWithScope}
         onCancel={() => setScopeDialogOpen(false)}
-        occurrenceDateYmd={props.occurrenceDateYmd}
+        occurrenceDateYmd={shownDay}
       />
 
       <QuestionDialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
@@ -695,7 +716,7 @@ export function TaskDialog(props: {
             </Typography>
             <FormControlLabel
               control={<Checkbox checked disabled />}
-              label={props.occurrenceDateYmd ? t("dialog.editingOccurrence", { date: props.occurrenceDateYmd }) : t("dialog.editEntireSeries")}
+              label={props.occurrenceDateYmd ? t("dialog.editingOccurrence", { date: shownDay }) : t("dialog.editEntireSeries")}
             />
           </Stack>
         </DialogContent>

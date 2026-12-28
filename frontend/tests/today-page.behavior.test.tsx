@@ -954,3 +954,55 @@ it("saves the travelled schedule that was open when the Day task changed", async
     refreshTimeZone();
   }
 });
+
+it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day for %s when two days coincide", async action => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/New_York" });
+  refreshTimeZone();
+  try {
+    const original = "2026-12-01";
+    const day = renderDay([{ ...noteSeries, startTime: "22:00", timeZone: "America/Los_Angeles", timeMode: "follow",
+      description: "- [ ] Pack", occurrenceOverrides: { [noteDay]: { title: "Second", startTime: "09:00" } } }]);
+    const first = box("Daily study");
+    expect(first.id).not.toBe(box("Second").id);
+    const override = () => day.find("series").occurrenceOverrides?.[original];
+    const single = () => fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    if (action === "tick") {
+      first.focus();
+      fireEvent.click(first);
+      expect(override()?.completedAt).toBeTruthy();
+      expect(box("Second")).toHaveFocus();
+      day.undo();
+      expect(override()?.completedAt).toBeFalsy();
+      fireEvent.click(box("Second"));
+      expect(day.find("series").occurrenceOverrides?.[noteDay].completedAt).toBeTruthy();
+    } else if (action === "note" || action === "checklist") {
+      if (action === "note") {
+        fireEvent.doubleClick(screen.getByText("Daily study"));
+        const field = screen.getByRole("textbox");
+        fireEvent.change(field, { target: { value: "Changed" } });
+        act(() => field.blur());
+      } else fireEvent.click(screen.getAllByRole("checkbox", { name: "Pack" })[0]);
+      single();
+      expect(override()?.description).toBe(action === "note" ? "Changed" : "");
+    } else {
+      fireEvent.click(screen.getAllByRole("button", { name: "Modify" })[0]);
+      expect(screen.getByDisplayValue("22:00")).toBeVisible();
+      if (action === "edit") {
+        fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Changed" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        single();
+        expect(override()).toEqual({ title: "Changed" });
+      } else {
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+        single();
+        fireEvent.click(within(screen.getAllByRole("dialog").pop()!).getByRole("button", { name: "Delete" }));
+        expect(override()?.deleted).toBe(true);
+        day.undo();
+        expect(override()?.deleted).toBeFalsy();
+      }
+    }
+    expect(day.find("series")).not.toHaveProperty("originalDay");
+  } finally { spy.mockRestore(); refreshTimeZone(); }
+});

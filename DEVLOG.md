@@ -1,9 +1,23 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Repeating tasks can follow the time zone
+Update Date: 2026-12-27
+
+- A repeating task keeps its clock time unless it is told to follow, by its own `timeMode` or by the account's `repeatTimes`. Its zone is its own `timeZone`, else the account's `repeatTimeZone`, the zone in which following was first turned on. That zone never changes afterwards, so turning the setting off and on gives the same times. `GET` and `PUT /user/time-zone` read and save it; the first zone is set in one database step, so two devices cannot both be first.
+- The setting lives beside `here` in `timeZones.ts`, cached per user in `tasktide_repeat:<user>`. It is loaded at the start and on focus. An answer for an earlier account or an older request is ignored. When the login expires, the last choice stays, because otherwise times would jump and a correction would be stored in the wrong zone.
+- `shownRepetitions` in `tasks.ts` gives the repetitions shown on a day or in a range, each with `originalDay` and `shownDay`. The rule is always worked out in the task's own zone, with two more days on each side of the range. Ticks, changes and skips stay on the original day; every text names the shown day. Statistics count by the original day. `storedTask` removes the two helper fields.
+- The editor shows the times of a repeating task in its own zone, with one line below for the time here. A changed time stays in that zone while the task follows; otherwise it gets the zone of here. The first time of a task that had none always counts here.
+- Week draws a repetition past midnight until its real end in the time grid, and once in the list view.
+- The scheduler and the page messages treat following repetitions by moment, with the own zone in the mark for "already sent". Both now look back 24 hours at most: after a long sleep, one following daily task would have sent a message for every missed day.
+- The notice about another time zone waits for the setting to be read, so a choice made on another device counts.
+- A changed day that no longer matches the repeat rule, such as a finished one, is compared with its own values when it is edited, so a change back to the value of the series is kept.
+- Codex reached its usage limit shortly before the end. Claude finished the work and fixed what four reviews found.
+- Known limits: as below, calendar files and syllabus import do not store a time zone yet. With the setting on, such tasks count as made in `repeatTimeZone`, so this must not be released before the next step.
+
 ## Unreleased (planned for 2.16.0): One-time tasks follow the time zone
 Update Date: 2026-12-27
 
-- A task has two new optional fields: `timeZone` (where its times were written) and `timeMode` (`follow`, `keep` or null for the normal choice). Nothing is migrated: a task without `timeZone` keeps its clock time, as before. Repeating tasks store the zone already, but are still shown unchanged; they come in the next step.
+- A task has two new optional fields: `timeZone` (where its times were written) and `timeMode` (`follow`, `keep` or null for the normal choice). Nothing is migrated: a task without `timeZone` keeps its clock time, as before.
 - The list in `App.tsx`, the cache, the offline queue and the server hold only stored values. `timeZones.ts` converts when something is shown: `shownTask` gives the same moment in the zone of the device. The result carries that zone, so a shown task that is saved by mistake is still the right moment. A change of the time zone alone never sends anything.
 - `storedTask` decides what is saved. If the schedule is the one that was shown, the stored one stays. If it has changed, it is stored with the zone of the device. The editor, moving, quick add and "Add or change with AI" all use it.
 - A deadline is only checked when the stored day or the deadline changes, because a conversion alone can move the shown day past it.

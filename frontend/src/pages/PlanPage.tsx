@@ -358,8 +358,12 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     </>;
   }
   function latestRow({ row, group }: Place) {
-    if (row.occurrenceDate) return buildPlan(getTasks(), today)[group].find(item => item.key === row.key);
     const source = getTasks().find(task => task.id === row.task.id);
+    if (row.occurrenceDate) {
+      if (!source || !buildPlan([source], today)[group].some(item => item.key === row.key)) return;
+      const task = normalizeTask(source);
+      return { ...row, task: { ...task, ...task.occurrenceOverrides?.[row.occurrenceDate] } };
+    }
     if (!source || isRecurringTask(source)) return;
     const task = normalizeTask(source);
     return isScheduleOnly(task) || !!task.completedAt === (group === "done") ? { ...row, task } : undefined;

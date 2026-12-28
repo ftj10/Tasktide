@@ -1,7 +1,7 @@
 import { fireEvent, screen, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskDialog } from "../src/components/TaskDialog";
-import { saveTaskCollection } from "../src/app/tasks";
+import { normalizeTask, saveTaskCollection } from "../src/app/tasks";
 import { refreshTimeZone } from "../src/app/timeZones";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
@@ -82,11 +82,11 @@ describe.each([["en", "When I travel", "Save"], ["zh", "旅行时", "保存"]])(
     expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ date: "2026-01-11", timeZone: null });
   });
 
-  it("offers follow on creation and hides the choice for series", () => {
+  it("offers follow on creation and defaults series to Settings", () => {
     const view = render(<TaskDialog {...props} mode="create" defaultStartTime="09:00"/>);
     expect(screen.getByLabelText(label)).toHaveValue("follow");
     view.rerender(<TaskDialog {...props} task={{ ...task, type: "RECURRING", recurrence: { frequency: "DAILY" } }}/>);
-    expect(screen.queryByLabelText(label)).toBeNull();
+    expect(screen.getByLabelText(label)).toHaveValue("");
   });
 
   it("keeps a legacy zone absent after reverting a time edit", () => {
@@ -156,4 +156,103 @@ it("keeps weekdays chosen by the user after the displayed date changes", () => {
   fireEvent.change(screen.getByDisplayValue("2026-01-11"), { target: { value: "2026-01-12" } });
   fireEvent.click(screen.getByRole("button", { name: "Save", hidden: true }));
   expect(props.onSave.mock.lastCall?.[0].recurrence.weekdays).toEqual([2, 7]);
+});
+
+import { setRepeatSettings } from "../src/app/timeZones";
+
+it.each(["en","zh"])("previews stored repeat times and saves the series choice in %s", async lang => {
+  await i18n.changeLanguage(lang);
+  const zh = lang === "zh";
+  const series = { ...task, type: "RECURRING", beginDate: date, startTime: "22:00", recurrence: { frequency: "DAILY" } } as Task;
+  const dialog = <TaskDialog {...props} task={series} occurrenceDateYmd={date}/>;
+  render(dialog);
+  const select = screen.getByLabelText(i18n.t("dialog.travel"));
+  expect(select).toHaveDisplayValue(zh ? "按设置(保持原来的钟点)" : "As in Settings (keep the same clock time)");
+  fireEvent.change(select, { target: { value: "follow" } });
+  expect(screen.getByRole("status")).toHaveTextContent(zh ? /这里是 .*第二天.*01:00/ : /^Pacific Time.*\. Here it is 01:00 on the next day\.$/);
+  fireEvent.change(screen.getByDisplayValue("22:00"), { target: { value: "09:00" } });
+  expect(screen.getByRole("status")).toHaveTextContent("12:00");
+  fireEvent.change(select, { target: { value: "keep" } });
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.change(select, { target: { value: "follow" } });
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("common.save") }));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.entireSeries") }));
+  expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ timeZone: task.timeZone, timeMode: "follow", startTime: "09:00" });
+});
+
+it.each(["en","zh"])("labels a shifted day and inherits follow in %s", async lang => {
+  await i18n.changeLanguage(lang);
+  setRepeatSettings({ repeatTimes: "follow", repeatTimeZone: "Asia/Shanghai" });
+  try {
+    const series = { ...task, type: "RECURRING", timeZone: null, beginDate: date, startTime: "08:00", recurrence: { frequency: "DAILY" } } as Task;
+    render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
+    expect(screen.getByLabelText(i18n.t("dialog.travel"))).toHaveDisplayValue(lang === "zh" ? "按设置(跟随我的时区)" : "As in Settings (follow my time zone)");
+    expect(screen.getByRole("status")).toHaveTextContent(lang === "zh" ? /前一天.*19:00/ : "19:00 on the day before");
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("common.save") }));
+    expect(screen.getByText(i18n.t("dialog.editingOccurrence", { date: "2026-01-09" }))).toBeInTheDocument();
+  } finally { setRepeatSettings(); }
+});
+
+it("keeps the announced zone when turning a shifted repeat into a single task", () => {
+  const series: Task = { ...task, type: "RECURRING", beginDate: date, startTime: "22:00", timeMode: "follow", recurrence: { frequency: "DAILY" } };
+  render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
+  expect(screen.getByRole("heading", { name: /Edit task.*2026-01-11/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Daily Edit/ }));
+  fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
+  fireEvent.click(screen.getByRole("option", { name: "None (Once)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.getByLabelText("When I travel")).toHaveValue("follow");
+  expect(screen.getByText(/^Pacific Time.*\. Here it is 01:00 on the next day\.$/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save", hidden: true }));
+  expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", timeZone: task.timeZone, startTime: "22:00" });
+});
+
+it("previews the next weekly repetition across clock changes, skipping deleted days", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-01T10:00Z"));
+  try {
+    const series: Task = { ...task, type: "RECURRING", beginDate: "2026-03-01", timeZone: "Europe/London", timeMode: "follow",
+      recurrence: { frequency: "WEEKLY", weekdays: [7] }, occurrenceOverrides: { "2026-03-01": { deleted: true } } };
+    const view = render(<TaskDialog {...props} task={series}/>);
+    expect(screen.getByRole("status")).toHaveTextContent("Here it is 10:00.");
+    view.rerender(<TaskDialog {...props} task={{ ...series, startTime: "bad" }}/>);
+    expect(screen.queryByRole("status")).toBeNull();
+    view.rerender(<TaskDialog {...props} task={series} unsaved/>);
+    expect(screen.queryByLabelText("When I travel")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it("applies a new travel choice to the whole series when only one day is saved", () => {
+  const series = normalizeTask({ ...task, type: "RECURRING", beginDate: date, timeZone: null, recurrence: { frequency: "DAILY" } });
+  render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
+  const saveDay = (source: Task) => {
+    fireEvent.click(screen.getByRole("button", { name: "Save", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    return saveTaskCollection([source], props.onSave.mock.lastCall![0], { editingSourceTask: source, scope: "single", occurrenceDateYmd: date, scheduleIsStored: true })[0];
+  };
+  const changedElsewhere = { ...series, timeMode: "keep" as const };
+  expect(saveDay(changedElsewhere)).toBe(changedElsewhere);
+  fireEvent.change(screen.getByLabelText("When I travel"), { target: { value: "follow" } });
+  fireEvent.change(screen.getByDisplayValue("14:00"), { target: { value: "15:00" } });
+  expect(saveDay(series)).toMatchObject({ timeMode: "follow", timeZone: "America/Toronto", startTime: "14:00",
+    occurrenceOverrides: { [date]: { startTime: "15:00" } } });
+});
+
+it("shows the time here for a day whose own time was removed", () => {
+  const day: Task = { ...task, type: "RECURRING", beginDate: date, startTime: "", timeMode: "follow", recurrence: { frequency: "DAILY" },
+    occurrenceOverrides: { [date]: { startTime: "" } } };
+  render(<TaskDialog {...props} task={day} occurrenceDateYmd={date}/>);
+  fireEvent.change(document.querySelectorAll('input[type="time"]')[0], { target: { value: "10:00" } });
+  expect(screen.getByRole("status")).toHaveTextContent("Here it is 13:00");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
+  expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ timeZone: task.timeZone, startTime: "10:00" });
+});
+
+it("shows no second time when the other zone has the same clock", () => {
+  const series: Task = { ...task, type: "RECURRING", timeZone: "America/New_York", beginDate: date, startTime: "09:00", timeMode: "follow", recurrence: { frequency: "DAILY" } };
+  render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
+  expect(screen.getByLabelText("When I travel")).toHaveValue("follow");
+  expect(screen.queryByRole("status")).toBeNull();
 });

@@ -514,7 +514,7 @@ test('changes during delivery survive history updates and a 410', async () => {
   }]);
 });
 
-for (const { name, task, moment } of require('./fixtures/time-zones.json')) {
+for (const { name, task, moment } of require('./fixtures/time-zones.json').filter(item => !item.rows)) {
   test(name, () => {
     assert.equal(require('../notificationScheduler').startMoment(task), moment ? Date.parse(moment) : null);
   });
@@ -629,4 +629,89 @@ test('a repeating task with a stored time zone keeps the clock time of the devic
   assert.deepEqual(due('2026-01-05T18:45Z'), []);
   assert.deepEqual(due('2026-01-10T05:45Z').map(item => [item.id, item.payload.body]),
     [['task:gym:2026-01-10:14:00', 'Starts at 2:00 PM']]);
+});
+
+for (const { name, task, zone, setting, rows, shownDay } of require('./fixtures/time-zones.json').filter(item => item.rows)) {
+  test('repeat reminder: ' + name, () => {
+    const options = { subscription: { timezone: zone, locale: 'en' }, tasks: [{ ...task, id: 'm', title: 'Call' }], user: setting ?? {} };
+    const check = now => collectDueNotificationsForSubscription({ ...options, now, previousRunAt: new Date(now - 1) })
+      .filter(item => item.id.startsWith('task:'));
+    if (!rows.length) assert.deepEqual(check(new Date(shownDay + 'T05:45Z')), []);
+    for (const [date, time, moment] of rows) {
+      const original = task.occurrenceOverrides?.[date]?.startTime ?? task.startTime;
+      const own = task.timeZone ?? setting?.repeatTimeZone;
+      const now = new Date(Date.parse(moment ?? shownDay + 'T22:00-05:00') - 900000);
+      const label = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(shownDay + 'T' + time + 'Z'));
+      assert.deepEqual(check(now).map(item => [item.id, item.payload.body]), [
+        ['task:m:' + date + ':' + original + (moment ? ':' + own : ''), 'Starts at ' + label],
+      ]);
+      assert.deepEqual(check(new Date(+now + 1)), []);
+    }
+  });
+}
+
+test('a following repeat checks midnight overrides once, ignoring finished and deleted days', async t => {
+  const day = '2026-01-11';
+  const task = { id: 'm', title: 'Call', beginDate: day, startTime: '17:00', recurrence: { frequency: 'DAILY' } };
+  const devices = ['America/Toronto','America/Vancouver'].map(timezone => ({ timezone, endpoint: timezone }));
+  const user = { _id: 'a', repeatTimes: 'follow', repeatTimeZone: 'America/Toronto', pushSubscriptions: devices };
+  const messages = [];
+  let override = { startTime: '00:05' };
+  const parts = t.mock.method(Intl.DateTimeFormat.prototype, 'formatToParts');
+  const options = {
+    userModel: {
+      find: async (_, projection) => {
+        assert.equal(projection.repeatTimes, 1);
+        assert.equal(projection.repeatTimeZone, 1);
+        return [user];
+      },
+      updateOne: async (query, { $set }) => {
+        devices.find(d => d.endpoint === query['pushSubscriptions.endpoint']).notificationHistory = $set['pushSubscriptions.$.notificationHistory'];
+      },
+    },
+    taskModel: { find: async () => [{ ...task, occurrenceOverrides: { [day]: override } },
+      ...Array.from({ length: 500 }, () => ({ ...task, startTime: '14:00' }))] },
+    sendNotification: async (_, payload) => messages.push(payload.body),
+  };
+  const scan = now => dispatchDueNotifications({ ...options, now: new Date(now) });
+  await scan('2026-01-11T04:50Z');
+  assert.deepEqual(messages.sort(), ['Starts at 12:05 AM', 'Starts at 9:05 PM']);
+  assert.ok(parts.mock.callCount() < 25);
+  for (const device of devices) {
+    assert.equal(device.notificationHistory[0].id, 'task:m:2026-01-11:00:05:America/Toronto');
+    device.timezone = 'UTC';
+  }
+  await scan('2026-01-11T04:50Z');
+  override = { startTime: '00:10', completedAt: day };
+  await scan('2026-01-11T04:55Z');
+  override = { startTime: '00:10', deleted: true };
+  await scan('2026-01-11T04:55Z');
+  assert.equal(messages.length, 2);
+  override = { startTime: '00:10' };
+  await scan('2026-01-11T04:55Z');
+  assert.equal(messages.length, 4);
+  task.timeMode = 'keep';
+  override = { startTime: '05:10' };
+  await scan('2026-01-11T04:55Z');
+  assert.equal(messages.length, 6);
+  assert.equal(devices[0].notificationHistory.at(-1).id, 'task:m:2026-01-11:05:10');
+});
+
+test('a following repeat at midnight is sent, and a long pause sends only the latest day', () => {
+  const task = { id: 'm', title: 'Call', type: 'RECURRING', timeMode: 'follow', timeZone: 'America/Toronto',
+    beginDate: '2026-01-01', startTime: '00:00', recurrence: { frequency: 'DAILY' } };
+  const ids = (previousRunAt, now) => collectDueNotificationsForSubscription({ subscription: { timezone: 'UTC' },
+    tasks: [task], previousRunAt: new Date(previousRunAt), now: new Date(now) }).map(item => item.id).filter(id => id.startsWith('task:'));
+  assert.deepEqual(ids('2026-01-11T04:44:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-11:00:00:America/Toronto']);
+  assert.deepEqual(ids('2026-01-08T12:00Z', '2026-01-11T12:00Z'), ['task:m:2026-01-11:00:00:America/Toronto']);
+  task.startTime = '23:59';
+  assert.deepEqual(ids('2026-01-11T04:43:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-10:23:59:America/Toronto']);
+});
+
+test('an old one-time task without a zone ignores the account setting for repeating tasks', () => {
+  const task = { id: 'm', title: 'Call', type: 'ONCE', date: '2026-01-11', beginDate: '2026-01-11', startTime: '14:00' };
+  const due = collectDueNotificationsForSubscription({ subscription: { timezone: 'UTC', locale: 'en' }, tasks: [task],
+    user: { repeatTimes: 'follow', repeatTimeZone: 'America/Toronto' },
+    previousRunAt: new Date('2026-01-11T13:44:30Z'), now: new Date('2026-01-11T13:45:30Z') });
+  assert.deepEqual(due.map(item => item.id), ['task:m:2026-01-11:14:00']);
 });

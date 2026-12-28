@@ -1,7 +1,7 @@
 // INPUT: task collections, date ranges, and persisted completion timestamps
 // OUTPUT: filtered task lists and calendar event records
 // EFFECT: Converts raw planner data into the day and week views used across the scheduling features
-import { shownTask } from "./timeZones";
+import { here, repeatZone, shownTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { Task } from "../types";
 import { ymd } from "./date";
@@ -9,7 +9,7 @@ import {
   getTaskOccurrenceCompletedAt,
   getTaskOccurrenceFromNormalizedTask,
   getTaskOccurrenceSnapshotFromNormalizedTask,
-  listRecurringOccurrenceDatesForNormalizedTask,
+  shownRepetitions,
   normalizeTask,
   isScheduleOnly,
 } from "./tasks";
@@ -26,10 +26,10 @@ export type DailyProductivityStats = ProductivityStats & {
 
 export type TaskLook = "open" | "missed" | "done" | "scheduled" | "old";
 
-function calendarOccurrence(task: Task, day: string, today: string) {
+function calendarOccurrence(task: Task, day: string, today: string): (Task & { look: TaskLook; originalDay?: string }) | null {
   const lastDay = task.type === "ONCE" ? task.endDate || task.date : day;
   if (!lastDay || day > lastDay) return null;
-  const occurrence = getTaskOccurrenceSnapshotFromNormalizedTask(task, day);
+  const occurrence = task.type === "ONCE" ? getTaskOccurrenceSnapshotFromNormalizedTask(task, day) : task;
   if (!occurrence) return null;
 
   const scheduled = isScheduleOnly(task);
@@ -46,14 +46,17 @@ function calendarOccurrence(task: Task, day: string, today: string) {
   return { ...occurrence, look };
 }
 
-export function taskLookForDate(task: Task, day: string, today: string): TaskLook | null {
-  return calendarOccurrence(shownTask(normalizeTask(task)), day, today)?.look ?? null;
+export function taskLookForDate(task: Task, day: string, today: string, originalDay?: string): TaskLook | null {
+  return calendarTasksForDate([task], day, today).find(item => !originalDay || item.originalDay === originalDay)?.look ?? null;
 }
 
 export function calendarTasksForDate(tasks: Task[], day: string, today: string) {
-  return tasks.flatMap(task => {
-    const occurrence = calendarOccurrence(shownTask(normalizeTask(task)), day, today);
-    return occurrence ? [occurrence] : [];
+  return tasks.flatMap(raw => {
+    const task = shownTask(normalizeTask(raw));
+    return (task.type === "RECURRING" ? [...shownRepetitions(task, day)] : [task]).flatMap(item => {
+      const occurrence = calendarOccurrence(item, day, today);
+      return occurrence ? [occurrence] : [];
+    });
   }).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5) || a.title.localeCompare(b.title));
 }
 
@@ -82,6 +85,7 @@ export function tasksForDate(all: Task[], dateYmd: string): Task[] {
   return all
     .map(task => shownTask(normalizeTask(task)))
     .flatMap((task) => {
+      if (task.type === "RECURRING") return [...shownRepetitions(task, dateYmd)].filter(item => !item.completedAt || isScheduleOnly(task));
       const occurrence = getTaskOccurrenceFromNormalizedTask(task, dateYmd);
       if (!occurrence) return [];
       return [occurrence];
@@ -101,6 +105,7 @@ export function completedTasksForDate(all: Task[], dateYmd: string): Task[] {
   return all
     .map(task => shownTask(normalizeTask(task)))
     .flatMap((task) => {
+      if (task.type === "RECURRING") return [...shownRepetitions(task, dateYmd)].filter(item => item.completedAt);
       if (task.date === null) {
         return task.completedAt && ymd(dayjs(task.completedAt)) === dateYmd ? [task] : [];
       }
@@ -190,7 +195,8 @@ export function toCalendarEventsForRange(
   all: Task[],
   rangeStart: dayjs.Dayjs,
   rangeEnd: dayjs.Dayjs,
-  today = ymd(dayjs())
+  today = ymd(dayjs()),
+  timeGrid = false
 ) {
   const events: PlannerCalendarEvent[] = [];
   const normalizedTasks = all.map(task => shownTask(normalizeTask(task)));
@@ -245,8 +251,13 @@ export function toCalendarEventsForRange(
   for (const task of normalizedTasks) {
     if (task.recurrence?.frequency === "NONE") continue;
 
-    for (const dateStr of listRecurringOccurrenceDatesForNormalizedTask(task, rangeStart, rangeEnd)) {
-      const occurrence = calendarOccurrence(task, dateStr, today);
+    const zone = repeatZone(task);
+    const first = ymd(rangeStart);
+    const start = timeGrid && zone && zone !== here ? ymd(rangeStart.subtract(1, "day")) : first;
+    for (const item of shownRepetitions(task, start, ymd(rangeEnd))) {
+      if (item.shownDay < first && (!item.endDate || item.endDate < first || !item.endTime || item.endTime === "00:00")) continue;
+      const dateStr = item.originalDay;
+      const occurrence = calendarOccurrence(item, item.shownDay, today);
       if (!occurrence) continue;
 
       const level = occurrence.emergency ?? 5;
@@ -255,7 +266,7 @@ export function toCalendarEventsForRange(
       events.push({
         id: `${task.id}::${dateStr}`,
         title: occurrence.title,
-        start: dateStr,
+        start: item.shownDay,
         allDay: true,
         extendedProps: { look: occurrence.look, taskId: task.id, occurrenceDate: dateStr, task: occurrence },
         backgroundColor: col.bg,

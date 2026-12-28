@@ -31,7 +31,7 @@ import type { Task } from "../types";
 import { toCalendarEventsForRange, type PlannerCalendarEvent } from "../app/taskLogic";
 import { TaskDialog } from "../components/TaskDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
-import { weekStartMonday, ymd } from "../app/date";
+import { formatTaskTime, weekStartMonday, ymd } from "../app/date";
 import {
   getTaskOccurrenceSnapshotFromNormalizedTask,
   normalizeTask,
@@ -55,7 +55,7 @@ export function WeekPage(props: {
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
   const getTasks = props.getTasks ?? (() => tasks);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const navigate = useNavigate();
   const theme = useTheme();
@@ -111,7 +111,8 @@ export function WeekPage(props: {
       tasks,
       rangeStart,
       rangeEnd,
-      today
+      today,
+      viewMode === "timeGrid"
     );
 
     return baseEvents.map((ev) => {
@@ -132,6 +133,7 @@ export function WeekPage(props: {
       if (displayTask?.startTime && startAt.isValid()) {
         const implicitEndAt = startAt.add(1, "hour");
         const endDateYmd = displayTask.endDate || dateYmd;
+        const overnightList = displayTask.type === "RECURRING" && viewMode === "dayGrid" && endDateYmd > dateYmd;
         const dayEndAt = dayjs(`${endDateYmd}T23:59:00`);
         const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
         const endAt = displayTask.endTime && givenEndAt.isValid()
@@ -144,7 +146,7 @@ export function WeekPage(props: {
           ...ev,
           title: toPlainText(displayTask?.title ?? ev.title),
           start: startAt.format("YYYY-MM-DDTHH:mm:ss"),
-          end: endAt.format("YYYY-MM-DDTHH:mm:ss"),
+          end: overnightList ? dateYmd + "T23:59:59" : endAt.format("YYYY-MM-DDTHH:mm:ss"),
           allDay: false,
           backgroundColor: colors.bg,
           borderColor: colors.border,
@@ -163,7 +165,7 @@ export function WeekPage(props: {
         extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
       };
     });
-  }, [taskById, tasks, today]);
+  }, [taskById, tasks, today, viewMode]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),
@@ -411,6 +413,7 @@ export function WeekPage(props: {
         selectLongPressDelay={350}
         datesSet={(info) => {
           if (isMobileSlice) return;
+          setViewMode(info.view.type === "dayGridWeek" ? "dayGrid" : "timeGrid");
           setDesktopVisibleRange((current) => {
             const nextStart = dayjs(info.start);
             const nextEnd = dayjs(info.end);
@@ -438,7 +441,9 @@ export function WeekPage(props: {
         eventContent={(eventInfo) => {
           const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
-          const timeText = eventInfo.timeText;
+          const item = eventInfo.event.extendedProps.task;
+          const timeText = viewMode === "dayGrid" && item?.type === "RECURRING" && item.endTime && item.endDate > item.shownDay
+            ? formatTaskTime(item.startTime, i18n.resolvedLanguage) + " – " + formatTaskTime(item.endTime, i18n.resolvedLanguage) : eventInfo.timeText;
 
           return (
             <Box

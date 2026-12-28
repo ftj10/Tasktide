@@ -607,3 +607,14 @@ it("judges a day without the series changes that are refused, conflict or are ou
   const result = checkRows(rows, [newer], today);
   expect(rows.map(row => result.get(row.key)!.included)).toEqual([true, false]);
 });
+
+it("counts the first time of a repeating task in the zone of here, also for a single day", async () => {
+  const { here, setRepeatSettings } = await import("../src/app/timeZones");
+  setRepeatSettings({ repeatTimes: "follow", repeatTimeZone: "Pacific/Auckland" });
+  try {
+    const timeless = { ...series, startTime: "", timeZone: null };
+    expect(apply([dayEdit({ startTime: "09:00" })], [timeless])[0]).toMatchObject({ timeZone: here, occurrenceOverrides: { [today]: { startTime: "09:00" } } });
+    expect(apply([dayEdit({ title: "New" })], [timeless])[0].timeZone).toBeNull();
+    expect(apply([dayEdit({ startTime: "09:00" })], [{ ...timeless, startTime: "08:00" }])[0].timeZone).toBeNull();
+  } finally { setRepeatSettings(); }
+});

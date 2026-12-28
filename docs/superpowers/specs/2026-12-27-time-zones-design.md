@@ -35,7 +35,8 @@ A task only stores "14:00". Someone who travels, or works with people elsewhere,
 - Every new task with a start time stores the time zone it was made in. This also happens for tasks that keep their clock time, so the choice can be changed later without losing anything.
 - Changing the day or a time of a task stores the time zone of here, also for tasks that keep their clock time. The only exception is a repeating task that follows: it stays in its own time zone (section 5). Other changes, such as a tick or a new title, never touch the time zone.
 - Changing the setting never changes a task. It only changes how tasks are shown.
-- The choice belongs to the whole repeating task, not to a single day of it.
+- The choice belongs to the whole repeating task, not to a single day of it. Saving with "This day only" still changes it for the whole task.
+- The first time typed for a repeating task that had none counts in the time zone of here.
 
 **Tasks from before this change** have no time zone:
 
@@ -50,9 +51,10 @@ A changed time can fall on the next day or the day before: 22:00 in Vancouver is
 - The task is shown on the day it has here, in Plan, Day, Week, Month and in messages. Today, Overdue and the sections of Plan use that day.
 - A repeating task is still ticked, changed or skipped for its original day, so a tick made in Toronto is the same tick in Vancouver. Questions and messages name the day shown here.
 - Around a clock change, two days of the same repeating task can fall on one day here, and none on another. Both are shown.
-- A one-time task that ends after midnight here is shown on both days, like every task over two days. A repeating one is shown on the day it starts, with its end time.
+- A one-time task that ends after midnight here is shown on both days, like every task over two days. A repeating one is shown on the day it starts, with its end time; only the time grid in Week draws it until its real end.
 - A deadline does not change. If the planned day falls after the deadline only because of travelling, nothing is refused: ticks and other changes still work. The usual check happens when someone changes the day or the deadline.
 - If someone removes the start time, the task stays on the day shown here.
+- Plan still shows one line for a repeating task. If two of its days fall on today, it is the first one that is not finished.
 - Statistics count a repeating task on its original day, so past numbers do not change while travelling.
 
 ### 4.2 Clock changes in summer and winter
@@ -68,11 +70,11 @@ The rules come from the browser and from the Node version of the server, so both
   - Repeating: "As in Settings (keep the same clock time)" (normal), "Keep the same clock time" or "Follow my time zone".
   - Changing the choice shows the new time at once, before saving.
 - **A one-time task** is shown and changed in the time of here. Saving a new time stores the time zone of here.
-- **A repeating task that follows** has its rule in its own time zone, because "every Monday" means Monday there. If that is not the time zone of here, the editor says so below the time: "Vancouver time. Here it is 12:00." A time typed there counts in Vancouver. "This day only" works the same way.
+- **A repeating task that follows** has its rule in its own time zone, because "every Monday" means Monday there. If that is not the time zone of here, the editor says so below the time: "Pacific Time. Here it is 12:00." A time typed there counts in Vancouver. "This day only" works the same way, and so does turning the task into a one-time one.
 - Everywhere else only the time of here is shown, without the name of a time zone.
 - Names of time zones come from the browser in the language of the user, for example "Pacific Time" or "北美太平洋时间".
-- **Settings**, a small card **Time zone**: "Now: Toronto time", and for repeating tasks "Keep the same clock time" (normal) or "Follow my time zone". It belongs to the account and applies to all its devices. Changing it needs a connection; the last known choice is used offline.
-- When TaskTide notices a new time zone, it says once: "You are in another time zone now: Toronto. One-time tasks show the time here." Only if at least one shown time has changed.
+- **Settings**, a small card **Time zone**: "Now: Eastern Time", and for repeating tasks "Keep the same clock time" (normal) or "Follow my time zone". It belongs to the account and applies to all its devices. Changing it needs a connection; the last known choice is used offline.
+- When TaskTide notices a new time zone, it says once: "You are in another time zone now: Eastern Time. Tasks that follow you show the time here." Only if at least one shown time has changed.
 - "Add or change with AI": times in an answer mean here for new and one-time tasks. For a repeating task that follows another time zone they mean that zone, and the review names it. The choice "When I travel" can be set too.
 
 ## 6. Messages before a start

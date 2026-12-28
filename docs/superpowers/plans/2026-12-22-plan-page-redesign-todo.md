@@ -85,7 +85,7 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
 - [x] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
 - [ ] Time zones, before Run 2 ([design](../specs/2026-12-27-time-zones-design.md)):
   - [x] One-time tasks: the time zone is stored, times are shown in the time of here, "When I travel" in the editor, the message 15 minutes before
-  - [ ] Repeating tasks: the setting, "When I travel", days that change, the message 15 minutes before
+  - [x] Repeating tasks: the setting, "When I travel", days that change, the message 15 minutes before
   - [ ] Calendars: import and export, and "Add or change with AI"
 - [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
 - [ ] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
@@ -233,6 +233,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: Notifications have their own place in Settings, which shows whether this device gets them.
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.
 - Added: One-time tasks follow you to another time zone. A 2 PM meeting shows the right local time where you are, and its notification comes at the right moment. Choose When I travel in the task to keep the clock time instead.
+- Added: Repeating tasks keep their clock time when you travel. If a weekly call should show the local time instead, choose Follow my time zone in that task, or in Settings for all of them.
 - Fixed: If you move a task to a later time after its notification, you get a new one.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
