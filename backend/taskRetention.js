@@ -15,9 +15,9 @@ function getTaskRetentionCutoff(now = new Date()) {
   return cutoffDate;
 }
 
-function getScheduleCutoffYmd(now) {
+function getScheduleCutoffYmd(now, graceDays = 1) {
   const cutoffDate = new Date(now);
-  cutoffDate.setUTCDate(cutoffDate.getUTCDate() - TASK_RETENTION_DAYS - 1);
+  cutoffDate.setUTCDate(cutoffDate.getUTCDate() - TASK_RETENTION_DAYS - graceDays);
   return cutoffDate.toISOString().slice(0, 10);
 }
 
@@ -26,7 +26,7 @@ function getScheduleCutoffYmd(now) {
 // EFFECT: Gives both cleanups one rule: 30 days after deletion, or after the end of a task that was not restored since
 function getExpiredTaskFilter(now = new Date()) {
   const cutoffDate = getTaskRetentionCutoff(now);
-  const expiredDay = { $gt: '', $lt: getScheduleCutoffYmd(now) };
+  const expiredDay = { $gt: '', $lt: getScheduleCutoffYmd(now, 2) };
   return {
     $or: [
       { deletedAt: { $lt: cutoffDate } },

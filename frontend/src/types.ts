@@ -27,6 +27,8 @@ export type TaskOccurrenceOverride = {
 };
 
 export type Task = {
+  timeZone?: string | null;
+  timeMode?: "follow" | "keep" | null;
   id: string;
   title: string;
   type: TaskType;

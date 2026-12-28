@@ -7,7 +7,7 @@ import { Box, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTi
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
-import { buildPlan, dateChoices, findPlace, listParents, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
+import { buildPlan, dateChoices, findPlace, listParents, moveRestoreFields, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
 import { CaptureField, PlanCapture, type CaptureDraft } from "../components/PlanCapture";
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
@@ -21,6 +21,7 @@ import { useTaskDeletion } from "../components/useTaskDeletion";
 import { useTaskNotes } from "../components/useTaskNotes";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
+import { shownTask, storedTask } from "../app/timeZones";
 import { TaskDialog } from "../components/TaskDialog";
 import { TextChangesDialog } from "../components/TextChangesDialog";
 import type { SyllabusImportDialog } from "./SyllabusImportDialog";
@@ -226,7 +227,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     if (source.deadline && (target === "NEXT" || target === "HORIZON" || target === "DIRECTION")) return;
     const moved = moveTask(source, target, day);
     if (moved === source) return;
-    if (isAfterDeadline(moved)) {
+    if (isAfterDeadline(moved, source)) {
       showToast?.(t("plan.moveRefused", { date: formatPlanDate(i18n.resolvedLanguage, day, moved.deadline!) }), "warning", {
         durationMs: 5000, actionLabel: t("common.edit"), onAction: () => {
           const task = getTasks().find(item => item.id === source.id);
@@ -236,9 +237,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       });
       return;
     }
-    const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "horizon", "trackCompletion"] as const;
-    const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
-    if ("horizon" in restore) restore.horizon ??= null;
+    const restore = moveRestoreFields(source, moved);
     focusAfterRow(place);
     setDetail(place.parentPath);
     const next = current.map(task => task === source ? { ...moved, updatedAt: new Date().toISOString() } : task);
@@ -329,7 +328,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       showToast?.(t("plan.stepRefused", { title: toPlainText(parent.title) }), "warning");
       return false;
     }
-    const task = { ...moveTask(newOneTimeTask(null, title), target, day), ...(parent && { parentId: parent.id }) };
+    const task = { ...storedTask(moveTask(newOneTimeTask(null, title), target, day)), ...(parent && { parentId: parent.id }) };
     const next = [...current, task];
     setTasks(next);
     const group = findPlace(next, day, task.id)?.group ?? "anytime";
@@ -474,7 +473,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         if (key === "pick") {
           const source = getTasks().find(task => task.id === menu.row.task.id);
           if (!source) return missing();
-          setPicker({ ...menu, date: source.date || localDay() });
+          setPicker({ ...menu, date: shownTask(source).date || localDay() });
         } else {
           const target = key === "anytime" ? "NEXT" : key === "horizon" || key === "direction" ? horizons[key] : key;
           move(menu, target);
@@ -503,7 +502,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         const source = current.find(item => item.id === task.id);
         if (!source) return missing();
         if (stoppedRepeating(source, scope)) return;
-        setTasks(saveTaskCollection(current, task, { editingSourceTask: source, scope, occurrenceDateYmd: editing.row.occurrenceDate }));
+        setTasks(saveTaskCollection(current, task, { editingSourceTask: source, scheduleIsStored: true, scope, occurrenceDateYmd: editing.row.occurrenceDate }));
         showToast?.(t("toast.taskUpdated"));
       }} onDelete={(id, scope = "series") => {
         if (!stoppedRepeating(getTasks().find(item => item.id === id), scope)) setDeleting({ ...editing, scope });

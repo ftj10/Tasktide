@@ -8,6 +8,8 @@ const taskSchema = new mongoose.Schema({
   title: { type: String, required: true },
   type: { type: String, required: true, default: "TEMPORARY" },
   date: { type: String },
+  timeZone: String,
+  timeMode: String,
   trackCompletion: Boolean,
   deadline: String,
   parentId: String,

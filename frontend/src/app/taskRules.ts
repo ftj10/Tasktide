@@ -25,7 +25,7 @@ export function isTime(value: string) {
 // INPUT: a task as it would be saved, and whether it comes from a text instead of the editor
 // OUTPUT: every rule it breaks
 // EFFECT: none; the strict rules are left out for the editor, so that older tasks stay editable
-export function listTaskProblems(task: Task, strict = false): TaskProblem[] {
+export function listTaskProblems(task: Task, strict = false, stored?: Task): TaskProblem[] {
   const repeats = !!task.recurrence && task.recurrence.frequency !== "NONE";
   const undated = !repeats && task.date === null;
   const { beginDate = "", endDate = "", startTime = "", endTime = "" } = task;
@@ -34,7 +34,7 @@ export function listTaskProblems(task: Task, strict = false): TaskProblem[] {
   const broken: Record<TaskProblem, boolean> = {
     title: !task.title.trim(),
     deadline: !repeats && !!task.deadline && !isYmd(task.deadline),
-    afterDeadline: isAfterDeadline(task),
+    afterDeadline: isAfterDeadline(task, stored),
     beginDate: !undated && !isYmd(beginDate),
     endDate: !undated && !repeats && !isYmd(endDate),
     endBeforeBegin: !undated && !repeats && !!beginDate && !!endDate && dayjs(endDate).isBefore(dayjs(beginDate), "day"),

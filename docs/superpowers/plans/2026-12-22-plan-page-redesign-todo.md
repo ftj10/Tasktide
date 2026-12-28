@@ -84,7 +84,7 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
 
 - [x] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
 - [ ] Time zones, before Run 2 ([design](../specs/2026-12-27-time-zones-design.md)):
-  - [ ] One-time tasks: the time zone is stored, times are shown in the time of here, "When I travel" in the editor, the message 15 minutes before
+  - [x] One-time tasks: the time zone is stored, times are shown in the time of here, "When I travel" in the editor, the message 15 minutes before
   - [ ] Repeating tasks: the setting, "When I travel", days that change, the message 15 minutes before
   - [ ] Calendars: import and export, and "Add or change with AI"
 - [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
@@ -99,6 +99,20 @@ Tommy decided this on 2026-12-26, from the ideas list. It gets its own design an
 - [ ] With a key, "Add or change with AI" sends the text and gets the answer by itself. The review and "Are you sure" stay the same
 - [ ] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
 - [ ] To decide in the design: which AI companies come first, and whether the syllabus import uses the user's key too
+
+## F3. Shorter help and easier translation, after Phase 6 and before the documents cleanup
+
+Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 of the app's 9,300 English words, 58 questions and 26 walkthroughs, and 18 walkthroughs show an empty placeholder.
+
+- [ ] Texts: one file per language. New texts are written in English; AI translates only what changed, before the release. The translations are stored in the app, so nothing is translated while people use it
+- [ ] A fixed word list for names such as Plan and 「计划」, and a test that names missing and outdated translations
+- [ ] Main guide: 5 short steps instead of 8
+- [ ] Questions: about 20 instead of 58, with a search box, at most two or three sentences each
+- [ ] Walkthroughs: at most 4 steps, and only for what people cannot find out by themselves
+- [ ] One short line in the app next to buttons that are hard to understand
+- [ ] Recordings: make one sample with a script that clicks through the real app, and show it to Tommy. If it is good, about 8 short videos in both languages, which the script can record again after a change. If not, short text with small pictures of the buttons
+- [ ] In both cases, remove the 8 old GIFs (26 MB) and all empty placeholders
+- [ ] Change the rule in `CLAUDE.md` that asks for a walkthrough for every new interactive feature
 
 ## G. Documents cleanup, after Phase 6 and before the 2.16.0 release
 
@@ -158,7 +172,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Closing the window while a large file is still being read: the late text can reach the next window
   - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] Record 17 missing Help Center walkthrough GIFs (from earlier versions): style a note, edit a note in place, copy a reminder, mobile bottom navigation, add your email, switch accounts, change password, settings import and export, forgot password, and from Phase 1: add a task on Plan, finish a task and undo it, move a task, from Phase 2: choose which repeating tasks need ticking, from Phase 3: add a step to a bigger goal, group imported assignments, and from Phase 4: add or change several tasks with your own AI, bring back a deleted task
+- [ ] 18 Help Center walkthroughs have no GIF. Solved by the recordings or their removal in F3
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
@@ -218,6 +232,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Fixed: The Help Center now matches the app everywhere, and task notifications are fully explained in Chinese.
 - Improved: Notifications have their own place in Settings, which shows whether this device gets them.
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.
+- Added: One-time tasks follow you to another time zone. A 2 PM meeting shows the right local time where you are, and its notification comes at the right moment. Choose When I travel in the task to keep the clock time instead.
+- Fixed: If you move a task to a later time after its notification, you get a new one.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -267,6 +283,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 修复：帮助中心的说明现在与应用一致，任务通知的中文说明也已补全。
 - 改进：通知在「设置」中有了自己的位置，并会显示这台设备是否会收到通知。
 - 修复：关闭通知后会一直保持关闭，设备只会收到当前登录账号的通知。
+- 新增：一次性任务会跟随您到其他时区。下午 2 点的会议会显示为您所在地的正确时间，通知也会准时发送。如需保持原来的钟点，可在任务的「旅行时」中选择。
+- 修复：收到通知后把任务改到更晚的时间，会再收到一次新的通知。
 
 ## Not planned
 

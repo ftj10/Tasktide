@@ -278,6 +278,7 @@ const resources = {
       notifications: {
         dailyReminderTitle: "Daily Reminder",
         dailyReminderBody: "Don't forget your tasks for today.",
+        zoneChanged: "You are in another time zone now: {{zone}}. One-time tasks show the time here.",
         taskStartingSoonTitle: "Task Starting Soon: {{title}}",
         taskStartingSoonBody: "Starts at {{time}}"
       },
@@ -426,6 +427,10 @@ const resources = {
           "add-step": { title: "Add a step to a bigger goal", text: "What it does:\nLinks a small task to a bigger one, such as an application to a degree.\n\nHow to use:\n1. On Plan, open On the Horizon or Long-Term Direction.\n2. Open the bigger task with the arrow on its right.\n3. In Add a step, choose a date if it has one and type the step.\n4. Press Enter or choose Add. When you fold the bigger task, it shows its next step.\n\nTo link a task you already have, choose Edit and pick the bigger task under Supports." },
           "group-import": { title: "Group imported assignments", text: "What it does:\nPuts the assignments and exams from one import under one bigger task.\n\nHow to use:\n1. In Day or Settings, choose Import ICS or Import Syllabus.\n2. When asked about a bigger item, choose A new one and type a name, such as CPSC 340 assignments. You can also pick one you already have.\n3. Finish the import. On Plan, open that task to see everything under it.\n\nClasses and other repeating tasks are not included." },
           "restore-deleted": { title: "Bring back a deleted task", text: "What it does:\nRestores tasks you deleted by mistake.\n\nHow to use:\n1. Right after deleting, choose Undo in the message.\n2. If the message is gone, open Settings and choose Recently deleted. It lists what you deleted in the last hour and the time left.\n3. Choose Restore beside a task, or Restore all to bring back everything you deleted together.\n\nAfter an hour, choose Ask the admin there. Add the names of the tasks and send the question. The admin can bring them back for 30 days." },
+          "travel-time": {
+            title: "Keep a task's clock time when you travel",
+            text: "What it does:\nA one-time task with a start time follows you. A 2 PM call planned in Vancouver shows 5 PM in Toronto in summer, because it is the same moment. You can keep 2 PM instead.\n\nHow to use:\n1. Open the task and choose Edit.\n2. Under When I travel, choose Keep the same clock time.\n3. Click Save.\n\nChoose Follow my time zone to change it back."
+          },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction. If the task has a deadline, pick No planned day instead.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
             question: "Style a note",
@@ -527,7 +532,7 @@ const resources = {
           step0: "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first. If you have a lot in your head, choose Add or change with AI and say it all at once.",
           step1: "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. If a goal is big, add smaller steps to it: the goal then shows the next step and when it is. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s tasks that need no ticking in one line.",
           step2: "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to. In Edit you can also set a deadline, the last day it can be done. If you delete something by mistake, choose Undo, or open Recently deleted in Settings within an hour.",
-          step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, choose Time Grid and press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day. A syllabus can also be added from Plan. You can put all its assignments and exams under one bigger task, so Plan stays short.",
+          step3: "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, choose Time Grid and press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day. A syllabus can also be added from Plan. You can put all its assignments and exams under one bigger task, so Plan stays short. If you travel, one-time tasks show the right local time by themselves.",
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note, and Add to Plan turns the reminder into tasks. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
           step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
           step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
@@ -604,6 +609,10 @@ const resources = {
           q12: {
             question: "How do I get Task Notifications on phone and computer?",
             answer: "Desktop:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. Allow notifications if your browser asks.\n\niPhone or iPad:\n1. Add TaskTide to Home Screen.\n2. Open TaskTide from your Home Screen.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Notifications > TaskTide.\n5. Make sure notifications are on.\n\nAndroid:\n1. Install TaskTide if your browser supports it.\n2. Open TaskTide.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Apps > TaskTide or your browser > Notifications.\n5. Make sure notifications are on.\n\nAfter setup, task start reminders and daily task check-ins can arrive even when TaskTide is closed. Do this on every device where you want them."
+          },
+          timeZone: {
+            question: "Why did the time of my task change after I traveled?",
+            answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- Repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -892,6 +901,9 @@ const resources = {
         editTaskTitle: "Edit task",
         taskName: "Task name",
         endDateError: "End date must be the same as or later than begin date.",
+        travel: "When I travel",
+        followZone: "Follow my time zone",
+        keepTime: "Keep the same clock time",
         endTimeError: "End time must be equal to or later than start time.",
         repeatTitle: "Repeat options",
         trackCompletion: "I need to tick this off",
@@ -1395,6 +1407,7 @@ const resources = {
       notifications: {
         dailyReminderTitle: "每日提醒",
         dailyReminderBody: "别忘了今天的任务。",
+        zoneChanged: "你现在在另一个时区:{{zone}}。一次性任务显示这里的时间。",
         taskStartingSoonTitle: "任务即将开始：{{title}}",
         taskStartingSoonBody: "开始时间：{{time}}"
       },
@@ -1543,6 +1556,10 @@ const resources = {
           "add-step": { title: "为大任务添加步骤", text: "功能说明：\n把小任务关联到大任务，比如把「申请学校」放到「读硕士」下面。\n\n使用方法：\n1. 在「计划」中展开「近期计划」或「长期方向」。\n2. 点大任务右侧的箭头，展开它。\n3. 在「添加步骤」中输入步骤。需要日期时，先选日期。\n4. 按回车或点「添加」。收起大任务后，会显示它的下一步。\n\n已有的任务也可以关联：点「编辑」，在「属于哪个大任务」中选择。" },
           "group-import": { title: "把导入的作业放在一起", text: "功能说明：\n把一次导入的作业和考试放到同一个大任务下。\n\n使用方法：\n1. 在日视图或「设置」中，点「导入 ICS」或「导入课程大纲」。\n2. 询问大任务时，选「新建一个」并输入名称，例如「CPSC 340 作业」。也可以选一个已有的。\n3. 完成导入。在「计划」中展开这个大任务，就能看到其中的全部内容。\n\n上课等重复任务不包括在内。" },
           "restore-deleted": { title: "找回已删除的任务", text: "功能说明：\n恢复不小心删除的任务。\n\n使用方法：\n1. 刚删除时，点提示中的「撤销」。\n2. 提示消失后，打开「设置」中的「最近删除」。这里会列出一小时内删除的任务和剩余时间。\n3. 点任务旁的「恢复」。要找回一起删除的全部任务，请点「恢复全部」。\n\n超过一小时后，点那里的「询问管理员」，写上任务名称并发送。管理员在 30 天内都可以帮您恢复。" },
+          "travel-time": {
+            title: "旅行时保持任务原来的钟点",
+            text: "作用：\n有开始时间的一次性任务会跟随你。在温哥华安排的下午 2 点通话，夏天在多伦多会显示为下午 5 点，因为是同一时刻。你也可以让它保持下午 2 点。\n\n操作方法：\n1. 打开任务，选择「编辑」。\n2. 在「旅行时」中选择「保持原来的钟点」。\n3. 点击「保存」。\n\n想改回来，请选择「跟随我的时区」。"
+          },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。有截止日期的任务请选「不安排日期」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
             question: "设置备注样式",
@@ -1644,7 +1661,7 @@ const resources = {
           step0: "TaskTide 把要做的事都放在一处，从今天的杂事到几年后的目标都可以。「计划」是首页。在顶部的输入框输入任务，按回车即可添加。任务不一定要有日期，也可以先选今天、明天、下周或其他日期。想法很多时，可以点「用 AI 添加或修改」，一次全部说出来。",
           step1: "「计划」分为三个部分。「接下来」显示今天的任务、逾期的任务、没有日期的任务和未来几天的任务。「近期计划」是 7 到 90 天后的任务。「长期方向」是更远的事，比如人生目标。点击名称可以展开或收起，点旁边的 + 可以直接添加到那个部分。目标比较大时，可以为它添加小步骤，它会显示下一步是什么、还有多久。新建的重复任务（例如课程）默认只显示在日历上。如果需要勾选，请打开「我需要勾选完成」。「计划」用一行汇总今天不用勾选的安排。",
           step2: "做完一件事，就勾选它的方框。任务会离开列表，五秒内可以撤销。当天之内，也可以在「今天已完成」中重新打开它。点任务右侧的箭头，可以查看备注、编辑，或移到别的日期。编辑时还可以设置截止日期，也就是最晚要完成的那一天。不小心删错了，可以点「撤销」，或在一小时内到「设置」的「最近删除」中恢复。",
-          step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，选择「时间网格」，再长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。课程大纲也可以在「计划」中导入。可以把其中的作业和考试都放到一个大任务下，让「计划」保持简洁。",
+          step3: "想按时间安排一周，请打开「日历」，用顶部的「日」「周」「月」切换。在电脑的周视图中，先点某一天，再点「添加任务」；在手机上，选择「时间网格」，再长按想要的时间。在周视图或月视图中选择日期，可以打开那一天。导入日历文件或课程大纲，请用日视图中的按钮。课程大纲也可以在「计划」中导入。可以把其中的作业和考试都放到一个大任务下，让「计划」保持简洁。到其他时区后，一次性任务会自动显示正确的当地时间。",
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注；点「添加到计划」可以把它变成任务。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
           step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
           step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
@@ -1721,6 +1738,10 @@ const resources = {
           q12: {
             question: "怎样才能在手机和电脑上都收到任务通知？",
             answer: "桌面端：\n1. 打开「设置」，找到「通知」。\n2. 打开「在这台设备上」。\n3. 如果浏览器询问，请允许通知。\n\niPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到任务开始提醒和每日任务提醒。想在哪些设备上收到通知，就在哪些设备上各设置一次。"
+          },
+          timeZone: {
+            question: "为什么我换了地方后，任务的时间变了？",
+            answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2007,6 +2028,9 @@ const resources = {
         editTaskTitle: "编辑任务",
         taskName: "任务名称",
         endDateError: "结束日期必须等于或晚于开始日期。",
+        travel: "旅行时",
+        followZone: "跟随我的时区",
+        keepTime: "保持原来的钟点",
         endTimeError: "结束时间必须等于或晚于开始时间。",
         repeatTitle: "重复设置",
         trackCompletion: "我需要勾选完成",

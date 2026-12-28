@@ -6,6 +6,7 @@ import { SettingsPage } from "../src/pages/SettingsPage";
 import { HelpPage } from "../src/pages/HelpPage";
 import { useLocation, useNavigate } from "react-router-dom";
 import { clearAuth, deletedTaskRequest, getUsername, setAuth } from "../src/app/storage";
+import { refreshTimeZone } from "../src/app/timeZones";
 import i18n from "../src/i18n";
 import { renderWithProviders } from "./test-utils";
 
@@ -702,4 +703,25 @@ it('forgets an earlier expiry after signing in again, so a later sign-out leaves
   });
   expect(screen.queryByText('Report 0')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Restore for a user' })).toBeNull();
+});
+
+it("shows the local day for a deleted one-time task that follows", async () => {
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const schedule = { date: "2026-01-10", startTime: "22:00", timeZone: "America/Vancouver" };
+    fetcher.mockResolvedValueOnce(Response.json({ now, older: 0, tasks: [
+      { ...row(0), ...schedule, type: "ONCE" },
+      { ...row(1), ...schedule, type: "ONCE", timeMode: "keep" },
+      { ...row(2), ...schedule, type: "RECURRING" },
+    ] }));
+    recent();
+    click("Recently deleted");
+    expect(await screen.findByText("2026-01-11")).toBeVisible();
+    expect(screen.getAllByText("2026-01-10")).toHaveLength(2);
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
 });

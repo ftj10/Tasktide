@@ -1,3 +1,4 @@
+import { shownTask, storedTask } from "./timeZones";
 import type { Task } from "../types";
 import { moveTask } from "./plan";
 import { listTaskProblems, taskProblemText } from "./taskRules";
@@ -28,7 +29,7 @@ export function difference(before: Task, after: Task): Patch {
 function validate(before: Task, after: Task, problems: Problem[], timesChanged = true) {
   const badDate = problems.some(issue => issue.field === "date");
   const old = listTaskProblems(before, true);
-  for (const name of listTaskProblems(after, true)) {
+  for (const name of listTaskProblems(after, true, before)) {
     if (name === "timeWithoutDay" && problems.some(issue => issue.key === "textChanges.problem.needsDay")) continue;
     if (badDate && ["timeWithoutDay", "beginDate", "endBeforeBegin", "afterDeadline", "until"].includes(name)) continue;
     if ((["time", "timeWithoutDay", "until"].includes(name) || !timesChanged) && old.includes(name)) continue;
@@ -37,7 +38,7 @@ function validate(before: Task, after: Task, problems: Problem[], timesChanged =
 }
 
 function editTask(task: Task, { set, addNote }: Edit, stamp: string, problems: Problem[]) {
-  const before = task;
+  const before = shownTask(task);
   const wasSeries = before.type === "RECURRING";
   const recurring = set.repeat === undefined ? wasSeries : !!set.repeat;
   const moved = set.date === undefined || (set.date === null && !before.beginDate) || recurring ? before : moveTask(before, set.date ? { date: set.date } : "NEXT", stamp);
@@ -74,9 +75,9 @@ function editTask(task: Task, { set, addNote }: Edit, stamp: string, problems: P
     updatedAt: stamp,
   };
   if (addNote && next.description!.length > 10000) refuse("tooLong", "note");
-  validate(before, next, problems);
   const saved = saveTaskCollection([task], next, { editingSourceTask: task })[0];
-  if (!problems.length && !Object.keys(difference(before, saved)).length) refuse("unchanged");
+  validate(task, storedTask(next, task), problems);
+  if (!problems.length && !Object.keys(difference(before, shownTask(saved))).length) refuse("unchanged");
   return saved;
 }
 
@@ -103,14 +104,14 @@ function editDay(source: Task, before: Task, day: string, change: Edit, stamp: s
 export function preview(task: Task, change: Edit, stamp: string, problems: Problem[]) {
   const { action, day } = change;
   const source = normalizeTask(task);
-  if (action === "delete") return { before: source, result: removeTaskFromCollection([task], task.id)[0] };
+  if (action === "delete") return { before: shownTask(source), result: removeTaskFromCollection([task], task.id)[0] };
   if (action === "edit") {
     const after = editTask(source, change, stamp, problems);
-    return { before: source, after, result: after };
+    return { before: shownTask(source), after: shownTask(after), result: after };
   }
   const recurring = source.type === "RECURRING";
   const single = action === "skipDay" || action === "editDay";
-  const before = day ? getTaskOccurrenceSnapshotFromNormalizedTask(source, day) : source;
+  const before = day ? getTaskOccurrenceSnapshotFromNormalizedTask(source, day) : shownTask(source);
   if ((!recurring && single) || (recurring && !day) || !before) {
     if (!problems.some(issue => issue.key === "textChanges.problem.invalidDay")) problems.push({ key: "textChanges.problem.invalidDay" });
     return { before: source };

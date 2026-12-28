@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): One-time tasks follow the time zone
+Update Date: 2026-12-27
+
+- A task has two new optional fields: `timeZone` (where its times were written) and `timeMode` (`follow`, `keep` or null for the normal choice). Nothing is migrated: a task without `timeZone` keeps its clock time, as before. Repeating tasks store the zone already, but are still shown unchanged; they come in the next step.
+- The list in `App.tsx`, the cache, the offline queue and the server hold only stored values. `timeZones.ts` converts when something is shown: `shownTask` gives the same moment in the zone of the device. The result carries that zone, so a shown task that is saved by mistake is still the right moment. A change of the time zone alone never sends anything.
+- `storedTask` decides what is saved. If the schedule is the one that was shown, the stored one stays. If it has changed, it is stored with the zone of the device. The editor, moving, quick add and "Add or change with AI" all use it.
+- A deadline is only checked when the stored day or the deadline changes, because a conversion alone can move the shown day past it.
+- The app looks for a new time zone when it gets the focus, when it becomes visible, and every minute. Open editors keep what was typed. It says once that times have changed, if at least one has.
+- The scheduler sends the message of a following task by its moment, not by the clock of the device. The mark for "already sent" now contains the stored start and whose clock it means. A new time or a change of "When I travel" brings a new message; a flight does not bring a second one.
+- App and server convert with `Intl` and read the same examples, `backend/tests/fixtures/time-zones.json`.
+- The rules for clocks come from the browser and from Node. British Columbia and Alberta stopped changing their clocks in 2026. Node versions before 22.24 do not know this and send messages there an hour late in winter, for all tasks. `engines` in `backend/package.json` therefore asks for a current Node 22. The browser check found this, not the tests.
+- The server stores zone names in one spelling, because every spelling would get its own formatter in memory. It stores an unknown name as null: refusing it would have made the app drop the task.
+- The cleanup of old one-time events waits one more day, because two zones can be two calendar days apart. The time grid in Week starts earlier than 6:00 when a task is earlier, and at 0:00 when one runs past midnight.
+- Known limits: calendar files and syllabus import do not know time zones yet, and an answer in "Add or change with AI" cannot set "When I travel". Both come before the release. A window that still has the old version shows times unconverted until it is reloaded. After a flight, the text of a message can show the old time until TaskTide is opened once.
+
 ## Unreleased (planned for 2.16.0): Turning notifications off lasts
 Update Date: 2026-12-26
 

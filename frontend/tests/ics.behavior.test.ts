@@ -1,10 +1,10 @@
 // INPUT: representative ICS calendar exports and planner task arrays
 // OUTPUT: behavior coverage for task import and export
 // EFFECT: Verifies ICS events convert into planner tasks and planner tasks produce valid ICS output
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
-import { calendarImportMessage, mergeImportedTasks, parseIcsTasks, tasksToIcs } from "../src/app/ics";
+import { calendarImportMessage, mergeImportedTasks, parseIcsTasks, saveCalendarBatch, tasksToIcs } from "../src/app/ics";
 import type { Task } from "../src/types";
 
 describe("ICS import behavior", () => {
@@ -272,4 +272,23 @@ it("clears the deadline and the parent when an imported event starts repeating",
   const [weekly] = mergeImportedTasks(parseIcsTasks(calendar(["RRULE:FREQ=WEEKLY"])).tasks, [once], kept);
   expect(weekly).toMatchObject({ id: once.id, type: "RECURRING", deadline: null, parentId: null });
   expect(kept).toEqual([]);
+});
+
+it("re-imports the file schedule and clears its zone while keeping the travel choice", async () => {
+  const { tasks } = parseIcsTasks(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", "SUMMARY:Lab",
+    "DTSTART:20260420T090000", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+  const [updated] = mergeImportedTasks(tasks, [{ ...tasks[0], startTime: "15:00",
+    timeZone: "America/Toronto", timeMode: "keep" }]);
+  const fetchMock = vi.fn<(url: string, request: RequestInit) => Promise<Response>>(async () => Response.json({ stored: true }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await saveCalendarBatch([...tasks, updated]);
+    const sent = JSON.parse(String(fetchMock.mock.calls[0][1].body)).tasks;
+    expect(sent).toMatchObject([
+      { startTime: tasks[0].startTime, timeZone: null, timeMode: null },
+      { startTime: tasks[0].startTime, timeZone: null, timeMode: "keep" },
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

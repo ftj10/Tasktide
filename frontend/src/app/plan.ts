@@ -1,3 +1,4 @@
+import { shownTask, storedTask } from "./timeZones";
 import dayjs from "dayjs";
 import { weekdayISO, ymd } from "./date";
 import type { Task, TaskHorizon } from "../types";
@@ -113,7 +114,7 @@ function layOut(tasks: Task[], todayYmd: string) {
   const put = (group: PlanGroup, data: PlanRowData) => { groups[group].push({ ...data, group }); };
   const doneToday = (stamp?: string | null) => stamp && dayjs(stamp).format("YYYY-MM-DD") === todayYmd;
   for (const source of tasks) {
-    const task = normalizeTask(source);
+    const task = shownTask(normalizeTask(source));
     const planDate = planDateOf(task);
     const lastDay = task.endDate ?? planDate;
     if (task.type === "RECURRING") {
@@ -185,17 +186,26 @@ export const dateChoices = ["today", "tomorrow", "nextWeek", "pick"] as const;
 
 export type PlanTarget = "today" | "tomorrow" | "nextWeek" | { date: string } | TaskHorizon | "noPlannedDay";
 
-export function moveTask(task: Task, target: PlanTarget, todayYmd: string): Task {
+export function moveTask(source: Task, target: PlanTarget, todayYmd: string): Task {
+  const task = shownTask(source);
   if (target === "noPlannedDay" || target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
-    if (target === "noPlannedDay" && (!task.date || !task.deadline)) return task;
-    if (!task.date && (task.horizon ?? "NEXT") === target) return task;
-    return { ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target === "noPlannedDay" ? task.horizon : target };
+    if (target === "noPlannedDay" && (!task.date || !task.deadline)) return source;
+    if (!task.date && (task.horizon ?? "NEXT") === target) return source;
+    return storedTask({ ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target === "noPlannedDay" ? task.horizon : target }, source);
   }
   const today = dayjs(todayYmd);
   const date = typeof target === "object" ? target.date : ymd(today.add(
     target === "today" ? 0 : target === "tomorrow" ? 1 : 8 - weekdayISO(today), "day"));
-  if (date === task.date) return task;
+  if (date === task.date) return source;
   const span = task.date && task.endDate && task.endDate > task.date
     ? (Date.parse(task.endDate) - Date.parse(task.date)) / 86400000 : 0;
-  return { ...task, date, beginDate: date, endDate: ymd(dayjs(date).add(span, "day")), horizon: null };
+  return storedTask({ ...task, date, beginDate: date, endDate: ymd(dayjs(date).add(span, "day")), horizon: null }, source);
+}
+
+export function moveRestoreFields(source: Task, moved: Task) {
+  const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "timeZone", "horizon", "trackCompletion"] as const;
+  const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
+  if ("timeZone" in restore) restore.timeZone ??= null;
+  if ("horizon" in restore) restore.horizon ??= null;
+  return restore;
 }

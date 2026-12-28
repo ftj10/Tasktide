@@ -73,6 +73,173 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it("refreshes the visible time and syncs on return without losing typed edits", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-10T12:00:00"));
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "America/Vancouver" });
+    const task = { id: "travel", title: "Travel", date: dayjs().format("YYYY-MM-DD"), type: "ONCE", startTime: "14:00", timeZone: "America/Vancouver" };
+    storageMocks.loadTasks.mockResolvedValue([task]);
+    renderWithProviders(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Details for Travel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const title = screen.getByLabelText("Task name");
+    fireEvent.change(title, { target: { value: "Draft" } });
+    expect(screen.getByDisplayValue("14:00")).toBeVisible();
+    expect(screen.queryByText(/another time zone/)).toBeNull();
+    zone.mockReturnValue({ ...options, timeZone: "America/Toronto" });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByDisplayValue("17:00")).toBeVisible();
+    expect(screen.getByLabelText("Task name")).toBe(title);
+    expect(title).toHaveValue("Draft");
+    expect(screen.getByText(/You are in another time zone now: Eastern Time/)).toBeInTheDocument();
+    expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2);
+    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByDisplayValue("17:00"), { target: { value: "18:00" } });
+    zone.mockReturnValue({ ...options, timeZone: "Asia/Shanghai" });
+    await act(async () => fireEvent(document, new Event("visibilitychange")));
+    expect(storageMocks.loadTasks).toHaveBeenCalledTimes(3);
+    expect(screen.getByDisplayValue("18:00")).toBeVisible();
+    zone.mockRestore();
+  });
+
+  it("writes the open editor schedule after another device changes the start", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-10T12:00:00"));
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const mockZone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...options, timeZone: "America/Toronto" });
+    const task = { id: "travel", title: "Travel", date: dayjs().format("YYYY-MM-DD"),
+      type: "ONCE", startTime: "14:00", timeZone: "America/Vancouver" };
+    storageMocks.loadTasks.mockResolvedValueOnce([task]).mockResolvedValue([{ ...task, startTime: "15:00" }]);
+    try {
+      renderWithProviders(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Details for Travel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      expect(screen.getByDisplayValue("17:00")).toBeVisible();
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2);
+      expect(screen.getByDisplayValue("17:00")).toBeVisible();
+      fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(
+        expect.objectContaining({ ...task, title: "Renamed" }), expect.objectContaining({ startTime: "15:00" }),
+      ));
+    } finally {
+      mockZone.mockRestore();
+    }
+  });
+
+  it.each([["America/Toronto", "12:05 AM"], ["America/Vancouver", "9:05 PM"]])("fires by stored start across midnight in %s", async (timeZone, label) => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone });
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-11", startTime: "00:05", timeZone: "America/Toronto" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-11T04:49:30Z"));
+    const mount = async () => { await act(async () => { renderWithProviders(<App />); }); };
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at " + label }));
+    expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:m:2026-01-11:00:05:America/Toronto");
+    spy.mockReturnValue({ ...options, timeZone: "UTC" });
+    fireEvent(window, new Event("focus"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(notify).toHaveBeenCalledOnce();
+    spy.mockRestore();
+  });
+
+  it("reminds again after a device moves a stored start later", async () => {
+    const notify = vi.fn<(title: string) => void>(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    const task = { id: "m", type: "ONCE", title: "Call", date: "2026-01-10",
+      startTime: "14:00", timeZone: "America/Vancouver" };
+    storageMocks.loadTasks.mockResolvedValueOnce([task]).mockResolvedValue([{ ...task, startTime: "16:00" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T21:44:30Z"));
+    const taskCalls = () => notify.mock.calls.filter(call => String(call[0]).includes("Call"));
+    await act(async () => { renderWithProviders(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(taskCalls()).toHaveLength(1);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    vi.setSystemTime(new Date("2026-01-10T23:44:30Z"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(taskCalls()).toHaveLength(2);
+    const history = JSON.parse(localStorage.getItem(NOTIFICATION_HISTORY_KEY)!);
+    expect(history.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining([
+      "task:m:2026-01-10:14:00:America/Vancouver", "task:m:2026-01-10:16:00:America/Vancouver",
+    ]));
+  });
+
+  it("reminds again when a synced edit sets the same start time in a different zone", async () => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const mockZone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...options, timeZone: "America/Vancouver" });
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    const task = { id: "m", type: "ONCE", title: "Call", date: "2026-01-10",
+      startTime: "14:00", timeZone: "America/Toronto" };
+    storageMocks.loadTasks.mockResolvedValueOnce([task])
+      .mockResolvedValue([{ ...task, timeZone: "America/Vancouver" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T18:44:30Z"));
+    try {
+      await act(async () => { renderWithProviders(<App />); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at 11:00 AM" }));
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      vi.setSystemTime(new Date("2026-01-10T21:44:30Z"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at 2:00 PM" }));
+    } finally {
+      mockZone.mockRestore();
+    }
+  });
+
+  it("uses stored clock times for reminders when the device has no usable zone", async () => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const mockZone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...options, timeZone: "Etc/Unknown" });
+    const notify = vi.fn<(title: string) => void>(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10",
+      startTime: "14:00", timeZone: "Pacific/Kiritimati" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T13:44:30"));
+    try {
+      await act(async () => { renderWithProviders(<App />); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at 2:00 PM" }));
+    } finally {
+      mockZone.mockRestore();
+    }
+  });
+
+  it("keeps a Day draft when the local day and zone change at the minute check", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "America/Vancouver" });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T23:59:30"));
+    storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "22:00", timeZone: "America/Vancouver" }]);
+    try {
+      await act(async () => { renderWithProviders(<App />, "/day"); });
+      fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+      fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Draft" } });
+      spy.mockReturnValue({ ...options, timeZone: "America/Toronto" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(screen.getByLabelText("Task name")).toHaveValue("Draft");
+      expect(screen.getByDisplayValue("01:00")).toBeVisible();
+      expect(storageMocks.loadTasks).toHaveBeenCalledOnce();
+      expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("waits for the tour, release announcement and history before asking once", async () => {
     localStorage.removeItem("release-notes-seen:tom");
     storageMocks.loadTasks.mockResolvedValue([{ id: "class", title: "Class", type: "RECURRING",
@@ -1011,6 +1178,6 @@ describe("App behavior", () => {
     expect(notificationMock).toHaveBeenCalledTimes(count);
     if (!count) return;
     expect(notificationMock).toHaveBeenCalledWith("Task Starting Soon: Standup Friday", expect.anything());
-    expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:task-1:2026-04-26");
+    expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:task-1:2026-04-26:14:15");
   });
 });

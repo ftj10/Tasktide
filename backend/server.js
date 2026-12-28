@@ -374,6 +374,16 @@ function normalizeTaskWritePayload(taskPayload, userId) {
   return buildTaskUpdate(taskPayload, userId).$set;
 }
 
+function canonicalTimeZone(value) {
+  if (typeof value !== 'string' || /^[+-]/.test(value)) return null;
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone;
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
 const TASK_HORIZONS = ['NEXT', 'HORIZON', 'DIRECTION'];
 const TASK_DATE_FIELDS = ['date', 'endDate', 'beginDate', 'deadline'];
 
@@ -394,6 +404,8 @@ function findTaskError(tasks, { partial = false, id, isStored = () => false } = 
     if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
     if (!partial && !hasText(task.id)) return 'Invalid id';
     if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
+    if (task.timeZone != null && (typeof task.timeZone !== 'string' || task.timeZone.length > 64)) return 'Invalid time zone';
+    if (task.timeMode != null && !['follow', 'keep'].includes(task.timeMode)) return 'Invalid timeMode';
     if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
     const recurring = task.type === 'RECURRING' || task.type === 'PERMANENT';
     if (!recurring) {
@@ -437,6 +449,7 @@ function buildTaskUpdate(taskPayload, userId) {
   for (const field of TASK_DATE_FIELDS) {
     if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
   }
+  if (Object.hasOwn(nextTaskPayload, 'timeZone')) nextTaskPayload.timeZone = canonicalTimeZone(nextTaskPayload.timeZone);
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
     taskType === 'RECURRING' || taskType === 'PERMANENT'
@@ -1062,11 +1075,13 @@ app.post('/tasks/restore', authenticateToken, restoreHandler(async (req, res) =>
   return tooLate ? res.status(410).json({ error: 'Too late' }) : res.status(404).json({ error: 'Nothing to restore' });
 }));
 
-async function listDeleted(filter, limit) {
-  const query = Task.find(filter, 'id title date beginDate deletedAt deletionId -_id').sort({ deletedAt: -1, id: 1 });
+async function listDeleted(filter, limit, own = false) {
+  const fields = 'id title date beginDate deletedAt deletionId -_id' + (own ? ' type startTime timeZone timeMode' : '');
+  const query = Task.find(filter, fields).sort({ deletedAt: -1, id: 1 });
   if (limit) query.limit(limit);
-  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId }) => ({
+  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId, type, startTime, timeZone, timeMode }) => ({
     id, title, date: date || beginDate || null, deletedAt, deletionId: deletionId ?? null,
+    ...(own && type === 'ONCE' && date !== null && timeZone && { type, startTime, timeZone, timeMode }),
   }));
 }
 
@@ -1075,7 +1090,7 @@ app.get('/tasks/deleted', authenticateToken, restoreHandler(async (req, res) => 
   const cutoff = new Date(now - restoreHour);
   const userId = req.user.userId;
   const [rows, older] = await Promise.all([
-    listDeleted({ userId, deletedAt: { $gt: cutoff, $lte: now } }),
+    listDeleted({ userId, deletedAt: { $gt: cutoff, $lte: now } }, undefined, true),
     Task.countDocuments({ userId, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: cutoff } }),
   ]);
   res.json({ now, older, tasks: rows.map(task => ({
@@ -1322,12 +1337,8 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: "Invalid push subscription" });
     }
 
-    try {
-      subscription.timezone = new Intl.DateTimeFormat('en', { timeZone: subscription.timezone }).resolvedOptions().timeZone;
-    } catch (error) {
-      if (error instanceof RangeError) return res.status(400).json({ error: 'Invalid time zone' });
-      throw error;
-    }
+    subscription.timezone = canonicalTimeZone(subscription.timezone);
+    if (!subscription.timezone) return res.status(400).json({ error: 'Invalid time zone' });
     const _id = req.user.userId;
     const { endpoint } = subscription;
     const saved = await withWrite(subscriptionWrites, endpoint, async () => {
