@@ -6,6 +6,7 @@ const Task = require('./models/Task');
 const User = require('./models/User');
 const { sendWebPushNotification } = require('./pushNotifications');
 
+const NO_NOTIFICATION = -1;
 const DEFAULT_NOTIFICATION_INTERVAL_MS = 60 * 1000;
 const NOTIFICATION_HISTORY_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 const DAILY_NOTIFICATION_HOURS = [10, 21];
@@ -115,14 +116,12 @@ function normalizeTask(task) {
   const beginDate = task.beginDate ?? task.date ?? normalizeLegacyPermanentBeginDate(task);
   const recurrence = normalizeRecurrence(task, beginDate);
   const type = recurrence.frequency === 'NONE' ? 'ONCE' : 'RECURRING';
-  const endDate = type === 'ONCE' ? normalizeTaskEndDate(task, beginDate) : undefined;
 
   return {
     ...task,
     type,
     beginDate,
-    endDate,
-    date: type === 'ONCE' ? beginDate : undefined,
+    date: type === 'ONCE' ? beginDate?.slice(0, 10) : undefined,
     recurrence,
     completedAt: type === 'ONCE' ? normalizeLegacyCompletedAt(task) : null,
   };
@@ -131,18 +130,6 @@ function normalizeTask(task) {
 function repeatZone(task, user) {
   return task.type === 'RECURRING' && (task.timeMode ?? user.repeatTimes) === 'follow'
     ? task.timeZone ?? user.repeatTimeZone : null;
-}
-
-// INPUT: raw task list plus selected local date
-// OUTPUT: active task occurrences for that day
-// EFFECT: Resolves repeating and one-time task visibility before timed notification checks run
-function tasksForDate(tasks, dateYmd, user = {}) {
-  return occurrencesForDate((tasks ?? []).map(normalizeTask).filter(task => !repeatZone(task, user) && startMoment(task) === null), dateYmd);
-}
-
-function taskNotificationId(task, date) {
-  const clock = task.type === 'ONCE' && task.timeZone && (task.timeMode === 'keep' ? 'keep' : task.timeZone);
-  return `task:${task.id}:${date}:${task.startTime}${clock ? ':' + clock : ''}`;
 }
 
 function startMoment(task) {
@@ -166,57 +153,91 @@ function startMoment(task) {
   }
 }
 
-function prepareTasks(tasks, previousRunAt, now, user = {}) {
-  previousRunAt = Math.max(previousRunAt, now - 86400000);
-  const windows = new Map();
-  const starts = new Map();
-  const due = [];
-  const twoDays = 2 * 86400000;
-  const earliest = new Date(now.getTime() - twoDays).toISOString().slice(0, 10);
-  const latest = new Date(now.getTime() + twoDays).toISOString().slice(0, 10);
-  const byDay = (tasks ?? []).map(normalizeTask).filter(task => {
-    if (task.type === 'ONCE' && ((task.completedAt && !isScheduleOnly(task)) || task.beginDate < earliest || task.beginDate > latest)) return false;
-    const timeZone = repeatZone(task, user);
-    if (!timeZone) return !check(task);
-    if (!windows.has(timeZone)) {
-      try {
-        const first = getLocalDateParts(new Date(previousRunAt + 900000), timeZone).ymd;
-        const last = getLocalDateParts(new Date(+now + 900000), timeZone).ymd;
-        windows.set(timeZone, { first, last });
-      } catch {
-        windows.set(timeZone, null);
-      }
-    }
-    const window = windows.get(timeZone);
-    if (!window) return true;
-    for (let date = window.first; date <= window.last; date = toYmd(Date.parse(date) + 86400000)) {
-      const occurrence = getTaskOccurrence(task, date);
-      if (occurrence?.startTime) check({ ...occurrence, type: 'ONCE', date, timeZone });
-    }
-    return false;
-  });
-  function check(task) {
-    const key = JSON.stringify([task.date, task.startTime, task.timeZone, task.timeMode]);
-    if (!starts.has(key)) starts.set(key, startMoment(task));
-    const start = starts.get(key);
-    if (start === null) return false;
-    const reminder = start - 15 * 60000;
-    if (reminder > previousRunAt && reminder <= now) due.push({ task, start });
-    return true;
-  }
-  const dates = new Map();
-  function getTasks(date) {
-    if (!dates.has(date)) dates.set(date, occurrencesForDate(byDay, date));
-    return dates.get(date);
-  }
-  return { due, getTasks };
+function validNotifyBefore(value) {
+  return Number.isInteger(value) && value >= NO_NOTIFICATION && value <= 1440;
 }
 
-function occurrencesForDate(tasks, dateYmd) {
-  return tasks.flatMap(task => {
-    const occurrence = getTaskOccurrence(task, dateYmd);
-    return occurrence ? [occurrence] : [];
-  });
+function prepareTasks(tasks, previousRunAt, now, user = {}) {
+  const day = 86400000;
+  const from = Math.max(+previousRunAt, +now - day);
+  const earliest = toYmd(from - day);
+  const latest = toYmd(+now + 2 * day);
+  const account = validNotifyBefore(user.notifyBefore) ? user.notifyBefore : 15;
+  const groups = new Map();
+  for (const raw of tasks ?? []) {
+    try {
+      if (!raw || raw.deletedAt) continue;
+      const task = normalizeTask(raw);
+      const once = task.type === 'ONCE';
+      if (once && (!task.date || raw.date === null || task.date < earliest || task.date > latest ||
+          (task.completedAt && !isScheduleOnly(task)))) continue;
+      const zone = once ? task.timeMode !== 'keep' && task.timeZone : repeatZone(task, user);
+      const key = zone || null;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(task);
+    } catch {
+      continue;
+    }
+  }
+
+  const dates = new Map();
+  function scan(tasks, zone, own) {
+    const due = [];
+    const first = getLocalDateParts(new Date(from), zone);
+    const last = getLocalDateParts(new Date(+now + day), zone);
+    const wall = parts => Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+    const earlyOffset = wall(getLocalDateParts(new Date(from - day), zone)) - Math.floor(from / 60000) * 60000 + day;
+    const lateOffset = wall(last) - Math.floor(+now / 60000) * 60000 - day;
+    const inWindow = ms => ms > from && ms <= now;
+    for (let date = first.ymd; date <= last.ymd; date = toYmd(Date.parse(date) + day)) {
+      let entries = !own && dates.get(date);
+      if (!entries) {
+        entries = [];
+        for (const source of tasks) {
+          try {
+            const task = source.type === 'ONCE' ? source.date === date && source : getTaskOccurrence(source, date);
+            if (!task || typeof task.startTime !== 'string' || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(task.startTime)) continue;
+            const lead = task.notifyBefore ?? source.notifyBefore ?? account;
+            if (lead === NO_NOTIFICATION || !validNotifyBefore(lead)) continue;
+            const time = task.startTime;
+            entries.push({ task, lead, minute: Number(time.slice(0, -3)) * 60 + Number(time.slice(-2)) });
+          } catch {
+            continue;
+          }
+        }
+        if (!own) dates.set(date, entries);
+      }
+      const midnight = Date.parse(date);
+      const starts = new Map();
+      for (const { task, lead, minute } of entries) {
+        const wallReminder = midnight + (minute - lead) * 60000;
+        if (!inWindow(wallReminder - earlyOffset) && !inWindow(wallReminder - lateOffset)) continue;
+        if (!starts.has(minute)) starts.set(minute, startMoment({ type: 'ONCE', date, timeZone: zone, startTime: task.startTime }));
+        const start = starts.get(minute);
+        const reminder = start - lead * 60000;
+        if (start === null || start < +now - 2 * 60000 || !inWindow(reminder)) continue;
+        const clock = own ? zone : task.type === 'ONCE' && task.timeZone && 'keep';
+        const id = `task:${task.id}:${date}:${task.startTime}${clock ? ':' + clock : ''}:${lead}`;
+        due.push({ task, start, id });
+      }
+    }
+    return due;
+  }
+  const fixed = [];
+  for (const [zone, group] of groups) {
+    if (!zone) continue;
+    try {
+      fixed.push(...scan(group, zone, true));
+    } catch {
+      continue;
+    }
+  }
+  const devices = new Map();
+  return zone => {
+    if (!groups.has(null)) return fixed;
+    if (!devices.has(zone)) devices.set(zone, scan(groups.get(null), zone, false).concat(fixed));
+    return devices.get(zone);
+  };
 }
 
 // INPUT: one push-enabled subscription plus candidate tasks and scheduler timestamps
@@ -227,7 +248,7 @@ function collectDueNotificationsForSubscription({
 }) {
   const previousParts = getLocalDateParts(previousRunAt, subscription.timezone || 'UTC');
   const currentParts = getLocalDateParts(now, subscription.timezone || 'UTC');
-  const { due, getTasks } = prepared;
+  const due = prepared(subscription.timezone || 'UTC');
   const candidates = [];
   const checkedDates = [...new Set([previousParts.ymd, currentParts.ymd])];
 
@@ -242,32 +263,12 @@ function collectDueNotificationsForSubscription({
     }
   }
 
-  for (const dateYmd of checkedDates) {
-    for (const task of getTasks(dateYmd)) {
-      if (typeof task.startTime !== 'string' || !/^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(task.startTime)) continue;
-      if (task.type === 'ONCE' && task.beginDate !== dateYmd) continue;
-
-      const [startHour, startMinute] = String(task.startTime)
-        .split(':')
-        .map((value) => Number(value));
-      const taskReminderMinute = startHour * 60 + startMinute - 15;
-
-      if (taskReminderMinute < 0) continue;
-      if (!crossedLocalMinute(previousParts, currentParts, dateYmd, taskReminderMinute)) continue;
-
-      candidates.push({
-        id: taskNotificationId(task, dateYmd),
-        payload: buildTaskNotificationPayload(subscription.locale, task.title, task.startTime),
-      });
-    }
-  }
-
-  for (const { task, start } of due) {
-    const { hour, minute } = getLocalDateParts(new Date(start), subscription.timezone);
+  for (const { task, start, id } of due) {
+    const { hour, minute, ymd } = getLocalDateParts(new Date(start), subscription.timezone);
     const time = [hour, minute].map(value => String(value).padStart(2, '0')).join(':');
     candidates.push({
-      id: taskNotificationId(task, task.date),
-      payload: buildTaskNotificationPayload(subscription.locale, task.title, time),
+      id,
+      payload: buildTaskNotificationPayload(subscription.locale, task.title, time, id, dayIndex(ymd) === dayIndex(currentParts.ymd) + 1),
     });
   }
   return candidates;
@@ -287,7 +288,7 @@ async function dispatchDueNotifications({
 } = {}) {
   const userQuery = userModel.find(
     { 'pushSubscriptions.0': { $exists: true } },
-    { pushSubscriptions: 1, repeatTimes: 1, repeatTimeZone: 1 }
+    { pushSubscriptions: 1, notifyBefore: 1, repeatTimes: 1, repeatTimeZone: 1 }
   );
   const users =
     typeof userQuery.lean === 'function'
@@ -417,12 +418,6 @@ function normalizeLegacyPermanentBeginDate(task) {
   return toYmd(cursor);
 }
 
-function normalizeTaskEndDate(task, beginDate) {
-  if (!beginDate) return task.endDate;
-  const candidate = task.endDate ?? task.beginDate ?? task.date ?? beginDate;
-  return dayIndex(candidate) < dayIndex(beginDate) ? beginDate : candidate;
-}
-
 function normalizeRecurrence(task, beginDate) {
   if (task.recurrence) {
     const frequency = task.recurrence.frequency ?? 'NONE';
@@ -490,11 +485,6 @@ function isScheduleOnly(task) {
 }
 
 function getTaskOccurrence(task, dateYmd) {
-  if (task.recurrence?.frequency === 'NONE') {
-    if (!isOneTimeTaskVisibleOnDate(task, dateYmd)) return null;
-    return task.completedAt && !isScheduleOnly(task) ? null : task;
-  }
-
   if (!matchesRecurrence(task, dateYmd)) return null;
   const overrides = task.occurrenceOverrides;
   const override = overrides instanceof Map ? overrides.get(dateYmd) : overrides?.[dateYmd];
@@ -504,13 +494,6 @@ function getTaskOccurrence(task, dateYmd) {
     ? override.title
     : task.title;
   return { ...task, ...override, title, completedAt: override.completedAt ?? null, deleted: undefined };
-}
-
-function isOneTimeTaskVisibleOnDate(task, dateYmd) {
-  const beginDate = task.beginDate;
-  if (!beginDate) return false;
-  const endDate = task.endDate ?? beginDate;
-  return dayIndex(dateYmd) >= dayIndex(beginDate) && dayIndex(dateYmd) <= dayIndex(endDate);
 }
 
 function matchesRecurrence(task, dateYmd) {
@@ -585,7 +568,7 @@ function buildDailyNotificationPayload(locale, dateYmd) {
   };
 }
 
-function buildTaskNotificationPayload(locale, sourceTitle, startTime) {
+function buildTaskNotificationPayload(locale, sourceTitle, startTime, tag, tomorrow) {
   const source = typeof sourceTitle === 'string' ? sourceTitle.slice(0, 500) : '';
   const title = source.trim() ? stripNoteMarkup(source) : (locale === 'zh' ? '未命名任务' : 'Untitled task');
   const timeLabel = formatTimeLabel(startTime, locale);
@@ -596,9 +579,9 @@ function buildTaskNotificationPayload(locale, sourceTitle, startTime) {
         : `Task Starting Soon: ${title}`,
     body:
       locale === 'zh'
-        ? `开始时间 ${timeLabel}`
-        : `Starts at ${timeLabel}`,
-    tag: `task-${title}-${startTime}`,
+        ? tomorrow ? `明天 ${timeLabel} 开始` : `开始时间 ${timeLabel}`
+        : tomorrow ? `Starts tomorrow at ${timeLabel}` : `Starts at ${timeLabel}`,
+    tag,
     url: '/',
   };
 }
@@ -616,6 +599,7 @@ function formatTimeLabel(startTime, locale) {
 }
 
 module.exports = {
+  validNotifyBefore,
   startMoment,
   DAILY_NOTIFICATION_HOURS,
   DEFAULT_NOTIFICATION_INTERVAL_MS,
@@ -627,5 +611,4 @@ module.exports = {
   getLocalDateParts,
   pruneNotificationHistory,
   startNotificationScheduler,
-  tasksForDate,
 };

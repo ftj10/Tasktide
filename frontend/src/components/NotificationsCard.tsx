@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { NotifySelect } from "./NotifySelect";
+import { NotifyBeforeContext, minutesOf, notifyChoice, type NotifyChoice } from "../app/notifyBefore";
+import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card, CardContent, FormControlLabel, Switch, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
@@ -12,6 +14,31 @@ export function NotificationsCard({ owner }: { owner: string }) {
   const { t, i18n } = useTranslation();
   const { hash } = useLocation();
   const locale = i18n.resolvedLanguage || "en";
+  const { value, save } = useContext(NotifyBeforeContext);
+  const [draft, setDraft] = useState<NotifyChoice>();
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  async function commit(choice?: NotifyChoice) {
+    if (choice === undefined || !save || !online || saving) return;
+    const minutes = minutesOf(choice);
+    if (minutes == null || Number.isNaN(minutes)) return;
+    setSaving(true);
+    setFailed(minutes !== value && !await save(minutes));
+    setSaving(false);
+    setDraft(undefined);
+  }
+
   const [state, setState] = useState(deviceState);
   const [slowCheck, setSlowCheck] = useState(false);
   const sequence = useRef({ id: 0 });
@@ -120,6 +147,14 @@ export function NotificationsCard({ owner }: { owner: string }) {
           {t("settings.notifications.turnOff")}
         </Button>}
       </Typography>
+      <NotifySelect value={draft ?? notifyChoice(value)} disabled={!online || saving}
+        onChange={choice => {
+          setFailed(false);
+          setDraft(choice);
+          if (typeof choice === "number") void commit(choice);
+        }} onCommit={() => void commit(draft)}/>
+      {!online && <Typography role="status">{t("notifications.zoneOffline")}</Typography>}
+      {failed && <Typography role="status" color="error">{t("notifications.zoneFailed")}</Typography>}
     </CardContent>
   </Card>;
 }

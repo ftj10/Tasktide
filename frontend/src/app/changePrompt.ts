@@ -1,3 +1,4 @@
+import { NO_NOTIFICATION } from "./startNotices";
 import { hasTime, here, isSameZone, repeatZone, shownTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { Task } from "../types";
@@ -72,6 +73,7 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
       date: task.beginDate, endDate: task.endDate !== task.beginDate ? task.endDate : undefined, deadline: task.deadline ?? undefined,
       repeat: frequency === "NONE" ? undefined : { every: EVERY[frequency], interval: interval > 1 ? interval : undefined, weekdays, monthDays, until: until ?? undefined },
       timeZone: otherZone(task),
+      notify: task.notifyBefore === NO_NOTIFICATION ? "none" : task.notifyBefore ?? undefined,
       parent: task.parentId ? names.get(task.parentId) : undefined,
       canHaveSteps: bigger.has(id) || undefined,
       needsTicking: isScheduleOnly(task) ? false : undefined, ...recent(task, today),
@@ -111,6 +113,7 @@ Fields of a task. Only "action" and "title" are required. Leave out what does no
 - ref: a name you give to a task, such as "N1", so that others can point to it
 - parent: the bigger task this is a step of: ${parent}. A bigger task must be in the section "horizon" or "direction", or be planned for at least 7 days from today
 - travel: only if I say what should happen to the time when I travel. "follow" for the same moment everywhere, such as an online meeting. "keep" for the same clock time everywhere, such as medicine. Only for tasks with a start time
+- notify: only if I ask for a reminder before a start. With a start time, use whole minutes from 0 to 1440 or "none". In edit, null uses Settings. In editDay, null follows the series
 - priority: 1 (most urgent) to 5. Suggest one
 - location: text. note: text. For a checklist, start each line of the note with "- [ ] "
 
@@ -128,7 +131,7 @@ ${list ? `- Do not add a task that is already in my list.
 
 Other actions inside changes:
 - {"action":"edit","task":"T1","set":{"priority":2},"addNote":"Shop closed"} changes the whole task or series. Use set, addNote (append a line), or both. In set use any task field except action and ref. null clears a field. To stop repeating set repeat to null and include date.
-- {"action":"editDay","task":"T2","day":"YYYY-MM-DD","set":{"title":"Run"}} changes only that day. Use addNote or set with title, startTime, endTime, location, note or priority. null follows the series again.
+- {"action":"editDay","task":"T2","day":"YYYY-MM-DD","set":{"title":"Run"}} changes only that day. Use addNote or set with title, startTime, endTime, location, note, notify or priority. null follows the series again.
 - {"action":"skipDay","task":"T2","day":"YYYY-MM-DD"} skips only that day.
 - {"action":"finish","task":"T1"} or {"action":"reopen","task":"T2","day":"YYYY-MM-DD"} requires a checkbox. Include day for repeating tasks. finishedDays lists the days ticked recently. finishedOn says when a one-time task was ticked.
 - {"action":"delete","task":"T1"} deletes the whole task or series.

@@ -19,6 +19,7 @@ export type TaskOccurrenceOverride = {
   emergency?: number;
   location?: string;
   mapProvider?: string;
+  notifyBefore?: number | null;
   startTime?: string;
   endTime?: string;
   description?: string;
@@ -51,6 +52,7 @@ export type Task = {
   updatedAt: string;
   location?: string;
   mapProvider?: string;
+  notifyBefore?: number | null;
   startTime?: string;
   endTime?: string;
   description?: string;

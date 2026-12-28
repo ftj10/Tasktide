@@ -45,16 +45,13 @@ function normalizeLegacyCompletedAt(task: Task) {
   return null;
 }
 
-function normalizeOccurrenceOverrides(overrides?: Record<string, TaskOccurrenceOverride>) {
+function normalizeOccurrenceOverrides(startTime?: string, overrides?: Record<string, TaskOccurrenceOverride>) {
   return Object.fromEntries(
-    Object.entries(overrides ?? {}).map(([dateYmd, override]) => [
-      dateYmd,
-      {
-        ...override,
-        completedAt: override?.completedAt ?? null,
-        deleted: override?.deleted ? true : undefined,
-      },
-    ])
+    Object.entries(overrides ?? {}).map(([dateYmd, override]) => {
+      const next = { ...override, completedAt: override?.completedAt ?? null, deleted: override?.deleted ? true : undefined };
+      if (next.notifyBefore == null || !(next.startTime ?? startTime)) delete next.notifyBefore;
+      return [dateYmd, next] as const;
+    })
   );
 }
 
@@ -70,6 +67,7 @@ export function normalizeTask(task: Task): Task {
     ...task,
     timeZone: task.timeZone ?? null,
     timeMode: task.timeMode ?? null,
+    notifyBefore: !undated && task.startTime ? task.notifyBefore ?? null : null,
     deadline: type === "ONCE" ? task.deadline || null : null,
     parentId: type === "ONCE" ? task.parentId || null : null,
     trackCompletion: undated && isScheduleOnly(task) ? true : task.trackCompletion ?? undefined,
@@ -84,7 +82,7 @@ export function normalizeTask(task: Task): Task {
       recurrence.frequency === "WEEKLY" && recurrence.weekdays && recurrence.weekdays.length === 1
         ? recurrence.weekdays[0]
         : undefined,
-    occurrenceOverrides: normalizeOccurrenceOverrides(task.occurrenceOverrides),
+    occurrenceOverrides: normalizeOccurrenceOverrides(task.startTime, task.occurrenceOverrides),
     completedAt: type === "ONCE" ? normalizeLegacyCompletedAt(task) : null,
   };
 }
@@ -244,6 +242,7 @@ export function applySeriesEdit(sourceTask: Task, editedTask: Task): Task {
   return {
     ...source,
     ...pickEditableFields(edited),
+    occurrenceOverrides: normalizeOccurrenceOverrides(edited.startTime, source.occurrenceOverrides),
     type: edited.type,
     timeZone: edited.timeZone,
     timeMode: edited.timeMode,
@@ -264,9 +263,13 @@ export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, edi
   const previous = pickOccurrenceOverrideFields(current);
   const changed = Object.entries(pickOccurrenceOverrideFields(edited))
     .filter(([key, value]) => {
+      if (key === "notifyBefore") return editedTask.notifyBefore !== undefined && value !== source.occurrenceOverrides?.[dateYmd]?.notifyBefore;
       const before = previous[key as keyof TaskOccurrenceOverride];
       return before !== value && (typeof before !== "string" || before.trim() !== value);
     });
+  if ((!edited.startTime || editedTask.notifyBefore === null) && source.occurrenceOverrides?.[dateYmd]?.notifyBefore != null) {
+    changed.push(["notifyBefore", null]);
+  }
   const { timeMode, ...travel } = editedTask.timeMode === undefined || edited.timeMode === source.timeMode
     ? source : storedTask({ ...source, timeMode: edited.timeMode }, source);
   if (!changed.length && timeMode === source.timeMode &&
@@ -276,15 +279,15 @@ export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, edi
     ...Object.fromEntries(changed),
   });
 
+  const occurrenceOverrides = { ...source.occurrenceOverrides };
+  if (nextOverride) occurrenceOverrides[dateYmd] = nextOverride;
+  else delete occurrenceOverrides[dateYmd];
   return {
     ...source,
     trackCompletion: edited.trackCompletion ?? source.trackCompletion,
     timeMode,
     timeZone: zoneForDay({ ...source, timeZone: travel.timeZone }, edited.startTime),
-    occurrenceOverrides: {
-      ...(source.occurrenceOverrides ?? {}),
-      ...(nextOverride ? { [dateYmd]: nextOverride } : {}),
-    },
+    occurrenceOverrides,
     updatedAt: edited.updatedAt,
   };
 }
@@ -516,6 +519,7 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     (source.location ?? "") === (target.location ?? "") &&
     (source.mapProvider ?? "google") === (target.mapProvider ?? "google") &&
     (source.timeZone ?? null) === (target.timeZone ?? null) &&
+    source.notifyBefore === target.notifyBefore &&
     (source.timeMode ?? null) === (target.timeMode ?? null) &&
     (source.startTime ?? "") === (target.startTime ?? "") &&
     (source.endTime ?? "") === (target.endTime ?? "") &&
@@ -643,6 +647,7 @@ function areOccurrenceOverrideFieldsEqual(source?: TaskOccurrenceOverride, targe
     source?.emergency === target?.emergency &&
     (source?.location ?? "") === (target?.location ?? "") &&
     (source?.mapProvider ?? "google") === (target?.mapProvider ?? "google") &&
+    (source?.notifyBefore ?? null) === (target?.notifyBefore ?? null) &&
     (source?.startTime ?? "") === (target?.startTime ?? "") &&
     (source?.endTime ?? "") === (target?.endTime ?? "") &&
     (source?.description ?? "") === (target?.description ?? "") &&
@@ -816,6 +821,7 @@ function pickEditableFields(task: Task) {
     endDate: task.endDate ?? task.beginDate,
     location: task.location ?? "",
     mapProvider: task.mapProvider ?? "google",
+    notifyBefore: task.notifyBefore,
     startTime: task.startTime ?? "",
     endTime: task.endTime ?? "",
     description: task.description ?? "",
@@ -836,6 +842,7 @@ function pickOccurrenceOverrideFields(task: Task): TaskOccurrenceOverride {
     emergency: task.emergency ?? 5,
     location: task.location ?? "",
     mapProvider: task.mapProvider ?? "google",
+    notifyBefore: task.notifyBefore,
     startTime: task.startTime ?? "",
     endTime: task.endTime ?? "",
     description: task.description ?? "",

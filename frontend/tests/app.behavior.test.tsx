@@ -73,6 +73,175 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it("saves the account reminder independently, commits Other on blur or Enter and restores failures", async () => {
+    const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const saves: number[] = [];
+    let stored = 0;
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      if (!init?.method) return Response.json({ notifyBefore: stored });
+      expect(init).toMatchObject({ method: "PUT", credentials: "include" });
+      const body = JSON.parse(String(init?.body));
+      saves.push(body.notifyBefore);
+      if (fail) return new Response(null, { status: 500 });
+      stored = body.notifyBefore;
+      return Response.json(body);
+    }));
+    try {
+      renderWithProviders(<App/>, "/settings");
+      const select = await screen.findByLabelText(/Before a start, for tasks/);
+      await waitFor(() => expect(select).toHaveDisplayValue("At the start"));
+      expect(select).toBeEnabled();
+      fireEvent.change(select, { target: { value: "other" } });
+      const input = screen.getByLabelText(/Minutes before/);
+      fireEvent.change(input, { target: { value: "23" } });
+      expect(saves).toEqual([]);
+      fireEvent.blur(input);
+      await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("23"));
+      fireEvent.change(input, { target: { value: "31" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(saves).toEqual([23, 31]));
+      fireEvent.change(input, { target: { value: "031" } });
+      fireEvent.blur(input);
+      expect(saves).toEqual([23, 31]);
+      fail = true;
+      fireEvent.change(select, { target: { value: "-1" } });
+      expect(await screen.findByText(/previous choice/i)).toBeVisible();
+      expect(screen.getByLabelText(/Minutes before/)).toHaveValue(31);
+      network.mockReturnValue(false);
+      fireEvent(window, new Event("offline"));
+      expect(select).toBeDisabled();
+      expect(screen.getByLabelText(/Minutes before/)).toBeDisabled();
+    } finally { network.mockRestore(); }
+  });
+
+  it("keeps a new reminder over a late answer and loads it offline", async () => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/user/notifications") && !init?.method) return new Promise<Response>(resolve => { finish = resolve; });
+      if (url.endsWith("/user/notifications")) return Response.json(JSON.parse(String(init?.body)));
+      return Response.json({});
+    }));
+    const view = renderWithProviders(<App/>, "/settings");
+    const select = await screen.findByLabelText(/Before a start, for tasks/);
+    expect(select).toHaveDisplayValue("15 minutes before");
+    fireEvent.change(select, { target: { value: "-1" } });
+    await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("-1"));
+    await act(async () => finish(Response.json({ notifyBefore: 60 })));
+    expect(select).toHaveDisplayValue("Don't notify me");
+    view.unmount();
+    const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      renderWithProviders(<App/>, "/settings");
+      await waitFor(() => expect(screen.getByLabelText(/Before a start, for tasks/)).toHaveDisplayValue("Don't notify me"));
+    } finally { network.mockRestore(); }
+  });
+
+  it("refreshes the reminder on reconnect and focus and ignores stale reads during a save", async () => {
+    const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    let finishRead!: (response: Response) => void;
+    let finishSave!: (response: Response) => void;
+    let connections = 0;
+    let profiles = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/account-connections")) connections++;
+      if (url.endsWith("/user/me")) profiles++;
+      if (url.endsWith("/user/notifications") && init?.method) return new Promise<Response>(resolve => { finishSave = resolve; });
+      if (url.endsWith("/user/notifications") && navigator.onLine) return new Promise<Response>(resolve => { finishRead = resolve; });
+      return new Response(null, { status: 503 });
+    }));
+    try {
+      renderWithProviders(<App/>, "/settings");
+      const select = await screen.findByLabelText(/Before a start, for tasks/);
+      expect(select).toHaveDisplayValue("15 minutes before");
+      network.mockReturnValue(true);
+      const loaded = profiles;
+      await act(async () => window.dispatchEvent(new Event("online")));
+      await act(async () => finishRead(new Response(null, { status: 503 })));
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      const older = finishRead;
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await act(async () => finishRead(Response.json({ notifyBefore: 60 })));
+      await act(async () => older(Response.json({ notifyBefore: 30 })));
+      expect(select).toHaveDisplayValue("1 hour before");
+      expect(storageMocks.loadTasks).toHaveBeenCalledTimes(4);
+      expect([connections, profiles]).toEqual([1, loaded]);
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      const beforeSave = finishRead;
+      fireEvent.change(select, { target: { value: "0" } });
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await act(async () => beforeSave(Response.json({ notifyBefore: 5 })));
+      expect(localStorage.getItem("tasktide_notify:tom")).toBe("60");
+      await act(async () => finishSave(Response.json({ notifyBefore: 0 })));
+      await act(async () => finishRead(Response.json({ notifyBefore: 30 })));
+      expect(select).toHaveDisplayValue("At the start");
+    } finally { network.mockRestore(); }
+  });
+
+  it("reads the account choice again when a save fails before it was known", async () => {
+    const reads: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/user/notifications")) return Response.json({});
+      return init?.method ? new Response(null, { status: 500 }) : new Promise<Response>(resolve => reads.push(resolve));
+    }));
+    renderWithProviders(<App/>, "/settings");
+    const select = await screen.findByLabelText(/Before a start, for tasks/);
+    const known = reads.length;
+    fireEvent.change(select, { target: { value: "0" } });
+    expect(await screen.findByText(/previous choice/i)).toBeVisible();
+    await act(async () => reads.slice(0, known).forEach(resolve => resolve(Response.json({ notifyBefore: 30 }))));
+    await act(async () => reads.slice(known).forEach(resolve => resolve(Response.json({ notifyBefore: -1 }))));
+    expect(select).toHaveDisplayValue("Don't notify me");
+  });
+
+  it("keeps the last reminder choice when the login expires", async () => {
+    const storage = await import("../src/app/storage");
+    const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/user/notifications") ? { notifyBefore: 60 } : {})));
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date, startTime: "14:00" }]);
+    try {
+      renderWithProviders(<App/>);
+      await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toBe("60"));
+      owner.mockReturnValue(null);
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Details for Call" })).toBeNull());
+      fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+      fireEvent.click(await screen.findByRole("button", { name: "Details for Call" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      expect(await screen.findByLabelText("Notify me")).toHaveDisplayValue("As in Settings (1 hour before)");
+    } finally { owner.mockRestore(); }
+  });
+
+  it("waits for an uncached account choice before sending a start and uses later settings immediately", async () => {
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    const pending: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/user/notifications") && !init?.method) return new Promise<Response>(resolve => pending.push(resolve));
+      if (url.endsWith("/user/notifications")) return Response.json(JSON.parse(String(init?.body)));
+      return Response.json({});
+    }));
+    storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "14:00" }]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T13:45:10"));
+    await act(async () => { renderWithProviders(<App/>, "/settings"); });
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => pending.forEach(resolve => resolve(Response.json({ notifyBefore: -1 }))));
+    expect(notify).not.toHaveBeenCalled();
+    const select = screen.getByLabelText(/Before a start, for tasks/);
+    for (const minutes of [10, 0]) {
+      await act(async () => { fireEvent.change(select, { target: { value: String(minutes) } }); });
+      vi.setSystemTime(new Date(minutes ? "2026-01-10T13:49:10" : "2026-01-10T13:59:10"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ tag: "task:m:2026-01-10:14:00:" + minutes }));
+    }
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
   it("loads repeat clocks from cache offline, then syncs on focus without replacing an editor", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-10T12:00"));
@@ -143,12 +312,16 @@ describe("App behavior", () => {
     } finally { zone.mockRestore(); network.mockRestore(); }
   });
 
-  it("ignores a repeat preference arriving after logout and a new login", async () => {
+  it("ignores account preferences arriving after logout and a new login", async () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const storage = await import("../src/app/storage");
     const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
     let finish!: (response: Response) => void;
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    let finishRead!: (response: Response) => void;
+    let finishLead!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/user/notifications") && init?.method) return new Promise<Response>(resolve => { finishLead = resolve; });
+      if (url.endsWith("/user/notifications") && storage.getUsername() === "tom") return new Promise<Response>(resolve => { finishRead = resolve; });
       if (url.endsWith("/time-zone") && storage.getUsername() === "tom") return new Promise<Response>(resolve => { finish = resolve; });
       if (url.endsWith("/login")) {
         owner.mockReturnValue("bob");
@@ -160,15 +333,21 @@ describe("App behavior", () => {
     try {
       renderWithProviders(<App/>, "/settings");
       expect(await screen.findByRole("radio", { name: "Follow my time zone" })).toBeChecked();
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      fireEvent.change(screen.getByLabelText(/Before a start, for tasks/), { target: { value: "0" } });
       fireEvent.click(screen.getByRole("button", { name: "Logout" }));
       fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
       fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
       fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
-      await waitFor(() => expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(storageMocks.loadTasks).toHaveBeenCalledTimes(3));
       await act(async () => finish(Response.json({ repeatTimes: "follow", repeatTimeZone: "Asia/Shanghai" })));
       const { repeatSettings } = await import("../src/app/timeZones");
       expect(repeatSettings).toEqual({ repeatTimes: "keep", repeatTimeZone: null });
       expect(localStorage.getItem("tasktide_repeat:bob")).toBeNull();
+      await act(async () => finishRead(Response.json({ notifyBefore: 5 })));
+      await act(async () => finishLead(Response.json({ notifyBefore: 0 })));
+      expect(localStorage.getItem("tasktide_notify:bob")).toBeNull();
+      expect(localStorage.getItem("tasktide_notify:tom")).toBeNull();
     } finally { owner.mockRestore(); }
   });
 
@@ -189,7 +368,7 @@ describe("App behavior", () => {
       await act(async () => { renderWithProviders(<App/>); });
       const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(60000); });
       await tick();
-      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at " + (timeZone === "America/Toronto" ? "12:05 AM" : "9:05 PM") }));
+      expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: timeZone === "America/Toronto" ? "Starts tomorrow at 12:05 AM" : "Starts at 9:05 PM" }));
       expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:r:2026-01-11:00:05:America/Toronto");
       spy.mockReturnValue({ ...options, timeZone: "UTC" });
       await act(async () => window.dispatchEvent(new Event("focus")));
@@ -318,7 +497,7 @@ describe("App behavior", () => {
       expect(await screen.findByText(/another time zone now: Eastern Time/)).toBeInTheDocument();
     });
 
-    it("sends only the latest message after a long sleep", async () => {
+    it("skips expired starts after a long sleep", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-01-09T20:00Z"));
       const notify = vi.fn(function () {});
@@ -329,8 +508,8 @@ describe("App behavior", () => {
       vi.setSystemTime(new Date("2026-01-12T15:00Z"));
       await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
       const sent = notify.mock.calls.filter(call => /Lab/.test(String((call as unknown[])[0])));
-      expect(sent).toHaveLength(1);
-      expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:r:2026-01-12:");
+      expect(sent).toHaveLength(0);
+      expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY) ?? "").not.toContain("task:r:2026-01-12:");
     });
   });
 
@@ -404,7 +583,7 @@ describe("App behavior", () => {
     const mount = async () => { await act(async () => { renderWithProviders(<App />); }); };
     await mount();
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-    expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ body: "Starts at " + label }));
+    expect(notify).toHaveBeenCalledWith("Task Starting Soon: Call", expect.objectContaining({ tag: "task:m:2026-01-11:00:05:America/Toronto:15", body: (timeZone === "America/Toronto" ? "Starts tomorrow at " : "Starts at ") + label }));
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:m:2026-01-11:00:05:America/Toronto");
     spy.mockReturnValue({ ...options, timeZone: "UTC" });
     fireEvent(window, new Event("focus"));
@@ -431,7 +610,7 @@ describe("App behavior", () => {
     expect(taskCalls()).toHaveLength(2);
     const history = JSON.parse(localStorage.getItem(NOTIFICATION_HISTORY_KEY)!);
     expect(history.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining([
-      "task:m:2026-01-10:14:00:America/Vancouver", "task:m:2026-01-10:16:00:America/Vancouver",
+      "task:m:2026-01-10:14:00:America/Vancouver:15", "task:m:2026-01-10:16:00:America/Vancouver:15",
     ]));
   });
 

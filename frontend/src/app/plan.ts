@@ -199,7 +199,7 @@ export function moveTask(source: Task, target: PlanTarget, todayYmd: string): Ta
   if (target === "noPlannedDay" || target === "NEXT" || target === "HORIZON" || target === "DIRECTION") {
     if (target === "noPlannedDay" && (!task.date || !task.deadline)) return source;
     if (!task.date && (task.horizon ?? "NEXT") === target) return source;
-    return storedTask({ ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", horizon: target === "noPlannedDay" ? task.horizon : target }, source);
+    return storedTask({ ...task, trackCompletion: isScheduleOnly(task) ? true : task.trackCompletion, date: null, beginDate: "", endDate: "", startTime: "", endTime: "", notifyBefore: null, horizon: target === "noPlannedDay" ? task.horizon : target }, source);
   }
   const today = dayjs(todayYmd);
   const date = typeof target === "object" ? target.date : ymd(today.add(
@@ -211,7 +211,7 @@ export function moveTask(source: Task, target: PlanTarget, todayYmd: string): Ta
 }
 
 export function moveRestoreFields(source: Task, moved: Task) {
-  const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "timeZone", "horizon", "trackCompletion"] as const;
+  const scheduleFields = ["date", "beginDate", "endDate", "startTime", "endTime", "notifyBefore", "timeZone", "horizon", "trackCompletion"] as const;
   const restore = Object.fromEntries(scheduleFields.filter(key => source[key] !== moved[key]).map(key => [key, source[key]]));
   if ("timeZone" in restore) restore.timeZone ??= null;
   if ("horizon" in restore) restore.horizon ??= null;

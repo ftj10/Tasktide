@@ -353,3 +353,16 @@ it("keeps the clock time of a kept task after exporting and importing somewhere 
   moveTo("Europe/Berlin");
   expect(shownTask(parseIcsTasks(file).tasks[0])).toMatchObject({ date: "2027-06-10", startTime: "22:00", timeMode: "keep" });
 });
+
+it("keeps only the task reminder across repeated imports and changes of frequency", () => {
+  const start = "DTSTART:20270610T140000";
+  const daily = "RRULE:FREQ=DAILY";
+  const first = read(start);
+  expect(first.notifyBefore ?? null).toBeNull();
+  const series = again({ ...first, notifyBefore: 0 }, start, daily);
+  expect(series.notifyBefore).toBe(0);
+  const updated = again({ ...series, occurrenceOverrides: { "2027-06-11": { notifyBefore: -1 } } }, start, daily);
+  expect(updated.occurrenceOverrides).toEqual({});
+  expect(again(updated, start).notifyBefore).toBe(0);
+  expect(again(updated, "DTSTART;VALUE=DATE:20270610").notifyBefore).toBeNull();
+});

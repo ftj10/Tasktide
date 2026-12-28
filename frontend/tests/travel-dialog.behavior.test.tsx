@@ -193,8 +193,8 @@ it.each(["en","zh"])("labels a shifted day and inherits follow in %s", async lan
   } finally { setRepeatSettings(); }
 });
 
-it("keeps the announced zone when turning a shifted repeat into a single task", () => {
-  const series: Task = { ...task, type: "RECURRING", beginDate: date, startTime: "22:00", timeMode: "follow", recurrence: { frequency: "DAILY" } };
+it("keeps the day reminder and announced zone when turning a shifted repeat into a single task", () => {
+  const series: Task = { ...task, notifyBefore: 60, occurrenceOverrides: { [date]: { notifyBefore: 0 } }, type: "RECURRING", beginDate: date, startTime: "22:00", timeMode: "follow", recurrence: { frequency: "DAILY" } };
   render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
   expect(screen.getByRole("heading", { name: /Edit task.*2026-01-11/ })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /Daily Edit/ }));
@@ -204,7 +204,7 @@ it("keeps the announced zone when turning a shifted repeat into a single task", 
   expect(screen.getByLabelText("When I travel")).toHaveValue("follow");
   expect(screen.getByText(/^Pacific Time.*\. Here it is 01:00 on the next day\.$/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save", hidden: true }));
-  expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", timeZone: task.timeZone, startTime: "22:00" });
+  expect(props.onSave.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", timeZone: task.timeZone, startTime: "22:00", notifyBefore: 0 });
 });
 
 it("previews the next weekly repetition across clock changes, skipping deleted days", () => {
@@ -255,4 +255,72 @@ it("shows no second time when the other zone has the same clock", () => {
   render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
   expect(screen.getByLabelText("When I travel")).toHaveValue("follow");
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("offers reminders for timed tasks and validates custom whole minutes", () => {
+  render(<TaskDialog {...props} task={task}/>);
+  const select = screen.getByLabelText("Notify me") as HTMLSelectElement;
+  expect(Array.from(select.options, option => option.text)).toEqual(["As in Settings (15 minutes before)", "Don't notify me",
+    "At the start", "5 minutes before", "10 minutes before", "15 minutes before", "30 minutes before",
+    "1 hour before", "2 hours before", "1 day before", "Other"]);
+  const save = screen.getByRole("button", { name: "Save" });
+  fireEvent.change(select, { target: { value: "other" } });
+  for (const value of ["", "-1", "2.5", "1441"]) {
+    fireEvent.change(screen.getByLabelText(/Minutes before/), { target: { value } });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/whole number/)).toBeVisible();
+  }
+  fireEvent.change(screen.getByLabelText(/Minutes before/), { target: { value: "1" } });
+  fireEvent.click(save);
+  expect(props.onSave.mock.lastCall![0]).toMatchObject({ notifyBefore: 1, timeZone: task.timeZone, timeMode: null, startTime: task.startTime });
+  fireEvent.change(screen.getByDisplayValue("17:00"), { target: { value: "" } });
+  expect(screen.queryByLabelText("Notify me")).toBeNull();
+  fireEvent.click(save);
+  expect(props.onSave.mock.lastCall![0].notifyBefore).toBeNull();
+});
+
+it("saves zero for a new task and opens custom minutes in Chinese", async () => {
+  const view = render(<TaskDialog {...props} mode="create" defaultStartTime="09:00"/>);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Call" } });
+  fireEvent.change(screen.getByLabelText("Notify me"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(props.onSave.mock.lastCall![0].notifyBefore).toBe(0);
+  await i18n.changeLanguage("zh");
+  view.rerender(<TaskDialog {...props} task={{ ...task, notifyBefore: 23 }}/>);
+  expect(screen.getByLabelText("通知我")).toHaveDisplayValue("其他");
+  expect(screen.getByLabelText("提前几分钟")).toHaveValue(23);
+  expect(screen.getByText("按设置（提前 15 分钟）")).toBeInTheDocument();
+});
+
+it.each([
+  [undefined, "This day only", 60, 30], [undefined, "Entire series", 60, 30],
+  ["series", "This day only", 60, undefined], ["settings", "This day only", 60, 15],
+  ["settings", "Entire series", null, 30], ["0", "Entire series", 0, 30], ["-1", "This day only", 60, -1],
+] as const)("applies %s with %s", (value, scope, expected, override) => {
+  const series = normalizeTask({ ...task, beginDate: date, recurrence: { frequency: "DAILY" }, notifyBefore: 60,
+    occurrenceOverrides: { [date]: { notifyBefore: 30 } } });
+  render(<TaskDialog {...props} task={{ ...series, notifyBefore: 30 }} occurrenceDateYmd={date} getTasks={() => [series]}/>);
+  const select = screen.getByLabelText("Notify me");
+  expect(select).toHaveDisplayValue("30 minutes before");
+  expect(screen.getByText("Same as the other days (1 hour before)")).toBeInTheDocument();
+  if (value) fireEvent.change(select, { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: scope }));
+  const [saved, choice] = props.onSave.mock.lastCall!;
+  const next = saveTaskCollection([series], saved, { scope: choice, editingSourceTask: series, occurrenceDateYmd: date, scheduleIsStored: true })[0];
+  expect(next.notifyBefore).toBe(expected);
+  expect(next.occurrenceOverrides?.[date]?.notifyBefore).toBe(override);
+  expect(next.timeZone).toBe(series.timeZone);
+  expect(next.timeMode).toBe(series.timeMode);
+});
+
+it("shows inherited minutes when turning an unchanged day into its own task", () => {
+  const series = normalizeTask({ ...task, beginDate: date, recurrence: { frequency: "DAILY" }, notifyBefore: 60 });
+  render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
+  expect(screen.getByLabelText("Notify me")).toHaveDisplayValue("Same as the other days (1 hour before)");
+  fireEvent.click(screen.getByRole("button", { name: /Daily Edit/ }));
+  fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
+  fireEvent.click(screen.getByRole("option", { name: "None (Once)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.getByLabelText("Notify me")).toHaveDisplayValue("1 hour before");
 });

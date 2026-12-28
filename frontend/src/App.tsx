@@ -64,7 +64,8 @@ import {
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
 import { clearExpiredDrafts } from "./app/changePrompt";
-import { tasksForDate } from "./app/taskLogic";
+import { NotifyBeforeContext } from "./app/notifyBefore";
+import { NO_NOTIFICATION, startNotices, validNotifyBefore } from "./app/startNotices";
 import {
   hasNotificationFired,
   pruneStoredNotificationHistory,
@@ -76,8 +77,8 @@ import {
   supportsPushNotifications,
   syncPushSubscription,
 } from "./app/pushNotifications";
-import { here, local, repeatZone, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, startMoment, travelNotice } from "./app/timeZones";
-import { areTasksEqual, getTaskOccurrenceFromNormalizedTask, normalizeTask, isScheduleOnly } from "./app/tasks";
+import { here, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, travelNotice } from "./app/timeZones";
+import { areTasksEqual } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
@@ -176,11 +177,6 @@ function rememberedView() {
   }
 }
 
-function taskNotificationId(task: Task, date: string | undefined) {
-  const clock = task.type === "ONCE" && task.timeZone && (task.timeMode === "keep" ? "keep" : task.timeZone);
-  return `task:${task.id}:${date}:${task.startTime}${clock ? ":" + clock : ""}`;
-}
-
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -258,6 +254,59 @@ export default function App() {
     preferenceWrite.current = false;
     setSavingRepeat(undefined);
   }, []);
+  const [notifyBefore, setNotifyBefore] = useState<number>();
+  const waitingSince = useRef<number | undefined>(undefined);
+  const notifyVersion = useRef(0);
+  const savingLead = useRef(false);
+  const notifyKey = "tasktide_notify:" + username.toLowerCase();
+  const rememberLead = useCallback((value: number) => {
+    if (!validNotifyBefore(value)) return false;
+    setNotifyBefore(value);
+    try { localStorage.setItem(notifyKey, String(value)); } catch { return true; }
+    return true;
+  }, [notifyKey]);
+  const refreshLead = useCallback(async () => {
+    if (savingLead.current || getUsername() !== username) return;
+    if (!navigator.onLine) return setNotifyBefore(value => value ?? 15);
+    const version = ++notifyVersion.current;
+    const generation = getAuthGeneration();
+    const current = () => version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username;
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, { credentials: "include" });
+      const data = response.ok && await response.json();
+      if (current()) rememberLead(data?.notifyBefore);
+    } catch {
+      return;
+    } finally {
+      if (current()) setNotifyBefore(value => value ?? 15);
+    }
+  }, [rememberLead, username]);
+
+  const saveLead = useCallback(async (notifyBefore: number) => {
+    if (getUsername() !== username || !navigator.onLine) return false;
+    const version = ++notifyVersion.current;
+    savingLead.current = true;
+    const generation = getAuthGeneration();
+    let saved = false;
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyBefore }),
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      saved = version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username
+        && rememberLead(data.notifyBefore);
+      return saved;
+    } catch {
+      return false;
+    } finally {
+      if (version === notifyVersion.current) {
+        savingLead.current = false;
+        if (!saved && generation === getAuthGeneration()) void refreshLead();
+      }
+    }
+  }, [rememberLead, refreshLead, username]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
@@ -447,6 +496,16 @@ export default function App() {
   }, [isAuthenticated, reloadTasksFromServer]);
 
   useEffect(() => {
+    if (!isAuthenticated || !username) return;
+    let cached;
+    try { cached = JSON.parse(localStorage.getItem(notifyKey) ?? "null"); } catch { cached = null; }
+    setNotifyBefore(validNotifyBefore(cached) ? cached : undefined);
+    notifyVersion.current++;
+    savingLead.current = false;
+    void refreshLead();
+  }, [isAuthenticated, username, notifyKey, refreshLead]);
+
+  useEffect(() => {
     if (isAuthenticated && !username) return;
     let cached;
     if (isAuthenticated && username) {
@@ -545,6 +604,7 @@ export default function App() {
     if (!isAuthenticated) return;
 
     function syncOfflineTaskChanges() {
+      void refreshLead();
       void refreshPreference();
       void reloadTasksFromServer().catch((error) => {
         console.error(error);
@@ -589,7 +649,7 @@ export default function App() {
       window.removeEventListener("online", onOnline);
       stopWatchingAccount();
     };
-  }, [isAuthenticated, reloadTasksFromServer, refreshPreference]);
+  }, [isAuthenticated, reloadTasksFromServer, refreshPreference, refreshLead]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -620,6 +680,7 @@ export default function App() {
 
   useEffect(() => {
     lastNotificationCheckRef.current = null;
+    waitingSince.current = undefined;
   }, [canUseBackgroundPush, isAuthenticated, session, username]);
 
   useEffect(() => {
@@ -638,6 +699,7 @@ export default function App() {
       const notification = new Notification(title, {
         body,
         icon: "/tasktide.svg",
+        ...(firedKey.startsWith("task:") && { tag: firedKey }),
       });
 
       notification.onclick = () => {
@@ -670,87 +732,17 @@ export default function App() {
         }
       });
 
-      const todayYmd = dayjs(now).format("YYYY-MM-DD");
-      const zone = here;
-      const starts = new Map<string, number | null>();
-      const windows = new Map<string, string[]>();
-      function checkStart(task: Task) {
-        const key = JSON.stringify([task.date ?? task.beginDate, task.startTime, task.timeZone, task.timeMode]);
-        if (!starts.has(key)) starts.set(key, startMoment(task));
-        const start = starts.get(key)!;
-        if (start == null) return true;
-        const reminder = start - 15 * 60000;
-        if ((!task.completedAt || isScheduleOnly(task)) && reminder > windowStart && reminder <= nowTime) {
-          maybeShowNotification(
-            t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
-            t("notifications.taskStartingSoonBody", {
-              time: new Intl.DateTimeFormat(currentLanguage, {
-                timeZone: zone!, hour: "numeric", minute: "2-digit",
-              }).format(start),
-            }),
-            taskNotificationId(task, task.date ?? task.beginDate),
-            now
-          );
-        }
-        return false;
+      const from = waitingSince.current ?? windowStart;
+      waitingSince.current = notifyBefore === undefined ? from : undefined;
+      for (const { task, start, tomorrow, id } of startNotices(tasksRef.current, from, nowTime, notifyBefore ?? NO_NOTIFICATION)) {
+        const time = new Intl.DateTimeFormat(currentLanguage, {
+          timeZone: here ?? undefined, hour: "numeric", minute: "2-digit",
+        }).format(start);
+        maybeShowNotification(
+          t("notifications.taskStartingSoonTitle", { title: toPlainText(typeof task.title === "string" ? task.title : "") }),
+          t(tomorrow ? "notifications.taskTomorrow" : "notifications.taskStartingSoonBody", { time }), id, now
+        );
       }
-      const byDay = zone ? tasksRef.current.filter(task => {
-        if (task.type !== "RECURRING") return checkStart(task);
-        const timeZone = repeatZone(task);
-        if (!timeZone) return true;
-        if (!windows.has(timeZone)) {
-          const dates = [];
-          try {
-            const last = local(nowTime + 900000, timeZone).date;
-            for (let date = local(windowStart + 900000, timeZone).date; date <= last; date = dayjs(date).add(1, "day").format("YYYY-MM-DD")) {
-              dates.push(date);
-            }
-          } catch {
-            return true;
-          }
-          windows.set(timeZone, dates);
-        }
-        const normalized = normalizeTask(task);
-        for (const date of windows.get(timeZone)!) {
-          const item = getTaskOccurrenceFromNormalizedTask(normalized, date);
-          if (item?.startTime) checkStart({ ...item, type: "ONCE", date, timeZone });
-        }
-        return false;
-      }) : tasksRef.current;
-      const todayTasks = tasksForDate(byDay, todayYmd);
-
-      todayTasks.forEach((task) => {
-        if (!task.startTime) {
-          return;
-        }
-
-        if (task.recurrence?.frequency === "NONE" && task.beginDate !== todayYmd) {
-          return;
-        }
-
-        const [startHour, startMinute] = task.startTime.split(":").map(Number);
-        const reminderTime = dayjs(now)
-          .hour(startHour)
-          .minute(startMinute)
-          .second(0)
-          .millisecond(0)
-          .subtract(15, "minute")
-          .valueOf();
-
-        if (reminderTime > windowStart && reminderTime <= nowTime) {
-          maybeShowNotification(
-            t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
-            t("notifications.taskStartingSoonBody", {
-              time: new Intl.DateTimeFormat(currentLanguage, {
-                hour: "numeric",
-                minute: "2-digit",
-              }).format(new Date(`2000-01-01T${task.startTime}`)),
-            }),
-            taskNotificationId(task, todayYmd),
-            now
-          );
-        }
-      });
     }
 
     checkNotifications();
@@ -758,12 +750,14 @@ export default function App() {
     const intervalId = setInterval(checkNotifications, 60000);
 
     return () => clearInterval(intervalId);
-  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, session, t, username]);
+  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, notifyBefore, session, t, username]);
 
   const handleLogout = () => {
     void disablePushNotifications("logout").catch((error) => {
       console.error(error);
     });
+    notifyVersion.current++;
+    savingLead.current = false;
     sessionGeneration.current++;
     setSession(sessionGeneration.current);
     taskReload.current = undefined;
@@ -1062,6 +1056,7 @@ export default function App() {
                 )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PageLoadingFallback />}>
+                  <NotifyBeforeContext.Provider value={{ value: notifyBefore ?? 15, save: saveLead }}>
                   <Routes>
                     <Route
                       path="/reminders"
@@ -1140,6 +1135,7 @@ export default function App() {
                       }
                     />
                   </Routes>
+                  </NotifyBeforeContext.Provider>
                   </Suspense>
                 </ChunkErrorBoundary>
               </Box>

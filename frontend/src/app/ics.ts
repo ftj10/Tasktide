@@ -400,6 +400,7 @@ export function mergeImportedTasks(parsed: Task[], current: Task[], keptTitles: 
     const previous = existing.get(task.id);
     if (!previous) return task;
     const saved = normalizeTask(previous);
+    task = { ...task, notifyBefore: task.startTime ? saved.notifyBefore : null };
     if (saved.type !== task.type) return saved.timeMode === "keep" && (task.type === "ONCE" || (task.timeMode === "follow" && task.timeZone !== "UTC")) ? { ...task, timeMode: "keep" } : task;
     const movedToUtc = task.timeZone === "UTC" && saved.timeZone !== "UTC";
     const merged = { ...task, timeMode: movedToUtc && here !== "UTC" ? "follow" as const : saved.timeZone ? saved.timeMode : saved.timeMode ?? task.timeMode, trackCompletion: saved.trackCompletion };

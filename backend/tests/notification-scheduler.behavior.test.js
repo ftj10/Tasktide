@@ -44,11 +44,11 @@ test('behavior: collectDueNotificationsForSubscription returns daily and task no
       },
     },
     {
-      id: 'task:task-1:2026-04-28:10:15',
+      id: 'task:task-1:2026-04-28:10:15:15',
       payload: {
         title: 'Task Starting Soon: Standup',
         body: 'Starts at 10:15 AM',
-        tag: 'task-Standup-10:15',
+        tag: 'task:task-1:2026-04-28:10:15:15',
         url: '/',
       },
     },
@@ -69,9 +69,9 @@ test('behavior: a multi-day task sends one start push and a daily task sends one
     }).map(notification => notification.id)
   );
   assert.deepEqual(notifications, [
-    ['task:conference:2026-12-22:09:00', 'task:daily:2026-12-22:09:00'],
-    ['task:daily:2026-12-23:09:00'],
-    ['task:daily:2026-12-24:09:00'],
+    ['task:conference:2026-12-22:09:00:15', 'task:daily:2026-12-22:09:00:15'],
+    ['task:daily:2026-12-23:09:00:15'],
+    ['task:daily:2026-12-24:09:00:15'],
   ]);
 });
 
@@ -86,7 +86,7 @@ test('behavior: an undated task never sends a start push', () => {
     previousRunAt: new Date(day + 'T08:44:59Z'),
     now: new Date(day + 'T08:45:00Z'),
   });
-  assert.deepEqual(results.map(notification => notification.id), ['task:dated:' + day + ':09:00']);
+  assert.deepEqual(results.map(notification => notification.id), ['task:dated:' + day + ':09:00:15']);
 });
 
 test('behavior: dispatch excludes soft-deleted tasks due for a start notification', async () => {
@@ -224,7 +224,7 @@ test('behavior: dispatchDueNotifications removes expired subscriptions after a g
   });
 });
 
-test('uses the plain task title in both the push notification and its tag', () => {
+test('uses the plain title in the push and the task id in its tag', () => {
   const notifications = collectDueNotificationsForSubscription({
     subscription: { timezone: 'UTC', locale: 'en', notificationHistory: [] },
     tasks: [{
@@ -236,7 +236,7 @@ test('uses the plain task title in both the push notification and its tag', () =
   });
   const { payload } = notifications.find(({ id }) => id.startsWith('task:'));
   assert.equal(payload.title, 'Task Starting Soon: Exam today');
-  assert.equal(payload.tag, 'task-Exam today-10:15');
+  assert.equal(payload.tag, 'task:exam:2026-04-28:10:15:15');
 });
 
 test('behavior: scheduled scans report errors and continue at the next interval', async () => {
@@ -326,7 +326,6 @@ test('behavior: a delivery deadline retains the subscription and ignores late co
 test('behavior: legacy tasks use the creation day or today as their date fallback', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-04-28T12:00:00Z') });
   t.mock.method(Date.prototype, 'setUTCDate', () => { throw new Error('unexpected date adjustment'); });
-  const { tasksForDate } = require('../notificationScheduler');
   for (const [createdAt, weekday, date] of [
     ['2026-04-21', 1.5, '2026-04-21'],
     ['2026-04-21', 0, '2026-04-21'],
@@ -335,7 +334,16 @@ test('behavior: legacy tasks use the creation day or today as their date fallbac
     ['unavailable', 2, '2026-04-28'],
   ]) {
     const task = { type: 'PERMANENT', createdAt, weekday, recurrence: { frequency: 'DAILY' } };
-    assert.equal(tasksForDate([task], date)[0].beginDate, date);
+    const due = collectDueNotificationsForSubscription({
+      tasks: [{ ...task, id: 'legacy', startTime: '09:00' }], subscription: {},
+      previousRunAt: new Date(date + 'T08:44Z'), now: new Date(date + 'T08:45Z'),
+    });
+    assert.deepEqual(due.map(item => item.id), ['task:legacy:' + date + ':09:00:15']);
+    const dayBefore = clock => new Date(Date.parse(date + clock) - 86400000);
+    assert.deepEqual(collectDueNotificationsForSubscription({
+      tasks: [{ ...task, id: 'legacy', startTime: '09:00' }], subscription: {},
+      previousRunAt: dayBefore('T08:44Z'), now: dayBefore('T08:45Z'),
+    }), []);
   }
 });
 
@@ -356,7 +364,7 @@ test('behavior: task reminders use local title defaults, bounded titles and whol
     assert.equal(results.length, 3);
     assert.equal(results[0].payload.title, fallback);
     assert.equal(results[1].payload.title, fallback);
-    assert.equal(results[2].payload.tag, 'task-' + 'a'.repeat(500) + '-10:15');
+    assert.equal(results[2].payload.tag, 'task:long:2026-04-28:10:15:15');
   }
 });
 
@@ -376,7 +384,7 @@ test('behavior: each device saves successful reminders across delivery outcomes'
       taskModel: { find: async () => ['one', 'two'].map(id => ({ id, title: id, date: '2026-04-28', startTime: '10:15' })) },
       sendNotification: async (_, { tag }) => {
         attempted.push(tag);
-        if (tag.startsWith('task-one')) {
+        if (tag.startsWith('task:one:')) {
           if (timed) return new Promise(() => {});
           throw new Error('delivery unavailable');
         }
@@ -387,7 +395,7 @@ test('behavior: each device saves successful reminders across delivery outcomes'
     t.mock.timers.tick(20);
     const result = await scan;
     const ids = ['daily:2026-04-28:10'];
-    if (!timed) ids.push('task:two:2026-04-28:10:15');
+    if (!timed) ids.push('task:two:2026-04-28:10:15:15');
     assert.deepEqual(result, { sentCount: ids.length, removedSubscriptionCount: 0 });
     assert.deepEqual(saved.map(entry => entry.id), ids);
     assert.equal(attempted.length, timed ? 2 : 3);
@@ -440,11 +448,11 @@ test('behavior: a changed day inherits the task title when its title is empty', 
   }
 });
 
-test('behavior: devices share the selected local day and read only its changes', async () => {
+test('behavior: devices share the two candidate days and read each once', async () => {
   let reads = 0;
   const overrides = {
     get '2026-04-28'() { reads++; return { startTime: '9:00' }; },
-    get '2026-04-29'() { throw new Error('unselected day'); },
+    get '2026-04-29'() { reads++; return { startTime: '9:00' }; },
   };
   const errors = [];
   const result = await dispatchDueNotifications({
@@ -461,14 +469,15 @@ test('behavior: devices share the selected local day and read only its changes',
   });
   assert.deepEqual(errors, []);
   assert.equal(result.sentCount, 5);
-  assert.equal(reads, 1);
+  assert.equal(reads, 2);
 });
 
 test('behavior: calendar dates use the date portion of a timestamp', () => {
-  const tasks = require('../notificationScheduler').tasksForDate([
-    { date: '2026-04-28T15:00:00Z', id: 'lecture' },
-  ], '2026-04-28');
-  assert.deepEqual(tasks.map(task => task.id), ['lecture']);
+  const due = collectDueNotificationsForSubscription({
+    tasks: [{ date: '2026-04-28T15:00:00Z', id: 'lecture', startTime: '09:00' }], subscription: {},
+    previousRunAt: new Date('2026-04-28T08:44Z'), now: new Date('2026-04-28T08:45Z'),
+  });
+  assert.deepEqual(due.map(item => item.id), ['task:lecture:2026-04-28:09:00:15']);
 });
 
 test('Schedule-Only tasks notify fifteen minutes before start unless skipped', () => {
@@ -526,7 +535,7 @@ test('one start near midnight is due at the same instant on both devices', () =>
   for (const [timezone, label] of [['America/Toronto', '12:05 AM'], ['America/Vancouver', '9:05 PM']]) {
     const options = { tasks: [task], subscription: { timezone, locale: 'en' }, now };
     const due = collectDueNotificationsForSubscription({ ...options, previousRunAt: new Date(now - 1) });
-    assert.deepEqual(due.map(item => [item.id, item.payload.body]), [['task:m:2026-01-11:00:05:America/Toronto', 'Starts at ' + label]]);
+    assert.deepEqual(due.map(item => [item.id, item.payload.body]), [['task:m:2026-01-11:00:05:America/Toronto:15', (timezone === 'America/Toronto' ? 'Starts tomorrow at ' : 'Starts at ') + label]]);
     assert.deepEqual(collectDueNotificationsForSubscription({ ...options, previousRunAt: now }), []);
   }
 });
@@ -551,7 +560,7 @@ test('a scan shares starts and each device remembers the stored date across trav
   await dispatchDueNotifications(options);
   assert.deepEqual(sent.sort(), ['Starts at 10:00 PM', 'Starts at 1:00 AM'].sort());
   for (const device of devices) {
-    assert.equal(device.notificationHistory[0].id, 'task:m:2026-01-10:22:00:America/Vancouver');
+    assert.equal(device.notificationHistory[0].id, 'task:m:2026-01-10:22:00:America/Vancouver:15');
     device.timezone = 'UTC';
   }
   await dispatchDueNotifications(options);
@@ -593,16 +602,10 @@ for (const [change, fields, clock] of [
     await dispatchDueNotifications({ ...options, now: new Date('2026-01-10T21:45Z') });
     assert.deepEqual(sent, ['Starts at 11:00 AM', 'Starts at 2:00 PM']);
     assert.deepEqual(device.notificationHistory.map(entry => entry.id), [
-      'task:m:2026-01-10:14:00:America/Toronto', `task:m:2026-01-10:14:00:${clock}`,
+      'task:m:2026-01-10:14:00:America/Toronto:15', `task:m:2026-01-10:14:00:${clock}:15`,
     ]);
   });
 }
-
-test('the scheduler day list includes legacy and kept tasks but excludes absolute starts', () => {
-  const task = { type: 'ONCE', date: '2026-01-10', startTime: '22:00', timeZone: 'America/Vancouver' };
-  const tasks = [task, { ...task, timeMode: 'keep' }, { ...task, timeZone: null }];
-  assert.deepEqual(require('../notificationScheduler').tasksForDate(tasks, task.date).map(t => t.timeZone), [task.timeZone, null]);
-});
 
 test('a scan skips distant and finished starts before calling Intl', t => {
   const format = Intl.DateTimeFormat.prototype.formatToParts;
@@ -614,7 +617,7 @@ test('a scan skips distant and finished starts before calling Intl', t => {
   const options = { subscription: { timezone: 'UTC' }, now: new Date('2026-01-10T21:45Z'),
     previousRunAt: new Date('2026-01-10T21:44Z') };
   const expected = collectDueNotificationsForSubscription({ ...options, tasks });
-  assert.deepEqual(expected.map(item => item.id), ['task:near:2026-01-10:14:00:America/Vancouver', 'task:schedule:2026-01-10:14:00:America/Vancouver']);
+  assert.deepEqual(expected.map(item => item.id), ['task:near:2026-01-10:14:00:America/Vancouver:15', 'task:schedule:2026-01-10:14:00:America/Vancouver:15']);
   const baseline = parts.mock.callCount();
   const distant = ['2026-01-07', '2026-01-13'].map(date => ({ ...task, date }));
   assert.deepEqual(collectDueNotificationsForSubscription({ ...options, tasks: [...tasks, finished, ...distant] }), expected);
@@ -628,7 +631,7 @@ test('a repeating task with a stored time zone keeps the clock time of the devic
     tasks, now: new Date(now), previousRunAt: new Date(new Date(now) - 60000) });
   assert.deepEqual(due('2026-01-05T18:45Z'), []);
   assert.deepEqual(due('2026-01-10T05:45Z').map(item => [item.id, item.payload.body]),
-    [['task:gym:2026-01-10:14:00', 'Starts at 2:00 PM']]);
+    [['task:gym:2026-01-10:14:00:15', 'Starts at 2:00 PM']]);
 });
 
 for (const { name, task, zone, setting, rows, shownDay } of require('./fixtures/time-zones.json').filter(item => item.rows)) {
@@ -643,7 +646,7 @@ for (const { name, task, zone, setting, rows, shownDay } of require('./fixtures/
       const now = new Date(Date.parse(moment ?? shownDay + 'T22:00-05:00') - 900000);
       const label = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(shownDay + 'T' + time + 'Z'));
       assert.deepEqual(check(now).map(item => [item.id, item.payload.body]), [
-        ['task:m:' + date + ':' + original + (moment ? ':' + own : ''), 'Starts at ' + label],
+        ['task:m:' + date + ':' + original + (moment ? ':' + own : '') + ':15', (time < '00:15' ? 'Starts tomorrow at ' : 'Starts at ') + label],
       ]);
       assert.deepEqual(check(new Date(+now + 1)), []);
     }
@@ -675,10 +678,10 @@ test('a following repeat checks midnight overrides once, ignoring finished and d
   };
   const scan = now => dispatchDueNotifications({ ...options, now: new Date(now) });
   await scan('2026-01-11T04:50Z');
-  assert.deepEqual(messages.sort(), ['Starts at 12:05 AM', 'Starts at 9:05 PM']);
+  assert.deepEqual(messages.sort(), ['Starts at 9:05 PM', 'Starts tomorrow at 12:05 AM']);
   assert.ok(parts.mock.callCount() < 25);
   for (const device of devices) {
-    assert.equal(device.notificationHistory[0].id, 'task:m:2026-01-11:00:05:America/Toronto');
+    assert.equal(device.notificationHistory[0].id, 'task:m:2026-01-11:00:05:America/Toronto:15');
     device.timezone = 'UTC';
   }
   await scan('2026-01-11T04:50Z');
@@ -694,18 +697,18 @@ test('a following repeat checks midnight overrides once, ignoring finished and d
   override = { startTime: '05:10' };
   await scan('2026-01-11T04:55Z');
   assert.equal(messages.length, 6);
-  assert.equal(devices[0].notificationHistory.at(-1).id, 'task:m:2026-01-11:05:10');
+  assert.equal(devices[0].notificationHistory.at(-1).id, 'task:m:2026-01-11:05:10:15');
 });
 
-test('a following repeat at midnight is sent, and a long pause sends only the latest day', () => {
+test('a following repeat at midnight is sent, and a long pause skips expired starts', () => {
   const task = { id: 'm', title: 'Call', type: 'RECURRING', timeMode: 'follow', timeZone: 'America/Toronto',
     beginDate: '2026-01-01', startTime: '00:00', recurrence: { frequency: 'DAILY' } };
   const ids = (previousRunAt, now) => collectDueNotificationsForSubscription({ subscription: { timezone: 'UTC' },
     tasks: [task], previousRunAt: new Date(previousRunAt), now: new Date(now) }).map(item => item.id).filter(id => id.startsWith('task:'));
-  assert.deepEqual(ids('2026-01-11T04:44:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-11:00:00:America/Toronto']);
-  assert.deepEqual(ids('2026-01-08T12:00Z', '2026-01-11T12:00Z'), ['task:m:2026-01-11:00:00:America/Toronto']);
+  assert.deepEqual(ids('2026-01-11T04:44:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-11:00:00:America/Toronto:15']);
+  assert.deepEqual(ids('2026-01-08T12:00Z', '2026-01-11T12:00Z'), []);
   task.startTime = '23:59';
-  assert.deepEqual(ids('2026-01-11T04:43:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-10:23:59:America/Toronto']);
+  assert.deepEqual(ids('2026-01-11T04:43:30Z', '2026-01-11T04:45:30Z'), ['task:m:2026-01-10:23:59:America/Toronto:15']);
 });
 
 test('an old one-time task without a zone ignores the account setting for repeating tasks', () => {
@@ -713,5 +716,59 @@ test('an old one-time task without a zone ignores the account setting for repeat
   const due = collectDueNotificationsForSubscription({ subscription: { timezone: 'UTC', locale: 'en' }, tasks: [task],
     user: { repeatTimes: 'follow', repeatTimeZone: 'America/Toronto' },
     previousRunAt: new Date('2026-01-11T13:44:30Z'), now: new Date('2026-01-11T13:45:30Z') });
-  assert.deepEqual(due.map(item => item.id), ['task:m:2026-01-11:14:00']);
+  assert.deepEqual(due.map(item => item.id), ['task:m:2026-01-11:14:00:15']);
+});
+
+test('one scan shares clock calculations across 5000 tasks on five devices', async t => {
+  const devices = ['UTC', 'America/Toronto', 'America/Edmonton', 'Asia/Shanghai', 'Europe/London'].map(timezone => ({ timezone }));
+  const tasks = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), title: 'Meeting', beginDate: '2026-01-01',
+    recurrence: { frequency: 'DAILY' }, startTime: String(i % 24).padStart(2, '0') + ':' + String(Math.floor(i / 24) % 60).padStart(2, '0') }));
+  const started = performance.now();
+  const result = await dispatchDueNotifications({ now: new Date('2026-01-10T13:30Z'),
+    userModel: { find: async () => [{ pushSubscriptions: devices }], updateOne: async () => ({}) },
+    taskModel: { find: async () => tasks }, sendNotification: async () => {} });
+  t.diagnostic('scan ms ' + (performance.now() - started));
+  assert.equal(result.sentCount, 15);
+  const parts = t.mock.method(Intl.DateTimeFormat.prototype, 'formatToParts');
+  collectDueNotificationsForSubscription({ subscription: devices[1], tasks,
+    previousRunAt: new Date('2026-03-08T06:29Z'), now: new Date('2026-03-08T06:30Z') });
+  assert.ok(parts.mock.callCount() < 100);
+});
+
+for (const example of require('./fixtures/notify-before.json')) {
+  test('start push ' + example.name, () => {
+    const scan = (previousRunAt, now) => collectDueNotificationsForSubscription({
+      tasks: example.tasks, user: { notifyBefore: example.account }, subscription: { timezone: example.zone },
+      previousRunAt: new Date(previousRunAt), now: new Date(now),
+    }).filter(item => item.id.startsWith('task:'));
+    const due = scan(example.previous, example.now);
+    assert.equal(due.length, example.expected.length);
+    assert.equal(new Set(due.map(item => item.payload.tag)).size, due.length);
+    example.expected.forEach(({ task, moment, day }, index) => {
+      const { id, payload } = due[index];
+      assert.equal(payload.tag, id);
+      assert.equal(id.split(':')[1], task);
+      assert.equal(payload.body.includes('tomorrow'), day === 'tomorrow');
+      assert.ok(scan(Date.parse(moment) - 1, moment).some(item => item.id === id));
+      assert.deepEqual(scan(moment, Date.parse(moment) + 1), []);
+    });
+  });
+}
+
+test('changed account lead fires once again, despite damaged tasks', async () => {
+  const device = { timezone: 'UTC', locale: 'zh' };
+  const user = { notifyBefore: 1440, pushSubscriptions: [device] };
+  const task = { id: 'x', date: '2026-01-11', startTime: '14:00' };
+  const sent = [];
+  const scan = now => dispatchDueNotifications({ now: new Date(now),
+    userModel: { find: async (_, projection) => { assert.equal(projection.notifyBefore, 1); return [user]; },
+      updateOne: async (_, { $set }) => { device.notificationHistory = $set['pushSubscriptions.$.notificationHistory']; } },
+    taskModel: { find: async () => [null, { ...task, notifyBefore: '0' }, task] },
+    sendNotification: async (_, payload) => sent.push(payload) });
+  await scan('2026-01-10T14:00Z');
+  user.notifyBefore = 0;
+  await scan('2026-01-11T14:00Z');
+  await scan('2026-01-11T14:00Z');
+  assert.deepEqual(sent.map(item => item.body), ['明天 14:00 开始', '开始时间 14:00']);
+  assert.notEqual(sent[0].tag, sent[1].tag);
 });

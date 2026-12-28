@@ -330,3 +330,79 @@ it("keeps the printed time of a one-time event from a syllabus", () => {
   expect(weekly).toMatchObject({ timeZone: "America/Toronto" });
   expect(weekly.timeMode ?? null).toBeNull();
 });
+
+const editDay = (set: object) => ({ action: "editDay", task: "T1", day: today, set });
+
+it.each([0, 1, 1440, "none"])("accepts notify %s on additions, tasks and individual days", notify => {
+  const notifyBefore = notify === "none" ? -1 : notify;
+  expect(added({ date: today, startTime: "08:00", notify })).toMatchObject({ notifyBefore });
+  expect(apply(edit({ notify }), call)).toMatchObject({ notifyBefore, timeZone: LA, timeMode: null, startTime: "14:00" });
+  expect(apply(editDay({ notify }), late).occurrenceOverrides?.["2027-01-12"]).toMatchObject({ notifyBefore });
+  expect(problems(edit({ notify }), { ...call, notifyBefore: Number(notifyBefore) })).toEqual(["unchanged"]);
+});
+
+it.each(["5", "", true, -1, 2.5, 1441])("rejects notify %s in every action", notify => {
+  for (const action of [edit({ notify }), editDay({ notify }), { action: "add", title: "New", date: today, startTime: "08:00", notify }]) {
+    expect(read([action], [late])[0].problems).toContainEqual(expect.objectContaining({ key: "textChanges.problem.value", field: "notify" }));
+  }
+});
+
+it("resets day and series choices, removes them with the time and refuses a reminder alone", () => {
+  const day = "2027-01-12";
+  const series = { ...late, notifyBefore: 60, occurrenceOverrides: { [day]: { notifyBefore: 0 } } };
+  expect(apply(editDay({ notify: null }), series).occurrenceOverrides?.[day]).toBeUndefined();
+  expect(apply(edit({ notify: null }), series)).toMatchObject({ notifyBefore: null, occurrenceOverrides: series.occurrenceOverrides });
+  expect(apply(editDay({ startTime: "" }), series).occurrenceOverrides?.[day]?.notifyBefore).toBeUndefined();
+  expect(apply(edit({ startTime: null }), series).notifyBefore).toBeNull();
+  expect(problems(edit({ notify: 0 }), { ...call, startTime: "" })).toContain("needsTime");
+  expect(problems(editDay({ notify: "none" }), { ...late, startTime: "" })).toContain("needsTime");
+  expect(read([{ action: "add", title: "Tea", notify: 5 }], [])[0].problems[0].key).toBe("textChanges.problem.needsTime");
+  expect(read([{ action: "add", title: "Tea", notify: null }], [])[0].problems[0].key).toBe("textChanges.problem.value");
+});
+
+it.each([true, false])("uses the resulting start time regardless of row order, reversed=%s", reverse => {
+  for (const [first, second] of [[edit, edit], [editDay, editDay], [edit, editDay]]) {
+    const task = { ...late, startTime: "", endTime: "", timeZone: null, timeMode: null };
+    const changes = [first({ startTime: "08:00" }), second({ notify: 0 })];
+    const rows = read(reverse ? changes.reverse() : changes, [task]);
+    expect([...checkRows(rows, [task], today).values()].map(item => item.problems)).toEqual([[], []]);
+    const result = applyChanges([task], rows, today)[0];
+    expect(second === edit ? result.notifyBefore : result.occurrenceOverrides?.[today]?.notifyBefore).toBe(0);
+  }
+  const task = { ...call, startTime: "", endTime: "" };
+  const changes = [edit({ startTime: "09:00" }), edit({ notify: 60 })];
+  expect(applyChanges([task], read(reverse ? changes.reverse() : changes, [task]), today)[0]).toMatchObject({ notifyBefore: 60, startTime: "09:00" });
+});
+
+it("lists only explicit reminders and teaches the public notify format", () => {
+  const tasks = [{ ...late, notifyBefore: -1 }, call];
+  const prompt = promptFor(tasks);
+  expect(prompt).toMatch(/- notify: .*only if I ask.*reminder/i);
+  expect(prompt.split("My open tasks:")[1].match(/"notify":/g)).toHaveLength(1);
+  expect(prompt).toContain('"notify":"none"');
+  const draft: TextDraft = { words: "", withTasks: true, step: "paste", day: today, snapshot: { code: "abcd", tasks }, prompt };
+  const rows = read([edit({ notify: 0 }), editDay({ notify: "none" }), { action: "add", title: "Tea", date: today, startTime: "08:00", notify: "none" }], tasks);
+  expect(exampleContent(draft, rows, tasks, applyChanges(tasks, rows, today))!.changes).toMatchObject([
+    { set: { notify: 0 } }, { set: { notify: "none" } }, { notify: "none" },
+  ]);
+});
+
+it("shows reminder changes and retains them through corrections", () => {
+  const { unmount } = reviewRow(read([edit({ notify: 60 })], [call])[0], call);
+  expect(screen.getByText("Notify me: As in Settings (15 minutes before) → 1 hour before")).toBeVisible();
+  unmount();
+  expect(correct(call, { notify: 60 }, { "Task name": "New" }).task).toMatchObject({ title: "New", notifyBefore: 60, timeZone: LA });
+  expect(correct(call, { notify: 60 }, { "Notify me": "0" }).task.notifyBefore).toBe(0);
+});
+
+it.each([0, 1441])("reviews a day reminder of %i without an editor", notify => {
+  reviewRow(read([editDay({ notify })], [late])[0], late);
+  fireEvent.click(screen.getByRole("button", { name: /Late call/ }));
+  if (notify === 1441) expect(screen.getByText(/Notify me can't be "1441"/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Edit: / })).toBeNull();
+});
+
+it("keeps a proposed reminder when the editor supplies its missing time", () => {
+  const task = { ...call, startTime: "", endTime: "" };
+  expect(correct(task, { notify: 30 }, { "Start time": "08:00" }).task).toMatchObject({ notifyBefore: 30, startTime: "08:00" });
+});

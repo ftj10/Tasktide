@@ -878,6 +878,10 @@ function writeTask(method, path, task) {
 
 for (const [name, task, error] of [
   ...[['UTC'], 3, 'x'.repeat(65)].map(timeZone => [`zone ${timeZone}`, { timeZone }, 'Invalid time zone']),
+  ...['5', false, 2.5, -2, 1441].flatMap(notifyBefore => [
+    [`notifyBefore ${notifyBefore}`, { notifyBefore }, 'Invalid notifyBefore'],
+    [`day notifyBefore ${notifyBefore}`, { occurrenceOverrides: { '2026-01-10': { notifyBefore } } }, 'Invalid notifyBefore'],
+  ]),
   ['unknown mode', { timeMode: 'local' }, 'Invalid timeMode'],
   ...['no', 1].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, 'Invalid trackCompletion']),
   ...['2026-02-30', '2026-1-1'].map(deadline => [deadline, { deadline }, 'Invalid deadline']),
@@ -908,6 +912,8 @@ for (const [name, task, error] of [
 }
 
 for (const [name, task, set] of [
+  ...[-1, 0, 1440, null].map(notifyBefore => [`lead ${notifyBefore}`, { startTime: '08:00', notifyBefore }, { notifyBefore }]),
+  ['cleared time', { type: 'ONCE', startTime: '', notifyBefore: 5 }, { notifyBefore: null }],
   ...['Mars/Base', '', 'Etc/Unknown', 'america/toronto'].map(timeZone => [
     `canonical zone ${timeZone}`, { timeZone }, { timeZone: timeZone === 'america/toronto' ? 'America/Toronto' : null },
   ]),
@@ -1461,4 +1467,31 @@ test('the task model persists explicit completion settings and leaves old tasks 
     assert.equal(new Task({ trackCompletion: value }).toObject().trackCompletion, value);
   }
   assert.equal(Object.hasOwn(new Task().toObject(), 'trackCompletion'), false);
+});
+
+test('a missing start on create and a partial change to an untimed task cannot store reminders', async t => {
+  t.mock.method(Task, 'findOne', async () => ({ startTime: '' }));
+  for (const [method, path] of writeRoutes) {
+    const writes = stubTaskWrites();
+    const result = await writeTask(method, path, { notifyBefore: 0, occurrenceOverrides: {
+      '2026-04-20': { notifyBefore: 15 }, '2026-04-21': { startTime: '08:00', notifyBefore: 30 },
+    } });
+    assert.ok(result.statusCode < 300);
+    const { $set } = writes.at(-1);
+    assert.equal($set.notifyBefore, null);
+    assert.equal($set.occurrenceOverrides['2026-04-20'].notifyBefore, undefined);
+    assert.equal($set.occurrenceOverrides['2026-04-21'].notifyBefore, 30);
+  }
+});
+
+test('a partial reminder edit uses the existing time, and removing it clears inherited-time day choices', async t => {
+  const writes = stubTaskWrites();
+  t.mock.method(Task, 'findOne', async () => ({ startTime: '09:00', occurrenceOverrides: new Map([
+    ['2026-04-20', { notifyBefore: 0 }], ['2026-04-21', { startTime: '08:00', notifyBefore: 30 }],
+  ]) }));
+  await writeTask('PUT', '/tasks/task-2', { notifyBefore: 0 });
+  assert.equal(writes.at(-1).$set.notifyBefore, 0);
+  await writeTask('PUT', '/tasks/task-2', { startTime: '' });
+  assert.equal(writes.at(-1).$unset['occurrenceOverrides.2026-04-20.notifyBefore'], 1);
+  assert.equal(writes.at(-1).$unset['occurrenceOverrides.2026-04-21.notifyBefore'], undefined);
 });

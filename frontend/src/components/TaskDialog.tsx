@@ -24,7 +24,9 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useEffect, useId, useMemo, useState } from "react";
+import { NotifySelect } from "./NotifySelect";
+import { NotifyBeforeContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
+import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { QuestionDialog } from "./QuestionDialog";
@@ -72,7 +74,7 @@ export function TaskDialog(props: {
       return {
         ...normalized,
         emergency: normalized.emergency ?? 5,
-        ...(props.unsaved && { startTime: props.task.startTime, endTime: props.task.endTime,
+        ...(props.unsaved && { notifyBefore: props.task.notifyBefore, startTime: props.task.startTime, endTime: props.task.endTime,
           timeZone: props.task.timeZone, timeMode: props.task.timeMode }),
       };
     }
@@ -82,6 +84,13 @@ export function TaskDialog(props: {
       startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task, props.unsaved]);
 
+  const account = useContext(NotifyBeforeContext).value;
+  const [notification, setNotification] = useState<NotifyChoice>();
+  const day = props.occurrenceDateYmd && base.type === "RECURRING" ? props.occurrenceDateYmd : undefined;
+  const series = day ? (props.getTasks?.().find(item => item.id === base.id) ?? base).notifyBefore : undefined;
+  const initial = day ? base.occurrenceOverrides?.[day]?.notifyBefore : base.notifyBefore;
+  const selected = notification ?? (initial != null ? notifyChoice(initial) : series != null ? "series" : "settings");
+  const lead = selected === "series" ? series : minutesOf(selected);
   const [choice, setChoice] = useState<Task["timeMode"]>();
   const [scheduleTouched, setScheduleTouched] = useState(false);
   const creating = props.mode === "create" || props.unsaved;
@@ -141,6 +150,7 @@ export function TaskDialog(props: {
   useEffect(() => {
     if (!props.open) return;
     setChoice(undefined);
+    setNotification(undefined);
     setScheduleTouched(false);
     const normalized = normalizeTask(base);
     setTrackCompletion(normalized.trackCompletion);
@@ -201,7 +211,7 @@ export function TaskDialog(props: {
   const badDeadline = problems.includes("deadline");
   const hasInvalidDateRange = problems.includes("endBeforeBegin");
   const hasInvalidEndTime = problems.includes("endBeforeStart");
-  const canSave = !problems.length;
+  const canSave = !problems.length && (undated || !startTime || !Number.isNaN(lead));
   const repeatSummary = t(getRepeatLabelKey(preview));
   const canMoveTempToToday = false;
   const canMovePermanentOccurrenceToToday = false;
@@ -256,6 +266,7 @@ export function TaskDialog(props: {
       completedAt: isRecurring ? null : (base.completedAt ?? null),
       location: location.trim(),
       description: description.trim(),
+      notifyBefore: undated || !startTime ? null : lead,
       startTime: undated ? "" : startTime,
       endTime: undated ? "" : endTime,
       mapProvider,
@@ -293,6 +304,11 @@ export function TaskDialog(props: {
   function saveWithScope(scope: TaskSaveScope) {
     if (!props.open) return;
     const task = buildTask();
+    if (day && task.startTime) {
+      if (scope === "series" && notification === undefined) task.notifyBefore = series ?? null;
+      if (scope === "single") task.notifyBefore = notification === undefined ? undefined
+        : selected === "settings" && series != null ? account : minutesOf(selected);
+    }
     const settingChanged = trackingTouched && trackCompletion !== base.trackCompletion;
     props.onSave(scope === "single" ? { ...task, trackCompletion: settingChanged ? trackCompletion : undefined,
       timeMode: choice === undefined ? undefined : task.timeMode } : task, scope);
@@ -493,8 +509,10 @@ export function TaskDialog(props: {
               />
             </Stack>}
 
-            {!props.unsaved && !undated && startTime && (
-              <FormControl fullWidth>
+            {!undated && startTime && <Stack spacing={2}>
+              <NotifySelect value={!repeating && selected === "series" && series != null ? notifyChoice(series) : selected}
+                onChange={setNotification} series={repeating ? series : undefined}/>
+              {!props.unsaved && <FormControl fullWidth>
                 <InputLabel shrink htmlFor={parentFieldId + "-travel"}>{t("dialog.travel")}</InputLabel>
                 <Select native notched label={t("dialog.travel")} value={travel}
                   inputProps={{ id: parentFieldId + "-travel" }}
@@ -506,8 +524,8 @@ export function TaskDialog(props: {
                   {repeating && <option value="follow">{t("dialog.followZone")}</option>}
                 </Select>
                 {hint && <Typography role="status" variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>{hint}</Typography>}
-              </FormControl>
-            )}
+              </FormControl>}
+            </Stack>}
 
             <TextField
               label={t("common.locationOptional")}

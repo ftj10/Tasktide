@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { notifyLabel, NotifyBeforeContext } from "../app/notifyBefore";
+import { useContext, useMemo, useState } from "react";
 import { Alert, Box, Button, Checkbox, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,7 @@ type Props = {
 
 export function TextChangesReview({ rows, checks, tasks, today, otherList, noList, summary, onChange }: Props) {
   const { t, i18n } = useTranslation();
+  const account = useContext(NotifyBeforeContext).value;
   const language = i18n.resolvedLanguage;
   const [attention, setAttention] = useState<ReadonlySet<string>>(new Set());
   const newlyFlagged = rows.filter(row => {
@@ -78,6 +80,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     return [
       task.beginDate && formatPlanDate(language, today, task.beginDate, repeats || (task.endDate ?? "") < task.beginDate ? undefined : task.endDate),
       change ? times(task, change.day) : times({ ...task, timeZone: null, timeMode: "keep" }),
+      !change && task.startTime && task.notifyBefore != null && t("textChanges.field.notify") + ": " + notifyLabel(t, task.notifyBefore),
       !change && task.startTime && task.timeMode && t("textChanges.field.travel") + ": " + display("travel", task, false),
       repeats && describeRepeat(t, task),
       repeats && task.recurrence?.until && t("textChanges.until", { date: formatPlanDate(language, today, task.recurrence.until) }),
@@ -87,6 +90,12 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     ].filter(Boolean).join(" · ");
   }
   function display(field: keyof Patch, task: Task, full: boolean, day?: string) {
+    if (field === "notify") {
+      if (!task.startTime) return t("textChanges.none");
+      if (task.notifyBefore == null) return t("notifications.settings", { value: notifyLabel(t, account) });
+      const value = notifyLabel(t, task.notifyBefore);
+      return day && task.occurrenceOverrides?.[day]?.notifyBefore == null ? t("notifications.series", { value }) : value;
+    }
     if (field === "travel") {
       const travel = travelOf(task);
       if (!travel && !isRecurringTask(task)) return t("textChanges.none");
@@ -129,6 +138,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
   function editable({ change }: ChangeRow, task: Task, before: Task | undefined, problems: Problem[]): Task {
     const badLink = problems.some(({ key }) => /\.(parent\w+|circle)$/.test(key));
     return { ...task,
+      ...(change && problems.some(issue => issue.field === "notify") && { notifyBefore: change.set.notify }),
       ...(badLink && { parentId: before?.parentId ?? null }),
       ...(before && problems.some(({ key }) => key.endsWith(".finishedCheckbox")) && { trackCompletion: before.trackCompletion }),
       ...(change && problems.some(({ field }) => field === "date") && { startTime: change.set.startTime ?? task.startTime, endTime: change.set.endTime ?? task.endTime }) };
