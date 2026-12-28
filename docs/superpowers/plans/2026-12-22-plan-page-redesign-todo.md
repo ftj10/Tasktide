@@ -89,7 +89,7 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
   - [x] Calendars: import and export, and "Add or change with AI"
 - [x] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
 - [x] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
-- [ ] Run 4: a reminder added or changed without a connection is kept and sent later (8)
+- [x] Run 4: a reminder added or changed without a connection is kept and sent later (8)
 
 ## F2. Phase 6: Your own API key, after Phase 5 and still in 2.16.0
 
@@ -241,6 +241,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Choose for every task when it notifies you: at the start, minutes, hours or a day before, or not at all. Set the usual time for all other tasks in Settings.
 - Added: Your own AI can set notifications too, if you ask it to.
 - Fixed: Tasks that start just after midnight now notify you as well.
+- Added: Reminders work without a connection. Add, change or finish them offline, and they are saved when you are online again.
 - Added: A morning message names today's tasks and the deadlines ahead, and an evening message names what is still open. Nothing to say means no message. Choose the times in Settings or switch them off.
 - Added: Choose for every deadline how early it is named: 1 day, 3 days or 1 week before, or not at all.
 
@@ -298,6 +299,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 新增：每个任务都可以选择何时通知：开始时、提前几分钟、几小时或一天，也可以不通知。其他任务的默认时间可以在「设置」中修改。
 - 新增：也可以让你自己的 AI 设置通知时间。
 - 修复：午夜刚过就开始的任务，现在也会通知你。
+- 新增：没有网络时也可以使用提醒。离线添加、修改或完成的提醒，会在重新联网后保存。
 - 新增：早上的消息会列出今天的任务和临近的截止日期，傍晚的消息会列出还没完成的任务。没有内容就不会发送。可以在「设置」中选择时间或关闭。
 - 新增：每个截止日期都可以选择提前 1 天、3 天或 1 周提醒，也可以不提醒。
 - 改进：日历文件会保留时区。来自其他地方的事件会显示您所在地的正确时间，导出的任务在其他日历中也会显示正确的时间。

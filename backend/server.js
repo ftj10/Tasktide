@@ -1339,43 +1339,51 @@ app.get('/reminders', authenticateToken, async (req, res) => {
   }
 });
 
-// INPUT: authenticated user id plus a new reminder
-// OUTPUT: create confirmation
-// EFFECT: Persists one reminder record for the signed-in user
-app.post('/reminders', authenticateToken, async (req, res) => {
+// INPUT: authenticated user id plus a new or changed reminder
+// OUTPUT: confirmation, stored: false when a later edit is already saved, or a validation or not-found error
+// EFFECT: Keeps the later edit of a reminder; the comparison is part of the write, so two devices cannot both win
+async function saveReminder(req, res) {
   try {
-    await cleanupRemindersForUser(req.user.userId);
-    const reminderPayload = { ...req.body, userId: req.user.userId };
-    const result = await Reminder.updateOne(
-      { id: reminderPayload.id, userId: req.user.userId },
-      { $set: reminderPayload },
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-    res.status(result.upsertedCount > 0 ? 201 : 200).json({ message: result.upsertedCount > 0 ? "Created" : "Already saved" });
+    const userId = req.user.userId;
+    await cleanupRemindersForUser(userId);
+    const id = req.params.id ?? req.body?.id;
+    if (typeof id !== 'string' || !id.trim() || (req.body?.id !== undefined && req.body.id !== id)) {
+      return res.status(400).json({ error: "Invalid reminder id" });
+    }
+    const now = new Date();
+    const { title, content = "", emergency = 5, done = false, createdAt = now.toISOString() } = req.body ?? {};
+    if (!title) return res.status(400).json({ error: "Missing reminder title" });
+    const time = typeof req.body.updatedAt === 'string' ? Date.parse(req.body.updatedAt) : NaN;
+    const updatedAt = time <= now.getTime() ? new Date(time).toISOString() : now.toISOString();
+    const fields = { title, content, emergency, done, createdAt, updatedAt };
+    const key = { userId, id };
+    const update = () => Reminder.updateOne({
+      ...key, $or: [{ updatedAt: null }, { updatedAt: { $lte: updatedAt } }, { updatedAt: { $gt: now.toISOString() } }],
+    }, { $set: fields }, { runValidators: true });
+
+    let result = await update();
+    if (!result.matchedCount && !(await Reminder.exists(key))) {
+      if (req.method === 'PUT') return res.status(404).json({ error: "Reminder not found" });
+      try {
+        await Reminder.create({ ...key, ...fields });
+        return res.status(201).json({ message: "Created" });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    }
+    if (!result.matchedCount && req.method === 'POST') result = await update();
+    if (!result.matchedCount) return res.status(200).json({ message: "Changed later", stored: false });
+    res.status(200).json({ message: req.method === 'PUT' ? "Updated" : "Already saved" });
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ error: "Invalid reminder" });
+    }
     res.status(500).json({ error: "Failed to save" });
   }
-});
+}
 
-// INPUT: authenticated user id, reminder id, and replacement reminder payload
-// OUTPUT: update confirmation or not-found error
-// EFFECT: Updates one persisted reminder record for the signed-in user
-app.put('/reminders/:id', authenticateToken, async (req, res) => {
-  try {
-    await cleanupRemindersForUser(req.user.userId);
-    const updatedReminder = await Reminder.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
-      { ...req.body, userId: req.user.userId },
-      { returnDocument: 'after', runValidators: true }
-    );
-
-    if (!updatedReminder) return res.status(404).json({ error: "Reminder not found" });
-
-    res.status(200).json({ message: "Updated" });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to update" });
-  }
-});
+app.post('/reminders', authenticateToken, saveReminder);
+app.put('/reminders/:id', authenticateToken, saveReminder);
 
 // INPUT: authenticated user id and reminder id
 // OUTPUT: delete confirmation or not-found error

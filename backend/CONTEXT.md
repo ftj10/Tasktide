@@ -13,7 +13,7 @@ An authenticated account. Tasks, Reminders, and HelpQuestions all belong to a Us
 _Avoid_: Account, member, student
 
 **Reminder**:
-A standalone sticky-note-style item with urgency. Not date-scheduled, not recurring. Has a title and a **Note** (`content`).
+A standalone sticky-note-style item with urgency. Not date-scheduled, not recurring. Has a title and a **Note** (`content`). Saved as a whole: the version with the later `updatedAt` stays, whichever arrives first, and an edit time in the future counts as now.
 _Avoid_: Notification, alert, note (a Reminder *has* a Note; it is not one)
 
 **Note**:

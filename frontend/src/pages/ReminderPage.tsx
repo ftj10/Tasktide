@@ -94,7 +94,9 @@ export function ReminderPage(props: {
     .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
 
   function upsert(reminder: Reminder, isEditing = !!editing) {
-    props.setReminders([...getReminders().filter((r) => r.id !== reminder.id), reminder]);
+    const current = getReminders();
+    props.setReminders(current.some(r => r.id === reminder.id)
+      ? current.map(r => r.id === reminder.id ? reminder : r) : [...current, reminder]);
     setDialogOpen(false);
     showToast?.(isEditing ? t("toast.reminderUpdated") : t("toast.reminderCreated"));
   }
@@ -112,7 +114,7 @@ export function ReminderPage(props: {
 
   function doMarkDone(reminder: Reminder) {
     props.setReminders(
-      props.reminders.map((currentReminder) =>
+      getReminders().map((currentReminder) =>
         currentReminder.id === reminder.id
           ? { ...currentReminder, done: true, updatedAt: new Date().toISOString() }
           : currentReminder

@@ -97,6 +97,7 @@ export function HelpPage() {
       { question: t("help.faq.noteBoldColor.question"), answer: t("help.faq.noteBoldColor.answer"), audience: "all" },
       { question: t("help.faq.notePhone.question"), answer: t("help.faq.notePhone.answer"), audience: "all" },
       { question: t("help.faq.noteRemoved.question"), answer: t("help.faq.noteRemoved.answer"), audience: "all" },
+      { question: t("help.faq.reminderDevices.question"), answer: t("help.faq.reminderDevices.answer"), audience: "all" },
       { question: t("help.faq.copyReminder.question"), answer: t("help.faq.copyReminder.answer"), audience: "all" },
       { question: t("help.faq.q3.question"), answer: t("help.faq.q3.answer"), audience: "all" },
       { question: t("help.faq.q4.question"), answer: t("help.faq.q4.answer"), audience: "all" },

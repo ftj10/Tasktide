@@ -180,6 +180,7 @@ export function pauseTaskSync() {
 export function resumeTaskSync() {
   syncPaused = false;
   void flushPendingTaskSync();
+  void flushReminders(account());
 }
 
 // INPUT: change callback
@@ -744,66 +745,156 @@ export function deleteTask(taskId: string, deletionId = newDeletionId()) {
   return persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString(), deletionId });
 }
 
+const REMINDER_CACHE = "tasktide_reminders_cache_v1";
+const REMINDER_QUEUE = "tasktide_reminders_sync_queue_v1";
+
+function readableReminders(rows: unknown): Reminder[] {
+  return Array.isArray(rows) ? rows.filter(row => typeof row?.id === "string" && typeof row.title === "string") : [];
+}
+
+function readReminders(key: string, owner: string) {
+  return readableReminders(readJsonStorage<unknown>(accountKey(key, owner), []));
+}
+
+function writeReminders(key: string, owner: string, rows: Reminder[]) {
+  try {
+    if (rows.length) writeJsonStorage(accountKey(key, owner), rows);
+    else localStorage.removeItem(accountKey(key, owner));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function overlayReminders(rows: Reminder[], changes: Reminder[]) {
+  return [...new Map([...rows, ...changes].map(row => [row.id, row])).values()];
+}
+
+type ReminderSync = {
+  version: number;
+  running?: Promise<void>;
+  generation?: number;
+  known?: Reminder[];
+  temporary: Reminder[];
+  lost: Reminder[];
+};
+const reminderSync = new Map<string, ReminderSync>();
+
+function reminderState(owner: string): ReminderSync {
+  if (!reminderSync.has(owner)) reminderSync.set(owner, { version: 0, temporary: [], lost: [] });
+  return reminderSync.get(owner)!;
+}
+
+function knownReminders(owner: string) {
+  return reminderState(owner).known ?? readReminders(REMINDER_CACHE, owner);
+}
+
+function rememberReminders(owner: string, rows: Reminder[]) {
+  reminderState(owner).known = writeReminders(REMINDER_CACHE, owner, rows) ? undefined : rows;
+}
+
+function waitingReminders(owner: string) {
+  return overlayReminders(readReminders(REMINDER_QUEUE, owner), reminderState(owner).temporary);
+}
+
 // INPUT: none
-// OUTPUT: reminder list from the backend
-// EFFECT: Hydrates the reminder feature for the signed-in user
+// OUTPUT: the last known reminders with the unsent changes on top
+// EFFECT: Shows the Reminders page without asking the server
+export function loadCachedReminders() {
+  const owner = account();
+  return overlayReminders(knownReminders(owner), waitingReminders(owner));
+}
+
+// INPUT: none
+// OUTPUT: reminders that could neither be stored nor sent
+// EFFECT: Forgets them, so each one is reported once
+export function takeLostReminders() {
+  return reminderState(account()).lost.splice(0);
+}
+
+// INPUT: one new or changed reminder
+// OUTPUT: completion of the attempt to send it
+// EFFECT: Keeps the change on the device first and then sends everything that waits
+export function saveReminder(reminder: Reminder) {
+  const owner = account();
+  const state = reminderState(owner);
+  state.version++;
+  state.temporary = state.temporary.filter(row => row.id !== reminder.id);
+  const queue = overlayReminders(readReminders(REMINDER_QUEUE, owner), [reminder]);
+  if (!writeReminders(REMINDER_QUEUE, owner, queue)) state.temporary.push(reminder);
+  return flushReminders(owner);
+}
+
+// INPUT: account whose changes wait
+// OUTPUT: completion of the one run for this account
+// EFFECT: Sends one change after the other; without a connection or after an account change they keep waiting
+function flushReminders(owner: string): Promise<void> {
+  const state = reminderState(owner);
+  const generation = authGeneration;
+  const current = () => canSend() && account() === owner && generation === authGeneration;
+  if (state.running) {
+    if (state.generation === generation) return state.running;
+    return state.running.then(() => { if (current()) return flushReminders(owner); });
+  }
+  if (!waitingReminders(owner).length) return Promise.resolve();
+
+  async function send() {
+    const attempted = new Set<string>();
+    while (current()) {
+      const item = waitingReminders(owner).find(row => !attempted.has(JSON.stringify(row)));
+      if (!item) break;
+      const body = JSON.stringify(item);
+      attempted.add(body);
+      let lost = false;
+      try {
+        await requestOk("/reminders", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body,
+        });
+      } catch (error) {
+        if (!(error instanceof RequestError)) break;
+        if (!refusedTaskWrite("create", error)) continue;
+        lost = true;
+      }
+      if (!current()) break;
+      if (!waitingReminders(owner).some(row => JSON.stringify(row) === body)) continue;
+      state.version++;
+      if (lost) state.lost.push(item);
+      state.temporary = state.temporary.filter(row => row.id !== item.id);
+      writeReminders(REMINDER_QUEUE, owner, readReminders(REMINDER_QUEUE, owner).filter(row => row.id !== item.id));
+      const known = knownReminders(owner);
+      const isNewerKnown = known.some(row => row.id === item.id && Date.parse(row.updatedAt) > Date.parse(item.updatedAt));
+      if (!lost && !isNewerKnown) rememberReminders(owner, overlayReminders(known, [item]));
+    }
+    if (state.temporary.length) {
+      state.version++;
+      state.lost.push(...state.temporary.splice(0));
+    }
+  }
+
+  state.generation = generation;
+  state.running = send().finally(() => { state.running = undefined; });
+  return state.running;
+}
+
+// INPUT: none
+// OUTPUT: reminder list of the server with the unsent changes on top, or the known list when it cannot be read
+// EFFECT: Sends waiting changes, and reads again if a reminder changed here or in another tab while the list was on its way
 export async function loadReminders(): Promise<Reminder[]> {
-  try {
-    return await requestJson<Reminder[]>('/reminders');
-  } catch (error) {
-    console.error("Failed to load reminders", error);
-    throw error;
+  const owner = account();
+  const generation = authGeneration;
+  const state = reminderState(owner);
+  const stored = () => JSON.stringify([state.version, readReminders(REMINDER_CACHE, owner), readReminders(REMINDER_QUEUE, owner)]);
+  await flushReminders(owner);
+  while (owner === account() && generation === authGeneration) {
+    if (!canSend()) return loadCachedReminders();
+    const before = stored();
+    const rows = await requestJson<unknown>("/reminders").catch(() => null);
+    if (owner !== account() || generation !== authGeneration) break;
+    if (before !== stored()) continue;
+    if (Array.isArray(rows) && canSend()) rememberReminders(owner, readableReminders(rows));
+    return loadCachedReminders();
   }
-}
-
-// INPUT: one reminder
-// OUTPUT: persisted reminder record
-// EFFECT: Creates a reminder via the reminder CRUD API
-export async function createReminder(reminder: Reminder): Promise<void> {
-  try {
-    await requestOk('/reminders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(reminder),
-    });
-  } catch (error) {
-    console.error("Failed to create reminder", error);
-    throw error;
-  }
-}
-
-// INPUT: one reminder
-// OUTPUT: updated reminder record
-// EFFECT: Updates a reminder via the reminder CRUD API
-export async function updateReminder(reminder: Reminder): Promise<void> {
-  try {
-    await requestOk(`/reminders/${reminder.id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(reminder),
-    });
-  } catch (error) {
-    console.error("Failed to update reminder", error);
-    throw error;
-  }
-}
-
-// INPUT: reminder id
-// OUTPUT: delete completion
-// EFFECT: Deletes a reminder via the reminder CRUD API
-export async function deleteReminder(reminderId: string): Promise<void> {
-  try {
-    await requestOk(`/reminders/${reminderId}`, {
-      method: 'DELETE',
-    });
-  } catch (error) {
-    console.error("Failed to delete reminder", error);
-    throw error;
-  }
+  throw new Error("Account changed");
 }
 
 // INPUT: none

@@ -143,7 +143,7 @@ Browsers without background messages follow the same rules, settings and texts, 
 | Notifications were turned off before this update | If TaskTide has not been opened since then, the device is added once more. Turning off again lasts |
 | The device is in another time zone | The server uses the time zone from the last time TaskTide was open |
 | The night when the clocks change | A message before a start in those hours can be up to an hour early or late |
-| The clock of a device is slow | Its reminder edits can lose wrongly |
+| The clock of a device is slow | An edit made without having seen a newer version can lose wrongly. One made on top of the newer version always wins |
 | A reminder was edited offline, and later marked as done on another device | It stays done |
 | That reminder has already been cleaned up, 30 days after it was done | The offline edit brings it back as open. Nothing is lost |
 
@@ -188,5 +188,5 @@ Every run updates the Help Center in both languages, `README.md`, `DEVLOG.md`, t
 - [x] Changed times are used on all devices of the account, and "off" sends nothing
 - [ ] After turning notifications off, reloading, logging in again and opening TaskTide the next day, the device gets no message. Turning off without a connection works too, checked on a real phone before the release
 - [ ] After switching accounts, the device only gets messages for the account that is signed in
-- [ ] A reminder added offline is there after a reload, and on another device once the connection is back. A late offline edit does not replace a newer edit
+- [x] A reminder added offline is there after a reload, and on another device once the connection is back. A late offline edit does not replace a newer edit
 - [ ] Everything works in English and Chinese, at desktop and phone size

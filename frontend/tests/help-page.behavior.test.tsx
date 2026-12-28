@@ -126,7 +126,7 @@ describe("HelpPage behavior", () => {
     expect(await screen.findByText("How do I get Task Notifications on phone and computer?")).toBeInTheDocument();
     expect(screen.getByText("Can I use TaskTide offline?")).toBeInTheDocument();
     expect(screen.getByText("Why do I see an offline page message?")).toBeInTheDocument();
-    expect(screen.getByText(/Offline you can see, add, edit, finish and delete tasks/i)).toBeInTheDocument();
+    expect(screen.getByText(/Offline you can see, add, edit and finish tasks and reminders, and delete tasks/i)).toBeInTheDocument();
     expect(screen.getByText(/shows a message instead of a blank screen/i)).toBeInTheDocument();
     expect(screen.getByText(/1\. Open Settings and find Notifications\./i)).toBeInTheDocument();
     expect(screen.getByText("Whose notifications does a shared device get?")).toBeInTheDocument();
@@ -211,7 +211,7 @@ it.each([
   setScreenWidth(width);
   try {
     renderWithProviders(<HelpPage />);
-    for (const key of ["whereDay", "whyMove", "oldTasks"]) {
+    for (const key of ["whereDay", "whyMove", "oldTasks", "reminderDevices"]) {
       fireEvent.click(screen.getByRole("button", { name: i18n.t("help.faq." + key + ".question") }));
       expect(screen.getByText(i18n.t("help.faq." + key + ".answer"))).toBeVisible();
     }

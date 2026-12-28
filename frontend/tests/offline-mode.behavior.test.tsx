@@ -407,6 +407,85 @@ describe("offline mode behavior", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it.each(["save", "list", "both"].flatMap(hanging => ["online", "focus"].map(event => [hanging, event])))("sends a waiting reminder while a %s is still failing, on %s", async (hanging, event) => {
+    setupBaseAuth();
+    localStorage.setItem("release-notes-seen:" + hanging, LATEST_RELEASE_ID);
+    setAuth(hanging);
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadSession.mockResolvedValue({ username: hanging, role: "USER" });
+    storageMocks.loadTasks.mockResolvedValue([]);
+    storageMocks.loadReminders.mockImplementation(actual.loadReminders);
+    const row = { id: "r", title: "Travel", content: "", emergency: 5, done: false, createdAt: "2026", updatedAt: "2026" };
+    let online = true;
+    const fail: (() => void)[] = [];
+    const stored: { done: boolean }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (!url.endsWith("/reminders")) return Response.json([]);
+      const isSave = init.method === "POST";
+      if (!online) {
+        if (hanging !== "both" && isSave !== (hanging === "save")) throw new TypeError("offline");
+        return new Promise<Response>((_, reject) => { fail.push(() => reject(new TypeError("offline"))); });
+      }
+      if (isSave) stored.push(JSON.parse(String(init.body)));
+      return Response.json(isSave ? {} : [stored.at(-1) ?? row]);
+    }));
+    renderWithProviders(<App />, "/reminders");
+    await screen.findByText("Travel");
+    online = false;
+    if (hanging === "both") await act(async () => { fireEvent(window, new Event("focus")); });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(fail).toHaveLength(hanging === "both" ? 2 : 1));
+    online = true;
+    await act(async () => { fireEvent(window, new Event(event)); });
+    for (const reject of fail.reverse()) {
+      await act(async () => reject());
+      await act(async () => {});
+    }
+    await waitFor(() => expect(stored.map(item => item.done)).toEqual([true]));
+    expect(screen.queryByText("Travel")).toBeNull();
+  });
+
+  it("opens Reminders offline, saves the latest state and sends it on focus and reconnect", async () => {
+    setupBaseAuth();
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadSession.mockImplementation(actual.loadSession);
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadReminders.mockImplementation(actual.loadReminders);
+    let online = false;
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (!online) throw new TypeError("offline");
+      if (url.endsWith("/reminders")) {
+        if (init.method === "POST") sent.push(String(init.body));
+        return Response.json(init.method === "POST" ? {} : sent.slice(-1).map(item => JSON.parse(item)));
+      }
+      return Response.json([]);
+    }));
+    const app = renderWithProviders(<App />, "/reminders");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add Reminder" }))[0]);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Travel" } });
+    fireEvent.change(screen.getByLabelText("Notes (Optional)"), { target: { value: "- [ ] ID" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+    fireEvent.doubleClick(screen.getByText("Travel"));
+    const field = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(field, { target: { value: "Packed" } });
+    act(() => field.blur());
+    await waitFor(() => expect(actual.loadCachedReminders()[0]?.content).toBe("Packed"));
+    app.unmount();
+    renderWithProviders(<App />, "/reminders");
+    expect(await screen.findByText("Packed")).toBeVisible();
+    online = true;
+    await act(async () => { fireEvent(window, new Event("focus")); });
+    await waitFor(() => expect(sent.map(item => JSON.parse(item).content)).toEqual(["Packed"]));
+    online = false;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Done" })); });
+    expect(actual.loadCachedReminders()[0].done).toBe(true);
+    online = true;
+    await act(async () => { fireEvent(window, new Event("online")); });
+    await waitFor(() => expect(sent.map(item => JSON.parse(item).done)).toEqual([false, true]));
+  });
+
   it("opens Plan directly with cached undated tasks when all requests fail", async () => {
     setupBaseAuth();
     saveCachedTasks([{ id: "book", title: "Cached book", type: "ONCE", date: null, createdAt: "2026-05-03", updatedAt: "2026-05-03" }]);
