@@ -4,10 +4,13 @@ import ExpandMore from "@mui/icons-material/ExpandMore";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { deletedTaskRequest, getAuthGeneration, getRecoveryUsername, getUsername, RequestError } from "../app/storage";
+import { shownTask } from "../app/timeZones";
+import type { Task } from "../types";
 import { DeletedTaskGroups, type DeletedTask } from "./DeletedTaskGroups";
 
 type Props = { username: string; isAdmin: boolean; reload: () => void; showToast: (msg: string, type: "info" | "success") => void };
-type List = { tasks: DeletedTask[]; older: number; now: string };
+type OwnDeletedTask = DeletedTask & Partial<Pick<Task, "type" | "startTime" | "timeZone" | "timeMode">>;
+type List = { tasks: OwnDeletedTask[]; older: number; now: string };
 
 export function RecentlyDeletedCard(props: Props) {
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -147,7 +150,7 @@ function RecentList({ username, isAdmin, reload, showToast, open, setOpen }: Pro
       {open && !data && !error && <div role="status">{t("restore.loading")}</div>}
       {error && <div role="alert">{t(error)} <Button onClick={load}>{t("restore.retry")}</Button></div>}
       {data && <>
-        {data.tasks.length ? <DeletedTaskGroups tasks={data.tasks} now={now} restore={restore} busy={busy}/> : t("restore.empty")}
+        {data.tasks.length ? <DeletedTaskGroups tasks={data.tasks.map(task => task.type === "ONCE" ? shownTask({ ...task, type: task.type }) : task)} now={now} restore={restore} busy={busy}/> : t("restore.empty")}
         {data.older > 0 && <div>{t("restore.older", { count: data.older })} {t(isAdmin ? "restore.adminHint" : "restore.userHint", { count: data.older })}
           {!isAdmin && <Button component={Link} to="/help?ask=restore">{t("restore.ask")}</Button>}</div>}
       </>}

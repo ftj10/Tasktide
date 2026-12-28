@@ -31,6 +31,7 @@ import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 
 import { copyToClipboard } from "../app/clipboard";
+import { normalizeTask } from "../app/tasks";
 import type { Task } from "../types";
 import type { SyllabusTaskDraft } from "../app/syllabusSchema";
 import { transformDraft } from "../app/syllabusSchema";
@@ -97,7 +98,7 @@ async function callBatchImport(tasks: Task[]): Promise<void> {
   const res = await fetch("/api/tasks/batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tasks }),
+    body: JSON.stringify({ tasks: tasks.map(normalizeTask) }),
   });
   if (!res.ok) throw new Error("batch import failed");
 }

@@ -36,7 +36,7 @@ test('the restore update accepts 59 minutes and refuses 61 minutes', async () =>
 });
 
 test('group restores keep all scheduling details and count expired members', async () => {
-  const fields = { done: true, description: 'private', parentId: 'p', deadline: '2026-12-26', occurrenceOverrides: { monday: { deleted: true } } };
+  const fields = { timeZone: 'Asia/Kolkata', timeMode: 'keep', done: true, description: 'private', parentId: 'p', deadline: '2026-12-26', occurrenceOverrides: { monday: { deleted: true } } };
   docs.push(...[2, 3, 65].map((age, i) => task(String(i), age, { ...fields, deletionId: 'g' })));
   assert.deepEqual((await call('/tasks/restore', { deletionId: 'g' })).json, { restored: 2, tooLate: 1 });
   for (const doc of docs.slice(0, 2)) {
@@ -69,13 +69,14 @@ function mockList(t) {
 
 test('recent list shows only public fields and counts older retained deletions', async t => {
   mockList(t);
-  docs.push(task('b', 59), task('a', 2, { beginDate: '2026-12-01', description: 'private' }),
+  const schedule = { type: 'ONCE', startTime: '22:00', timeZone: 'America/Vancouver', timeMode: 'follow' };
+  docs.push(task('b', 59), task('a', 2, { beginDate: '2026-12-01', description: 'private', ...schedule }),
     task('old', 61), task('expired', 31*1440), task('other', 5, { userId: '2' }));
   const { json } = await call('/tasks/deleted');
   assert.deepEqual(json.tasks.map(row => row.id), ['a', 'b']);
   assert.ok(Date.parse(json.now));
   assert.equal(json.older, 1);
-  assert.deepEqual(json.tasks[0], { id: 'a', title: 'a', deletionId: null, date: '2026-12-01',
+  assert.deepEqual(json.tasks[0], { ...schedule, id: 'a', title: 'a', deletionId: null, date: '2026-12-01',
     deletedAt: docs[1].deletedAt.toISOString(), restorableUntil: new Date(+docs[1].deletedAt + 3600000).toISOString() });
 });
 
@@ -103,7 +104,7 @@ test('admin routes check current rights and restore within 30 days', async t => 
   t.after(() => { if (previous === undefined) delete process.env.ADMIN_USERNAMES; else process.env.ADMIN_USERNAMES = previous; });
   const previous = process.env.ADMIN_USERNAMES;
   process.env.ADMIN_USERNAMES = 'ann';
-  docs.push(task('x', 29*1440, { userId: '2', description: 'private' }), task('y', 31*1440, { userId: '2' }), task('x', 2));
+  docs.push(task('x', 29*1440, { userId: '2', description: 'private', type: 'ONCE', startTime: '22:00', timeZone: 'America/Vancouver' }), task('y', 31*1440, { userId: '2' }), task('x', 2));
   const { json } = await call('/admin/deleted-tasks', { username: ' bOB ' });
   assert.equal(json.total, 1);
   assert.equal(json.username, 'Bob');

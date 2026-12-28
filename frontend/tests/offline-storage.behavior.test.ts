@@ -46,6 +46,57 @@ describe("offline storage behavior", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  it.each([true, false])("keeps stored schedules through edits and ticks, offline=%s", async offline => {
+    const { completeTaskInCollection, saveTaskCollection } = await import("../src/app/tasks");
+    const { shownTask, refreshTimeZone } = await import("../src/app/timeZones");
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+    refreshTimeZone();
+    try {
+      const fields = { timeZone: "America/Vancouver", timeMode: "follow" as const, startTime: "22:00", date: "2026-04-30", deadline: "2026-04-30" };
+      const original = buildTask(fields);
+      const sent: Task[] = [];
+      let connected = !offline;
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit = {}) => {
+        if (!connected) throw new TypeError("offline");
+        if (options.method === "PUT") sent.push(JSON.parse(String(options.body)));
+        return Response.json([original]);
+      }));
+      const shown = shownTask(original);
+      expect(shown.date).toBe("2026-05-01");
+      for (const change of [{ title: "Talk" }, { description: "Note" }, { parentId: "p" }, { completedAt: "2026-05-01T06:00Z" }]) {
+        const next = change.completedAt ? completeTaskInCollection([original], original.id, change)[0]
+          : saveTaskCollection([original], { ...shown, ...change }, { editingSourceTask: shown })[0];
+        saveCachedTasks([next]);
+        expect(loadCachedTasks()[0]).toMatchObject({ ...fields, ...change });
+        connected = !offline;
+        await updateTask(next, original);
+        connected = true;
+        await flushPendingTaskSync();
+        expect(sent.at(-1)).toMatchObject({ ...fields, ...change });
+      }
+      expect(sent).toHaveLength(4);
+    } finally {
+      spy.mockRestore();
+      refreshTimeZone();
+    }
+  });
+
+  it.each([true, false])("clears newer travel settings from a legacy copy, offline=%s", async offline => {
+    const old = buildTask({ startTime: "14:00" });
+    const server = { ...old, startTime: "15:00", timeZone: "America/Toronto", timeMode: "keep" };
+    let connected = !offline;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit = {}) => {
+      if (!connected) throw new TypeError("offline");
+      if (options.method === "PUT") Object.assign(server, JSON.parse(String(options.body)));
+      return Response.json([server]);
+    }));
+    await updateTask({ ...old, title: "Renamed", updatedAt: "2026-04-30T13:00:00.000Z" }, old);
+    connected = true;
+    await flushPendingTaskSync();
+    expect(server).toMatchObject({ title: "Renamed", startTime: "14:00", timeZone: null, timeMode: null });
+  });
+
   it("isolates legacy cached tasks and pending creates across sign-ins", async () => {
     const task = buildTask();
     localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([task]));

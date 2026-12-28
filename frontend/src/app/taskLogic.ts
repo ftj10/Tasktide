@@ -1,6 +1,7 @@
 // INPUT: task collections, date ranges, and persisted completion timestamps
 // OUTPUT: filtered task lists and calendar event records
 // EFFECT: Converts raw planner data into the day and week views used across the scheduling features
+import { shownTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { Task } from "../types";
 import { ymd } from "./date";
@@ -46,12 +47,12 @@ function calendarOccurrence(task: Task, day: string, today: string) {
 }
 
 export function taskLookForDate(task: Task, day: string, today: string): TaskLook | null {
-  return calendarOccurrence(normalizeTask(task), day, today)?.look ?? null;
+  return calendarOccurrence(shownTask(normalizeTask(task)), day, today)?.look ?? null;
 }
 
 export function calendarTasksForDate(tasks: Task[], day: string, today: string) {
   return tasks.flatMap(task => {
-    const occurrence = calendarOccurrence(normalizeTask(task), day, today);
+    const occurrence = calendarOccurrence(shownTask(normalizeTask(task)), day, today);
     return occurrence ? [occurrence] : [];
   }).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5) || a.title.localeCompare(b.title));
 }
@@ -79,7 +80,7 @@ export type PlannerCalendarEvent = {
 // EFFECT: Resolves which temporary and permanent tasks belong in the Today and Month views
 export function tasksForDate(all: Task[], dateYmd: string): Task[] {
   return all
-    .map(normalizeTask)
+    .map(task => shownTask(normalizeTask(task)))
     .flatMap((task) => {
       const occurrence = getTaskOccurrenceFromNormalizedTask(task, dateYmd);
       if (!occurrence) return [];
@@ -98,7 +99,7 @@ export function tasksForDate(all: Task[], dateYmd: string): Task[] {
 // EFFECT: Builds the retained completion history used for task undo and recent productivity review
 export function completedTasksForDate(all: Task[], dateYmd: string): Task[] {
   return all
-    .map(normalizeTask)
+    .map(task => shownTask(normalizeTask(task)))
     .flatMap((task) => {
       if (task.date === null) {
         return task.completedAt && ymd(dayjs(task.completedAt)) === dateYmd ? [task] : [];
@@ -116,7 +117,7 @@ function statsTasksForDate(all: Task[], dateYmd: string) {
   const active: Task[] = [];
   const completed: Task[] = [];
   for (const raw of all) {
-    const task = normalizeTask(raw);
+    const task = shownTask(normalizeTask(raw));
     if (task.type === "ONCE") {
       const multiDay = task.date && task.endDate && task.endDate > task.date;
       const day = task.completedAt && (!task.date || multiDay)
@@ -147,6 +148,7 @@ export function productivityStatsForDate(all: Task[], dateYmd: string): Producti
 // OUTPUT: aggregated task completion summary for that period
 // EFFECT: Lets planner surfaces show recent productivity trends backed by persisted completedAt timestamps
 export function productivityStatsForRollingWindow(all: Task[], dateYmd: string, windowDays: number): ProductivityStats {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   let completedCount = 0;
   let totalCount = 0;
@@ -165,6 +167,7 @@ export function productivityStatsForRollingWindow(all: Task[], dateYmd: string, 
 // OUTPUT: per-day productivity summaries ordered from oldest to newest
 // EFFECT: Feeds chart-style planner visualizations from the same retained completion history used by summary statistics
 export function productivityStatsSeries(all: Task[], dateYmd: string, windowDays: number): DailyProductivityStats[] {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const series: DailyProductivityStats[] = [];
 
@@ -190,7 +193,7 @@ export function toCalendarEventsForRange(
   today = ymd(dayjs())
 ) {
   const events: PlannerCalendarEvent[] = [];
-  const normalizedTasks = all.map(normalizeTask);
+  const normalizedTasks = all.map(task => shownTask(normalizeTask(task)));
 
   const permanentColorMap: { [level: number]: { bg: string; border: string; text: string } } = {
     1: { bg: "#0D47A1", border: "#08306B", text: "#FFFFFF" },
@@ -232,7 +235,7 @@ export function toCalendarEventsForRange(
           ? undefined
           : endDay.add(1, "day").format("YYYY-MM-DD"),
       allDay: true,
-      extendedProps: { look: occurrence.look, taskId: task.id },
+      extendedProps: { look: occurrence.look, taskId: task.id, task: occurrence },
       backgroundColor: col.bg,
       borderColor: col.border,
       textColor: col.text,
@@ -284,6 +287,7 @@ export type WeekdayStats = {
 // OUTPUT: aggregated productivity and creation metrics for that period
 // EFFECT: Powers the Stats page period summary and comparison cards
 export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays: number): PeriodStats {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const today = dayjs().format("YYYY-MM-DD");
   const startDateYmd = dayjs(endDateYmd).subtract(safeWindowDays - 1, "day").format("YYYY-MM-DD");
@@ -319,6 +323,7 @@ export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays
 // OUTPUT: per-weekday productivity totals (Sunday=0 … Saturday=6)
 // EFFECT: Identifies most and least productive days for Stats page insights
 export function weekdayProductivitySeries(all: Task[], endDateYmd: string, windowDays: number): WeekdayStats[] {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const counts = new Map<number, { completed: number; total: number }>();
 
@@ -361,6 +366,7 @@ export type StreakResult = {
 // OUTPUT: current consecutive-day streak and all-time longest streak
 // EFFECT: Scans up to 365 days of completion history to build streak counters
 export function computeStreakStats(all: Task[], todayYmd: string): StreakResult {
+  all = all.map(task => shownTask(task));
   const LOOK_BACK = 365;
   const hasCompletion: boolean[] = [];
 
@@ -397,6 +403,7 @@ export type CategoryBreakdownItem = {
 // OUTPUT: per-type completion breakdown sorted by total count descending
 // EFFECT: Groups scheduled and completed tasks by task type for the Stats category panel
 export function taskTypeBreakdown(all: Task[], endDateYmd: string, windowDays: number): CategoryBreakdownItem[] {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const byType = new Map<string, { completed: number; total: number }>();
 
@@ -429,6 +436,7 @@ export function taskTypeBreakdown(all: Task[], endDateYmd: string, windowDays: n
 // OUTPUT: per-priority completion breakdown sorted by priority ascending (1=highest)
 // EFFECT: Groups scheduled and completed tasks by emergency level for the Stats priority panel
 export function priorityBreakdown(all: Task[], endDateYmd: string, windowDays: number): CategoryBreakdownItem[] {
+  all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const byPriority = new Map<number, { completed: number; total: number }>();
 

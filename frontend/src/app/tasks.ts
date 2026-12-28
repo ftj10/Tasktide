@@ -1,14 +1,17 @@
 // INPUT: raw task records, planner dates, and edited occurrence payloads
 // OUTPUT: normalized task helpers plus recurrence-aware task transforms
 // EFFECT: Keeps one-time, repeating, legacy, and per-occurrence override flows consistent across the planner
+import { shownTask, storedTask } from "./timeZones";
 import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
 import { toYmd, weekdayISO, ymd } from "./date";
 
-export function isAfterDeadline(task: Pick<Task, "deadline" | "date" | "beginDate" | "endDate">) {
+export function isAfterDeadline(task: Pick<Task, "deadline" | "date" | "beginDate" | "endDate">, stored?: Task) {
   const undated = task.date === null || task.date === "";
   const start = task.date ?? task.beginDate ?? "";
+  const previous = stored?.date ?? stored?.beginDate;
+  if (stored && stored.deadline === task.deadline && previous === start && (stored.endDate || previous) === (task.endDate || start)) return false;
   return !!task.deadline && !undated && (start > task.deadline || (task.endDate || "") > task.deadline);
 }
 
@@ -65,6 +68,8 @@ export function normalizeTask(task: Task): Task {
 
   return {
     ...task,
+    timeZone: task.timeZone ?? null,
+    timeMode: task.timeMode ?? null,
     deadline: type === "ONCE" ? task.deadline || null : null,
     parentId: type === "ONCE" ? task.parentId || null : null,
     trackCompletion: undated && isScheduleOnly(task) ? true : task.trackCompletion ?? undefined,
@@ -99,7 +104,7 @@ function repairTaskDates(task: Task): Task {
 }
 
 export function getOverdueTasks(tasks: Task[], today: string): Task[] {
-  return tasks.filter(
+  return tasks.map(task => shownTask(task)).filter(
     (t) => !isScheduleOnly(t) && t.type === "ONCE" && t.date != null && (t.endDate ?? t.date) < today && t.completedAt == null
   );
 }
@@ -211,6 +216,8 @@ export function applySeriesEdit(sourceTask: Task, editedTask: Task): Task {
     ...source,
     ...pickEditableFields(edited),
     type: edited.type,
+    timeZone: edited.timeZone,
+    timeMode: edited.timeMode,
     beginDate: edited.beginDate,
     endDate: edited.endDate,
     recurrence: edited.recurrence,
@@ -253,6 +260,7 @@ export function saveTaskCollection(
   savedTask: Task,
   options: {
     editingSourceTask?: Task;
+    scheduleIsStored?: boolean;
     scope?: TaskSaveScope;
     noteEdit?: { occurrenceDescription: string | undefined };
     occurrenceDateYmd?: string;
@@ -295,9 +303,9 @@ export function saveTaskCollection(
   }
 
   const sourceId = options.editingSourceTask?.id ?? savedTask.id;
-  const nextTask = options.editingSourceTask
-    ? applySeriesEdit(options.editingSourceTask, savedTask)
-    : normalizeTask(savedTask);
+  const source = editingSourceTaskId ? allTasks.find(task => task.id === sourceId) : undefined;
+  const next = source ? applySeriesEdit(source, savedTask) : normalizeTask(savedTask);
+  const nextTask = options.scheduleIsStored ? next : storedTask(next, source);
 
   return [...allTasks.filter((item) => item.id !== sourceId), nextTask];
 }
@@ -473,6 +481,8 @@ export function areTasksEqual(sourceTask: Task, targetTask: Task) {
     source.updatedAt === target.updatedAt &&
     (source.location ?? "") === (target.location ?? "") &&
     (source.mapProvider ?? "google") === (target.mapProvider ?? "google") &&
+    (source.timeZone ?? null) === (target.timeZone ?? null) &&
+    (source.timeMode ?? null) === (target.timeMode ?? null) &&
     (source.startTime ?? "") === (target.startTime ?? "") &&
     (source.endTime ?? "") === (target.endTime ?? "") &&
     (source.description ?? "") === (target.description ?? "") &&

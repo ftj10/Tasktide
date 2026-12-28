@@ -280,12 +280,12 @@ test('hydrated recent overrides remain intact without changing the task edit tim
   assert.deepEqual(writes[0][2], { timestamps: false });
 });
 
-test('cleanup uses the last scheduled day with a UTC day of grace', async () => {
+test('cleanup uses the last scheduled day with two UTC days of grace', async () => {
   const old = '2026-03-18';
   const tick = { completedAt: old + 'T12:00:00Z' };
   const tasks = [
     { date: old }, { date: old, endDate: null }, { date: old, endDate: '' },
-    { date: old, endDate: '2026-03-29' }, { date: old, endDate: '2026-03-27' },
+    { date: old, endDate: '2026-03-26' }, { date: old, endDate: '2026-03-27' },
     {}, { date: null }, { date: '' }, { date: old, type: 'RECURRING' },
     { date: old, trackCompletion: true }, { date: old, deletedAt: new Date('2026-04-26') },
     { date: old, completedAt: new Date('2026-04-26') },

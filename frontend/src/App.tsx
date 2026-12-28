@@ -26,7 +26,7 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
@@ -75,7 +75,8 @@ import {
   supportsPushNotifications,
   syncPushSubscription,
 } from "./app/pushNotifications";
-import { areTasksEqual } from "./app/tasks";
+import { here, refreshTimeZone, startMoment, travelNotice } from "./app/timeZones";
+import { areTasksEqual, isScheduleOnly } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
@@ -174,6 +175,11 @@ function rememberedView() {
   }
 }
 
+function taskNotificationId(task: Task, date: string | undefined) {
+  const clock = task.type === "ONCE" && task.timeZone && (task.timeMode === "keep" ? "keep" : task.timeZone);
+  return `task:${task.id}:${date}:${task.startTime}${clock ? ":" + clock : ""}`;
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -196,6 +202,8 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [zone, setZone] = useState(refreshTimeZone);
+  const pageTasks = useMemo(() => zone ? tasks.slice() : tasks, [tasks, zone]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
@@ -486,19 +494,29 @@ export default function App() {
       syncOfflineTaskChanges();
     }
 
+    function checkZone() {
+      const previous = here;
+      const current = refreshTimeZone();
+      if (current !== previous) setZone(current);
+    }
+
     function onVisible() {
+      checkZone();
       if (document.visibilityState === "visible") syncOfflineTaskChanges();
     }
 
+    const timer = setInterval(checkZone, 60000);
+
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", syncOfflineTaskChanges);
+    window.addEventListener("focus", onVisible);
     window.addEventListener("offline", invalidateReviewRead);
     window.addEventListener("online", onOnline);
     const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload());
 
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", syncOfflineTaskChanges);
+      clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
       window.removeEventListener("offline", invalidateReviewRead);
       window.removeEventListener("online", onOnline);
       stopWatchingAccount();
@@ -527,11 +545,17 @@ export default function App() {
   }, [currentLanguage, isAuthenticated, username]);
 
   useEffect(() => {
+    if (!isLoaded || !isAuthenticated) return;
+    const name = travelNotice(tasks, zone, currentLanguage);
+    if (name) showToast(t("notifications.zoneChanged", { zone: name }), "info");
+  }, [currentLanguage, isAuthenticated, isLoaded, showToast, t, tasks, zone]);
+
+  useEffect(() => {
     lastNotificationCheckRef.current = null;
   }, [canUseBackgroundPush, isAuthenticated, session, username]);
 
   useEffect(() => {
-    if (!isAuthenticated || canUseBackgroundPush) return;
+    if (!isAuthenticated || !isLoaded || canUseBackgroundPush) return;
 
     function maybeShowNotification(title: string, body: string, firedKey: string, now: Date) {
       if (
@@ -579,7 +603,26 @@ export default function App() {
       });
 
       const todayYmd = dayjs(now).format("YYYY-MM-DD");
-      const todayTasks = tasksForDate(tasksRef.current, todayYmd);
+      const zone = here;
+      const byDay = zone ? tasksRef.current.filter(task => {
+        const start = startMoment(task);
+        if (start === null) return true;
+        const reminder = start - 15 * 60000;
+        if ((!task.completedAt || isScheduleOnly(task)) && reminder > windowStart && reminder <= nowTime) {
+          maybeShowNotification(
+            t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
+            t("notifications.taskStartingSoonBody", {
+              time: new Intl.DateTimeFormat(currentLanguage, {
+                timeZone: zone, hour: "numeric", minute: "2-digit",
+              }).format(start),
+            }),
+            taskNotificationId(task, task.date ?? task.beginDate),
+            now
+          );
+        }
+        return false;
+      }) : tasksRef.current;
+      const todayTasks = tasksForDate(byDay, todayYmd);
 
       todayTasks.forEach((task) => {
         if (!task.startTime) {
@@ -608,7 +651,7 @@ export default function App() {
                 minute: "2-digit",
               }).format(new Date(`2000-01-01T${task.startTime}`)),
             }),
-            `task:${task.id}:${todayYmd}`,
+            taskNotificationId(task, todayYmd),
             now
           );
         }
@@ -620,7 +663,7 @@ export default function App() {
     const intervalId = setInterval(checkNotifications, 60000);
 
     return () => clearInterval(intervalId);
-  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, session, t, username]);
+  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, session, t, username]);
 
   const handleLogout = () => {
     void disablePushNotifications("logout").catch((error) => {
@@ -937,7 +980,7 @@ export default function App() {
                         <TodayPage
                           ensureTasksLoaded={ensureTasksLoaded}
                           getTasks={() => tasksRef.current}
-                          tasks={tasks}
+                          tasks={pageTasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
                           showToast={showSessionToast}
@@ -951,7 +994,7 @@ export default function App() {
                       element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
                         <PlanPage ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
                           getTasks={() => tasksRef.current}
-                          tasks={tasks}
+                          tasks={pageTasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={setTaskDialogOpen}
                           showToast={showSessionToast}
@@ -963,7 +1006,7 @@ export default function App() {
                       path="/week"
                       element={
                         <WeekPage
-                          tasks={tasks}
+                          tasks={pageTasks}
                           getTasks={() => tasksRef.current}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
@@ -974,9 +1017,9 @@ export default function App() {
                     />
                     <Route
                       path="/month"
-                      element={<MonthPage tasks={tasks} />}
+                      element={<MonthPage tasks={pageTasks} />}
                     />
-                    <Route path="/stats" element={<StatsPage tasks={tasks} />} />
+                    <Route path="/stats" element={<StatsPage tasks={pageTasks} />} />
                     <Route path="/help" element={<HelpPage />} />
                     <Route path="/admin/email" element={<AdminEmailPage />} />
                     <Route
@@ -987,7 +1030,7 @@ export default function App() {
                           onTaskDialogVisibilityChange={setTaskDialogOpen}
                           ensureTasksLoaded={ensureTasksLoaded}
                           getTasks={() => tasksRef.current}
-                          tasks={tasks}
+                          tasks={pageTasks}
                           onImportSuccess={() => void reloadChangedTasks()}
                           showToast={showSessionToast}
                           installPrompt={installPrompt}

@@ -1,0 +1,237 @@
+[
+  {
+    "name": "Vancouver to Toronto",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "14:00",
+      "timeMode": "follow",
+      "timeZone": "America/Vancouver",
+      "endTime": "15:00"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-10",
+      "startTime": "17:00",
+      "endDate": "2026-01-10",
+      "endTime": "18:00"
+    },
+    "moment": "2026-01-10T22:00:00Z"
+  },
+  {
+    "name": "next day",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "22:00",
+      "timeZone": "America/Vancouver"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-11",
+      "startTime": "01:00",
+      "endDate": "2026-01-11"
+    },
+    "moment": "2026-01-11T06:00:00Z"
+  },
+  {
+    "name": "previous day",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "01:00",
+      "timeZone": "America/Toronto"
+    },
+    "zone": "America/Vancouver",
+    "expected": {
+      "date": "2026-01-09",
+      "startTime": "22:00",
+      "endDate": "2026-01-09"
+    },
+    "moment": "2026-01-10T06:00:00Z"
+  },
+  {
+    "name": "over midnight",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "20:00",
+      "timeZone": "America/Vancouver",
+      "endTime": "22:00"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-10",
+      "startTime": "23:00",
+      "endDate": "2026-01-11",
+      "endTime": "01:00"
+    },
+    "moment": "2026-01-11T04:00:00Z"
+  },
+  {
+    "name": "several days",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "20:00",
+      "timeZone": "America/Vancouver",
+      "endTime": "22:00",
+      "endDate": "2026-01-13"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-10",
+      "startTime": "23:00",
+      "endDate": "2026-01-14",
+      "endTime": "01:00"
+    },
+    "moment": "2026-01-11T04:00:00Z"
+  },
+  {
+    "name": "no end time",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "22:00",
+      "timeZone": "America/Vancouver",
+      "endDate": "2026-01-13"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-11",
+      "startTime": "01:00",
+      "endDate": "2026-01-14"
+    },
+    "moment": "2026-01-11T06:00:00Z"
+  },
+  {
+    "name": "half hour",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "08:00",
+      "timeZone": "America/Vancouver"
+    },
+    "zone": "Asia/Kolkata",
+    "expected": {
+      "date": "2026-01-10",
+      "startTime": "21:30",
+      "endDate": "2026-01-10"
+    },
+    "moment": "2026-01-10T16:00:00Z"
+  },
+  {
+    "name": "different clock weeks",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-03-15",
+      "startTime": "09:00",
+      "timeZone": "America/Toronto"
+    },
+    "zone": "Europe/London",
+    "expected": {
+      "date": "2026-03-15",
+      "startTime": "13:00",
+      "endDate": "2026-03-15"
+    },
+    "moment": "2026-03-15T13:00:00Z"
+  },
+  {
+    "name": "missing hour",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-03-08",
+      "startTime": "02:30",
+      "timeZone": "America/Toronto"
+    },
+    "zone": "UTC",
+    "expected": {
+      "date": "2026-03-08",
+      "startTime": "07:30",
+      "endDate": "2026-03-08"
+    },
+    "moment": "2026-03-08T07:30:00Z"
+  },
+  {
+    "name": "double hour",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-11-01",
+      "startTime": "01:30",
+      "timeZone": "America/Toronto"
+    },
+    "zone": "UTC",
+    "expected": {
+      "date": "2026-11-01",
+      "startTime": "05:30",
+      "endDate": "2026-11-01"
+    },
+    "moment": "2026-11-01T05:30:00Z"
+  },
+  {
+    "name": "keep",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "14:00",
+      "timeMode": "keep",
+      "timeZone": "America/Vancouver"
+    },
+    "zone": "America/Toronto",
+    "expected": null,
+    "moment": null
+  },
+  {
+    "name": "no zone",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "14:00"
+    },
+    "zone": "America/Toronto",
+    "expected": null,
+    "moment": null
+  },
+  {
+    "name": "bad start",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "25:00",
+      "timeZone": "America/Vancouver"
+    },
+    "zone": "America/Toronto",
+    "expected": null,
+    "moment": null
+  },
+  {
+    "name": "unknown zone",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "14:00",
+      "timeZone": "Invalid/Zone"
+    },
+    "zone": "America/Toronto",
+    "expected": null,
+    "moment": null
+  },
+  {
+    "name": "midnight",
+    "task": {
+      "type": "ONCE",
+      "date": "2026-01-10",
+      "startTime": "21:00",
+      "timeZone": "America/Vancouver",
+      "endTime": "24:00"
+    },
+    "zone": "America/Toronto",
+    "expected": {
+      "date": "2026-01-11",
+      "startTime": "00:00",
+      "endDate": "2026-01-11",
+      "endTime": "03:00"
+    },
+    "moment": "2026-01-11T05:00:00Z"
+  }
+]

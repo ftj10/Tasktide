@@ -877,6 +877,8 @@ function writeTask(method, path, task) {
 }
 
 for (const [name, task, error] of [
+  ...[['UTC'], 3, 'x'.repeat(65)].map(timeZone => [`zone ${timeZone}`, { timeZone }, 'Invalid time zone']),
+  ['unknown mode', { timeMode: 'local' }, 'Invalid timeMode'],
   ...['no', 1].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, 'Invalid trackCompletion']),
   ...['2026-02-30', '2026-1-1'].map(deadline => [deadline, { deadline }, 'Invalid deadline']),
   ...[{ date: '2027-01-01' }, { beginDate: '2027-01-01' }, { date: '2026-12-15', endDate: '2027-01-01' }].map(days =>
@@ -906,6 +908,13 @@ for (const [name, task, error] of [
 }
 
 for (const [name, task, set] of [
+  ...['Mars/Base', '', 'Etc/Unknown', 'america/toronto'].map(timeZone => [
+    `canonical zone ${timeZone}`, { timeZone }, { timeZone: timeZone === 'america/toronto' ? 'America/Toronto' : null },
+  ]),
+  ...['follow', 'keep', null].map(timeMode => {
+    const fields = { timeMode, timeZone: timeMode ? 'America/Toronto' : null };
+    return [`travel ${timeMode}`, fields, fields];
+  }),
   ...[false, true, null].map(value => [`trackCompletion ${value}`, { trackCompletion: value }, { trackCompletion: value }]),
   ['no parent', { date: '2026-12-31', parentId: null }, { parentId: null }],
   ...['', null, '2026-12-31'].map(deadline => [`deadline ${deadline}`, { date: '2026-12-31', deadline, parentId: 'x' }, { deadline: deadline || null, parentId: 'x' }]),
@@ -947,6 +956,8 @@ for (const [method, path] of [['POST', '/tasks'], ['POST', '/tasks/batch'], ['PU
     ['a tick', { completedAt: '2026-05-21T10:00:00.000Z' }, true],
     ['one more day', { endDate: '2026-05-21' }, false],
     ['another late day', { date: '2026-05-21', endDate: '2026-05-21' }, false],
+    ['a zoned rename', { title: 'New', timeZone: 'America/Vancouver', startTime: '22:00' }, true],
+    ['a zoned note and parent', { description: 'Note', parentId: 'p', timeZone: 'America/Toronto' }, true],
     ['another early deadline', { deadline: '2026-05-11' }, false],
   ]) {
     test(`${method} ${path} on a task saved after its deadline: ${name}`, async () => {
@@ -986,7 +997,7 @@ test('PUT checks the parent against the address', async () => {
 });
 
 test('the task model keeps optional deadline and parent fields', () => {
-  for (const field of ['deadline', 'parentId']) {
+  for (const field of ['deadline', 'parentId', 'timeMode', 'timeZone']) {
     assert.equal(new Task({ [field]: 'x' }).toObject()[field], 'x');
     assert.equal(Object.hasOwn(new Task().toObject(), field), false);
   }

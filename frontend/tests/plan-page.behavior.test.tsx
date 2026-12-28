@@ -1606,3 +1606,47 @@ it("leaves the sections as they are when an item above an empty step field disap
   await act(async () => {});
   expect(screen.getByRole("button", { name: "On the Horizon (1)" })).toHaveAttribute("aria-expanded", "false");
 });
+
+it("uses local starts for next and restores the stored zone on move Undo", async () => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    vi.setSystemTime(new Date(date + "T00:10"));
+    const fields = { date: "2026-05-03", startTime: "22:00", timeZone: "America/Vancouver" };
+    const view = mount([task("A", fields), task("Flight", { ...fields, trackCompletion: false })]);
+    expect(screen.getByText(/next .*1:00.*Flight/)).toBeVisible();
+    chooseMove("A", "Tomorrow");
+    expect(view.current()[0]).toMatchObject({ date: "2026-05-05", startTime: "01:00", timeZone: "America/Toronto" });
+    act(() => { void view.toast.mock.calls.at(-1)?.[2]?.onAction(); });
+    expect(view.current()[0]).toMatchObject(fields);
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});
+
+it("saves a quick capture without a time zone", () => {
+  const view = mount([]);
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  fireEvent.change(field, { target: { value: "Call" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(view.current()[0]).toMatchObject({ title: "Call", timeZone: null });
+});
+
+it("opens the date picker on the day a travelled task has here", async () => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    vi.setSystemTime(new Date(date + "T00:10"));
+    mount([task("A", { date: "2026-05-03", startTime: "22:00", timeZone: "America/Vancouver" })]);
+    chooseMove("A", "Pick a date");
+    expect(within(screen.getByRole("dialog")).getByLabelText("Pick a date")).toHaveValue("2026-05-04");
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});

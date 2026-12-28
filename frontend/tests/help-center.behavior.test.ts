@@ -35,10 +35,10 @@ describe("help center data behavior", () => {
     });
   });
 
-  it("returns twenty-five help-center items with required fields", () => {
+  it("returns twenty-six help-center items with required fields", () => {
     const items = getHelpCenterData(t);
 
-    expect(items).toHaveLength(25);
+    expect(items).toHaveLength(26);
     expect(items.find(item => item.id === "style-note")).toMatchObject({
       audience: "all", steps: [{ mediaSrc: "/help-walkthroughs/how to style a note.gif" }],
     });

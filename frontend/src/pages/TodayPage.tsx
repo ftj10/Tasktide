@@ -140,7 +140,8 @@ export function TodayPage(props: {
 
   const activeCount = overdueTasks.length + [...allDayTasks, ...timedTasks]
     .filter(task => task.look === "open" || task.look === "missed" || task.look === "old").length;
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogDay, setDialogDay] = useState<string>();
+  const dialogOpen = !!dialogDay;
   const [editing, setEditing] = useState<Task | undefined>();
   const [editingSourceTask, setEditingSourceTask] = useState<Task | undefined>();
   const [deleteTask, setDeleteTask] = useState<{
@@ -168,7 +169,7 @@ export function TodayPage(props: {
   }, [dialogOpen, calendar.open, onTaskDialogVisibilityChange]);
 
   function closeTaskEditor() {
-    setDialogOpen(false);
+    setDialogDay(undefined);
     setEditing(undefined);
     setEditingSourceTask(undefined);
   }
@@ -188,8 +189,9 @@ export function TodayPage(props: {
     }
     const next = saveTaskCollection(current, task, {
         editingSourceTask: source,
+        scheduleIsStored: true,
         scope,
-        occurrenceDateYmd: selectedDay,
+        occurrenceDateYmd: dialogDay,
       });
     if (next === current) {
       showToast?.(t("toast.taskAlreadyDeleted"), "info");
@@ -271,7 +273,7 @@ export function TodayPage(props: {
     const source = normalizeTask(task);
     const moved = moveTask(source, { date }, ymd(dayjs()));
     if (moved === source) return;
-    if (isAfterDeadline(moved)) {
+    if (isAfterDeadline(moved, source)) {
       showToast?.(t("plan.moveRefused", { date: formatPlanDate(currentLanguage, ymd(dayjs()), moved.deadline!) }), "warning", {
         durationMs: 5000, actionLabel: t("common.edit"), onAction: () => openTaskEditor(task),
       });
@@ -310,7 +312,7 @@ export function TodayPage(props: {
     if (!sourceTask) return missing();
     setEditingSourceTask(sourceTask);
     setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), selectedDay) ?? normalizeTask(sourceTask));
-    setDialogOpen(true);
+    setDialogDay(selectedDay);
   }
 
   const renderTaskCard = (task: Task & { look?: TaskLook }, options: { overdue?: boolean } = {}) => {
@@ -633,7 +635,7 @@ export function TodayPage(props: {
               onClick={() => {
                 setEditing(undefined);
                 setEditingSourceTask(undefined);
-                setDialogOpen(true);
+                setDialogDay(selectedDay);
               }}
               sx={{ borderRadius: 2.5 }}
             >
@@ -693,7 +695,7 @@ export function TodayPage(props: {
             onClick={() => {
               setEditing(undefined);
               setEditingSourceTask(undefined);
-              setDialogOpen(true);
+              setDialogDay(selectedDay);
             }}
             sx={{ mt: 1, borderRadius: 2.5 }}
           >
@@ -792,8 +794,8 @@ export function TodayPage(props: {
         mode={editing ? "edit" : "create"}
         task={editing}
         getTasks={getTasks}
-        occurrenceDateYmd={editing ? selectedDay : undefined}
-        defaultDateYmd={selectedDay}
+        occurrenceDateYmd={editing ? dialogDay : undefined}
+        defaultDateYmd={dialogDay ?? selectedDay}
         onClose={() => {
           closeTaskEditor();
         }}
@@ -805,7 +807,7 @@ export function TodayPage(props: {
           setDeleteTask({
             task,
             scope,
-            occurrenceDateYmd: selectedDay,
+            occurrenceDateYmd: dialogDay,
           });
         }}
       />

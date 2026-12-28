@@ -185,6 +185,7 @@ export function WeekPage(props: {
     }
     const next = saveTaskCollection(current, task, {
         editingSourceTask: source,
+        scheduleIsStored: true,
         scope,
         occurrenceDateYmd: defaultDate,
       });
@@ -351,6 +352,17 @@ export function WeekPage(props: {
   function renderCalendar(events: PlannerCalendarEvent[], pageStart?: dayjs.Dayjs, pageEnd?: dayjs.Dayjs, pageKey?: string) {
     const isMobileSlice = !!pageStart && !!pageEnd && !!pageKey;
     const allowRangeCreate = isMobileSlice && viewMode === "timeGrid";
+    const rangeStart = ymd(pageStart ?? desktopVisibleRange.start);
+    const rangeEnd = ymd(pageEnd ?? desktopVisibleRange.end);
+    const firstHour = events.reduce((hour, event) => {
+      if (event.allDay) return hour;
+      const startDay = event.start.slice(0, 10);
+      const endDay = event.end?.slice(0, 10);
+      const endTime = event.end?.slice(11);
+      if (endDay && endTime && startDay < endDay && endDay >= rangeStart && endDay < rangeEnd &&
+          endTime > "00:00:00" && endTime <= "06:00:00") return 0;
+      return startDay >= rangeStart && startDay < rangeEnd ? Math.min(hour, Number(event.start.slice(11, 13))) : hour;
+    }, 6);
 
     return (
       <FullCalendar
@@ -499,7 +511,7 @@ export function WeekPage(props: {
         }}
         height="auto"
         contentHeight="auto"
-        slotMinTime="06:00:00"
+        slotMinTime={String(firstHour).padStart(2, "0") + ":00:00"}
         allDaySlot={true}
       />
     );

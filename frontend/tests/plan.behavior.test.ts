@@ -74,7 +74,7 @@ it("orders overdue rows by the day they show, their last one", () => {
 
 it("moves three calendar days to tomorrow with the same times", () => {
   const span = task("span", "2026-03-07", { endDate: "2026-03-09", startTime: "09:00", endTime: "17:00" });
-  expect(moveTask(span, "tomorrow", "2026-12-31")).toEqual({ ...span, date: "2027-01-01",
+  expect(moveTask(span, "tomorrow", "2026-12-31")).toEqual({ ...span, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, date: "2027-01-01",
     beginDate: "2027-01-01", endDate: "2027-01-03", horizon: null });
 });
 

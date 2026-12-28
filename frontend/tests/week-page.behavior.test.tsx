@@ -3,6 +3,7 @@
 // EFFECT: Verifies week-view navigation, delete confirmation, and prefilled date flows
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
+import { useState } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vite
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
+import { refreshTimeZone } from "../src/app/timeZones";
 import { weekdayISO, weekStartMonday } from "../src/app/date";
 import type { Task } from "../src/types";
 import { WeekPage } from "../src/pages/WeekPage";
@@ -22,6 +24,7 @@ const navigateMock = vi.fn();
 
 type MockCalendarProps = {
   events: PlannerCalendarEvent[];
+  slotMinTime?: string;
   eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
   initialView?: string;
   visibleRange?: {
@@ -625,4 +628,95 @@ it("keeps one series after a double click on Entire series", () => {
   fireEvent.click(series);
   fireEvent.click(series);
   expect(live.map(task => task.title)).toEqual(["Edited"]);
+});
+
+it.each([["22:35", "01:35", "01:00:00"], ["04:10", "07:10", "06:00:00"]])(
+  "starts the week grid at the earliest visible full hour for %s Vancouver", (startTime, localTime, gridStart) => {
+    setScreenWidth(1024);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-14T12:00:00"));
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+    refreshTimeZone();
+    try {
+      const date = dayjs(weekStartMonday(dayjs())).format("YYYY-MM-DD");
+      const task: Task = { id: "trip", title: "Trip", type: "ONCE", date, startTime, timeZone: "America/Vancouver",
+        createdAt: date, updatedAt: date };
+      const outside = { ...task, id: "outside", startTime: "21:00", date: dayjs(date).add(8, "day").format("YYYY-MM-DD") };
+      renderWithProviders(<WeekPage tasks={[task, outside]} setTasks={vi.fn()}/>);
+      const calendar = calendarRenderProps.at(-1)!;
+      expect(calendar.events.find(event => event.id === task.id)?.start).toMatch(new RegExp(localTime));
+      expect(calendar.slotMinTime).toBe(gridStart);
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+      refreshTimeZone();
+    }
+  },
+);
+
+it.each([
+  ["2026-01-14", "22:00", "01:00:00", "00:00:00"],
+  ["2026-01-11", "22:00", "01:00:00", "00:00:00"],
+  ["2026-01-14", "21:00", "00:00:00", "06:00:00"],
+  ["2026-01-14", "03:00", "06:00:00", "00:00:00"],
+  ["2026-01-14", "14:00", "17:00:00", "06:00:00"],
+])("sets the week grid for a Vancouver task starting %s and ending at %s", (date, endTime, localEnd, gridStart) => {
+  setScreenWidth(1024);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const nextDate = dayjs(date).add(1, "day").format("YYYY-MM-DD");
+    const task: Task = { id: "trip", title: "Trip", type: "ONCE", date, startTime: "20:00",
+      endDate: endTime < "20:00" ? nextDate : date, endTime, timeZone: "America/Vancouver",
+      createdAt: date, updatedAt: date };
+    renderWithProviders(<WeekPage tasks={[task]} setTasks={vi.fn()} />);
+    const calendar = calendarRenderProps.at(-1)!;
+    expect(calendar.events[0]).toMatchObject({
+      start: date + "T23:00:00",
+      end: nextDate + "T" + localEnd,
+    });
+    expect(calendar.slotMinTime).toBe(gridStart);
+  } finally {
+    vi.useRealTimers();
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});
+
+it("saves the travelled schedule that was open when the Week task changed", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(1024);
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = dayjs().format("YYYY-MM-DD");
+    const schedule = { date, beginDate: date, endDate: date, startTime: "14:00", endTime: "15:00",
+      timeZone: "America/Vancouver" };
+    const task: Task = { ...schedule, id: "a", title: "Trip", type: "ONCE", createdAt: date, updatedAt: date };
+    const save = vi.fn();
+    let arrive!: (tasks: Task[]) => void;
+    function Host() {
+      const [tasks, setTasks] = useState([task]);
+      arrive = setTasks;
+      return <WeekPage tasks={tasks} setTasks={save} />;
+    }
+
+    renderWithProviders(<Host />);
+    fireEvent.click(screen.getByRole("button", { name: "Trip" }));
+    expect(screen.getByDisplayValue("17:00")).toBeVisible();
+    act(() => arrive([{ ...task, startTime: "14:30" }]));
+    expect(calendarRenderProps.at(-1)?.events[0].start).toBe(date + "T17:30:00");
+    expect(screen.getByDisplayValue("17:00")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith([expect.objectContaining({ ...schedule, title: "Renamed" })]);
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
 });

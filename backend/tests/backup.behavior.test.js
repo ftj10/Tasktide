@@ -74,7 +74,7 @@ test('behavior: backupDataset stores all collections in one local JSON file', as
 
   TrainingExample.find = () => ({ lean: async () => [] });
   User.find = () => ({ lean: async () => ([{ username: 'tom' }]) });
-  Task.find = () => ({ lean: async () => ([{ id: 'task-1', title: 'Review backup flow' }]) });
+  Task.find = () => ({ lean: async () => ([{ id: 'task-1', title: 'Review backup flow', timeZone: 'Asia/Kolkata', timeMode: 'keep' }]) });
   Reminder.find = () => ({ lean: async () => ([{ id: 'reminder-1', title: 'Run backup' }]) });
   HelpQuestion.find = () => ({ lean: async () => ([{ id: 'help-1', question: 'How do backups work?' }]) });
 
@@ -103,7 +103,7 @@ test('behavior: backupDataset stores all collections in one local JSON file', as
   assert.deepEqual(parsedPayload.collections, {
     trainingExamples: [],
     users: [{ username: 'tom' }],
-    tasks: [{ id: 'task-1', title: 'Review backup flow' }],
+    tasks: [{ id: 'task-1', title: 'Review backup flow', timeZone: 'Asia/Kolkata', timeMode: 'keep' }],
     reminders: [{ id: 'reminder-1', title: 'Run backup' }],
     helpQuestions: [{ id: 'help-1', question: 'How do backups work?' }],
   });
@@ -145,7 +145,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
     generatedAt: '2026-04-25T12:29:11.000Z',
     collections: {
       users: [{ username: 'tom', password: 'hashed' }],
-      tasks: [{ id: 'task-1', title: 'Restored task' }],
+      tasks: [{ id: 'task-1', title: 'Restored task', timeZone: 'Asia/Kolkata', timeMode: 'keep' }],
       reminders: [{ id: 'reminder-1', title: 'Restored reminder' }],
       helpQuestions: [{ id: 'help-1', question: 'Restored help question' }],
     },
@@ -196,7 +196,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
   assert.deepEqual(result.collections, {
     trainingExamples: [],
     users: [{ username: 'tom', password: 'hashed' }],
-    tasks: [{ id: 'task-1', title: 'Restored task' }],
+    tasks: [{ id: 'task-1', title: 'Restored task', timeZone: 'Asia/Kolkata', timeMode: 'keep' }],
     reminders: [{ id: 'reminder-1', title: 'Restored reminder' }],
     helpQuestions: [{ id: 'help-1', question: 'Restored help question' }],
   });
@@ -204,7 +204,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
     ['users:deleteMany', {}],
     ['users:insertMany', [{ username: 'tom', password: 'hashed' }], { ordered: true }],
     ['tasks:deleteMany', {}],
-    ['tasks:insertMany', [{ id: 'task-1', title: 'Restored task' }], { ordered: true }],
+    ['tasks:insertMany', [{ id: 'task-1', title: 'Restored task', timeZone: 'Asia/Kolkata', timeMode: 'keep' }], { ordered: true }],
     ['reminders:deleteMany', {}],
     ['reminders:insertMany', [{ id: 'reminder-1', title: 'Restored reminder' }], { ordered: true }],
     ['helpQuestions:deleteMany', {}],

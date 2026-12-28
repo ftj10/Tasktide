@@ -1,3 +1,4 @@
+import { shownTask, storedTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { RepeatFrequency, Task, TaskHorizon } from "../types";
 import type { ListSnapshot } from "./changePrompt";
@@ -420,7 +421,7 @@ export function checkRows(rows: ChangeRow[], tasks: Task[], today: string, compl
     if (!known.has(title)) known.set(title, []);
     known.get(title)!.push(task);
   }
-  for (const task of current.values()) if (!additions.has(task.id) && !task.completedAt && !task.done) remember(task);
+  for (const task of current.values()) if (!additions.has(task.id) && !task.completedAt && !task.done) remember(shownTask(task));
   for (const { task, key } of rows) {
     const check = checks.get(key)!;
     if (!task || check.problems.length) continue;
@@ -450,7 +451,7 @@ export function applyChanges(tasks: Task[], rows: ChangeRow[], today: string, no
   if (![...checks.values()].some(check => check.included)) return tasks;
   const result = reviewedTasks(tasks, rows, checks);
   const added = rows.filter(row => row.task && checks.get(row.key)!.included);
-  added.forEach(({ task }, index) => result.set(task!.id, normalizeTask({ ...task!,
-    createdAt: new Date(now - added.length + index).toISOString(), updatedAt: new Date(now).toISOString() })));
+  added.forEach(({ task }, index) => result.set(task!.id, storedTask(normalizeTask({ ...task!,
+    createdAt: new Date(now - added.length + index).toISOString(), updatedAt: new Date(now).toISOString() }))));
   return [...result.values()];
 }

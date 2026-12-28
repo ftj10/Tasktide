@@ -1,3 +1,4 @@
+import { shownTask } from "./timeZones";
 import dayjs from "dayjs";
 import type { Task } from "../types";
 import { isYmd } from "./date";
@@ -38,7 +39,7 @@ function recent(task: Task, today: string) {
 }
 
 function listedTasks(tasks: Task[], today: string) {
-  const sorted = tasks.map(normalizeTask)
+  const sorted = tasks.map(task => shownTask(normalizeTask(task)))
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   return [...sorted.filter(task => openTask(task, today)), ...sorted.filter(task => !openTask(task, today) && recent(task, today))];
 }
@@ -54,7 +55,7 @@ export function buildSnapshot(tasks: Task[], today: string, last?: ListSnapshot 
 }
 
 function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
-  const byId = new Map(tasks.map(task => [task.id, normalizeTask(task)]));
+  const byId = new Map(tasks.map(task => [task.id, shownTask(normalizeTask(task))]));
   const names = new Map(snapshot.tasks.map(({ id }, index) => [id, "T" + (index + 1)]));
   const bigger = new Set(listParents(tasks, today).map(task => task.id));
   const open: string[] = [], closed: string[] = [];

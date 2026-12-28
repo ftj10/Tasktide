@@ -857,6 +857,7 @@ it.each([1, 40])("moves cards %i days in the past from both date buttons", age =
     fireEvent.click(card.getByRole("button", { name: label }));
     expect(day.find(id).date).toBe(target.format("YYYY-MM-DD"));
   }
+  expect(day.toast).not.toHaveBeenCalled();
 });
 
 it.each(["finished", "scheduled"])("ignores a stale tick after the live task became %s", state => {
@@ -907,4 +908,49 @@ it("names a task that a calendar file would move past its deadline and imports t
   expect(day.find("ics-b")).toMatchObject({ title: "New b", date: "2026-12-10", deadline: "2026-12-30" });
   expect(day.store.tasks).toHaveLength(2);
   expect(day.toast.mock.lastCall?.[0]).toMatch(/Imported 1 .*Not changed, because the new date is after the deadline: Task ics-a\.$/);
+});
+
+it("moves to tomorrow in the local zone without a toast", async () => {
+  vi.setSystemTime(new Date("2026-01-11T12:00:00"));
+  await i18n.changeLanguage("en");
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-01-10";
+    const fields = { date, beginDate: date, endDate: date, startTime: "22:00", timeZone: "America/Vancouver" };
+    const day = renderDay([dayTask("a", fields)], "/day?date=2026-01-11");
+    fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
+    expect(day.find("a")).toMatchObject({ startTime: "01:00", timeZone: "America/Toronto" });
+    expect(day.toast).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});
+
+it("saves the travelled schedule that was open when the Day task changed", async () => {
+  await i18n.changeLanguage("en");
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-12-01";
+    const schedule = { date, beginDate: date, endDate: date, startTime: "22:00", endTime: "23:00",
+      timeZone: "America/Vancouver" };
+    const task = dayTask("a", schedule);
+    const day = renderDay([task], "/day?date=2026-12-02");
+    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    expect(screen.getByDisplayValue("01:00")).toBeVisible();
+    day.arrive([{ ...task, startTime: "22:30" }]);
+    expect(screen.getByDisplayValue("01:00")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(day.find("a")).toMatchObject({ ...schedule, title: "Renamed" });
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
 });

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Task } from "../types";
-import { getOverdueTasks } from "./tasks";
+import { applySeriesEdit, areTasksEqual, getOverdueTasks, normalizeTask } from "./tasks";
 
 function task(overrides: Partial<Task>): Task {
   return {
@@ -60,4 +60,14 @@ describe("getOverdueTasks", () => {
 
     expect(getOverdueTasks([recurring], "2026-04-21")).toEqual([]);
   });
+});
+
+it("preserves the travel choice and compares null like an absent value", () => {
+  const original = task({});
+  const fields = { timeMode: "keep", timeZone: "America/Toronto" } as const;
+  expect(areTasksEqual(original, task({ timeZone: null, timeMode: null }))).toBe(true);
+  for (const change of [{ timeZone: "UTC" }, { timeMode: "keep" as const }]) {
+    expect(areTasksEqual(original, task(change))).toBe(false);
+  }
+  expect(applySeriesEdit(original, normalizeTask(task(fields)))).toMatchObject(fields);
 });

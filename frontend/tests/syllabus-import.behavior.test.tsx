@@ -323,7 +323,7 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(await screen.findByRole("button", { name: "Add 1 to Planner" }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/tasks/batch", expect.anything()));
     const body = fetchSpy.mock.calls.find(call => call[0] === "/api/tasks/batch")![1]!.body;
-    expect(JSON.parse(String(body)).tasks[0]).toMatchObject({ title: "Lecture A", trackCompletion: false });
+    expect(JSON.parse(String(body)).tasks[0]).toMatchObject({ title: "Lecture A", trackCompletion: false, timeZone: null, timeMode: null });
   });
 
   it.each(["Save", "Cancel"])("keeps the closing editor on top of the review for the second click of a double click on %s", async name => {

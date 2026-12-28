@@ -362,8 +362,8 @@ export function mergeImportedTasks(parsed: Task[], current: Task[], keptTitles: 
     const previous = existing.get(task.id);
     if (!previous) return task;
     const saved = normalizeTask(previous);
-    if (saved.type !== task.type) return task;
-    const merged = { ...task, trackCompletion: saved.trackCompletion };
+    if (saved.type !== task.type) return { ...task, timeMode: saved.timeMode };
+    const merged = { ...task, timeMode: saved.timeMode, trackCompletion: saved.trackCompletion };
     if (task.type === "ONCE") {
       const updated = { ...merged, deadline: saved.deadline, parentId: saved.parentId, completedAt: saved.completedAt };
       if (!isAfterDeadline(updated)) return updated;
@@ -393,7 +393,7 @@ export async function saveCalendarBatch(tasks: Task[]) {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tasks, undo: getUndoneDeletions(tasks).join(",") }),
+    body: JSON.stringify({ tasks: tasks.map(normalizeTask), undo: getUndoneDeletions(tasks).join(",") }),
   });
 
   if (!response.ok) {
