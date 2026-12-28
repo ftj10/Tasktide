@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 import type { Task } from "../types";
 import type { ShowToast } from "../app/toast";
-import { isRecurringTask, putTasksBack, removeTaskFromCollection, restoreOccurrence, type TaskSaveScope } from "../app/tasks";
+import { shownRepetition, isRecurringTask, putTasksBack, removeTaskFromCollection, restoreOccurrence, type TaskSaveScope } from "../app/tasks";
 import { deleteSyllabusBatch } from "../app/storage";
 import { ymd } from "../app/date";
 
@@ -31,7 +31,7 @@ export function useTaskDeletion(getTasks: () => Task[], setTasks: (tasks: Task[]
   function removeDay(source: Task, day: string) {
     const original = source.occurrenceOverrides?.[day];
     setTasks(removeTaskFromCollection(getTasks(), source.id, { editingSourceTask: source, scope: "single", occurrenceDateYmd: day }));
-    offerUndo(t(day === ymd(dayjs()) ? "plan.skippedToday" : "plan.skipped"), () => {
+    offerUndo(t(shownRepetition(source, day).shownDay === ymd(dayjs()) ? "plan.skippedToday" : "plan.skipped"), () => {
       const latest = getTasks();
       const series = latest.find(task => task.id === source.id);
       if (!series) return showToast?.(t("toast.taskAlreadyDeleted"), "info");

@@ -29,7 +29,8 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
   const lastDay = endDate ?? date;
   const due = task.deadline && (task.deadline === today ? t("plan.dueToday") : t("plan.due", { date: formatPlanDate(locale, today, task.deadline) }));
   const shortDate = date && lastDay && (row.occurrenceDate || (task.date && !(date === task.deadline && lastDay === date))) && (due || date !== today || lastDay !== today) && formatPlanDate(locale, today, date, lastDay);
-  const time = task.startTime && formatTaskTime(task.startTime, locale);
+  const overnight = row.occurrenceDate && date && task.endDate && task.endDate > date && task.endTime;
+  const time = task.startTime && formatTaskTime(task.startTime, locale) + (overnight ? " – " + formatTaskTime(overnight, locale) : "");
   const query = encodeURIComponent(task.location ?? "");
   const map = task.mapProvider === "baidu" ? "https://api.map.baidu.com/geocoder?output=html&address=" :
     task.mapProvider === "apple" ? "https://maps.apple.com/?q=" : "https://maps.google.com/?q=";

@@ -1,7 +1,7 @@
 // INPUT: raw task records, planner dates, and edited occurrence payloads
 // OUTPUT: normalized task helpers plus recurrence-aware task transforms
 // EFFECT: Keeps one-time, repeating, legacy, and per-occurrence override flows consistent across the planner
-import { shownTask, storedTask } from "./timeZones";
+import { here, repeatZone, shownTask, storedTask, zoneForDay } from "./timeZones";
 import dayjs from "dayjs";
 
 import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } from "../types";
@@ -171,10 +171,38 @@ export function getTaskOccurrenceFromNormalizedTask(task: Task, dateYmd: string)
   return occurrence;
 }
 
+export function shownRepetition(task: Task, originalDay: string, zone = here): Task & { originalDay: string; shownDay: string; deleted?: boolean } {
+  const override = task.occurrenceOverrides?.[originalDay];
+  const occurrence = override ? { ...task, ...override } : task;
+  const timeZone = repeatZone(task);
+  if (zone && timeZone && timeZone !== zone && occurrence.startTime) {
+    const shown = shownTask({ ...occurrence, type: "ONCE", date: originalDay, endDate: originalDay,
+      timeZone, timeMode: "follow" }, zone);
+    return { ...occurrence, originalDay, shownDay: shown.date!, startTime: shown.startTime,
+      endTime: shown.endTime, endDate: shown.endDate };
+  }
+  return { ...occurrence, originalDay, shownDay: originalDay };
+}
+
+export function* shownRepetitions(task: Task, first: string, end?: string, zone = here, includeDeleted = false) {
+  const source = repeatZone(task);
+  const pad = zone && source && source !== zone && (task.startTime || task.occurrenceOverrides) ? 2 : 0;
+  const dates = end
+    ? listRecurringOccurrenceDatesForNormalizedTask(task, dayjs(first).subtract(pad, "day"), dayjs(end).add(pad, "day"), pad)
+    : (pad ? [-2,-1,0,1,2].map(offset => ymd(dayjs(first).add(offset, "day"))) : [first])
+      .filter(date => matchesRecurrence(task, date));
+  for (const date of dates) {
+    if (!includeDeleted && task.occurrenceOverrides?.[date]?.deleted) continue;
+    const item = shownRepetition(task, date, zone);
+    if (!pad || (end ? item.shownDay >= first && item.shownDay < end : item.shownDay === first)) yield item;
+  }
+}
+
 export function listRecurringOccurrenceDatesForNormalizedTask(
   task: Task,
   rangeStart: dayjs.Dayjs,
-  rangeEnd: dayjs.Dayjs
+  rangeEnd: dayjs.Dayjs,
+  padding = 0
 ) {
   const recurrence = task.recurrence;
   const beginDate = task.beginDate;
@@ -194,13 +222,14 @@ export function listRecurringOccurrenceDatesForNormalizedTask(
     (recurrence.weekdays ?? []).join(","),
     (recurrence.monthDays ?? []).join(","),
     todayYmd,
+    padding,
     ymd(safeRangeStart),
     ymd(safeRangeEnd),
   ].join("|");
   const cached = occurrenceRangeCache.get(cacheKey);
   if (cached) return cached;
 
-  const dates = listRecurringOccurrenceDates(task, safeRangeStart, safeRangeEnd);
+  const dates = listRecurringOccurrenceDates(task, safeRangeStart, safeRangeEnd, padding);
   if (occurrenceRangeCache.size >= OCCURRENCE_RANGE_CACHE_LIMIT) {
     occurrenceRangeCache.clear();
   }
@@ -231,14 +260,17 @@ export function applySeriesEdit(sourceTask: Task, editedTask: Task): Task {
 export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, editedTask: Task): Task {
   const source = normalizeTask(sourceTask);
   const edited = normalizeTask(editedTask);
-  const current = getTaskOccurrenceSnapshotFromNormalizedTask(source, dateYmd) ?? source;
+  const current = getTaskOccurrenceSnapshotFromNormalizedTask(source, dateYmd) ?? { ...source, ...source.occurrenceOverrides?.[dateYmd] };
   const previous = pickOccurrenceOverrideFields(current);
   const changed = Object.entries(pickOccurrenceOverrideFields(edited))
     .filter(([key, value]) => {
       const before = previous[key as keyof TaskOccurrenceOverride];
       return before !== value && (typeof before !== "string" || before.trim() !== value);
     });
-  if (!changed.length && (edited.trackCompletion ?? source.trackCompletion) === source.trackCompletion) return sourceTask;
+  const { timeMode, ...travel } = editedTask.timeMode === undefined || edited.timeMode === source.timeMode
+    ? source : storedTask({ ...source, timeMode: edited.timeMode }, source);
+  if (!changed.length && timeMode === source.timeMode &&
+      (edited.trackCompletion ?? source.trackCompletion) === source.trackCompletion) return sourceTask;
   const nextOverride = stripEmptyOverride({
     ...source.occurrenceOverrides?.[dateYmd],
     ...Object.fromEntries(changed),
@@ -247,6 +279,8 @@ export function applySingleOccurrenceEdit(sourceTask: Task, dateYmd: string, edi
   return {
     ...source,
     trackCompletion: edited.trackCompletion ?? source.trackCompletion,
+    timeMode,
+    timeZone: zoneForDay({ ...source, timeZone: travel.timeZone }, edited.startTime),
     occurrenceOverrides: {
       ...(source.occurrenceOverrides ?? {}),
       ...(nextOverride ? { [dateYmd]: nextOverride } : {}),
@@ -656,14 +690,14 @@ function matchesRecurrence(task: Task, dateYmd: string) {
   return false;
 }
 
-function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs) {
+function listRecurringOccurrenceDates(task: Task, rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs, padding: number) {
   const recurrence = task.recurrence;
   const beginDate = task.beginDate;
   if (!recurrence || recurrence.frequency === "NONE" || !beginDate) return [];
 
   const start = dayjs(beginDate).startOf("day");
   const until = recurrence.until ? dayjs(recurrence.until).startOf("day") : null;
-  const retentionStart = dayjs().startOf("day").subtract(30, "day");
+  const retentionStart = dayjs().startOf("day").subtract(30 + padding, "day");
   const results: string[] = [];
 
   const addCandidate = (candidate: dayjs.Dayjs) => {

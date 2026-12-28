@@ -15,7 +15,7 @@ import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 
 import type { Task } from "../types";
 import { calendarTasksForDate } from "../app/taskLogic";
-import { ymd } from "../app/date";
+import { formatTaskTime, ymd } from "../app/date";
 
 function resolveMonthSeed(routeDate: string | null) {
   const parsedDate = routeDate ? dayjs(routeDate) : dayjs();
@@ -313,7 +313,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                     const { bg, color } = muted ? { bg: pastTaskColors.bg, color: pastTaskColors.text } : taskChipColor(task.emergency);
                     return (
                       <Typography
-                        key={task.id || idx}
+                        key={task.originalDay ? task.id + "::" + task.originalDay : task.id || idx}
                         variant="caption"
                         sx={{
                           display: "block",
@@ -334,6 +334,8 @@ export function MonthPage(props: { tasks: Task[] }) {
                         {task.look === "done" && <span aria-hidden="true">✓ </span>}
                         {(task.look === "done" || task.look === "missed") && <Box component="span" sx={visuallyHidden}>{t("today." + task.look)} </Box>}
                         <NoteMarkup source={task.title} mode="title" />
+                        {task.originalDay && task.endDate && task.endDate > dateStr && task.endTime &&
+                          <Box component="span" sx={{ display: "block" }}>{formatTaskTime(task.startTime!, currentLanguage)} – {formatTaskTime(task.endTime, currentLanguage)}</Box>}
                       </Typography>
                     );
                   })}

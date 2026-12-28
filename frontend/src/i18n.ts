@@ -278,7 +278,15 @@ const resources = {
       notifications: {
         dailyReminderTitle: "Daily Reminder",
         dailyReminderBody: "Don't forget your tasks for today.",
-        zoneChanged: "You are in another time zone now: {{zone}}. One-time tasks show the time here.",
+        zoneTitle: "Time zone",
+        zoneNow: "Now: {{zone}}",
+        repeatTravel: "Repeating tasks when I travel",
+        onceTravel: "One-time tasks always follow you, unless the task says otherwise.",
+        olderTravel: "Older repeating tasks count as made in {{zone}}.",
+        zoneOffline: "Connect to the internet to change this setting.",
+        zoneUnknown: "Your device’s time zone is unavailable.",
+        zoneFailed: "Couldn’t save. Your previous choice is still in use.",
+        zoneChanged: "You are in another time zone now: {{zone}}. Tasks that follow you show the time here.",
         taskStartingSoonTitle: "Task Starting Soon: {{title}}",
         taskStartingSoonBody: "Starts at {{time}}"
       },
@@ -428,8 +436,8 @@ const resources = {
           "group-import": { title: "Group imported assignments", text: "What it does:\nPuts the assignments and exams from one import under one bigger task.\n\nHow to use:\n1. In Day or Settings, choose Import ICS or Import Syllabus.\n2. When asked about a bigger item, choose A new one and type a name, such as CPSC 340 assignments. You can also pick one you already have.\n3. Finish the import. On Plan, open that task to see everything under it.\n\nClasses and other repeating tasks are not included." },
           "restore-deleted": { title: "Bring back a deleted task", text: "What it does:\nRestores tasks you deleted by mistake.\n\nHow to use:\n1. Right after deleting, choose Undo in the message.\n2. If the message is gone, open Settings and choose Recently deleted. It lists what you deleted in the last hour and the time left.\n3. Choose Restore beside a task, or Restore all to bring back everything you deleted together.\n\nAfter an hour, choose Ask the admin there. Add the names of the tasks and send the question. The admin can bring them back for 30 days." },
           "travel-time": {
-            title: "Keep a task's clock time when you travel",
-            text: "What it does:\nA one-time task with a start time follows you. A 2 PM call planned in Vancouver shows 5 PM in Toronto in summer, because it is the same moment. You can keep 2 PM instead.\n\nHow to use:\n1. Open the task and choose Edit.\n2. Under When I travel, choose Keep the same clock time.\n3. Click Save.\n\nChoose Follow my time zone to change it back."
+            title: "Choose what your tasks do when you travel",
+            text: "What it does:\nA one-time task with a start time follows you. A 2 PM call planned in Vancouver shows 5 PM in Toronto in summer, because it is the same moment. A repeating task keeps its clock time, so medicine at 8 AM stays at 8 AM.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under When I travel, choose Follow my time zone or Keep the same clock time.\n3. Click Save.\n\nFor all repeating tasks:\n1. Open Settings and find Time zone.\n2. Choose Follow my time zone. You can change it back at any time."
           },
           "move-item": { title: "Move a task to another day or section", text: "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction. If the task has a deadline, pick No planned day instead.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day." },
           styleNote: {
@@ -611,8 +619,8 @@ const resources = {
             answer: "Desktop:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. Allow notifications if your browser asks.\n\niPhone or iPad:\n1. Add TaskTide to Home Screen.\n2. Open TaskTide from your Home Screen.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Notifications > TaskTide.\n5. Make sure notifications are on.\n\nAndroid:\n1. Install TaskTide if your browser supports it.\n2. Open TaskTide.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Apps > TaskTide or your browser > Notifications.\n5. Make sure notifications are on.\n\nAfter setup, task start reminders and daily task check-ins can arrive even when TaskTide is closed. Do this on every device where you want them."
           },
           timeZone: {
-            question: "Why did the time of my task change after I traveled?",
-            answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- Repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
+            question: "Which times change when I travel?",
+            answer: "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. Repeating tasks do this only if you choose Follow my time zone, in the task or for all of them in Settings. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- All other repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nIf a repeating task moves past midnight, it appears on the day it has where you are. When you edit it, you see the time in its own time zone, with the time here below.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -902,6 +910,11 @@ const resources = {
         taskName: "Task name",
         endDateError: "End date must be the same as or later than begin date.",
         travel: "When I travel",
+        repeatKeep: "As in Settings (keep the same clock time)",
+        repeatFollow: "As in Settings (follow my time zone)",
+        hereTime: "{{zone}}. Here it is {{time}}{{shift}}.",
+        nextDayShift: " on the next day",
+        previousDayShift: " on the day before",
         followZone: "Follow my time zone",
         keepTime: "Keep the same clock time",
         endTimeError: "End time must be equal to or later than start time.",
@@ -1407,7 +1420,15 @@ const resources = {
       notifications: {
         dailyReminderTitle: "每日提醒",
         dailyReminderBody: "别忘了今天的任务。",
-        zoneChanged: "你现在在另一个时区:{{zone}}。一次性任务显示这里的时间。",
+        zoneTitle: "时区",
+        zoneNow: "现在:{{zone}}",
+        repeatTravel: "旅行时的重复任务",
+        onceTravel: "一次性任务会跟随你,除非在任务中另有选择。",
+        olderTravel: "以前的重复任务按 {{zone}} 计算。",
+        zoneOffline: "请联网后再更改此设置。",
+        zoneUnknown: "无法获取设备时区。",
+        zoneFailed: "保存失败，仍使用之前的选择。",
+        zoneChanged: "你现在在另一个时区:{{zone}}。跟随你的任务会显示这里的时间。",
         taskStartingSoonTitle: "任务即将开始：{{title}}",
         taskStartingSoonBody: "开始时间：{{time}}"
       },
@@ -1557,8 +1578,8 @@ const resources = {
           "group-import": { title: "把导入的作业放在一起", text: "功能说明：\n把一次导入的作业和考试放到同一个大任务下。\n\n使用方法：\n1. 在日视图或「设置」中，点「导入 ICS」或「导入课程大纲」。\n2. 询问大任务时，选「新建一个」并输入名称，例如「CPSC 340 作业」。也可以选一个已有的。\n3. 完成导入。在「计划」中展开这个大任务，就能看到其中的全部内容。\n\n上课等重复任务不包括在内。" },
           "restore-deleted": { title: "找回已删除的任务", text: "功能说明：\n恢复不小心删除的任务。\n\n使用方法：\n1. 刚删除时，点提示中的「撤销」。\n2. 提示消失后，打开「设置」中的「最近删除」。这里会列出一小时内删除的任务和剩余时间。\n3. 点任务旁的「恢复」。要找回一起删除的全部任务，请点「恢复全部」。\n\n超过一小时后，点那里的「询问管理员」，写上任务名称并发送。管理员在 30 天内都可以帮您恢复。" },
           "travel-time": {
-            title: "旅行时保持任务原来的钟点",
-            text: "作用：\n有开始时间的一次性任务会跟随你。在温哥华安排的下午 2 点通话，夏天在多伦多会显示为下午 5 点，因为是同一时刻。你也可以让它保持下午 2 点。\n\n操作方法：\n1. 打开任务，选择「编辑」。\n2. 在「旅行时」中选择「保持原来的钟点」。\n3. 点击「保存」。\n\n想改回来，请选择「跟随我的时区」。"
+            title: "选择旅行时任务的时间怎么变",
+            text: "作用：\n有开始时间的一次性任务会跟随你。在温哥华安排的下午 2 点通话，夏天在多伦多会显示为下午 5 点，因为是同一时刻。重复任务会保持原来的钟点，所以早上 8 点吃药还是早上 8 点。\n\n只改一个任务：\n1. 打开任务，选择「编辑」。\n2. 在「旅行时」中选择「跟随我的时区」或「保持原来的钟点」。\n3. 点击「保存」。\n\n改所有重复任务：\n1. 打开「设置」，找到「时区」。\n2. 选择「跟随我的时区」。你随时可以改回来。"
           },
           "move-item": { title: "把任务移到别的日期或部分", text: "功能说明：\n把任务移到别的日期或部分。\n\n使用方法：\n1. 在「计划」中，点任务右侧的箭头打开详情。\n2. 选择「移到」。\n3. 选择日期。想去掉日期，请选「不限日期」「近期计划」或「长期方向」。有截止日期的任务请选「不安排日期」。\n4. 改变主意时，点提示中的「撤销」。\n\n重复任务显示的是「跳过这一次」，只会去掉那一天。" },
           styleNote: {
@@ -1740,8 +1761,8 @@ const resources = {
             answer: "桌面端：\n1. 打开「设置」，找到「通知」。\n2. 打开「在这台设备上」。\n3. 如果浏览器询问，请允许通知。\n\niPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到任务开始提醒和每日任务提醒。想在哪些设备上收到通知，就在哪些设备上各设置一次。"
           },
           timeZone: {
-            question: "为什么我换了地方后，任务的时间变了？",
-            answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
+            question: "旅行时哪些任务的时间会变？",
+            answer: "有开始时间的一次性任务会显示你所在地的时间，你不用自己换算。任务的实际时刻不变，通知也会在同一时刻发送。重复任务只有在选择「跟随我的时区」后才会这样，可以在任务中选，也可以在「设置」中为所有重复任务选。TaskTide 使用手机或电脑的时区。如果那里设置错了，这里也会错。\n\n以下任务保持原来的钟点：\n- 其他重复任务。\n- 没有开始时间的任务。\n- 选择了「保持原来的钟点」的任务。\n- 在有这个功能之前创建的一次性任务。改一次日期或时间后，它们也会跟随你。\n\n如果重复任务因此跨过午夜，它会显示在你所在地的那一天。编辑时显示的是任务自己时区的时间，下面会写出这里的时间。\n\n坐飞机到达后，请打开一次 TaskTide，这样通知中会显示新的当地时间。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2029,6 +2050,11 @@ const resources = {
         taskName: "任务名称",
         endDateError: "结束日期必须等于或晚于开始日期。",
         travel: "旅行时",
+        repeatKeep: "按设置(保持原来的钟点)",
+        repeatFollow: "按设置(跟随我的时区)",
+        hereTime: "{{zone}}。这里是 {{shift}}{{time}}。",
+        nextDayShift: "第二天",
+        previousDayShift: "前一天",
         followZone: "跟随我的时区",
         keepTime: "保持原来的钟点",
         endTimeError: "结束时间必须等于或晚于开始时间。",

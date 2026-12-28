@@ -72,7 +72,7 @@ Deployed Web: TaskTide
 - Map links for task locations plus explicit Task Notifications for task alerts, task start reminders, and daily task check-ins.
 - Desktop browsers can receive Task Notifications through a service worker after the user turns on `On this device` under Notifications in Settings and grants browser permission.
 - Supported mobile installs can receive the same Task Notifications after you add TaskTide to the home screen, open the installed app, and turn them on in Settings.
-- Tasks store the time zone in which their times were written. One-time tasks follow the user to another time zone; `When I travel` in the task editor keeps the clock time instead. Conversion happens only when tasks are shown (`frontend/src/app/timeZones.ts`) and when the server sends the message before a start.
+- Tasks store the time zone in which their times were written. One-time tasks follow the user to another time zone and repeating tasks keep their clock time. `When I travel` in the task editor changes this for one task, and the Time zone card in Settings for all repeating tasks. Conversion happens only when tasks are shown (`frontend/src/app/timeZones.ts`) and when the server sends the message before a start.
 - The shared service worker caches the TaskTide app shell so installed web-app sessions can start from cached files while offline.
 - Browsers without Web Push support still fall back to in-page notification timers while the planner tab stays open.
 - Consistent `INPUT` / `OUTPUT` / `EFFECT` code comments across source and test files for faster feature scanning during maintenance.

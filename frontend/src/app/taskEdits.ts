@@ -1,4 +1,4 @@
-import { shownTask, storedTask } from "./timeZones";
+import { shownTask, storedTask, zoneForDay } from "./timeZones";
 import type { Task } from "../types";
 import { moveTask } from "./plan";
 import { listTaskProblems, taskProblemText } from "./taskRules";
@@ -98,7 +98,7 @@ function editDay(source: Task, before: Task, day: string, change: Edit, stamp: s
   const after = { ...source, ...patch };
   validate(before, after, problems, ["startTime", "endTime"].some(field => field in change.set));
   if (!problems.length && !Object.keys(difference(before, getTaskOccurrenceSnapshotFromNormalizedTask({ ...source, occurrenceOverrides: overrides }, day)!)).length) problems.push({ key: "textChanges.problem.unchanged" });
-  return { ...source, updatedAt: stamp, occurrenceOverrides: overrides };
+  return { ...source, timeZone: zoneForDay(source, patch.startTime), updatedAt: stamp, occurrenceOverrides: overrides };
 }
 
 export function preview(task: Task, change: Edit, stamp: string, problems: Problem[]) {

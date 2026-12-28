@@ -48,6 +48,7 @@ import {
   newDeletionId,
   addSavedAccount,
   getUsername,
+  getAuthGeneration,
   loadSession,
   loadReminders,
   loadTasks,
@@ -75,8 +76,8 @@ import {
   supportsPushNotifications,
   syncPushSubscription,
 } from "./app/pushNotifications";
-import { here, refreshTimeZone, startMoment, travelNotice } from "./app/timeZones";
-import { areTasksEqual, isScheduleOnly } from "./app/tasks";
+import { here, local, repeatZone, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, startMoment, travelNotice } from "./app/timeZones";
+import { areTasksEqual, getTaskOccurrenceFromNormalizedTask, normalizeTask, isScheduleOnly } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
@@ -203,7 +204,59 @@ export default function App() {
   const [authResolved, setAuthResolved] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [zone, setZone] = useState(refreshTimeZone);
-  const pageTasks = useMemo(() => zone ? tasks.slice() : tasks, [tasks, zone]);
+  const [settings, setSettings] = useState(repeatSettings);
+  const pageTasks = useMemo(() => zone && settings ? tasks.slice() : tasks, [tasks, zone, settings]);
+  const [savingRepeat, setSavingRepeat] = useState<RepeatSettings["repeatTimes"]>();
+  const [answeredZone, setAnsweredZone] = useState<string | null>();
+  const [repeatFailed, setRepeatFailed] = useState(false);
+  const preferenceVersion = useRef(0);
+  const preferenceWrite = useRef(false);
+  const refreshPreference = useCallback(async (repeatTimes?: RepeatSettings["repeatTimes"]) => {
+    if (!username || username !== getUsername() || preferenceWrite.current) return false;
+    if (!navigator.onLine) {
+      setAnsweredZone(here);
+      return false;
+    }
+    const generation = getAuthGeneration();
+    const version = ++preferenceVersion.current;
+    preferenceWrite.current = !!repeatTimes;
+    setSavingRepeat(repeatTimes);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/time-zone`, {
+        credentials: "include",
+        ...(repeatTimes && { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repeatTimes, timeZone: here }) }),
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (version !== preferenceVersion.current || generation !== getAuthGeneration() || username !== getUsername()
+        || !["keep", "follow"].includes(data?.repeatTimes)) return false;
+      const value = setRepeatSettings(data);
+      setSettings(value);
+      try { localStorage.setItem("tasktide_repeat:" + username.toLowerCase(), JSON.stringify(value)); } catch { return true; }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (version === preferenceVersion.current) {
+        preferenceWrite.current = false;
+        setSavingRepeat(undefined);
+        setAnsweredZone(here);
+      }
+    }
+  }, [username]);
+  const saveRepeatTimes = useCallback(async (mode: RepeatSettings["repeatTimes"]) => {
+    const generation = getAuthGeneration();
+    setRepeatFailed(false);
+    const saved = await refreshPreference(mode);
+    if (generation === getAuthGeneration()) setRepeatFailed(!saved);
+  }, [refreshPreference]);
+  const stopPreference = useCallback(() => {
+    setRepeatFailed(false);
+    preferenceVersion.current++;
+    preferenceWrite.current = false;
+    setSavingRepeat(undefined);
+  }, []);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
@@ -392,6 +445,18 @@ export default function App() {
     void fetchAccountConnections();
   }, [isAuthenticated, reloadTasksFromServer]);
 
+  useEffect(() => {
+    if (isAuthenticated && !username) return;
+    let cached;
+    if (isAuthenticated && username) {
+      try { cached = JSON.parse(localStorage.getItem("tasktide_repeat:" + username.toLowerCase()) ?? "null"); }
+      catch { cached = null; }
+    }
+    setSettings(setRepeatSettings(cached));
+    if (isAuthenticated) void refreshPreference();
+    return stopPreference;
+  }, [isAuthenticated, username, refreshPreference, stopPreference]);
+
   function queueTaskSync(prevTasks: Task[], nextTasks: Task[]) {
     const prevById = new Map(prevTasks.map((task) => [task.id, task]));
     const nextById = new Map(nextTasks.map((task) => [task.id, task]));
@@ -479,6 +544,7 @@ export default function App() {
     if (!isAuthenticated) return;
 
     function syncOfflineTaskChanges() {
+      void refreshPreference();
       void reloadTasksFromServer().catch((error) => {
         console.error(error);
       });
@@ -498,6 +564,7 @@ export default function App() {
       const previous = here;
       const current = refreshTimeZone();
       if (current !== previous) setZone(current);
+      return current !== previous;
     }
 
     function onVisible() {
@@ -505,7 +572,7 @@ export default function App() {
       if (document.visibilityState === "visible") syncOfflineTaskChanges();
     }
 
-    const timer = setInterval(checkZone, 60000);
+    const timer = setInterval(() => { if (checkZone()) void refreshPreference(); }, 60000);
 
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -521,7 +588,7 @@ export default function App() {
       window.removeEventListener("online", onOnline);
       stopWatchingAccount();
     };
-  }, [isAuthenticated, reloadTasksFromServer]);
+  }, [isAuthenticated, reloadTasksFromServer, refreshPreference]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -545,10 +612,10 @@ export default function App() {
   }, [currentLanguage, isAuthenticated, username]);
 
   useEffect(() => {
-    if (!isLoaded || !isAuthenticated) return;
+    if (!isLoaded || !isAuthenticated || answeredZone !== zone) return;
     const name = travelNotice(tasks, zone, currentLanguage);
     if (name) showToast(t("notifications.zoneChanged", { zone: name }), "info");
-  }, [currentLanguage, isAuthenticated, isLoaded, showToast, t, tasks, zone]);
+  }, [answeredZone, currentLanguage, isAuthenticated, isLoaded, showToast, t, tasks, zone]);
 
   useEffect(() => {
     lastNotificationCheckRef.current = null;
@@ -584,7 +651,7 @@ export default function App() {
       const now = new Date();
       const nowTime = now.getTime();
       const previousCheckTime = lastNotificationCheckRef.current ?? nowTime - 60 * 1000;
-      const windowStart = Math.min(previousCheckTime, nowTime);
+      const windowStart = Math.max(Math.min(previousCheckTime, nowTime), nowTime - 86400000);
       lastNotificationCheckRef.current = nowTime;
 
       pruneStoredNotificationHistory(now);
@@ -604,21 +671,48 @@ export default function App() {
 
       const todayYmd = dayjs(now).format("YYYY-MM-DD");
       const zone = here;
-      const byDay = zone ? tasksRef.current.filter(task => {
-        const start = startMoment(task);
-        if (start === null) return true;
+      const starts = new Map<string, number | null>();
+      const windows = new Map<string, string[]>();
+      function checkStart(task: Task) {
+        const key = JSON.stringify([task.date ?? task.beginDate, task.startTime, task.timeZone, task.timeMode]);
+        if (!starts.has(key)) starts.set(key, startMoment(task));
+        const start = starts.get(key)!;
+        if (start == null) return true;
         const reminder = start - 15 * 60000;
         if ((!task.completedAt || isScheduleOnly(task)) && reminder > windowStart && reminder <= nowTime) {
           maybeShowNotification(
             t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
             t("notifications.taskStartingSoonBody", {
               time: new Intl.DateTimeFormat(currentLanguage, {
-                timeZone: zone, hour: "numeric", minute: "2-digit",
+                timeZone: zone!, hour: "numeric", minute: "2-digit",
               }).format(start),
             }),
             taskNotificationId(task, task.date ?? task.beginDate),
             now
           );
+        }
+        return false;
+      }
+      const byDay = zone ? tasksRef.current.filter(task => {
+        if (task.type !== "RECURRING") return checkStart(task);
+        const timeZone = repeatZone(task);
+        if (!timeZone) return true;
+        if (!windows.has(timeZone)) {
+          const dates = [];
+          try {
+            const last = local(nowTime + 900000, timeZone).date;
+            for (let date = local(windowStart + 900000, timeZone).date; date <= last; date = dayjs(date).add(1, "day").format("YYYY-MM-DD")) {
+              dates.push(date);
+            }
+          } catch {
+            return true;
+          }
+          windows.set(timeZone, dates);
+        }
+        const normalized = normalizeTask(task);
+        for (const date of windows.get(timeZone)!) {
+          const item = getTaskOccurrenceFromNormalizedTask(normalized, date);
+          if (item?.startTime) checkStart({ ...item, type: "ONCE", date, timeZone });
         }
         return false;
       }) : tasksRef.current;
@@ -1026,6 +1120,9 @@ export default function App() {
                       path="/settings"
                       element={
                         <SettingsPage
+                          saveRepeatTimes={saveRepeatTimes}
+                          repeatFailed={repeatFailed}
+                          savingRepeat={savingRepeat}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={setTaskDialogOpen}
                           ensureTasksLoaded={ensureTasksLoaded}

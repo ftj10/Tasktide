@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+import { listRecurringOccurrenceDatesForNormalizedTask, normalizeTask } from "./tasks";
 import type { Task } from "../types";
 
 function deviceTimeZone() {
@@ -13,6 +15,23 @@ function deviceTimeZone() {
 
 export let here = deviceTimeZone();
 
+export type RepeatSettings = { repeatTimes: "keep" | "follow"; repeatTimeZone: string | null };
+export let repeatSettings: RepeatSettings = { repeatTimes: "keep", repeatTimeZone: null };
+
+export function setRepeatSettings(value?: { repeatTimes?: string; repeatTimeZone?: string | null } | null) {
+  const repeatTimes = value?.repeatTimes === "follow" ? "follow" : "keep";
+  const repeatTimeZone = value?.repeatTimeZone ?? null;
+  if (repeatTimes !== repeatSettings.repeatTimes || repeatTimeZone !== repeatSettings.repeatTimeZone) {
+    repeatSettings = { repeatTimes, repeatTimeZone };
+  }
+  return repeatSettings;
+}
+
+export function repeatZone(task: Schedule) {
+  return (task.timeMode ?? repeatSettings.repeatTimes) === "follow"
+    ? task.timeZone ?? repeatSettings.repeatTimeZone : null;
+}
+
 export function refreshTimeZone() {
   here = deviceTimeZone();
   return here;
@@ -24,7 +43,7 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 const day = 86400000;
 const clock = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
-function local(ms: number, zone: string) {
+export function local(ms: number, zone: string) {
   let formatter = formatters.get(zone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit",
@@ -97,7 +116,40 @@ export function sameSchedule(a: Task, b: Task) {
     && (a.startTime || "") === (b.startTime || "") && (a.endTime || "") === (b.endTime || "");
 }
 
-export function storedTask(next: Task, source?: Task): Task {
+function hasTime(task: Task) {
+  return !!task.startTime || Object.values(task.occurrenceOverrides ?? {}).some(override => override.startTime != null);
+}
+
+// INPUT: a repeating task before a change, and the mode it gets
+// OUTPUT: the zone in which its times count, or null when it has none of its own yet
+// EFFECT: none
+function ownZone(source: Task, timeMode = source.timeMode) {
+  return hasTime(source) ? repeatZone({ ...source, timeMode }) : null;
+}
+
+// INPUT: a repeating task and the time typed for one of its days
+// OUTPUT: its zone; the zone of here when this is its first time
+// EFFECT: none
+export function zoneForDay(source: Task, startTime?: string) {
+  return startTime && !hasTime(source) ? here : source.timeZone;
+}
+
+export function storedTask(input: Task & { originalDay?: string; shownDay?: string }, source?: Task): Task {
+  const { originalDay, shownDay, ...next } = input;
+  if (originalDay && shownDay && source?.type === "RECURRING") {
+    next.startTime = source.startTime;
+    next.endTime = source.endTime;
+    next.endDate = source.endDate;
+  }
+  if (source?.type === "RECURRING") {
+    if (next.type === "ONCE") {
+      return { ...next, timeZone: next.startTime ? ownZone(source) ?? here : null };
+    }
+    const explicit = !source.timeZone && next.timeMode === "follow" && source.timeMode !== "follow";
+    if (explicit) return { ...next, timeZone: ownZone(source) ?? here };
+    if (sameSchedule(next, source)) return { ...next, timeZone: source.timeZone };
+    return { ...next, timeZone: hasTime(next) ? ownZone(source, next.timeMode) ?? here : null };
+  }
   if (source && (sameSchedule(next, shownTask({ ...source, timeMode: next.timeMode })) ||
       (next.timeZone === source.timeZone && sameSchedule(next, source)))) {
     const { date, beginDate, endDate, startTime, endTime, timeZone } = source;
@@ -105,6 +157,34 @@ export function storedTask(next: Task, source?: Task): Task {
       timeZone: !timeZone && next.timeZone === here && startTime ? here : timeZone };
   }
   return { ...next, timeZone: next.startTime ? here : null };
+}
+
+export function nextRepeatStart(task: Task) {
+  const zone = repeatZone(task);
+  if (!zone || !task.beginDate || !task.recurrence) return;
+  const now = Date.now();
+  let date: string;
+  try {
+    date = local(now, zone).date;
+  } catch {
+    return;
+  }
+  const { frequency, interval = 1, until } = task.recurrence;
+  const span = { NONE: 0, DAILY: 2, WEEKLY: 14, MONTHLY: 366, YEARLY: 366 * 8 }[frequency] * interval;
+  if (!span) return;
+  let start = dayjs(date < task.beginDate ? task.beginDate : date);
+  for (let i = 0; i <= Object.keys(task.occurrenceOverrides ?? {}).length + 1; i++) {
+    if (until && start.format("YYYY-MM-DD") > until) return;
+    const end = start.add(span, "day");
+    for (const day of listRecurringOccurrenceDatesForNormalizedTask(task, start, end)) {
+      const override = task.occurrenceOverrides?.[day];
+      if (override?.deleted || (override?.completedAt && task.trackCompletion !== false)) continue;
+      const candidate = { ...task, ...override, type: "ONCE" as const, date: day, timeZone: zone, timeMode: "follow" as const };
+      const ms = startMoment(candidate);
+      if (ms !== null && ms >= now) return candidate;
+    }
+    start = end;
+  }
 }
 
 export function travelNotice(tasks: Task[], zone: string | null, language: string) {
@@ -118,8 +198,20 @@ export function travelNotice(tasks: Task[], zone: string | null, language: strin
   } catch {
     return;
   }
-  if (!previous || !tasks.some(task => !task.completedAt && !task.done && task.type === "ONCE" &&
-    !sameSchedule(shownTask(task, previous), shownTask(task, zone)))) return;
+  if (!previous || !tasks.some(task => {
+    if (task.completedAt || task.done) return false;
+    if (task.type === "ONCE") return !sameSchedule(shownTask(task, previous), shownTask(task, zone));
+    if (!repeatZone(task) || (!task.startTime && !task.occurrenceOverrides)) return false;
+    const next = nextRepeatStart(normalizeTask(task));
+    if (!next) return false;
+    const before = shownTask(next, previous);
+    const after = shownTask(next, zone);
+    return before.date !== after.date || before.startTime !== after.startTime;
+  })) return;
+  return zoneName(zone, language);
+}
+
+export function zoneName(zone: string, language: string) {
   const fallback = zone.split("/").at(-1);
   try {
     const label = new Intl.DateTimeFormat(language, { timeZone: zone, timeZoneName: "longGeneric" })

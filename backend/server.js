@@ -818,6 +818,33 @@ app.post('/training-examples', authenticateToken, async (req, res) => {
   });
 });
 
+function sendTimeZone(res, user) {
+  if (!user) return res.sendStatus(404);
+  res.json({ repeatTimes: user.repeatTimes ?? 'keep', repeatTimeZone: user.repeatTimeZone ?? null });
+}
+
+app.get('/user/time-zone', authenticateToken, async (req, res) => {
+  try {
+    sendTimeZone(res, await User.findOne({ _id: req.user.userId }, 'repeatTimes repeatTimeZone'));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.put('/user/time-zone', authenticateToken, async (req, res) => {
+  const repeatTimes = req.body?.repeatTimes;
+  const zone = canonicalTimeZone(req.body?.timeZone);
+  if (!zone || !['keep', 'follow'].includes(repeatTimes)) return res.sendStatus(400);
+  const fields = { repeatTimes };
+  if (repeatTimes === 'follow') fields.repeatTimeZone = { $ifNull: ['$repeatTimeZone', zone] };
+  try {
+    sendTimeZone(res, await User.findOneAndUpdate({ _id: req.user.userId }, [{ $set: fields }],
+      { updatePipeline: true, returnDocument: 'after', projection: { repeatTimes: 1, repeatTimeZone: 1 } }));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
 app.put('/user/training', authenticateToken, async (req, res) => {
   const shareTraining = req.body?.shareTraining;
   if (typeof shareTraining !== 'boolean') return res.sendStatus(400);

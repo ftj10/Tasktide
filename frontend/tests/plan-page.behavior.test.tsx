@@ -1650,3 +1650,81 @@ it("opens the date picker on the day a travelled task has here", async () => {
     refreshTimeZone();
   }
 });
+
+it.each(["skip","edit","tick"])("uses yesterday's key for today's %s and shows the next open row", async action => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const original = "2026-05-03";
+    const view = mount([daily({ beginDate: original, timeZone: "America/Vancouver", timeMode: "follow", startTime: "22:00",
+      occurrenceOverrides: { [date]: { title: "Second", startTime: "09:00" } } })]);
+    const override = () => view.current()[0].occurrenceOverrides?.[original];
+    clickButton("Details for Class");
+    if (action === "edit") {
+      clickButton("Edit");
+      expect(screen.getByDisplayValue("22:00")).toBeVisible();
+      fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest" } });
+      clickButton("Save");
+      clickButton("This day only");
+      expect(override()).toEqual({ title: "Guest" });
+      return;
+    }
+    if (action === "skip") {
+      clickButton("Skip this one");
+      expect(override()?.deleted).toBe(true);
+      expect(view.toast.mock.lastCall?.[0]).toBe("Skipped for today.");
+    } else {
+      fireEvent.click(screen.getByRole("checkbox", { name: "Class" }));
+      expect(override()?.completedAt).toBeTruthy();
+    }
+    expect(screen.getByText("Second")).toBeVisible();
+    act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
+    expect(screen.getByText("Class")).toBeVisible();
+  } finally { spy.mockRestore(); refreshTimeZone(); }
+});
+
+it("labels notes and checklists by shown day but stores both on the original day", async () => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const view = mount([daily({ timeZone: "America/Vancouver", timeMode: "follow", startTime: "22:00", description: "Draft" })]);
+    clickButton("Details for Class");
+    fireEvent.doubleClick(screen.getByText("Draft"));
+    const field = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(field, { target: { value: "- [ ] Pack\nBring ID" } });
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+    expect(screen.getByText("Editing occurrence on " + date)).toBeVisible();
+    clickButton("This day only");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Pack" }));
+    expect(screen.getByText("Editing occurrence on " + date)).toBeVisible();
+    clickButton("This day only");
+    expect(view.current()[0].occurrenceOverrides).toEqual({ "2026-05-03": { description: "Bring ID" } });
+  } finally { spy.mockRestore(); refreshTimeZone(); }
+});
+
+it("lists an overnight repetition once with its local end", async () => {
+  const { refreshTimeZone } = await import("../src/app/timeZones");
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    mount([daily({ timeZone: "America/Vancouver", timeMode: "follow", startTime: "20:00", endTime: "22:00" })]);
+    expect(screen.getByText("11:00 PM – 1:00 AM")).toBeVisible();
+  } finally { spy.mockRestore(); refreshTimeZone(); }
+});
+
+it("still opens a finished day whose repeat rule has changed", () => {
+  const view = mount([daily({ recurrence: { frequency: "DAILY", until: "2026-05-01" }, occurrenceOverrides: { [date]: { title: "Guest", completedAt: new Date().toISOString() } } })]);
+  fireEvent.click(screen.getByRole("button", { name: /^Done today/ }));
+  clickButton("Details for Guest");
+  clickButton("Edit");
+  expect(screen.getByLabelText("Task name")).toHaveValue("Guest");
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Class" } });
+  clickButton("Save");
+  clickButton("This day only");
+  expect(view.current()[0].occurrenceOverrides?.[date]).toMatchObject({ title: "Class", completedAt: expect.any(String) });
+});

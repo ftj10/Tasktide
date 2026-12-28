@@ -696,7 +696,7 @@ it("saves the travelled schedule that was open when the Week task changed", asyn
   try {
     const date = dayjs().format("YYYY-MM-DD");
     const schedule = { date, beginDate: date, endDate: date, startTime: "14:00", endTime: "15:00",
-      timeZone: "America/Vancouver" };
+      timeZone: "America/Los_Angeles" };
     const task: Task = { ...schedule, id: "a", title: "Trip", type: "ONCE", createdAt: date, updatedAt: date };
     const save = vi.fn();
     let arrive!: (tasks: Task[]) => void;
@@ -719,4 +719,54 @@ it("saves the travelled schedule that was open when the Week task changed", asyn
     spy.mockRestore();
     refreshTimeZone();
   }
+});
+
+it("draws a shifted Sunday through Monday and edits the original day's event", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(1024);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-01-11";
+    const task: Task = { id: "r", title: "Lab", type: "RECURRING", beginDate: date, startTime: "20:00",
+      endTime: "22:00", timeMode: "follow", timeZone: "America/Vancouver", recurrence: { frequency: "DAILY", until: "2026-01-12" },
+      occurrenceOverrides: { "2026-01-12": { title: "Guest", startTime: "22:00", endTime: "23:00" } },
+      createdAt: date, updatedAt: date };
+    const save = vi.fn();
+    renderWithProviders(<WeekPage tasks={[task]} setTasks={save}/>);
+    const calendar = calendarRenderProps.at(-1)!;
+    expect(calendar.events[0]).toMatchObject({ start: "2026-01-11T23:00:00", end: "2026-01-12T01:00:00" });
+    expect(calendar.slotMinTime).toBe("00:00:00");
+    expect(calendar.events[1]).toMatchObject({ start: "2026-01-13T01:00:00", id: "r::2026-01-12" });
+    fireEvent.click(screen.getByRole("button", { name: /Guest/ }));
+    fireEvent.change(screen.getByDisplayValue("22:00"), { target: { value: "22:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Editing occurrence on 2026-01-13")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    expect(save.mock.lastCall?.[0][0].occurrenceOverrides).toEqual({ "2026-01-12": { title: "Guest", startTime: "22:30", endTime: "23:00" } });
+  } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); }
+});
+
+it("lists overnight repeats in one day in mobile Week list view", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(390);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-01-14";
+    renderWithProviders(<WeekPage tasks={[{ id: "r", type: "RECURRING", title: "Lab", beginDate: date, createdAt: date, updatedAt: date,
+      recurrence: { frequency: "DAILY", until: date }, timeMode: "follow", timeZone: "America/Vancouver", startTime: "20:00", endTime: "22:00" },
+      { id: "k", type: "RECURRING", title: "Tea", beginDate: date, createdAt: date, updatedAt: date,
+        recurrence: { frequency: "DAILY", until: date }, startTime: "09:00", endTime: "10:00" }]} setTasks={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button", { name: "List View" }));
+    expect(screen.getByText("11:00 PM – 1:00 AM")).toBeVisible();
+    expect(screen.getAllByText(/ – /)).toHaveLength(1);
+    expect(calendarRenderProps.at(-2)?.events.find(event => event.title === "Lab")?.end).toBe("2026-01-14T23:59:59");
+  } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); setScreenWidth(1024); }
 });

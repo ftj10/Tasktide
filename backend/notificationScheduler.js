@@ -128,11 +128,16 @@ function normalizeTask(task) {
   };
 }
 
+function repeatZone(task, user) {
+  return task.type === 'RECURRING' && (task.timeMode ?? user.repeatTimes) === 'follow'
+    ? task.timeZone ?? user.repeatTimeZone : null;
+}
+
 // INPUT: raw task list plus selected local date
 // OUTPUT: active task occurrences for that day
 // EFFECT: Resolves repeating and one-time task visibility before timed notification checks run
-function tasksForDate(tasks, dateYmd) {
-  return occurrencesForDate((tasks ?? []).map(normalizeTask).filter(task => startMoment(task) === null), dateYmd);
+function tasksForDate(tasks, dateYmd, user = {}) {
+  return occurrencesForDate((tasks ?? []).map(normalizeTask).filter(task => !repeatZone(task, user) && startMoment(task) === null), dateYmd);
 }
 
 function taskNotificationId(task, date) {
@@ -161,21 +166,44 @@ function startMoment(task) {
   }
 }
 
-function prepareTasks(tasks, previousRunAt, now) {
+function prepareTasks(tasks, previousRunAt, now, user = {}) {
+  previousRunAt = Math.max(previousRunAt, now - 86400000);
+  const windows = new Map();
+  const starts = new Map();
   const due = [];
   const twoDays = 2 * 86400000;
   const earliest = new Date(now.getTime() - twoDays).toISOString().slice(0, 10);
   const latest = new Date(now.getTime() + twoDays).toISOString().slice(0, 10);
   const byDay = (tasks ?? []).map(normalizeTask).filter(task => {
     if (task.type === 'ONCE' && ((task.completedAt && !isScheduleOnly(task)) || task.beginDate < earliest || task.beginDate > latest)) return false;
-    const start = startMoment(task);
-    if (start === null) return true;
-    const reminder = start - 15 * 60000;
-    if (reminder > previousRunAt && reminder <= now) {
-      due.push({ task, start });
+    const timeZone = repeatZone(task, user);
+    if (!timeZone) return !check(task);
+    if (!windows.has(timeZone)) {
+      try {
+        const first = getLocalDateParts(new Date(previousRunAt + 900000), timeZone).ymd;
+        const last = getLocalDateParts(new Date(+now + 900000), timeZone).ymd;
+        windows.set(timeZone, { first, last });
+      } catch {
+        windows.set(timeZone, null);
+      }
+    }
+    const window = windows.get(timeZone);
+    if (!window) return true;
+    for (let date = window.first; date <= window.last; date = toYmd(Date.parse(date) + 86400000)) {
+      const occurrence = getTaskOccurrence(task, date);
+      if (occurrence?.startTime) check({ ...occurrence, type: 'ONCE', date, timeZone });
     }
     return false;
   });
+  function check(task) {
+    const key = JSON.stringify([task.date, task.startTime, task.timeZone, task.timeMode]);
+    if (!starts.has(key)) starts.set(key, startMoment(task));
+    const start = starts.get(key);
+    if (start === null) return false;
+    const reminder = start - 15 * 60000;
+    if (reminder > previousRunAt && reminder <= now) due.push({ task, start });
+    return true;
+  }
   const dates = new Map();
   function getTasks(date) {
     if (!dates.has(date)) dates.set(date, occurrencesForDate(byDay, date));
@@ -195,7 +223,7 @@ function occurrencesForDate(tasks, dateYmd) {
 // OUTPUT: due notification payloads for that subscription
 // EFFECT: Builds localized daily and task reminder pushes from the subscription's timezone and locale
 function collectDueNotificationsForSubscription({
-  subscription, tasks, previousRunAt, now, prepared = prepareTasks(tasks, previousRunAt, now),
+  subscription, tasks, previousRunAt, now, user, prepared = prepareTasks(tasks, previousRunAt, now, user),
 }) {
   const previousParts = getLocalDateParts(previousRunAt, subscription.timezone || 'UTC');
   const currentParts = getLocalDateParts(now, subscription.timezone || 'UTC');
@@ -259,7 +287,7 @@ async function dispatchDueNotifications({
 } = {}) {
   const userQuery = userModel.find(
     { 'pushSubscriptions.0': { $exists: true } },
-    { pushSubscriptions: 1 }
+    { pushSubscriptions: 1, repeatTimes: 1, repeatTimeZone: 1 }
   );
   const users =
     typeof userQuery.lean === 'function'
@@ -304,7 +332,7 @@ async function dispatchDueNotifications({
   async function processUser(user) {
     const taskQuery = taskModel.find({ userId: user._id, deletedAt: null }, { _id: 0, __v: 0, userId: 0 });
     const tasks = typeof taskQuery.lean === 'function' ? await taskQuery.lean() : await taskQuery;
-    const prepared = prepareTasks(tasks, previousRunAt, now);
+    const prepared = prepareTasks(tasks, previousRunAt, now, user);
     const subscriptions = user.pushSubscriptions ?? [];
     await Promise.all(subscriptions.map(async subscription => {
       try {
