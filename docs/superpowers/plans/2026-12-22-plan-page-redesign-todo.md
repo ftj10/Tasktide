@@ -93,12 +93,14 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
 
 ## F2. Phase 6: Your own API key, after Phase 5 and still in 2.16.0
 
-Tommy decided this on 2026-12-26, from the ideas list. It gets its own design and security review.
+Tommy decided this on 2026-12-26, from the ideas list. The [design](../specs/2026-12-28-own-api-key-design.md) was approved on 2026-12-28.
 
+- [ ] First: signing in and linked accounts
 - [ ] A page in Settings where a user can enter, test, replace and delete an API key. Nobody has to have one: copying and pasting stays
 - [ ] With a key, "Add or change with AI" sends the text and gets the answer by itself. The review and "Are you sure" stay the same
 - [ ] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
-- [ ] To decide in the design: which AI companies come first, and whether the syllabus import uses the user's key too
+- [ ] The automatic syllabus import uses the user's key, and the shared key of the server is removed
+- [ ] Claude comes first. ChatGPT follows once OpenAI confirms in writing that an app may store its user's key
 
 ## F3. Shorter help and easier translation, after Phase 6 and before the documents cleanup
 
