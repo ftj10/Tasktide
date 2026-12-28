@@ -166,29 +166,9 @@ test('behavior: dispatchDueNotifications records sent history after pruning stal
   });
   assert.equal(sendCalls.length, 1);
   assert.deepEqual(updatePayload, {
-    $set: {
-      pushSubscriptions: [
-        {
-          endpoint: 'https://push.example/sub-1',
-          expirationTime: null,
-          keys: {
-            p256dh: 'p256dh-key',
-            auth: 'auth-key',
-          },
-          timezone: 'America/Los_Angeles',
-          locale: 'en',
-          userAgent: 'Desktop Browser',
-          createdAt: '2026-04-20T10:00:00.000Z',
-          updatedAt: '2026-04-20T10:00:00.000Z',
-          notificationHistory: [
-            {
-              id: 'daily:2026-04-28:10',
-              firedAt: '2026-04-28T17:00:20.000Z',
-            },
-          ],
-        },
-      ],
-    },
+    $set: { 'pushSubscriptions.$.notificationHistory': [
+      { id: 'daily:2026-04-28:10', firedAt: '2026-04-28T17:00:20.000Z' },
+    ] },
   });
 });
 
@@ -240,9 +220,7 @@ test('behavior: dispatchDueNotifications removes expired subscriptions after a g
     removedSubscriptionCount: 1,
   });
   assert.deepEqual(updatePayload, {
-    $set: {
-      pushSubscriptions: [],
-    },
+    $pull: { pushSubscriptions: { endpoint: 'https://push.example/sub-1' } },
   });
 });
 
@@ -295,9 +273,10 @@ test('behavior: users progress independently and each saved subscription keeps i
         { _id: 'second', pushSubscriptions: [retained, { endpoint: 'active' }, { endpoint: 'expired' }] },
         { _id: 'third', pushSubscriptions: [{ endpoint: 'expired' }] },
       ],
-      updateOne: async ({ _id }, { $set }) => {
+      updateOne: async ({ _id, 'pushSubscriptions.endpoint': endpoint }, { $set, $pull }) => {
         if (_id === 'third') throw new Error('save unavailable');
-        saved.set(_id, $set.pushSubscriptions);
+        if ($set) saved.set(_id, { endpoint, notificationHistory: $set['pushSubscriptions.$.notificationHistory'] });
+        if ($pull) saved.set('removed', $pull.pushSubscriptions.endpoint);
       },
     },
     taskModel: { find: async () => [] },
@@ -313,10 +292,11 @@ test('behavior: users progress independently and each saved subscription keeps i
   const result = await scan;
   assert.ok(secondFinished);
   assert.deepEqual(result, { sentCount: 2, removedSubscriptionCount: 1 });
-  assert.deepEqual(saved.get('second'), [retained, {
+  assert.equal(saved.get('removed'), 'expired');
+  assert.deepEqual(saved.get('second'), {
     endpoint: 'active',
     notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T10:00:20.000Z' }],
-  }]);
+  });
   assert.equal(errors.length, 2);
 });
 
@@ -391,7 +371,7 @@ test('behavior: each device saves successful reminders across delivery outcomes'
       pushTimeoutMs: 20,
       userModel: {
         find: async () => [{ pushSubscriptions: [{}] }],
-        updateOne: async (_, { $set }) => { saved = $set.pushSubscriptions[0]; },
+        updateOne: async (_, { $set }) => { saved = $set['pushSubscriptions.$.notificationHistory']; },
       },
       taskModel: { find: async () => ['one', 'two'].map(id => ({ id, title: id, date: '2026-04-28', startTime: '10:15' })) },
       sendNotification: async (_, { tag }) => {
@@ -409,7 +389,7 @@ test('behavior: each device saves successful reminders across delivery outcomes'
     const ids = ['daily:2026-04-28:10'];
     if (!timed) ids.push('task:two:2026-04-28');
     assert.deepEqual(result, { sentCount: ids.length, removedSubscriptionCount: 0 });
-    assert.deepEqual(saved.notificationHistory.map(entry => entry.id), ids);
+    assert.deepEqual(saved.map(entry => entry.id), ids);
     assert.equal(attempted.length, timed ? 2 : 3);
     assert.equal(errors.length, 1);
   }
@@ -419,12 +399,12 @@ test('behavior: devices start independently and retain their saved order', async
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   const calls = [];
-  let saved;
+  const saved = [];
   const scan = dispatchDueNotifications({
     now: new Date('2026-04-28T10:00:20Z'),
     userModel: {
       find: async () => [{ pushSubscriptions: [{ endpoint: 'first' }, { endpoint: 'second' }] }],
-      updateOne: async (_, { $set }) => { saved = $set.pushSubscriptions; },
+      updateOne: async filter => { saved.push(filter['pushSubscriptions.endpoint']); },
     },
     taskModel: { find: async () => [] },
     sendNotification: async ({ endpoint }) => {
@@ -437,7 +417,7 @@ test('behavior: devices start independently and retain their saved order', async
   release();
   assert.deepEqual(await scan, { sentCount: 2, removedSubscriptionCount: 0 });
   assert.deepEqual(started, ['first', 'second']);
-  assert.deepEqual(saved.map(device => device.endpoint), started);
+  assert.deepEqual(saved.sort(), started);
 });
 
 test('behavior: a morning reminder accepts a one-digit hour', () => {
@@ -506,4 +486,30 @@ test('Schedule-Only tasks notify fifteen minutes before start unless skipped', (
     });
     assert.equal(results.length, expected);
   }
+});
+
+test('changes during delivery survive history updates and a 410', async () => {
+  let devices = ['removed', 'active', 'gone'].map(endpoint => ({ endpoint }));
+  await dispatchDueNotifications({
+    now: new Date('2026-04-28T10:00:20Z'),
+    userModel: {
+      find: async () => [{ _id: 'account', pushSubscriptions: structuredClone(devices) }],
+      updateOne: async (filter, { $set, $pull }) => {
+        assert.equal(filter._id, 'account');
+        if ($pull) devices = devices.filter(row => row.endpoint !== $pull.pushSubscriptions.endpoint);
+        else {
+          const row = devices.find(item => item.endpoint === filter['pushSubscriptions.endpoint']);
+          if (row) row.notificationHistory = $set['pushSubscriptions.$.notificationHistory'];
+        }
+      },
+    },
+    taskModel: { find: async () => [] },
+    sendNotification: async ({ endpoint }) => {
+      if (endpoint === 'removed') devices.splice(0, 1, { endpoint: 'new' });
+      if (endpoint === 'gone') throw Object.assign(new Error(), { statusCode: 410 });
+    },
+  });
+  assert.deepEqual(devices, [{ endpoint: 'new' }, {
+    endpoint: 'active', notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T10:00:20.000Z' }],
+  }]);
 });

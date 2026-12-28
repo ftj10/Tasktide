@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Turning notifications off lasts
+Update Date: 2026-12-26
+
+- Cause: `App.tsx` subscribed at every start as long as the browser allowed notifications, so "off" ended with the next reload. The device now remembers "off" in `tasktide_notifications_off`, for all accounts. Only the switch sets or clears it.
+- `pushNotifications.ts` runs all operations of a tab one after another. After every wait, a registration checks that the device is still not off and the same account is signed in. Turning off cancels a registration that is waiting for the server.
+- Turning off ends the browser's push subscription first and never waits for the server. The endpoint stays in `tasktide_notification_removal` until the server has confirmed the removal, and is sent again at the next start. The service worker registration is not touched, because it also keeps the app working offline.
+- Logging out sends the removal before the logout request, while the session is still valid. If the browser cannot end the subscription, the server is asked anyway. While notifications are not off, a start never tries to end the subscription; it registers it for the signed-in account.
+- One device belongs to one account: `POST /notifications/subscriptions` removes the endpoint from all other accounts, and `DELETE` from every account.
+- The server and the scheduler change single entries with `$push`, `$pull` and the positional `$`. Before, both wrote back the whole list they had read, so a scan could bring back a removed device or lose a new one.
+- The time zone is sent again when the window gets the focus and it has changed.
+- `NotificationsCard.tsx` replaces the buttons and the window in the Help Center. It shows "on" only after the server has confirmed it, and checks again when the page comes back to the front. The last tour step points to the link in the Help Center, and following it finishes the tour.
+- Browsers without background push show page messages only while someone is signed in and the device is not off.
+- Known limits: a device that was turned off before this update is added once more at its next start. The order of requests for one endpoint is kept within one server process. If a device is turned off, on and off again while one removal is still open, the first endpoint is forgotten; the server removes it when a message to it fails. If a browser refuses to end the subscription every time, Settings keeps offering only "off"; the server has stopped the messages by then. Ending a subscription without a connection still has to be tried on a real phone before the release.
+
 ## Unreleased (planned for 2.16.0): Section question and training examples
 Update Date: 2026-12-26
 
@@ -13,7 +27,7 @@ Update Date: 2026-12-26
 - `backup.js` includes `trainingExamples`. Older backups still restore, with an empty collection. Restoring a newer backup also brings back examples that were deleted since, and the setting of that time.
 - Before training a model with answers of other companies' AIs, check their terms. The optional choice "Which AI answered?" is stored for this.
 - Help Center: every text was compared with the app and about 20 were corrected, among them the map button, email messages, removing a saved account and task notifications, which were partly English in Chinese. Three texts that no page showed are gone. Walkthroughs show their question as the title instead of a file name.
-- Known limits: the copied list shows a title without its styling. If the user corrects a title that contains a link, the example holds the address of the link too. Turning off notifications on a device does not last yet, because `App.tsx` subscribes again whenever the browser allows them. Reminders made without a connection are not kept. Both are planned for the next phase. No migration is required; the new index is built when the server starts.
+- Known limits: the copied list shows a title without its styling. If the user corrects a title that contains a link, the example holds the address of the link too. Reminders made without a connection are not kept yet; this is planned for the next phase. No migration is required; the new index is built when the server starts.
 
 ## Unreleased (planned for 2.16.0): Changing and deleting tasks by text
 Update Date: 2026-12-25

@@ -36,6 +36,7 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { NotificationsCard } from "../components/NotificationsCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
 import { AdminRestore } from "../components/AdminRestore";
@@ -588,6 +589,7 @@ export function SettingsPage({
           initial={training?.owner === signedInUsername ? training.enabled : undefined}/>}
         <RecentlyDeletedCard username={recoveryUsername} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
 
+        {signedInUsername && <NotificationsCard key={`notifications:${signedInUsername}`} owner={signedInUsername} />}
         <Card variant="outlined">
           <CardContent>
             <Box component="form" onSubmit={handleSaveEmail}>

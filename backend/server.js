@@ -360,50 +360,6 @@ function normalizePushSubscription(payload) {
   };
 }
 
-// INPUT: existing subscription rows plus one new subscription
-// OUTPUT: updated subscription array
-// EFFECT: Replaces one endpoint in place or appends a new endpoint for the signed-in user
-function upsertPushSubscription(existingSubscriptions, nextSubscription, now = new Date()) {
-  const nextTimestamp = now.toISOString();
-  const previousSubscriptions = Array.isArray(existingSubscriptions) ? existingSubscriptions : [];
-  const existingIndex = previousSubscriptions.findIndex(
-    (subscription) => subscription.endpoint === nextSubscription.endpoint
-  );
-
-  if (existingIndex === -1) {
-    return [
-      ...previousSubscriptions,
-      {
-        ...nextSubscription,
-        createdAt: nextTimestamp,
-        updatedAt: nextTimestamp,
-        notificationHistory: [],
-      },
-    ];
-  }
-
-  return previousSubscriptions.map((subscription, index) =>
-    index === existingIndex
-      ? {
-          ...subscription,
-          ...nextSubscription,
-          createdAt: subscription.createdAt ?? nextTimestamp,
-          updatedAt: nextTimestamp,
-          notificationHistory: Array.isArray(subscription.notificationHistory)
-            ? subscription.notificationHistory
-            : [],
-        }
-      : subscription
-  );
-}
-
-// INPUT: existing subscription rows plus one endpoint
-// OUTPUT: filtered subscription array
-// EFFECT: Removes one browser endpoint so logged-out or revoked devices stop receiving pushes
-function removePushSubscription(existingSubscriptions, endpoint) {
-  return (existingSubscriptions ?? []).filter((subscription) => subscription.endpoint !== endpoint);
-}
-
 // INPUT: userId
 // OUTPUT: cleanup completion
 // EFFECT: Removes the signed-in user's tasks that are no longer kept, with the same rule as the background cleanup
@@ -795,19 +751,21 @@ app.get('/session', authenticateToken, async (req, res) => {
 
 const trainingWrites = new Map();
 
-async function withTrainingWrite(userId, write) {
-  const pending = (trainingWrites.get(userId) ?? Promise.resolve()).then(write);
-  trainingWrites.set(userId, pending);
+const subscriptionWrites = new Map();
+
+async function withWrite(writes, key, write) {
+  const pending = (writes.get(key) ?? Promise.resolve()).then(write, write);
+  writes.set(key, pending);
   try {
-    await pending;
+    return await pending;
   } finally {
-    if (trainingWrites.get(userId) === pending) trainingWrites.delete(userId);
+    if (writes.get(key) === pending) writes.delete(key);
   }
 }
 
 app.delete('/training-examples', authenticateToken, async (req, res) => {
   const userId = req.user.userId;
-  await withTrainingWrite(userId, async () => {
+  await withWrite(trainingWrites, userId, async () => {
     try {
       await TrainingExample.deleteMany({ userId });
       res.json({ deleted: true });
@@ -828,7 +786,7 @@ app.post('/training-examples', authenticateToken, async (req, res) => {
     return res.sendStatus(400);
   }
   const userId = req.user.userId;
-  await withTrainingWrite(userId, async () => {
+  await withWrite(trainingWrites, userId, async () => {
     try {
       const createdAt = new Date();
       const count = await TrainingExample.countDocuments({ userId, createdAt: { $gt: new Date(createdAt.getTime() - 86400000) } });
@@ -1370,18 +1328,31 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
       if (error instanceof RangeError) return res.status(400).json({ error: 'Invalid time zone' });
       throw error;
     }
-    const user = await User.findOne({ _id: req.user.userId });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    const nextSubscriptions = upsertPushSubscription(user.pushSubscriptions, subscription);
-    await User.updateOne(
-      { _id: req.user.userId },
-      { $set: { pushSubscriptions: nextSubscriptions } },
-      { runValidators: true }
-    );
-
+    const _id = req.user.userId;
+    const { endpoint } = subscription;
+    const saved = await withWrite(subscriptionWrites, endpoint, async () => {
+      const updatedAt = new Date().toISOString();
+      const added = await User.updateOne(
+        { _id, 'pushSubscriptions.endpoint': { $ne: endpoint } },
+        { $push: { pushSubscriptions: { ...subscription, createdAt: updatedAt, updatedAt, notificationHistory: [] } } },
+        { runValidators: true }
+      );
+      if (!added.matchedCount) {
+        const fields = Object.entries({ ...subscription, updatedAt }).map(([key, value]) => [`pushSubscriptions.$.${key}`, value]);
+        const refreshed = await User.updateOne(
+          { _id, 'pushSubscriptions.endpoint': endpoint },
+          { $set: Object.fromEntries(fields) },
+          { runValidators: true }
+        );
+        if (!refreshed.matchedCount) return false;
+      }
+      await User.updateMany(
+        { _id: { $ne: _id }, 'pushSubscriptions.endpoint': endpoint },
+        { $pull: { pushSubscriptions: { endpoint } } }
+      );
+      return true;
+    });
+    if (!saved) return res.status(404).json({ error: "User not found" });
     res.status(200).json({ message: "Saved" });
   } catch (err) {
     res.status(500).json({ error: "Failed to save notification subscription" });
@@ -1398,17 +1369,10 @@ app.delete('/notifications/subscriptions', authenticateToken, async (req, res) =
       return res.status(400).json({ error: "Subscription endpoint is required" });
     }
 
-    const user = await User.findOne({ _id: req.user.userId });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    const nextSubscriptions = removePushSubscription(user.pushSubscriptions, endpoint);
-    await User.updateOne(
-      { _id: req.user.userId },
-      { $set: { pushSubscriptions: nextSubscriptions } },
-      { runValidators: true }
-    );
+    await withWrite(subscriptionWrites, endpoint, () => User.updateMany(
+      { 'pushSubscriptions.endpoint': endpoint },
+      { $pull: { pushSubscriptions: { endpoint } } }
+    ));
 
     res.status(200).json({ message: "Deleted" });
   } catch (err) {
@@ -1567,8 +1531,6 @@ module.exports = {
   connectDatabase,
   normalizeTaskWritePayload,
   normalizePushSubscription,
-  removePushSubscription,
   resolveUserRole,
   startServer,
-  upsertPushSubscription,
 };
