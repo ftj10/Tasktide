@@ -253,23 +253,23 @@ async function dispatchDueNotifications({
       return dates.get(date);
     }
     const subscriptions = user.pushSubscriptions ?? [];
-    const results = await Promise.all(subscriptions.map(async subscription => {
+    await Promise.all(subscriptions.map(async subscription => {
       try {
-        return await processSubscription(subscription, getTasks);
+        const next = await processSubscription(subscription, getTasks);
+        if (next === subscription) return;
+        const { endpoint } = subscription;
+        const result = await userModel.updateOne(
+          { _id: user._id, 'pushSubscriptions.endpoint': endpoint },
+          next
+            ? { $set: { 'pushSubscriptions.$.notificationHistory': next.notificationHistory } }
+            : { $pull: { pushSubscriptions: { endpoint } } },
+          { runValidators: true }
+        );
+        if (!next && result?.modifiedCount !== 0) removedSubscriptionCount += 1;
       } catch (error) {
         logger.error('Notification subscription failed', error);
-        return subscription;
       }
     }));
-    if (results.some((next, index) => next !== subscriptions[index])) {
-      const nextSubscriptions = results.filter(next => next !== null);
-      await userModel.updateOne(
-        { _id: user._id },
-        { $set: { pushSubscriptions: nextSubscriptions } },
-        { runValidators: true }
-      );
-      removedSubscriptionCount += subscriptions.length - nextSubscriptions.length;
-    }
   }
 
   await Promise.all(users.map(user => processUser(user).catch(error => {

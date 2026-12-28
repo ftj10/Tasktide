@@ -424,6 +424,18 @@ describe("App behavior", () => {
     expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
   }, 15000);
 
+  it("does not finish the tour when opening Settings early, and still allows Skip", async () => {
+    renderWithProviders(<App />);
+    await screen.findByText("1 / 7");
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBeNull();
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    await screen.findByText("1 / 7");
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
+  });
+
   describe("Calendar navigation", () => {
     const viewKey = "tasktide_calendar_view_v1";
     const entries = () => [...screen.getByLabelText("Mobile navigation").querySelectorAll("a")];
@@ -512,8 +524,14 @@ describe("App behavior", () => {
       await target("nav-help-" + device);
       fireEvent.click(document.getElementById("nav-help-" + device)!);
       await screen.findByText("7 / 7", {}, { timeout: 4000 });
-      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).not.toBeNull();
-      fireEvent.click(await screen.findByRole("button", { name: language === "zh" ? "完成" : "Done" }));
+      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings#notifications");
+      if (language === "en") {
+        fireEvent.click(screen.getByRole("link", { name: "Open notification settings" }));
+        await screen.findByRole("heading", { name: "Settings" });
+        expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
+      } else {
+        fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+      }
       expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -683,6 +701,161 @@ describe("App behavior", () => {
     });
   });
 
+  it.each(["off", "signed out"])("suppresses page notifications while %s", async state => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-26T09:59:20"));
+    const notify = vi.fn(function Notification() {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    if (state === "signed out") storageMocks.loadSession.mockResolvedValue(null);
+    else localStorage.setItem("tasktide_notifications_off", "1");
+    await act(async () => { renderWithProviders(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("finishes turning off at login and leaves the device alone on language changes", async () => {
+    localStorage.setItem("tasktide_notifications_off", "1");
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("PushManager", class {});
+    const getRegistration = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
+    try {
+      renderWithProviders(<App />);
+      await waitFor(() => expect(getRegistration).toHaveBeenCalledOnce());
+      await act(async () => { await i18n.changeLanguage("zh"); });
+      expect(getRegistration).toHaveBeenCalledOnce();
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  it("registers once per time zone change on focus or return to the page", async () => {
+    const zones: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (url.endsWith("/notifications/subscriptions")) zones.push(JSON.parse(options.body).timezone);
+      return Response.json({});
+    }));
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("PushManager", class {});
+    const device = { endpoint: "phone", toJSON: () => ({ keys: {} }) };
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
+      register: async () => ({ pushManager: { getSubscription: async () => device } }),
+    } });
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "UTC" });
+    try {
+      renderWithProviders(<App />);
+      await waitFor(() => expect(zones).toEqual(["UTC"]));
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(zones).toEqual(["UTC"]);
+      zone.mockReturnValue({ ...options, timeZone: "Asia/Shanghai" });
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      zone.mockReturnValue({ ...options, timeZone: "America/Vancouver" });
+      await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(zones).toEqual(["UTC", "Asia/Shanghai", "America/Vancouver"]);
+    } finally {
+      zone.mockRestore();
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  it("turns off an unanswered App registration and discards the queued card registration", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const requests = vi.fn();
+    const unsubscribe = vi.fn().mockResolvedValue(true);
+    const device = { endpoint: "stalled-app", unsubscribe, toJSON: () => ({ keys: {} }) };
+    const worker = async () => ({ pushManager: { getSubscription: async () => device } });
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("fetch", vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith("/notifications/subscriptions")) {
+        requests(options);
+        if (options?.method === "POST") return new Promise(() => {});
+      }
+      return Promise.resolve(Response.json({}));
+    }));
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register: worker, getRegistration: worker } });
+    try {
+      renderWithProviders(<App />);
+      await waitFor(() => expect(requests).toHaveBeenCalledOnce());
+      fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      const toggle = await screen.findByRole("switch", { name: "On this device" });
+      expect(toggle).toBeDisabled();
+      fireEvent.click(await screen.findByRole("button", { name: "Turn off notifications" }, { timeout: 4500 }));
+      expect(await screen.findByText("This device gets no notifications.")).toBeVisible();
+      expect(requests.mock.calls.map(([options]) => options.method)).toEqual(["POST", "DELETE"]);
+      expect(requests.mock.calls[0][0].signal.aborted).toBe(true);
+      expect(unsubscribe).toHaveBeenCalledOnce();
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  it("sends the device DELETE before POST /logout even if the DELETE never answers", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    actual.setAuth("tom");
+    storageMocks.logoutUser.mockImplementation(actual.logoutUser);
+    const requests: string[] = [];
+    const unsubscribe = vi.fn().mockRejectedValue(new Error("Browser unsubscribe failed"));
+    const device = { endpoint: "logout-device", unsubscribe, toJSON: () => ({ keys: {} }) };
+    const worker = async () => ({ pushManager: { getSubscription: async () => device } });
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("fetch", vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith("/notifications/subscriptions") || url.endsWith("/logout")) {
+        requests.push(`${options?.method} ${url}`);
+        if (options?.method === "DELETE") return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(Response.json({}));
+    }));
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register: worker, getRegistration: worker } });
+    const reportError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      renderWithProviders(<App />, "/settings");
+      await screen.findByText("This device gets notifications.");
+      const logout = screen.getByRole("button", { name: "Logout" });
+      await act(async () => { fireEvent.click(logout); });
+      expect(requests.slice(-2)).toEqual(["DELETE /api/notifications/subscriptions", "POST /api/logout"]);
+      expect(unsubscribe).toHaveBeenCalledOnce();
+    } finally {
+      reportError.mockRestore();
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  it("forgets the page reminder window on logout before signing back in", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      Response.json(url.endsWith("/login") ? { username: "tom", role: "USER" } : {})));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-26T09:50:00"));
+    renderWithProviders(<App />, "/settings");
+    fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    await screen.findByLabelText(/Username/);
+    vi.setSystemTime(new Date("2026-04-26T10:30:00"));
+    fireEvent.change(screen.getByLabelText(/Username/), { target: { value: "tom" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+    await screen.findAllByRole("link", { name: "Settings" });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("preserves the page reminder window when the language changes", async () => {
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
+    const notify = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-26T09:59:55"));
+    renderWithProviders(<App />);
+    await screen.findByRole("heading", { name: "Plan" });
+    vi.setSystemTime(new Date("2026-04-26T10:01:01"));
+    await act(async () => { await i18n.changeLanguage("zh"); });
+    expect(notify).toHaveBeenCalledOnce();
+  });
+
   it("stores daily notification dedupe state in the retained history key", async () => {
     const notificationMock = vi.fn(function notificationConstructor(this: { close: ReturnType<typeof vi.fn>; onclick: null }) {
       this.close = vi.fn();
@@ -781,7 +954,7 @@ describe("App behavior", () => {
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toBe(JSON.stringify([
       {
         id: "daily:2026-04-26:21",
-        firedAt: new Date("2026-04-27T04:00:20.000Z").toISOString(),
+        firedAt: new Date("2026-04-26T21:00:20").toISOString(),
       },
     ]));
   });

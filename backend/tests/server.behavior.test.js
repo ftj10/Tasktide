@@ -1205,209 +1205,118 @@ test('behavior: authenticated notification public-key fetch returns the configur
   assert.deepEqual(result.json, { publicKey: 'public-test-key' });
 });
 
-test('behavior: notification subscription save stores one browser endpoint for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) =>
-    callback(null, { userId: 'user-1', username: 'tom', role: 'USER' });
-  User.findOne = async () => ({ _id: 'user-1', pushSubscriptions: [] });
-
-  let updateFilter;
-  let updatePayload;
-  let updateOptions;
-  User.updateOne = async (filter, payload, options) => {
-    updateFilter = filter;
-    updatePayload = payload;
-    updateOptions = options;
+function subscriptionStore(t, accounts) {
+  jwt.verify = (token, secret, callback) => callback(null, { userId: token });
+  User.findOne = async () => ({ pushSubscriptions: structuredClone(accounts.current) });
+  User.updateOne = async (filter, update) => {
+    const rows = accounts[filter._id];
+    if (!rows) return { matchedCount: 0 };
+    const endpoint = filter['pushSubscriptions.endpoint'];
+    if (update.$push) {
+      if (rows.some(row => row.endpoint === endpoint.$ne)) return { matchedCount: 0 };
+      rows.push(update.$push.pushSubscriptions);
+    } else {
+      const row = rows.find(item => item.endpoint === endpoint);
+      if (!row) return { matchedCount: 0 };
+      for (const [key, value] of Object.entries(update.$set)) {
+        row[key.replace('pushSubscriptions.$.', '')] = value;
+      }
+    }
     return { matchedCount: 1 };
   };
-
-  const result = await invokeApp(app, '/notifications/subscriptions', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer token' },
-    body: {
-      endpoint: 'https://push.example/sub-1',
-      expirationTime: null,
-      keys: {
-        p256dh: 'p256dh-key',
-        auth: 'auth-key',
-      },
-      timezone: 'America/Los_Angeles',
-      locale: 'en',
-      userAgent: 'Desktop Browser',
-    },
+  t.mock.method(User, 'updateMany', async (filter, { $pull }) => {
+    assert.equal(typeof filter['pushSubscriptions.endpoint'], 'string');
+    for (const id of Object.keys(accounts)) {
+      if (id !== filter._id?.$ne && (typeof filter._id !== 'string' || id === filter._id)) {
+        accounts[id] = accounts[id].filter(row => row.endpoint !== $pull.pushSubscriptions.endpoint);
+      }
+    }
   });
-
-  assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Saved' });
-  assert.deepEqual(updateFilter, { _id: 'user-1' });
-  assert.equal(updatePayload.$set.pushSubscriptions.length, 1);
-  assert.deepEqual(updatePayload.$set.pushSubscriptions[0], {
-    endpoint: 'https://push.example/sub-1',
-    expirationTime: null,
-    keys: {
-      p256dh: 'p256dh-key',
-      auth: 'auth-key',
-    },
-    timezone: 'America/Los_Angeles',
-    locale: 'en',
-    userAgent: 'Desktop Browser',
-    createdAt: updatePayload.$set.pushSubscriptions[0].createdAt,
-    updatedAt: updatePayload.$set.pushSubscriptions[0].updatedAt,
-    notificationHistory: [],
+  return (endpoint, method = 'POST', user = 'current') => invokeApp(app, '/notifications/subscriptions', {
+    method, headers: { Authorization: 'Bearer ' + user },
+    body: { endpoint, keys: { auth: 'auth', p256dh: 'key' }, locale: 'zh', userAgent: 'phone' },
   });
-  assert.deepEqual(updateOptions, { runValidators: true });
+}
+
+test('subscription refresh preserves creation and history and takes over the device', async t => {
+  const history = [{ id: 'sent', firedAt: 'yesterday' }];
+  const accounts = {
+    current: [{ endpoint: 'phone', createdAt: 'then', notificationHistory: history, locale: 'en' }],
+    previous: [{ endpoint: 'phone' }, { endpoint: 'tablet' }],
+  };
+  const save = subscriptionStore(t, accounts);
+  assert.equal((await save('phone')).statusCode, 200);
+  assert.deepEqual(accounts.current, [{
+    endpoint: 'phone', createdAt: 'then', notificationHistory: history, locale: 'zh',
+    timezone: 'UTC', keys: { auth: 'auth', p256dh: 'key' }, expirationTime: null,
+    userAgent: 'phone', updatedAt: accounts.current[0].updatedAt,
+  }]);
+  assert.ok(accounts.current[0].updatedAt);
+  assert.deepEqual(accounts.previous, [{ endpoint: 'tablet' }]);
 });
 
-test('behavior: notification subscription save upserts one matching browser endpoint', async () => {
-  jwt.verify = (token, secret, callback) =>
-    callback(null, { userId: 'user-1', username: 'tom', role: 'USER' });
-  User.findOne = async () => ({
-    _id: 'user-1',
-    pushSubscriptions: [
-      {
-        endpoint: 'https://push.example/sub-1',
-        expirationTime: null,
-        keys: {
-          p256dh: 'old-p256dh-key',
-          auth: 'old-auth-key',
-        },
-        timezone: 'UTC',
-        locale: 'en',
-        userAgent: 'Old Browser',
-        createdAt: '2026-04-28T16:00:00.000Z',
-        updatedAt: '2026-04-28T16:00:00.000Z',
-        notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T17:00:00.000Z' }],
-      },
-      {
-        endpoint: 'https://push.example/sub-2',
-        expirationTime: null,
-        keys: {
-          p256dh: 'p256dh-key-2',
-          auth: 'auth-key-2',
-        },
-        timezone: 'America/Los_Angeles',
-        locale: 'en',
-        userAgent: 'Phone Browser',
-        createdAt: '2026-04-28T16:05:00.000Z',
-        updatedAt: '2026-04-28T16:05:00.000Z',
-        notificationHistory: [],
-      },
-    ],
-  });
-
-  let updatePayload;
-  User.updateOne = async (filter, payload) => {
-    updatePayload = payload;
-    return { matchedCount: 1 };
-  };
-
-  const result = await invokeApp(app, '/notifications/subscriptions', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer token' },
-    body: {
-      endpoint: 'https://push.example/sub-1',
-      expirationTime: null,
-      keys: {
-        p256dh: 'new-p256dh-key',
-        auth: 'new-auth-key',
-      },
-      timezone: 'America/New_York',
-      locale: 'zh',
-      userAgent: 'Updated Browser',
-    },
-  });
-
-  assert.equal(result.statusCode, 200);
-  assert.equal(updatePayload.$set.pushSubscriptions.length, 2);
-  assert.deepEqual(updatePayload.$set.pushSubscriptions[0], {
-    endpoint: 'https://push.example/sub-1',
-    expirationTime: null,
-    keys: {
-      p256dh: 'new-p256dh-key',
-      auth: 'new-auth-key',
-    },
-    timezone: 'America/New_York',
-    locale: 'zh',
-    userAgent: 'Updated Browser',
-    createdAt: '2026-04-28T16:00:00.000Z',
-    updatedAt: updatePayload.$set.pushSubscriptions[0].updatedAt,
-    notificationHistory: [{ id: 'daily:2026-04-28:10', firedAt: '2026-04-28T17:00:00.000Z' }],
-  });
-  assert.equal(updatePayload.$set.pushSubscriptions[1].endpoint, 'https://push.example/sub-2');
+test('simultaneous saves keep both devices and only one copy of each', async t => {
+  const accounts = { current: [] };
+  const save = subscriptionStore(t, accounts);
+  const results = await Promise.all([save('phone'), save('tablet'), save('phone')]);
+  assert.deepEqual(results.map(result => result.statusCode), [200, 200, 200]);
+  assert.deepEqual(accounts.current.map(row => row.endpoint).sort(), ['phone', 'tablet']);
+  for (const row of accounts.current) {
+    assert.ok(row.createdAt);
+    assert.deepEqual(row.notificationHistory, []);
+  }
 });
 
-test('behavior: notification subscription delete removes one browser endpoint for the authenticated user', async () => {
-  jwt.verify = (token, secret, callback) =>
-    callback(null, { userId: 'user-1', username: 'tom', role: 'USER' });
-  User.findOne = async () => ({
-    _id: 'user-1',
-    pushSubscriptions: [
-      {
-        endpoint: 'https://push.example/sub-1',
-        expirationTime: null,
-        keys: {
-          p256dh: 'p256dh-key',
-          auth: 'auth-key',
-        },
-        timezone: 'America/Los_Angeles',
-        locale: 'en',
-        userAgent: 'Desktop Browser',
-        createdAt: '2026-04-28T16:00:00.000Z',
-        updatedAt: '2026-04-28T16:00:00.000Z',
-        notificationHistory: [],
-      },
-      {
-        endpoint: 'https://push.example/sub-2',
-        expirationTime: null,
-        keys: {
-          p256dh: 'p256dh-key-2',
-          auth: 'auth-key-2',
-        },
-        timezone: 'America/Los_Angeles',
-        locale: 'en',
-        userAgent: 'Phone Browser',
-        createdAt: '2026-04-28T16:05:00.000Z',
-        updatedAt: '2026-04-28T16:05:00.000Z',
-        notificationHistory: [],
-      },
-    ],
-  });
-
-  let updatePayload;
-  User.updateOne = async (filter, payload) => {
-    updatePayload = payload;
-    return { matchedCount: 1 };
+test('simultaneous registrations on different accounts leave the last account subscribed', async t => {
+  const accounts = { current: [], other: [] };
+  const save = subscriptionStore(t, accounts);
+  const update = User.updateOne;
+  User.updateOne = async (...args) => {
+    const result = await update(...args);
+    await new Promise(resolve => setImmediate(resolve));
+    return result;
   };
+  const results = await Promise.all([save('phone'), save('phone', 'POST', 'other')]);
+  assert.deepEqual(results.map(result => result.statusCode), [200, 200]);
+  assert.deepEqual(accounts.current, []);
+  assert.deepEqual(accounts.other.map(row => row.endpoint), ['phone']);
+});
 
-  const result = await invokeApp(app, '/notifications/subscriptions', {
-    method: 'DELETE',
-    headers: { Authorization: 'Bearer token' },
-    body: {
-      endpoint: 'https://push.example/sub-1',
-    },
-  });
+test('deleting an endpoint removes it across accounts and is idempotent', async t => {
+  const accounts = { current: [{ endpoint: 'phone' }], other: [{ endpoint: 'phone' }, { endpoint: 'tablet' }] };
+  const request = subscriptionStore(t, accounts);
+  for (let i = 0; i < 2; i++) assert.equal((await request('phone', 'DELETE')).statusCode, 200);
+  assert.deepEqual(accounts, { current: [], other: [{ endpoint: 'tablet' }] });
+});
 
-  assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Deleted' });
-  assert.deepEqual(updatePayload, {
-    $set: {
-      pushSubscriptions: [
-        {
-          endpoint: 'https://push.example/sub-2',
-          expirationTime: null,
-          keys: {
-            p256dh: 'p256dh-key-2',
-            auth: 'auth-key-2',
-          },
-          timezone: 'America/Los_Angeles',
-          locale: 'en',
-          userAgent: 'Phone Browser',
-          createdAt: '2026-04-28T16:05:00.000Z',
-          updatedAt: '2026-04-28T16:05:00.000Z',
-          notificationHistory: [],
-        },
-      ],
-    },
-  });
+test('an endpoint that is not text never becomes a query', async t => {
+  const accounts = { current: [{ endpoint: 'phone' }], other: [{ endpoint: 'tablet' }] };
+  const request = subscriptionStore(t, accounts);
+  for (const endpoint of [{ $ne: 'none' }, ['phone', 'tablet']]) {
+    assert.equal((await request(endpoint, 'DELETE')).statusCode, 200);
+  }
+  assert.deepEqual(accounts, { current: [{ endpoint: 'phone' }], other: [{ endpoint: 'tablet' }] });
+});
+
+test('a missing account cannot take over a device', async t => {
+  const accounts = { other: [{ endpoint: 'phone' }] };
+  const save = subscriptionStore(t, accounts);
+  assert.equal((await save('phone')).statusCode, 404);
+  assert.deepEqual(accounts.other, [{ endpoint: 'phone' }]);
+});
+
+test('a request that waits behind a failed one still runs', async t => {
+  const accounts = { current: [] };
+  const save = subscriptionStore(t, accounts);
+  const update = User.updateOne;
+  let calls = 0;
+  User.updateOne = async (...args) => {
+    if (++calls === 1) throw new Error('database');
+    return update(...args);
+  };
+  const results = await Promise.all([save('phone'), save('phone')]);
+  assert.deepEqual(results.map(result => result.statusCode), [500, 200]);
+  assert.deepEqual(accounts.current.map(row => row.endpoint), ['phone']);
 });
 
 test('behavior: reminder create stores one reminder for the authenticated user', async () => {
@@ -1511,11 +1420,15 @@ test('behavior: reminder delete removes one reminder for the authenticated user'
   assert.deepEqual(deleteFilter, { id: 'reminder-2', userId: 'user-1' });
 });
 
-test('behavior: subscription saves validate the time zone and default to UTC', async () => {
+test('behavior: subscription saves validate the time zone and default to UTC', async t => {
   jwt.verify = (token, secret, callback) => callback(null, { userId: 'user-1' });
   User.findOne = async () => ({ pushSubscriptions: [] });
   const zones = [];
-  User.updateOne = async (filter, { $set }) => zones.push($set.pushSubscriptions[0].timezone);
+  t.mock.method(User, 'updateMany', async () => ({}));
+  User.updateOne = async (filter, { $push }) => {
+    zones.push($push.pushSubscriptions.timezone);
+    return { matchedCount: 1 };
+  };
   for (const timezone of ['unavailable', 'America/Vancouver', 'Asia/Shanghai', 'us/pacific', undefined]) {
     const result = await invokeApp(app, '/notifications/subscriptions', {
       method: 'POST',

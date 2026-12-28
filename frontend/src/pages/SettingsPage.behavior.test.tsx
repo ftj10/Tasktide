@@ -29,7 +29,7 @@ vi.mock("../app/storage", async () => {
   };
 });
 
-function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
+function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0]> = {}, route = "/settings") {
   localStorage.setItem("tasktide_username", "tom");
   const props = {
     tasks: [],
@@ -47,7 +47,7 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
     ...overrides,
   } as Parameters<typeof SettingsPage>[0];
 
-  renderWithProviders(<SettingsPage {...props} />);
+  renderWithProviders(<SettingsPage {...props} />, route);
   return props;
 }
 
@@ -67,6 +67,286 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  describe.each(["en", "zh"])("device notifications in %s", language => {
+    const zh = language === "zh";
+    const toggle = () => screen.getByRole("switch", { name: zh ? "在这台设备上" : "On this device" });
+    const on = zh ? "这台设备会收到通知。" : "This device gets notifications.";
+    const off = zh ? "这台设备不会收到通知。" : "This device gets no notifications.";
+    const disableError = zh ? /未能关闭通知/ : /Could not turn off notifications/;
+    const unsubscribe = vi.fn();
+    const device = { endpoint: "phone", unsubscribe, toJSON: () => ({ keys: {} }) };
+    const getSubscription = vi.fn();
+    const save = vi.fn();
+    const permission = vi.fn();
+    beforeEach(async () => {
+      localStorage.clear();
+      await i18n.changeLanguage(language);
+      permission.mockReset();
+      unsubscribe.mockReset().mockResolvedValue(true);
+      save.mockReset().mockResolvedValue(new Response());
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/notifications/subscriptions")
+        ? save() : Response.json({})));
+      vi.stubGlobal("Notification", { permission: "granted", requestPermission: permission });
+      vi.stubGlobal("PushManager", class {});
+      getSubscription.mockReset().mockResolvedValue(device);
+      const worker = async () => ({ pushManager: { getSubscription } });
+      Object.defineProperty(navigator, "serviceWorker", { configurable: true,
+        value: { register: worker, getRegistration: worker } });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+      localStorage.clear();
+    });
+
+    it("scrolls to the signed-in card and waits for confirmation", async () => {
+      let finish!: (value: Response) => void;
+      save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      const scroll = vi.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        renderSettingsPage({}, "/settings#notifications");
+        const card = document.getElementById("notifications")!;
+        expect(card).toHaveTextContent(zh ? "通知" : "Notifications");
+        expect(scroll.mock.contexts).toContain(card);
+        expect(toggle()).toBeDisabled();
+        expect(toggle()).not.toBeChecked();
+        expect(screen.queryByText(on)).toBeNull();
+        expect(screen.queryByText(off)).toBeNull();
+        finish(new Response());
+        expect(await screen.findByText(on)).toBeVisible();
+        expect(toggle()).toBeChecked();
+        await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "unrelated" })); });
+        expect(save).toHaveBeenCalledOnce();
+        localStorage.removeItem("tasktide_username");
+        fireEvent(window, new Event("storage"));
+        expect(document.getElementById("notifications")).toBeNull();
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    });
+
+    it("offers to turn off a stalled registration only after three seconds", async () => {
+      vi.useFakeTimers();
+      let finish!: (response: Response) => void;
+      try {
+        save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        await act(async () => { renderSettingsPage(); });
+        expect(save).toHaveBeenCalledOnce();
+        const name = zh ? "关闭通知" : "Turn off notifications";
+        await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
+        expect(screen.queryByRole("button", { name })).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(2); });
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+        expect(screen.getByText(off)).toBeVisible();
+        expect(unsubscribe).toHaveBeenCalledOnce();
+        const calls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/notifications/subscriptions"));
+        expect(calls.map(([, options]) => options?.method)).toEqual(["POST", "DELETE"]);
+        expect(calls[0][1]?.signal?.aborted).toBe(true);
+      } finally {
+        await act(async () => { finish(new Response()); });
+        vi.useRealTimers();
+      }
+    });
+
+    it("picks up permission changes on focus and visibility without re-registering an unchanged device", async () => {
+      vi.stubGlobal("Notification", { permission: "denied" });
+      renderSettingsPage();
+      expect(toggle()).toBeDisabled();
+      const browser = { permission: "granted" };
+      vi.stubGlobal("Notification", browser);
+      fireEvent(window, new Event("focus"));
+      expect(screen.queryByText(zh ? "正在检查通知设置…" : "Checking notifications…")).toBeNull();
+      expect(await screen.findByText(on)).toBeVisible();
+      await act(async () => { fireEvent(window, new Event("focus")); });
+      expect(save).toHaveBeenCalledOnce();
+      browser.permission = "denied";
+      fireEvent(document, new Event("visibilitychange"));
+      expect(toggle()).toBeDisabled();
+      expect(toggle()).not.toBeChecked();
+      expect(save).toHaveBeenCalledOnce();
+    });
+
+    it("clears a connection error after a successful focus retry", async () => {
+      save.mockRejectedValueOnce(Error());
+      renderSettingsPage();
+      const message = zh ? /无法连接到 TaskTide/ : /Could not reach TaskTide/;
+      await screen.findByText(message);
+      fireEvent(window, new Event("focus"));
+      expect(screen.getByText(message)).toBeVisible();
+      expect(await screen.findByText(on)).toBeVisible();
+      expect(screen.queryByText(message)).toBeNull();
+      expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves an in-progress click and its error alone on focus and visibility", async () => {
+      let finish!: (value: NotificationPermission) => void;
+      vi.stubGlobal("Notification", { permission: "default", requestPermission: permission });
+      permission.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+      renderSettingsPage();
+      fireEvent.click(toggle());
+      await act(async () => { fireEvent(window, new Event("focus")); finish("default"); });
+      const message = zh ? /未能开启通知/ : /Could not turn on notifications/;
+      expect(screen.getByText(message)).toBeVisible();
+      await act(async () => { fireEvent(document, new Event("visibilitychange")); });
+      expect(screen.getByText(message)).toBeVisible();
+      expect(permission).toHaveBeenCalledOnce();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("explains denied permission", () => {
+      vi.stubGlobal("Notification", { permission: "denied" });
+      renderSettingsPage();
+      expect(toggle()).toBeDisabled();
+      expect(toggle()).not.toBeChecked();
+      expect(screen.getByText(zh ? /浏览器已阻止 TaskTide/ : /Your browser blocks notifications/)).toBeVisible();
+    });
+
+    it("explains missing support and Home Screen installation", () => {
+      vi.stubGlobal("Notification", { permission: "default" });
+      Reflect.deleteProperty(navigator, "serviceWorker");
+      renderSettingsPage();
+      expect(toggle()).toBeDisabled();
+      expect(screen.getByText(zh ? /这个浏览器无法接收通知.*主屏幕/ : /This browser cannot get notifications.*Home Screen/)).toBeVisible();
+    });
+
+    it("lets a page-only browser turn notifications off and back on", async () => {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+      renderSettingsPage();
+      expect(toggle()).toBeChecked();
+      fireEvent.click(toggle());
+      expect(await screen.findByText(off)).toBeVisible();
+      fireEvent.click(toggle());
+      expect(await screen.findByText(on)).toBeVisible();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("does not claim confirmation when offline", async () => {
+      save.mockRejectedValueOnce(Error());
+      renderSettingsPage();
+      expect(await screen.findByText(zh ? /无法连接到 TaskTide/ : /Could not reach TaskTide/)).toBeVisible();
+      expect(toggle()).not.toBeChecked();
+      fireEvent.click(screen.getByRole("button", { name: zh ? "关闭通知" : "Turn off notifications" }));
+      expect(await screen.findByText(off)).toBeVisible();
+      expect(unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the switch on when the browser cannot unsubscribe", async () => {
+      unsubscribe.mockRejectedValueOnce(Error());
+      renderSettingsPage();
+      await screen.findByText(on);
+      fireEvent.click(toggle());
+      expect(await screen.findByText(zh ? /未能关闭通知/ : /Could not turn off notifications/)).toBeVisible();
+      expect(toggle()).toBeChecked();
+      await act(async () => { fireEvent(window, new Event("focus")); });
+      expect(screen.getByText(zh ? /未能关闭通知/ : /Could not turn off notifications/)).toBeVisible();
+    });
+
+    it("finishes turning off an existing subscription when opening the card", async () => {
+      localStorage.setItem("tasktide_notifications_off", "1");
+      await act(async () => { renderSettingsPage(); });
+      expect(screen.getByText(off)).toBeVisible();
+      expect(toggle()).toBeEnabled();
+      expect(toggle()).not.toBeChecked();
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledWith("/api/notifications/subscriptions", expect.objectContaining({
+        method: "DELETE", body: '{"endpoint":"phone"}',
+      }));
+    });
+
+    it("checks for a subscription and retries server removal when off without a subscription", async () => {
+      localStorage.setItem("tasktide_notifications_off", "1");
+      localStorage.setItem("tasktide_notification_removal", "phone");
+      getSubscription.mockResolvedValue(null);
+      await act(async () => { renderSettingsPage(); });
+      expect(screen.getByText(off)).toBeVisible();
+      expect(getSubscription).toHaveBeenCalledOnce();
+      expect(unsubscribe).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledWith("/api/notifications/subscriptions", expect.objectContaining({
+        method: "DELETE", body: '{"endpoint":"phone"}',
+      }));
+    });
+
+    it.each(["opening", "returning to"])("shows a usable retry after unsubscribe fails when %s the off card", async entry => {
+      localStorage.setItem("tasktide_notifications_off", "1");
+      let fail!: (error: Error) => void;
+      unsubscribe.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+      if (entry === "returning to") getSubscription.mockResolvedValueOnce(null);
+      await act(async () => { renderSettingsPage(); });
+      if (entry === "returning to") {
+        await act(async () => { fireEvent(document, new Event("visibilitychange")); });
+      }
+      expect(screen.getByText(off)).toBeVisible();
+      expect(toggle()).toBeEnabled();
+      await act(async () => { fireEvent(window, new Event("focus")); });
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      await act(async () => { fail(Error("Browser unsubscribe failed")); });
+      expect(screen.getByText(disableError)).toBeVisible();
+      expect(toggle()).toBeEnabled();
+      expect(toggle()).toBeChecked();
+      await act(async () => { fireEvent(window, new Event("focus")); });
+      expect(screen.getByText(disableError)).toBeVisible();
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      await act(async () => { fireEvent.click(toggle()); });
+      expect(screen.getByText(off)).toBeVisible();
+      expect(toggle()).not.toBeChecked();
+      expect(unsubscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks immediately and shows failure when permission is dismissed", async () => {
+      vi.stubGlobal("Notification", { permission: "default", requestPermission: permission.mockResolvedValue("default") });
+      renderSettingsPage();
+      fireEvent.click(toggle());
+      expect(permission).toHaveBeenCalledOnce();
+      expect(await screen.findByText(zh ? /未能开启通知/ : /Could not turn on notifications/)).toBeVisible();
+      expect(toggle()).not.toBeChecked();
+    });
+
+    it("honors the last of two quick clicks", async () => {
+      localStorage.setItem("tasktide_notifications_off", "1");
+      renderSettingsPage();
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      await waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
+      expect(toggle()).not.toBeChecked();
+      expect(screen.getByText(off)).toBeVisible();
+      expect(localStorage.getItem("tasktide_notifications_off")).toBe("1");
+    });
+
+    it("follows another tab that turned notifications off", async () => {
+      renderSettingsPage();
+      expect(await screen.findByText(on)).toBeVisible();
+      localStorage.setItem("tasktide_notifications_off", "1");
+      fireEvent(window, new StorageEvent("storage", { key: "tasktide_notifications_off", newValue: "1" }));
+      expect(await screen.findByText(off)).toBeVisible();
+      expect(toggle()).not.toBeChecked();
+    });
+
+    it("can turn back on while removal is pending", async () => {
+      renderSettingsPage();
+      await screen.findByText(on);
+      save.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+      expect(toggle()).toBeChecked();
+      expect(screen.getByText(on)).toBeVisible();
+    });
+
+    it("ignores a late confirmation after switching accounts", async () => {
+      let finish!: (value: Response) => void;
+      save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      renderSettingsPage();
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      localStorage.setItem("tasktide_username", "bob");
+      localStorage.setItem("tasktide_notifications_off", "1");
+      fireEvent(window, new Event("storage"));
+      await act(async () => { finish(new Response()); });
+      expect(toggle()).not.toBeChecked();
+      expect(screen.getByText(off)).toBeVisible();
+    });
   });
 
   it("ignores a late profile read after an account switch", async () => {

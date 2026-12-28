@@ -12,6 +12,7 @@ export function OnboardingTooltip(props: {
   storageKey: string;
   onComplete?: () => void;
   forceAdvanceSignal?: string | null;
+  completeOnLastStep?: boolean;
 }) {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(false);
@@ -85,10 +86,12 @@ export function OnboardingTooltip(props: {
   }, [currentIndex, enabled, props.steps]);
 
   useEffect(() => {
-    if (!enabled || !props.forceAdvanceSignal) return;
+    if (!enabled) return;
     const step = props.steps[currentIndex];
-    if (!step?.forceAction || step.expectedAction !== props.forceAdvanceSignal) return;
     const nextIndex = currentIndex + 1;
+    const completeFromNavigation = props.completeOnLastStep && nextIndex === props.steps.length;
+    const completedAction = props.forceAdvanceSignal && step?.forceAction && step.expectedAction === props.forceAdvanceSignal;
+    if (!completeFromNavigation && !completedAction) return;
     if (nextIndex >= props.steps.length) {
       localStorage.setItem(props.storageKey, "done");
       setEnabled(false);
@@ -96,7 +99,7 @@ export function OnboardingTooltip(props: {
     } else {
       setCurrentIndex(nextIndex);
     }
-  }, [props.forceAdvanceSignal, enabled, currentIndex, props.steps, props.storageKey, onComplete]);
+  }, [props.completeOnLastStep, props.forceAdvanceSignal, enabled, currentIndex, props.steps, props.storageKey, onComplete]);
 
   function completeOnboarding() {
     localStorage.setItem(props.storageKey, "done");

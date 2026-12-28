@@ -82,7 +82,7 @@ Design: [2026-12-25-task-changes-by-text-design.md](../specs/2026-12-25-task-cha
 
 Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-notifications-design.md), approved 2026-12-26.
 
-- [ ] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
+- [x] Run 1: turning notifications off on a device lasts, one device belongs to one account, and the switch moves to Settings (6)
 - [ ] Run 2: every task chooses how long before its start the message comes, or none. "Add or change with AI" can set it too (4.1)
 - [ ] Run 3: a morning message at 8:00 with today's tasks and what is due tomorrow, an evening message at 17:00 with what is still open, both only when there is something to say, with your own times. Every task with a deadline chooses how early it is named: 1 day, 3 days or 1 week before, or not at all. Shared test data for the app and the server (4.2 to 4.4, 7)
 - [ ] Run 4: a reminder added or changed without a connection is kept and sent later (8)
@@ -212,6 +212,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
 - Improved: Enter your section and weekly classes when you import a syllabus, so classes of other sections stay out of your plan.
 - Fixed: The Help Center now matches the app everywhere, and task notifications are fully explained in Chinese.
+- Improved: Notifications have their own place in Settings, which shows whether this device gets them.
+- Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.
 
 - 新增：「计划」成为新的首页，把任务分为「接下来」「近期计划」和「长期方向」，今天的事和长期目标都在一处。
 - 新增：在「计划」中输入任务并按回车即可添加。任务不再必须有日期。
@@ -259,6 +261,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - 新增：帮助训练 TaskTide 自己的 AI。用 AI 修改计划时，会保存您写的内容、提供的任务列表、AI 的回答和确认的更改。确认之前窗口会提示，可以在那里或「设置」中关闭，也可以删除已保存的内容。
 - 改进：导入课程大纲时可以填写班号和每周的课，其他班的课就不会加入计划。
 - 修复：帮助中心的说明现在与应用一致，任务通知的中文说明也已补全。
+- 改进：通知在「设置」中有了自己的位置，并会显示这台设备是否会收到通知。
+- 修复：关闭通知后会一直保持关闭，设备只会收到当前登录账号的通知。
 
 ## Not planned
 

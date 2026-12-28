@@ -71,6 +71,7 @@ import {
 } from "./app/notificationHistory";
 import {
   disablePushNotifications,
+  notificationsOff,
   supportsPushNotifications,
   syncPushSubscription,
 } from "./app/pushNotifications";
@@ -211,6 +212,7 @@ export default function App() {
   const reviewLoadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderSyncQueue = useRef(Promise.resolve());
+  const notificationOwner = useRef<string | null>(null);
   const lastNotificationCheckRef = useRef<number | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const mobileNavZIndex = 1700;
@@ -504,22 +506,36 @@ export default function App() {
   }, [isAuthenticated, reloadTasksFromServer]);
 
   useEffect(() => {
-    if (!isAuthenticated || !canUseBackgroundPush || Notification.permission !== "granted") {
+    if (!isAuthenticated) {
+      notificationOwner.current = null;
       return;
     }
-
-    void syncPushSubscription(currentLanguage).catch((error) => {
-      console.error(error);
-    });
-  }, [canUseBackgroundPush, currentLanguage, isAuthenticated]);
+    const reason = notificationOwner.current === username ? "sync" : "start";
+    notificationOwner.current = username;
+    void syncPushSubscription(currentLanguage, reason).catch(console.error);
+    function refreshZone() {
+      if (document.visibilityState === "visible" && getUsername() === username) {
+        void syncPushSubscription(currentLanguage, "focus").catch(console.error);
+      }
+    }
+    window.addEventListener("focus", refreshZone);
+    document.addEventListener("visibilitychange", refreshZone);
+    return () => {
+      window.removeEventListener("focus", refreshZone);
+      document.removeEventListener("visibilitychange", refreshZone);
+    };
+  }, [currentLanguage, isAuthenticated, username]);
 
   useEffect(() => {
-    if (canUseBackgroundPush) {
-      return;
-    }
+    lastNotificationCheckRef.current = null;
+  }, [canUseBackgroundPush, isAuthenticated, session, username]);
+
+  useEffect(() => {
+    if (!isAuthenticated || canUseBackgroundPush) return;
 
     function maybeShowNotification(title: string, body: string, firedKey: string, now: Date) {
       if (
+        notificationsOff() || getUsername() !== username ||
         !("Notification" in window) ||
         Notification.permission !== "granted" ||
         hasNotificationFired(firedKey, now)
@@ -604,10 +620,10 @@ export default function App() {
     const intervalId = setInterval(checkNotifications, 60000);
 
     return () => clearInterval(intervalId);
-  }, [canUseBackgroundPush, currentLanguage, t]);
+  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, session, t, username]);
 
   const handleLogout = () => {
-    void disablePushNotifications().catch((error) => {
+    void disablePushNotifications("logout").catch((error) => {
       console.error(error);
     });
     sessionGeneration.current++;
@@ -1059,7 +1075,8 @@ export default function App() {
           ))}
         </BottomNavigation>
       </Paper>
-      <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal} />
+      <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal}
+        completeOnLastStep={location.pathname === "/settings"} />
       {[toast, draftNotices[0]].map(notice => {
         if (!notice) return null;
         const { options } = notice;

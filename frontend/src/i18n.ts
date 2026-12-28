@@ -190,6 +190,19 @@ const resources = {
       },
       settings: {
         title: "Settings",
+        notifications: {
+          title: "Notifications",
+          device: "On this device",
+          turnOff: "Turn off notifications",
+          checking: "Checking notifications…",
+          on: "This device gets notifications.",
+          off: "This device gets no notifications.",
+          denied: "Your browser blocks notifications for TaskTide. Allow them in the browser or phone settings, then try again.",
+          unsupported: "This browser cannot get notifications. On iPhone and iPad, add TaskTide to the Home Screen first.",
+          unconfirmed: "Could not reach TaskTide. Try again when you are online.",
+          enableError: "Could not turn on notifications. Check your browser settings and try again.",
+          disableError: "Could not turn off notifications. Try again."
+        },
         account: {
           title: "Account",
           username: "Username: {{username}}",
@@ -464,9 +477,9 @@ const resources = {
             text: "Chrome or Edge:\n1. Open Settings and, under Install App, click Install TaskTide.\n2. When the browser prompt appears, click Install.\n3. TaskTide opens as a standalone window and appears in your taskbar or Start menu.\n\nOther browsers:\n1. Open the browser menu (⋮ or ≡ at the top right).\n2. Look for Install TaskTide or Add to apps.\n3. Click it and confirm."
           },
           resetNotificationsPc: {
-            question: "Enable or reset Task Notifications",
-            title: "Enable or reset Task Notifications",
-            text: "To enable:\n1. Open Help and scroll to Task Notifications.\n2. Click Enable Task Notifications.\n3. In the window that opens, choose Enable Task Notifications again.\n4. If your browser asks for permission, click Allow.\n\nIf notifications are blocked:\n1. Click the lock icon or info icon in your browser's address bar.\n2. Find Notifications and change it to Allow.\n3. Reload the page, then try enabling again."
+            question: "Turn notifications on or off",
+            title: "Turn notifications on or off",
+            text: "To turn on:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. If your browser asks for permission, click Allow.\n\nTo turn off:\n1. Turn off On this device. It stays off until you turn it on again.\n\nIf notifications are blocked:\n1. Click the lock icon or info icon in your browser's address bar.\n2. Find Notifications and change it to Allow.\n3. Go back to Settings in TaskTide and turn on On this device."
           },
           exportIcs: {
             question: "Export tasks as a calendar file (.ics)",
@@ -506,18 +519,8 @@ const resources = {
         },
         taskNotifications: {
           title: "Task Notifications",
-          body: "Enable Task Notifications when you want task start reminders and daily task check-ins from this browser or installed app.",
-          enable: "Enable Task Notifications",
-          disable: "Disable Task Notifications",
-          dialogTitle: "Enable Task Notifications?",
-          explanation: "Enable notifications to receive task start reminders and daily task check-ins.",
-          confirmEnable: "Enable Task Notifications",
-          enabled: "Task Notifications are enabled for this browser or device.",
-          disabled: "Task Notifications are disabled for this browser or device.",
-          denied: "Task Notifications are blocked. Re-enable them from your browser or site notification settings, then try again.",
-          unsupported: "This browser does not support Task Notifications through web push.",
-          enableError: "We couldn't enable Task Notifications. Check browser notification settings and try again.",
-          disableError: "We couldn't disable Task Notifications for this browser or device."
+          body: "TaskTide can tell you when a task is about to start and remind you of your tasks each day, even when it is closed. You choose this for each device in Settings.",
+          open: "Open notification settings"
         },
         guides: {
           title: "How To Use This Website",
@@ -528,8 +531,8 @@ const resources = {
           step4: "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note, and Add to Plan turns the reminder into tasks. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
           step5Desktop: "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
           step5Mobile: "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
-          step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get task notifications, open Help and choose Enable Task Notifications.",
-          step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get task notifications, open Help and choose Enable Task Notifications.",
+          step6Desktop: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications.",
+          step6Mobile: "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications.",
           step7Desktop: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
           step7Mobile: "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan and Day open without a connection, and your task changes are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
         },
@@ -600,7 +603,11 @@ const resources = {
           },
           q12: {
             question: "How do I get Task Notifications on phone and computer?",
-            answer: "Desktop:\n1. Open Help.\n2. Choose Enable Task Notifications.\n3. Confirm the explanation, then allow notifications if your browser asks.\n\niPhone or iPad:\n1. Add TaskTide to Home Screen.\n2. Open TaskTide from your Home Screen.\n3. Open Help and choose Enable Task Notifications.\n4. If needed, check Settings > Notifications > TaskTide.\n5. Make sure notifications are on.\n\nAndroid:\n1. Install TaskTide if your browser supports it.\n2. Open TaskTide.\n3. Open Help and choose Enable Task Notifications.\n4. If needed, check Settings > Apps > TaskTide or your browser > Notifications.\n5. Make sure notifications are on.\n\nAfter setup, task start reminders and daily task check-ins can arrive even when TaskTide is closed."
+            answer: "Desktop:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. Allow notifications if your browser asks.\n\niPhone or iPad:\n1. Add TaskTide to Home Screen.\n2. Open TaskTide from your Home Screen.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Notifications > TaskTide.\n5. Make sure notifications are on.\n\nAndroid:\n1. Install TaskTide if your browser supports it.\n2. Open TaskTide.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Apps > TaskTide or your browser > Notifications.\n5. Make sure notifications are on.\n\nAfter setup, task start reminders and daily task check-ins can arrive even when TaskTide is closed. Do this on every device where you want them."
+          },
+          sharedDevice: {
+            question: "Whose notifications does a shared device get?",
+            answer: "Only those of the account that is signed in. When you log out, that device gets no more notifications for you. If you turned notifications off on a device, they stay off there for every account."
           },
           q13: {
             question: "How do I install the mobile web app?",
@@ -1117,7 +1124,7 @@ const resources = {
           },
           notificationToggle: {
             title: "Task notifications",
-            text: "Turn task notifications on or off here. Availability depends on your browser."
+            text: "Open Settings to turn on notifications for this device."
           }
         }
       }
@@ -1300,6 +1307,19 @@ const resources = {
       },
       settings: {
         title: "设置",
+        notifications: {
+          title: "通知",
+          device: "在这台设备上",
+          turnOff: "关闭通知",
+          checking: "正在检查通知设置…",
+          on: "这台设备会收到通知。",
+          off: "这台设备不会收到通知。",
+          denied: "浏览器已阻止 TaskTide 发送通知。请在浏览器或手机设置中允许通知，然后重试。",
+          unsupported: "这个浏览器无法接收通知。在 iPhone 或 iPad 上，请先将 TaskTide 添加到主屏幕。",
+          unconfirmed: "无法连接到 TaskTide。请联网后重试。",
+          enableError: "未能开启通知。请检查浏览器设置，然后重试。",
+          disableError: "未能关闭通知。请重试。"
+        },
         account: {
           title: "账号",
           username: "用户名：{{username}}",
@@ -1574,9 +1594,9 @@ const resources = {
             text: "Chrome 或 Edge：\n1. 打开「设置」，在「安装应用」中点「安装 TaskTide」。\n2. 浏览器弹出提示时，点击「安装」。\n3. TaskTide 以独立窗口打开，并出现在任务栏或开始菜单中。\n\n其他浏览器：\n1. 打开浏览器菜单（右上角的 ⋮ 或 ≡）。\n2. 找到「安装 TaskTide」或「添加到应用」。\n3. 点击并确认。"
           },
           resetNotificationsPc: {
-            question: "开启或重置任务通知",
-            title: "开启或重置任务通知",
-            text: "开启通知：\n1. 打开「帮助」，滚动到「任务通知」部分。\n2. 点击「开启任务通知」。\n3. 在弹出的窗口中再点一次「开启任务通知」。\n4. 浏览器请求权限时，点击「允许」。\n\n如果通知被阻止：\n1. 点击浏览器地址栏中的锁形或信息图标。\n2. 找到「通知」并将其改为「允许」。\n3. 刷新页面后重新尝试开启。"
+            question: "开启或关闭通知",
+            title: "开启或关闭通知",
+            text: "开启通知：\n1. 打开「设置」，找到「通知」。\n2. 打开「在这台设备上」。\n3. 浏览器请求权限时，点击「允许」。\n\n关闭通知：\n1. 关闭「在这台设备上」。在你重新打开之前，它会一直保持关闭。\n\n如果通知被阻止：\n1. 点击浏览器地址栏中的锁形或信息图标。\n2. 找到「通知」并将其改为「允许」。\n3. 回到 TaskTide 的「设置」，打开「在这台设备上」。"
           },
           exportIcs: {
             question: "将任务导出为日历文件（.ics）",
@@ -1616,18 +1636,8 @@ const resources = {
         },
         taskNotifications: {
           title: "任务通知",
-          body: "想在这个浏览器或已安装的应用中收到任务开始提醒和每日任务提醒，请开启任务通知。",
-          enable: "开启任务通知",
-          disable: "关闭任务通知",
-          dialogTitle: "开启任务通知？",
-          explanation: "开启后，会收到任务开始提醒和每日任务提醒。",
-          confirmEnable: "开启任务通知",
-          enabled: "这个浏览器或设备已开启任务通知。",
-          disabled: "这个浏览器或设备已关闭任务通知。",
-          denied: "任务通知已被阻止。请在浏览器或网站通知设置中允许通知，然后再试一次。",
-          unsupported: "这个浏览器不支持任务通知。",
-          enableError: "无法开启任务通知。请检查浏览器通知设置后再试一次。",
-          disableError: "无法为这个浏览器或设备关闭任务通知。"
+          body: "TaskTide 可以在任务即将开始时通知你，并每天提醒你有哪些任务，即使它已关闭也能收到。每台设备都可以在「设置」中单独选择。",
+          open: "打开通知设置"
         },
         guides: {
           title: "网站使用说明",
@@ -1638,8 +1648,8 @@ const resources = {
           step4: "「提醒」适合记录需要一直看得到、直到完成的事。点击「修改」左侧的复制按钮，可以复制标题和备注；点「添加到计划」可以把它变成任务。备注和标题都可以加粗和变色。在电脑上，双击日视图或提醒卡片编辑备注。",
           step5Desktop: "用左侧边栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
           step5Mobile: "用底部的导航栏切换计划、日历、提醒、统计、帮助和设置。「日历」会打开这台设备上次使用的视图。",
-          step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到任务通知，请打开「帮助」，选择「开启任务通知」。",
-          step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到任务通知，请打开「帮助」，选择「开启任务通知」。",
+          step6Desktop: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。",
+          step6Mobile: "在「设置」中可以切换语言、安装 TaskTide、导入或导出任务、修改密码、切换账号，或添加邮箱。想收到通知，请在「通知」中打开「在这台设备上」。",
           step7Desktop: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。",
           step7Mobile: "断网时可以继续使用。只要在这台设备上联网用过 TaskTide，「计划」和日视图离线也能打开，任务更改会在重新联网后保存。周视图等其他页面，联网打开过一次后离线也能用。打开「更新」可以查看最近的变化。"
         },
@@ -1710,7 +1720,11 @@ const resources = {
           },
           q12: {
             question: "怎样才能在手机和电脑上都收到任务通知？",
-            answer: "桌面端：\n1. 打开「帮助」。\n2. 选择「开启任务通知」。\n3. 确认说明后，如果浏览器询问，请允许通知。\n\niPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开「帮助」并选择「开启任务通知」。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开「帮助」并选择「开启任务通知」。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到任务开始提醒和每日任务提醒。"
+            answer: "桌面端：\n1. 打开「设置」，找到「通知」。\n2. 打开「在这台设备上」。\n3. 如果浏览器询问，请允许通知。\n\niPhone 或 iPad：\n1. 先把 TaskTide 加入主屏幕。\n2. 从主屏幕打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 通知 > TaskTide 检查。\n5. 确认通知已开启。\n\nAndroid：\n1. 如果浏览器支持，先安装 TaskTide。\n2. 打开 TaskTide。\n3. 打开「设置」，在「通知」中打开「在这台设备上」。\n4. 如果需要，到 设置 > 应用 > TaskTide 或你的浏览器 > 通知 检查。\n5. 确认通知已开启。\n\n完成后，即使 TaskTide 关闭，也能收到任务开始提醒和每日任务提醒。想在哪些设备上收到通知，就在哪些设备上各设置一次。"
+          },
+          sharedDevice: {
+            question: "多人共用的设备会收到谁的通知？",
+            answer: "只会收到当前登录账号的通知。退出登录后，这台设备不会再收到你的通知。如果在某台设备上关闭了通知，所有账号在那里都会保持关闭。"
           },
           q13: {
             question: "怎么安装移动端网页应用？",
@@ -2225,7 +2239,7 @@ const resources = {
           },
           notificationToggle: {
             title: "任务通知",
-            text: "在这里开启或关闭任务通知。是否可用取决于你的浏览器。"
+            text: "打开设置，为这台设备开启通知。"
           }
         }
       }

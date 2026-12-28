@@ -13,10 +13,6 @@ import {
   Card,
   CardContent,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Paper,
   Stack,
   TextField,
@@ -32,20 +28,13 @@ import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import type { HelpQuestion } from "../types";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { HelpWalkthroughModal } from "../components/HelpWalkthroughModal";
 import { getHelpCenterData, type HelpAudience } from "../app/helpCenter";
 import { createHelpQuestion, deleteHelpQuestion, isAdminUser, loadHelpQuestions } from "../app/storage";
-import {
-  disablePushNotifications,
-  enablePushNotifications,
-  supportsPushNotifications,
-  syncPushSubscription,
-} from "../app/pushNotifications";
-
 export function HelpPage() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -71,10 +60,6 @@ export function HelpPage() {
   const [boardMessage, setBoardMessage] = useState("");
   const [boardSeverity, setBoardSeverity] = useState<"success" | "error">("success");
   const [deleteTarget, setDeleteTarget] = useState<HelpQuestion | undefined>();
-  const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
-  const [notificationMessage, setNotificationMessage] = useState("");
-  const [notificationSeverity, setNotificationSeverity] = useState<"success" | "info" | "error">("info");
-  const [isNotificationActionRunning, setIsNotificationActionRunning] = useState(false);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const isAdmin = isAdminUser();
   const deviceAudience: HelpAudience = isMobile ? "mobile" : "desktop";
@@ -123,6 +108,7 @@ export function HelpPage() {
       { question: t("help.faq.q10.question"), answer: t("help.faq.q10.answer"), audience: "desktop" },
       { question: t("help.faq.q11.question"), answer: t("help.faq.q11.answer"), audience: "all" },
       { question: t("help.faq.q12.question"), answer: t("help.faq.q12.answer"), audience: "all" },
+      { question: t("help.faq.sharedDevice.question"), answer: t("help.faq.sharedDevice.answer"), audience: "all" },
       { question: t("help.faq.q13.question"), answer: t("help.faq.q13.answer"), audience: "mobile" },
       { question: t("help.faq.q14.question"), answer: t("help.faq.q14.answer"), audience: "mobile" },
       { question: t("help.faq.q16.question"), answer: t("help.faq.q16.answer"), audience: "all" },
@@ -219,79 +205,6 @@ export function HelpPage() {
       setBoardMessage(t("help.community.deleteError"));
     } finally {
       setIsDeleting(false);
-    }
-  }
-
-  function showNotificationMessage(severity: "success" | "info" | "error", message: string) {
-    setNotificationSeverity(severity);
-    setNotificationMessage(message);
-  }
-
-  function handleOpenNotificationDialog() {
-    setNotificationMessage("");
-
-    if (!supportsPushNotifications()) {
-      showNotificationMessage("error", t("help.taskNotifications.unsupported"));
-      return;
-    }
-
-    if (Notification.permission === "denied") {
-      showNotificationMessage("error", t("help.taskNotifications.denied"));
-      return;
-    }
-
-    setNotificationDialogOpen(true);
-  }
-
-  async function handleEnableTaskNotifications() {
-    setIsNotificationActionRunning(true);
-    setNotificationMessage("");
-
-    try {
-      if (!supportsPushNotifications()) {
-        showNotificationMessage("error", t("help.taskNotifications.unsupported"));
-        return;
-      }
-
-      if (Notification.permission === "denied") {
-        showNotificationMessage("error", t("help.taskNotifications.denied"));
-        return;
-      }
-
-      if (Notification.permission === "granted") {
-        await syncPushSubscription(currentLanguage);
-        showNotificationMessage("success", t("help.taskNotifications.enabled"));
-        setNotificationDialogOpen(false);
-        return;
-      }
-
-      const enabled = await enablePushNotifications(currentLanguage);
-      if (enabled) {
-        showNotificationMessage("success", t("help.taskNotifications.enabled"));
-        setNotificationDialogOpen(false);
-        return;
-      }
-
-      showNotificationMessage("error", t("help.taskNotifications.denied"));
-      setNotificationDialogOpen(false);
-    } catch {
-      showNotificationMessage("error", t("help.taskNotifications.enableError"));
-    } finally {
-      setIsNotificationActionRunning(false);
-    }
-  }
-
-  async function handleDisableTaskNotifications() {
-    setIsNotificationActionRunning(true);
-    setNotificationMessage("");
-
-    try {
-      await disablePushNotifications();
-      showNotificationMessage("success", t("help.taskNotifications.disabled"));
-    } catch {
-      showNotificationMessage("error", t("help.taskNotifications.disableError"));
-    } finally {
-      setIsNotificationActionRunning(false);
     }
   }
 
@@ -444,29 +357,10 @@ export function HelpPage() {
               <Typography color="text.secondary">
                 {t("help.taskNotifications.body")}
               </Typography>
-              {notificationMessage ? (
-                <Alert severity={notificationSeverity} sx={{ borderRadius: 2 }}>
-                  {notificationMessage}
-                </Alert>
-              ) : null}
-              <Stack data-onboarding="notification-toggle-button" direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <Button
-                  variant="contained"
-                  onClick={handleOpenNotificationDialog}
-                  disabled={isNotificationActionRunning}
-                  sx={{ borderRadius: 2.5 }}
-                >
-                  {t("help.taskNotifications.enable")}
-                </Button>
-                <Button
-                  variant="outlined"
-                  onClick={() => void handleDisableTaskNotifications()}
-                  disabled={isNotificationActionRunning}
-                  sx={{ borderRadius: 2.5 }}
-                >
-                  {t("help.taskNotifications.disable")}
-                </Button>
-              </Stack>
+              <Button component={Link} to="/settings#notifications" data-onboarding="notification-toggle-button"
+                variant="contained" sx={{ borderRadius: 2.5, minHeight: 44 }}>
+                {t("help.taskNotifications.open")}
+              </Button>
             </Stack>
           </CardContent>
         </Card>
@@ -620,33 +514,6 @@ export function HelpPage() {
           setSearchParams({});
         }}
       />
-      <Dialog
-        open={notificationDialogOpen}
-        onClose={() => setNotificationDialogOpen(false)}
-        fullScreen={isMobile}
-        fullWidth
-        maxWidth="sm"
-      >
-        <DialogTitle>{t("help.taskNotifications.dialogTitle")}</DialogTitle>
-        <DialogContent>
-          <Typography color="text.secondary">
-            {t("help.taskNotifications.explanation")}
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 2 } }}>
-          <Button fullWidth={isMobile} onClick={() => setNotificationDialogOpen(false)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="contained"
-            fullWidth={isMobile}
-            onClick={() => void handleEnableTaskNotifications()}
-            disabled={isNotificationActionRunning}
-          >
-            {t("help.taskNotifications.confirmEnable")}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }
