@@ -10,7 +10,7 @@ import { isScheduleOnly, normalizeTask, shownRepetition } from "./tasks";
 
 export type ListSnapshot = { code: string; tasks: { id: string; updatedAt: string }[] };
 export type TextStep = "write" | "prompt" | "paste";
-export type TextDraft = { words: string; withTasks: boolean; step: TextStep; prompt: string; day: string; snapshot: ListSnapshot | null };
+export type TextDraft = { words: string; withTasks: boolean; step: TextStep; prompt: string; day: string; snapshot: ListSnapshot | null; answer?: string; source?: "claude" };
 
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const KEY_PREFIX = textChangesKey("");
@@ -170,8 +170,9 @@ export function loadDraft(owner: string): TextDraft | null {
   clearExpiredDrafts();
   const saved = localStorage.getItem(textChangesKey(owner));
   if (!saved) return null;
-  const { words, withTasks, step, prompt, day, snapshot } = JSON.parse(saved) as TextDraft;
-  return { words, withTasks, step, prompt, day, snapshot };
+  const { words, withTasks, step, prompt, day, snapshot, answer, source } = JSON.parse(saved) as TextDraft;
+  return { words, withTasks, step, prompt, day, snapshot,
+    answer: typeof answer === "string" ? answer : undefined, source: source === "claude" ? source : undefined };
 }
 
 export function saveDraft(owner: string, draft: TextDraft) {

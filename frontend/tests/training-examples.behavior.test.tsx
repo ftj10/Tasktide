@@ -119,7 +119,8 @@ it.each([400, 413, 429, 500, "offline", "pending"])("never delays or changes sav
   fireEvent.click(button);
   fireEvent.click(button);
   expect(posts()).toHaveLength(1);
-  expect(save.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[1]);
+  const uploadIndex = request.mock.calls.indexOf(posts()[0]);
+  expect(save.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[uploadIndex]);
   expect(toast).toHaveBeenCalledWith("Added 1 task.", "success");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(error).not.toHaveBeenCalled();
@@ -152,7 +153,8 @@ it("never shares on Back or Close and reads the setting once", async () => {
   click("Back");
   click("Check the answer");
   click("Close");
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls.filter(([url]) => url === "/api/user/me")).toHaveLength(1);
+  expect(posts()).toHaveLength(0);
   expect(request).toHaveBeenCalledWith("/api/user/me", { credentials: "include" });
 });
 

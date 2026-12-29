@@ -78,6 +78,7 @@ const defaultJson = express.json();
 const trainingJson = express.json({ limit: '256kb' });
 const batchJson = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/ai\/ask\/?$/i.test(req.path)) return next();
   let parser = defaultJson;
   if (req.method === 'POST' && /^\/training-examples\/?$/i.test(req.path)) parser = trainingJson;
   if (req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path)) parser = batchJson;
@@ -763,7 +764,7 @@ function keyInfo({ company, revision, last4, savedAt }, usable) {
   return { company, revision, last4, savedAt, usable };
 }
 
-async function aiKeyRoute(req, res) {
+function checkAiAccount(req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
   const changed = () => res.status(409).json({ reason: 'changed' });
   let account;
@@ -776,6 +777,11 @@ async function aiKeyRoute(req, res) {
   if (!aiKeys.available) {
     return req.method === 'GET' ? res.json({ available: false }) : res.status(404).json({ reason: 'unavailable' });
   }
+  next();
+}
+
+async function aiKeyRoute(req, res) {
+  const changed = () => res.status(409).json({ reason: 'changed' });
   const { userId } = req.user;
 
   async function run() {
@@ -829,10 +835,55 @@ async function aiKeyRoute(req, res) {
   }
 }
 
-app.get('/user/ai-key', authenticateToken, aiKeyRoute);
-app.put('/user/ai-key', authenticateToken, aiKeyRoute);
-app.delete('/user/ai-key', authenticateToken, aiKeyRoute);
-app.post('/user/ai-key/test', authenticateToken, aiKeyRoute);
+app.get('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.put('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.delete('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.post('/user/ai-key/test', authenticateToken, checkAiAccount, aiKeyRoute);
+
+const askJson = express.json({ limit: '2mb' });
+const asks = new Map();
+
+function countAsk(userId) {
+  const now = Date.now();
+  for (const [id, times] of asks) {
+    while (times[0] <= now - 86400000) times.shift();
+    if (!times.length) asks.delete(id);
+  }
+  const times = asks.get(userId) ?? [];
+  if (times.length >= 100 || times.at(-20) > now - 3600000) return false;
+  times.push(now);
+  asks.set(userId, times);
+  return true;
+}
+
+app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
+  const { userId } = req.user;
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
+  const error = await new Promise(resolve => askJson(req, res, resolve));
+  const { prompt, revision } = req.body ?? {};
+  if (error?.status === 413 || (typeof prompt === 'string' && prompt.length > 400000)) {
+    return res.status(422).json({ reason: 'too_long' });
+  }
+  if (error || typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
+  const reason = takeAiPlace(userId);
+  if (reason) return res.status(429).json({ reason });
+  try {
+    const entry = await AiKey.findOne({ userId });
+    if (!entry || entry.revision !== revision) return res.status(409).json({ reason: 'changed' });
+    const key = aiKeys.open(entry);
+    if (!key) return res.status(422).json({ reason: 'enter_again' });
+    if (!await accountStillCurrent(req.user)) return res.status(409).json({ reason: 'changed' });
+    if (res.destroyed || controller.signal.aborted) return;
+    if (!countAsk(userId)) return res.status(429).json({ reason: 'often' });
+    const result = await claude.ask(key, prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
+    return res.status(result.reason ? 422 : 200).json(result);
+  } catch {
+    return res.status(503).end();
+  } finally {
+    aiRunning.delete(userId);
+  }
+});
 
 const trainingWrites = new Map();
 

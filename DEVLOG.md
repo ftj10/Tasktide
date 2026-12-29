@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Ask Claude with your own key
+Update Date: 2026-12-29
+
+- Third step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): "Add or change with AI" sends its text with the user's own key and opens the same review as a pasted answer. The syllabus import follows in the last step.
+- `POST /ai/ask` is left out of the general body parser: sign-in and account are checked first, then up to 2 MB are read, then the place, the `revision` of the key, the session and the limits (20 an hour, 100 a day per account, in memory). At most 400,000 characters go out and 32,000 tokens come back. The answer has two minutes, and a browser that goes away stops the request.
+- The place of the account is taken only after the text has arrived. In a first version it was taken before, and an upload that never ended kept it.
+- `TextChangesDialog.tsx` asks the server for the key state each time it opens. "Ask Claude" stands left of "Copy instead", which keeps the place of "Next": the state arrives a moment later, and a tap meant for "Next" must not send a paid request. While waiting only "Cancel" works.
+- TaskTide never asks twice by itself. "Try again" is a button.
+- `changePrompt.ts` keeps `answer` and `source` in the draft, so the review opens again after a reload on the same day without a new request. This holds for pasted answers too. Changing the words or the choice about the tasks drops the answer.
+- A training example gets the source `claude` by itself.
+- Codex built it; Claude tested it with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: ticks and corrections in the review are not kept over a reload. An unreadable answer is not kept, so trying again costs again. The limits start over when the server restarts.
+
 ## Unreleased (planned for 2.16.0): Your own API key in Settings
 Update Date: 2026-12-29
 

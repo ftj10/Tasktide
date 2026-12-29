@@ -25,7 +25,11 @@ test.beforeEach(t => {
   User.findById.mock.mockImplementation(async id => users.get(id));
   fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { message: key } }, { status: 402 }));
 });
-test.afterEach(() => privateOutput(logs));
+test.afterEach(() => {
+  privateOutput(logs);
+  const output = inspect(logs, { depth: null, maxStringLength: null });
+  assert.ok(!output.includes(prompt) && !output.includes(text));
+});
 
 async function call(method, body, id = 'a', header = account, ip = id, token = true) {
   if (!users.has(id)) users.set(id, { _id: id, username: '小tom', sessionKey: 'session' });
@@ -50,6 +54,15 @@ test('malformed and oversized JSON never echoes any body or error details', asyn
   }
 });
 
+test('only POST ask bypasses the ordinary, training and batch JSON limits', async () => {
+  for (const [method, url, limit] of [['PUT', '/ai/ask', 100], ['POST', '/ai/ask/extra', 100],
+    ['POST', '/training-examples', 256], ['POST', '/tasks/batch', 1024]]) {
+    const rawBody = '{}'.padEnd(limit * 1024);
+    assert.notEqual((await invokeApp(app, url, { method, rawBody })).statusCode, 413);
+    assert.equal((await invokeApp(app, url, { method, rawBody: rawBody + ' ' })).statusCode, 413);
+  }
+});
+
 const changed = [409, { reason: 'changed' }];
 test('auth and window account precede availability on a server without a secret', async () => {
   for (const method of methods) {
@@ -59,6 +72,41 @@ test('auth and window account precede availability on a server without a secret'
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test('ask checks access before reading and running after reading', async t => {
+  const onRead = t.mock.fn();
+  const rawBody = 'x'.repeat(2100000);
+  for (const [headers, status] of [[{ authorization: '' }, 401], [{ origin: 'https://foreign.example' }, 403],
+    [{ 'x-tasktide-account': 'bob' }, 409], [{}, 404]]) {
+    assert.equal((await ask(null, { headers, rawBody, onRead }))[0], status);
+  }
+  assert.equal(onRead.mock.callCount(), 0);
+  const body = prepare(t);
+  const wait = Promise.withResolvers();
+  fetch.mock.mockImplementationOnce(() => wait.promise);
+  const first = ask(body);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(await ask(body, { onRead }), [429, { reason: 'running' }]);
+  wait.resolve(stream());
+  assert.deepEqual(await first, success);
+  assert.equal(onRead.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+for (const gzip of [false, true]) {
+  test(`ask stays available during a ${gzip ? 'cut-off gzip' : 'stalled'} upload`, async t => {
+    const body = prepare(t);
+    const upload = new (require('node:stream').PassThrough)();
+    const headers = gzip ? { 'content-encoding': 'gzip' } : {};
+    upload.write(gzip ? require('node:zlib').gzipSync('{}').subarray(0, 5) : '{');
+    void ask(body, { stream: upload, headers });
+    await new Promise(resolve => setImmediate(resolve));
+    if (gzip) upload.destroy();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(await ask(body), success);
+    upload.destroy();
+  });
+}
 
 let rows;
 function enable(t) {
@@ -213,6 +261,7 @@ test('twenty simultaneous streams, then busy until failures free all places', as
   fetch.mock.mockImplementation(async () => { await finish.promise; throw new Error(key); });
   const calls = Array.from({ length: 21 }, (_, i) => call('PUT', save, String(i)));
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(await ask({ prompt }, {}, 'extra'), [429, { reason: 'busy' }]);
   finish.resolve();
   const results = await Promise.all(calls);
   assert.equal(fetch.mock.callCount(), 20);
@@ -300,4 +349,139 @@ test('boundaries, stored credential and authenticated owner are enforced for eac
   }
   assert.equal(rows.get('a').revision, revision);
   assert.equal(fetch.mock.callCount(), 4);
+});
+
+const prompt = 'private request';
+const text = 'private reply';
+const success = [200, { text }];
+function stream(answer = text, stop_reason = 'end_turn') {
+  const message = { content: [{ type: 'text', text: answer }], stop_reason, usage: {} };
+  return new Response([{ type: 'message_start', message }, { type: 'message_stop' }]
+    .map(event => 'event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n').join(''));
+}
+function prepare(t, id = 'a') {
+  enable(t);
+  fetch.mock.mockImplementation(() => stream());
+  const entry = require('../aiKeys').seal(id, key);
+  rows.set(id, entry);
+  return { prompt, revision: entry.revision };
+}
+async function ask(body, options = {}, id = 'a') {
+  users.set(id, { _id: id, username: '小tom', sessionKey: 'session' });
+  const headers = { authorization: 'Bearer ' + jwt.sign({ userId: id, sessionKey: 'session' }, process.env.JWT_SECRET),
+    'x-tasktide-account': account, ...options.headers };
+  const result = await invokeApp(app, '/ai/ask', { method: 'POST', body, ...options, headers });
+  if (![401, 403].includes(result.statusCode) && !result.json?.error) assert.equal(result.headers['cache-control'], 'no-store');
+  return [result.statusCode, result.json];
+}
+
+test('ask validates damaged JSON, exact byte and prompt limits and sends all Chinese characters', async t => {
+  const body = prepare(t);
+  for (const value of [undefined, 3, {}, '  \n']) assert.deepEqual(await ask({ ...body, prompt: value }), [400, null]);
+  assert.deepEqual(await ask(null, { rawBody: '{"' + key + '":' }), [400, null]);
+  const rawBody = JSON.stringify(body).padEnd(2 ** 21);
+  assert.deepEqual(await ask(null, { rawBody: rawBody + ' ' }), [422, { reason: 'too_long' }]);
+  assert.deepEqual(await ask(null, { rawBody }), success);
+  const chinese = '字'.repeat(400000);
+  assert.deepEqual(await ask({ ...body, prompt: chinese + '字' }), [422, { reason: 'too_long' }]);
+  assert.deepEqual(await ask({ ...body, prompt: chinese }), success);
+  assert.equal(fetch.mock.callCount(), 2);
+  const sent = JSON.parse(fetch.mock.calls[1].arguments[1].body);
+  assert.equal(sent.messages[0].content, chinese);
+  assert.equal(sent.max_tokens, 32000);
+});
+
+test('ask checks current revision even for identical suffix, deleted or damaged keys and releases after database failure', async t => {
+  const body = prepare(t);
+  AiKey.findOne.mock.mockImplementationOnce(() => { throw new Error(key); });
+  User.findById.mock.mockImplementationOnce(() => { throw new Error(key); });
+  assert.deepEqual(await ask(body), [503, { error: 'Unable to check session' }]);
+  assert.deepEqual(await ask(body), [503, null]);
+  assert.deepEqual(await ask(body), success);
+  for (const replacement of [key.replace('middle', 'another'), key + 'x']) {
+    const entry = require('../aiKeys').seal('a', replacement);
+    rows.set('a', entry);
+    assert.deepEqual(await ask(body), changed);
+    body.revision = entry.revision;
+    assert.deepEqual(await ask(body), success);
+    assert.equal(new Headers(fetch.mock.calls.at(-1).arguments[1].headers).get('authorization'), 'Bearer ' + replacement);
+    entry.tag = 'broken';
+    assert.deepEqual(await ask(body), [422, { reason: 'enter_again' }]);
+  }
+  rows.clear();
+  assert.deepEqual(await ask(body), changed);
+  assert.deepEqual(await ask({ prompt, revision: null }), changed);
+  assert.equal(fetch.mock.callCount(), 3);
+});
+
+test('ask returns only safe reasons without retries or logs', async t => {
+  const body = prepare(t);
+  for (const [status, reason] of [[401, 'wrong_key'], [402, 'no_credit'], [403, 'no_model'], [413, 'too_long'],
+    [529, 'busy'], [400, 'workspace'], [418, 'no_answer']]) {
+    fetch.mock.mockImplementationOnce(() => Response.json({ error: { message: 'This API key is not scoped to a workspace' + key + prompt + text } }, { status }));
+    assert.deepEqual(await ask(body), [422, { reason }]);
+  }
+  for (const [response, reason] of [[stream(''), 'unreadable'], [stream(text, 'refusal'), 'declined'], [stream(text, 'max_tokens'), 'too_long']]) {
+    fetch.mock.mockImplementationOnce(() => response);
+    assert.deepEqual(await ask(body), [422, { reason }]);
+  }
+  assert.deepEqual(await ask(body), success);
+  assert.equal(fetch.mock.callCount(), 11);
+});
+
+test('rolling hour and day limits count only sent requests and expire per account', async t => {
+  const body = prepare(t);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const often = [429, { reason: 'often' }];
+  for (let hour = 0; hour < 5; hour++) {
+    for (let i = 0; i < 20; i++) assert.deepEqual(await ask(body), success);
+    now += 3599999;
+    assert.deepEqual(await ask(body), often);
+    now++;
+  }
+  assert.deepEqual(await ask(body), often);
+  const other = require('../aiKeys').seal('b', key);
+  rows.set('b', other);
+  assert.deepEqual(await ask({ prompt, revision: other.revision }, {}, 'b'), success);
+  now += 19 * 3600000;
+  assert.deepEqual(await ask(body), success);
+  assert.equal(fetch.mock.callCount(), 102);
+});
+
+test('session changed during upload sends nothing and leaves all asks available', async t => {
+  const body = prepare(t);
+  const onRead = () => { users.get('a').sessionKey = 'expired'; };
+  assert.deepEqual(await ask(body, { onRead }), changed);
+  assert.equal(fetch.mock.callCount(), 0);
+  for (let n = 0; n < 20; n++) assert.deepEqual(await ask(body), success);
+});
+
+test('disconnect before send costs nothing, during streaming aborts, and timeout is two minutes', async t => {
+  const body = prepare(t);
+  let connection;
+  const onResponse = res => { connection = res; };
+  AiKey.findOne.mock.mockImplementationOnce(() => { connection.emit('close'); return rows.get('a'); });
+  void ask(body, { onResponse });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetch.mock.callCount(), 0);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const disconnected of [true, false]) {
+    let aborted = false;
+    fetch.mock.mockImplementationOnce(async (_, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        signal.addEventListener('abort', () => { aborted = true; controller.error(signal.reason); });
+      },
+    })));
+    const pending = ask(body, { onResponse });
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(119999);
+    assert.equal(aborted, false);
+    if (disconnected) connection.emit('close');
+    else t.mock.timers.tick(1);
+    assert.equal(aborted, true);
+    assert.deepEqual(await pending, [422, { reason: 'no_answer' }]);
+  }
+  for (let n = 0; n < 18; n++) assert.deepEqual(await ask(body), success);
+  assert.deepEqual(await ask(body), [429, { reason: 'often' }]);
 });
