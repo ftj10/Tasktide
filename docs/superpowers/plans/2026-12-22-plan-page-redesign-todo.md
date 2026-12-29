@@ -104,6 +104,8 @@ Tommy decided this on 2026-12-26, from the ideas list. The [design](../specs/202
 
 ## F3. Shorter help and easier translation, after Phase 6 and before the documents cleanup
 
+Design: [2026-12-29-shorter-help-and-translation-design.md](../specs/2026-12-29-shorter-help-and-translation-design.md), approved 2026-12-29. In numbers it goes slightly beyond the points below: 22 questions, because safety facts need room.
+
 Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 of the app's 9,300 English words, 58 questions and 26 walkthroughs, and 18 walkthroughs show an empty placeholder.
 
 - [ ] Texts: one file per language. New texts are written in English; AI translates only what changed, before the release. The translations are stored in the app, so nothing is translated while people use it
