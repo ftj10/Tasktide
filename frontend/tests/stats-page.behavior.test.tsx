@@ -67,6 +67,7 @@ describe("StatsPage behavior", () => {
       makeTask({ id: "two", date: "2026-05-05", beginDate: "2026-05-05" }),
     ]} />);
 
+    expect(screen.getByText(i18n.t("stats.subtitle")).nextElementSibling).toHaveTextContent(i18n.t("stats.tickHint"));
     expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
   });
 
@@ -82,6 +83,7 @@ describe("StatsPage behavior", () => {
   it("renders the trend chart section with five or more tasks", () => {
     renderWithProviders(<StatsPage tasks={makeCompletedTasks()} />);
 
+    expect(screen.getByText(i18n.t("stats.subtitle")).nextElementSibling).toHaveTextContent(i18n.t("stats.tickHint"));
     expect(screen.getByText("30-Day Completion Trend")).toBeInTheDocument();
   });
 

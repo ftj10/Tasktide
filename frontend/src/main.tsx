@@ -59,13 +59,11 @@ const theme = createTheme({
       styleOverrides: {
         "@import": "url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap')",
         html: {
-          overflowX: "clip",
           backgroundColor: "#f4f6fb",
         },
         body: {
           background: "#f4f6fb",
           minHeight: "100dvh",
-          overflowX: "clip",
         },
         "#root": {
           minHeight: "100dvh",

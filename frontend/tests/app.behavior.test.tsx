@@ -1189,6 +1189,7 @@ describe("App behavior", () => {
       await target("nav-help-" + device);
       fireEvent.click(document.getElementById("nav-help-" + device)!);
       await screen.findByText("7 / 7", {}, { timeout: 4000 });
+      await target("notification-toggle-button");
       expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings#notifications");
       if (language === "en") {
         fireEvent.click(screen.getByRole("link", { name: "Open notification settings" }));
@@ -1940,4 +1941,12 @@ describe("App behavior", () => {
     expect(notificationMock).toHaveBeenCalledWith("Task Starting Soon: Standup Friday", expect.anything());
     expect(localStorage.getItem(NOTIFICATION_HISTORY_KEY)).toContain("task:task-1:2026-04-26:14:15");
   });
+});
+
+it("keeps horizontal clipping on the app root and off the document during scroll lock", async () => {
+  const { default: source } = await import("../src/main.tsx?raw");
+  for (const selector of ["html", "body"]) {
+    expect(source.match(new RegExp(selector + ": \\{([^}]*)\\}"))?.[1]).not.toContain("overflowX");
+  }
+  expect(source).toMatch(/"#root": \{[^}]*overflowX: "clip"/);
 });

@@ -279,6 +279,9 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             <Typography variant="body2" color="text.secondary">
               {t("stats.subtitle")}
             </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {t("stats.tickHint")}
+            </Typography>
           </Box>
         </Stack>
       </Paper>

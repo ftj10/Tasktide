@@ -12,7 +12,6 @@
   "plan.old": [],
   "plan.done": [],
   "plan.overdue": [
-    "help.faq.noDaily.answer",
     "stats.overdue",
     "stats.insightOverdueDown",
     "stats.insightOverdueUp"
@@ -25,9 +24,7 @@
   "syllabus.importButton": [],
   "today.importIcs": [],
   "today.exportIcs": [],
-  "textChanges.ask": [
-    "help.faq.aiKeyCost.answer"
-  ],
+  "textChanges.ask": [],
   "textChanges.open": [],
   "routineReview.card": []
 }

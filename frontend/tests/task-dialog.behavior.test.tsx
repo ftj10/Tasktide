@@ -18,6 +18,13 @@ describe("TaskDialog behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each(["en", "zh"])("explains Location and note styles in %s", async language => {
+    await i18n.changeLanguage(language);
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.getByLabelText(i18n.t("common.locationOptional"))).toHaveAccessibleDescription(i18n.t("dialog.locationHint"));
+    expect(screen.getByText(i18n.t("note.hint"), { normalizer: text => text })).toBeVisible();
+  });
+
   it("blocks saving when end time is earlier than start time", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

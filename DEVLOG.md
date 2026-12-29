@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): A shorter Help Center with search
+Update Date: 2026-12-29
+
+- Second step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): 5 guide steps, 13 walkthroughs and 22 questions instead of 8, 29 and 65. In English about 2,300 words instead of 7,200.
+- `helpCenter.ts` only lists ids, and the texts follow from them. A walkthrough has one text, or one for each kind of device with the device in use first. The device comes from the user agent. Only "Add a task in Week" follows the width of the window, because Week does too: on a wide tablet, press and hold does nothing. Nothing is hidden by device any more.
+- The search is a plain comparison in the page: every word must occur in the title or the text. Without a result the words move into the question field, unless something is already written there.
+- `HelpWalkthroughModal.tsx` shows all steps at once. The eight GIFs (26 MB) and the placeholders are gone; the recordings follow in the next step.
+- Tests check the limits, the names of buttons and 16 facts that people can read nowhere else. Chinese is only checked where the translation is up to date, so an English change alone keeps the tests green.
+- Shortening made twelve sentences wrong, such as "TaskTide sends nothing" without a key, although training examples are stored. Reviewers compared every sentence with the code. A shorter text needs the same check again.
+- While a syllabus is read, its window can only be left with the browser's own back button; "Cancel" stops the request. Help and the release notes no longer promise more.
+- Three lines moved from Help into the app: under Location and under the note in the task editor, and under the headline of Stats.
+- The top bar jumped away when a menu opened on a scrolled page. `html` and `body` both clipped sideways, so the scroll lock of MUI made `body` the scrolling box. Now only `#root` clips. Measured on every page at 320, 390 and 1280 pixels: no sideways scrolling.
+- Old addresses such as `/help?topic=add-task-week-mobile` open Help without a walkthrough.
+
 ## Unreleased (planned for 2.16.0): One text file per language
 Update Date: 2026-12-29
 

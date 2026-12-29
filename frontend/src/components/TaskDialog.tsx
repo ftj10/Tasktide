@@ -544,6 +544,7 @@ export function TaskDialog(props: {
 
             <TextField
               label={t("common.locationOptional")}
+              helperText={t("dialog.locationHint")}
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -570,6 +571,7 @@ export function TaskDialog(props: {
               minRows={3}
               InputLabelProps={{ shrink: true }}
             />
+            <small style={{ color: "#595959" }}>{t("note.hint")}</small>
           </DialogContent>
 
           <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } }}>

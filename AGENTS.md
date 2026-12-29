@@ -121,194 +121,38 @@ Fixed: {user-facing bug fix explanation}
 
 # Help Center Requirements
 
-The Help Center must ALWAYS maintain these three sections.
+The Help Center must ALWAYS maintain these three sections, and must stay short. A test checks the limits below. When something new needs room, shorten or replace something old.
+
+Prefer one short line in the app, next to the button it explains, over a new Help text.
+
+Texts are written in English in `frontend/src/locales/en.json` and translated together before a release (`npm run texts` in `frontend`).
 
 ---
 
 # 1. How To Use This Website
 
-## Purpose
-
-This is the guided introduction to the product.
-
-It explains the full workflow from start to finish.
-
-This section MUST BE CONTINUOUSLY IMPROVED whenever workflows or UX change.
-
----
-
-## Goals
-
-Help users understand:
-
-* what the product is for
-* how to start using it
-* how daily usage works
-* how to organize tasks effectively
-* how to complete planning workflows
-
----
-
-## Writing Style
-
-Use:
-
-* beginner-friendly wording
-* simple explanations
-* real-world usage scenarios
-* logical progression of actions
-
-Avoid:
-
-* fragmented feature-by-feature explanations
-* technical wording
-* long paragraphs
-* implementation details
-
----
-
-## Recommended Structure
-
-Example flow:
-
-```text
-1. Create tasks
-2. Organize tasks by day or week
-3. Track progress
-4. Complete finished tasks
-5. Review upcoming work
-```
-
-Example scenario:
-
-```text
-If you want to plan your school week:
-1. Add assignments and classes
-2. Open Week View
-3. Arrange tasks across days
-4. Track completed work throughout the week
-```
-
-This section should feel like a guided onboarding experience.
+* The whole product in 5 steps, from adding a task to the settings
+* Each step has a title and one to three short sentences
+* Beginner-friendly, no feature list, no technical wording
+* Change a step when the workflow changes. Do not add a sixth
 
 ---
 
 # 2. Quick Walkthroughs
 
-## Purpose
-
-Short, focused, interactive guidance for individual features.
-
-Designed for workflows that are difficult to explain using text alone.
-
----
-
-## Use Cases
-
-Examples:
-
-* drag and drop interactions
-* mobile gestures
-* onboarding flows
-* swipe actions
-* calendar movement
-* notification setup
-* task editing flows
-
----
-
-## Allowed Guidance Methods
-
-Use:
-
-* step-by-step actions
-* highlights
-* popups
-* animations
-* GIF demonstrations
-* guided overlays
-* interactive onboarding tooltips
-
----
-
-## Walkthrough Requirements
-
-Each walkthrough should contain:
-
-```text
-Feature Name
-
-What it does:
-{simple explanation}
-
-How to use:
-1. Step
-2. Step
-3. Step
-```
-
----
-
-## Walkthrough Rules
-
-* Keep concise
-* Keep action-oriented
-* Prefer interaction over long explanations
-* Optimize for mobile usability
-* Explain gestures clearly
-* Use practical examples
+* Only for what people cannot find out by themselves, such as gestures or settings outside the app
+* At most 4 steps of one sentence for each kind of device
+* The title says what it does, so the steps start with the first action
+* Use the names of buttons and pages exactly as the app shows them
 
 ---
 
 # 3. Common Q&A
 
-## Purpose
-
-On-demand clarification and troubleshooting.
-
-Organized as clickable questions.
-
-Each question reveals a clear, direct answer.
-
----
-
-## Focus Areas
-
-Questions should focus on:
-
-* confusion points
-* edge cases
-* troubleshooting
-* behavioral explanations
-* workflow clarification
-
-Examples:
-
-* Why does this happen?
-* How do I fix this?
-* Why can’t I see my tasks?
-* How do notifications work?
-* Why is offline mode different?
-
----
-
-## Required Format
-
-```text
-Question: {user question}
-
-Answer:
-{clear and direct explanation}
-```
-
----
-
-## Q&A Rules
-
-* Keep answers concise
-* Avoid technical jargon
-* Prefer practical solutions
-* Reuse walkthrough explanations when helpful
+* Only for behavior that confuses people, or that can cost them data or access
+* At most 3 sentences. Questions about losing data or access may have 5
+* Start with the answer, then the reason if it helps
+* Facts that people can read nowhere else in the app are listed in a test and must stay
 
 ---
 
