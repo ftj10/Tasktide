@@ -814,7 +814,7 @@ export function SettingsPage({
                         setAddAccountOpen(true);
                       }}
                     >
-                      {t("common.reAdd", "Re-add")}
+                      {t("common.reAdd")}
                     </Button>
                   ) : undefined
                 }

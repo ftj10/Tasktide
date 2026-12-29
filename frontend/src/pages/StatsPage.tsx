@@ -36,9 +36,6 @@ import { ymd } from "../app/date";
 const CURRENT_WINDOW = 30;
 const TREND_MIN_TASKS = 5;
 
-const WEEKDAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const WEEKDAY_NAMES_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
 export function StatsPage({ tasks }: { tasks: Task[] }) {
   const { t, i18n } = useTranslation();
   const isZh = i18n.resolvedLanguage?.startsWith("zh");
@@ -86,7 +83,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     [trendSeries]
   );
 
-  const weekdayNames = isZh ? WEEKDAY_NAMES_ZH : WEEKDAY_NAMES_EN;
+  const weekdayNames = useMemo(() => Array.from({ length: 7 }, (_, day) => t("stats.weekdays." + day)), [t]);
 
   const bestDay = useMemo(() => {
     const active = weekdayStats.filter((d) => d.totalCount > 0);

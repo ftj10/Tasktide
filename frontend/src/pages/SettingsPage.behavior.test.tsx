@@ -771,6 +771,9 @@ describe("SettingsPage", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(/Session expired/);
       expect(screen.getByRole("button", { name: /Re-add/i })).toBeInTheDocument();
     });
+    await act(() => i18n.changeLanguage("zh"));
+    expect(screen.getByRole("button", { name: "重新添加" })).toBeInTheDocument();
+    await act(() => i18n.changeLanguage("en"));
   });
 
   it("inline add-account form calls /account-token and stores the switch token without logging out", async () => {

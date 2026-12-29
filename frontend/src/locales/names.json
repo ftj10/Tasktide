@@ -1,0 +1,33 @@
+{
+  "plan.title": [],
+  "nav.calendar": [],
+  "nav.reminders": [],
+  "nav.stats": [],
+  "release.toolbar": [],
+  "nav.settings": [],
+  "help.title": [],
+  "plan.next": [],
+  "plan.horizon": [],
+  "plan.direction": [],
+  "plan.old": [],
+  "plan.done": [],
+  "plan.overdue": [
+    "help.faq.noDaily.answer",
+    "stats.overdue",
+    "stats.insightOverdueDown",
+    "stats.insightOverdueUp"
+  ],
+  "restore.recent": [],
+  "common.undo": [],
+  "plan.moveTo": [],
+  "notifications.notify": [],
+  "dialog.travel": [],
+  "syllabus.importButton": [],
+  "today.importIcs": [],
+  "today.exportIcs": [],
+  "textChanges.ask": [
+    "help.faq.aiKeyCost.answer"
+  ],
+  "textChanges.open": [],
+  "routineReview.card": []
+}

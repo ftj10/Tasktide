@@ -187,7 +187,7 @@ Background processes run alongside the server: `notificationScheduler.js` (remin
 | `app/pushNotifications.ts` | Web Push subscription management and service worker registration |
 | `app/helpCenter.ts` | Help center state and onboarding flow |
 | `app/ics.ts` | ICS calendar file import parsing |
-| `i18n.ts` | All bilingual strings (English + Simplified Chinese) — 51KB |
+| `locales/en.json`, `locales/zh.json` | All texts, one file per language. `i18n.ts` loads them |
 | `types.ts` | Shared TypeScript types: `Task`, `Reminder`, `User` |
 
 ### Recurrence Model
@@ -204,7 +204,7 @@ VAPID keys live in `backend/.env`. Subscriptions are upserted by endpoint to avo
 
 ### i18n
 
-All UI strings live in `frontend/src/i18n.ts`. When adding new UI text, add both `en` and `zh` keys. The app detects the browser language on first load and allows manual override.
+All UI strings live in `frontend/src/locales/`. Write new and changed texts in `en.json` only. Before a release, run `npm run texts` in `frontend`, translate every listed text with the names from the app, and store them with `npm run texts -- --save <file>`; never edit `zh.json` or `zh.made-from.json` by hand. The list must be empty before a release. The app detects the browser language on first load and allows manual override.
 
 ### Environment Variables (`backend/.env`)
 

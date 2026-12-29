@@ -1,0 +1,1491 @@
+{
+  "restore": {
+    "recent": "Recently deleted",
+    "admin": "Restore for a user",
+    "username": "Username",
+    "search": "Show deleted tasks",
+    "signIn": "Please sign in again.",
+    "failed": "Something went wrong. Please try again.",
+    "loading": "Loading...",
+    "deleted": "Deleted {{time}}",
+    "group": "All {{count}} tasks",
+    "connection": "This needs a connection.",
+    "retry": "Try again",
+    "less": "Less than a minute left",
+    "minutes_one": "{{count}} minute left",
+    "minutes_other": "{{count}} minutes left",
+    "restored_one": "Restored {{count}} task.",
+    "restored_other": "Restored {{count}} tasks.",
+    "expired_one": "{{count}} was deleted more than an hour ago.",
+    "expired_other": "{{count}} were deleted more than an hour ago.",
+    "late": "This was deleted more than an hour ago.",
+    "already": "This was already restored.",
+    "single": "Restore",
+    "named": "Restore {{title}}",
+    "show": "Show all {{count}}",
+    "all": "Restore all {{count}}",
+    "chosen_one": "Restore {{count}} task",
+    "chosen_other": "Restore {{count}} tasks",
+    "groupAction": "{{action}} ({{title}})",
+    "empty": "Nothing was deleted in the last hour.",
+    "older_one": "{{count}} older task.",
+    "older_other": "{{count}} older tasks.",
+    "adminHint_one": "Restore it under Restore for a user.",
+    "adminHint_other": "Restore them under Restore for a user.",
+    "userHint_one": "Ask the admin to bring it back within 30 days.",
+    "userHint_other": "Ask the admin to bring them back within 30 days.",
+    "ask": "Ask the admin",
+    "question": "Please bring back tasks I deleted. Their names, and when I deleted them: ",
+    "partial": "The rest were not restored.",
+    "forbidden": "You are no longer an admin.",
+    "unknown": "No such user.",
+    "emptyAdmin": "No deleted tasks in the last 30 days.",
+    "limit": "Only the newest 1000 are shown."
+  },
+  "app": {
+    "signedOut": "You have been signed out. Your changes are kept on this device.",
+    "signInAgain": "Sign in again",
+    "loading": "Loading your data...",
+    "taskChangesRefused": "Some task changes could not be saved.",
+    "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
+  },
+  "common": {
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "done": "Done",
+    "next": "Next",
+    "undo": "Undo",
+    "save": "Save",
+    "add": "Add",
+    "edit": "Edit",
+    "moveToToday": "Move to Today",
+    "moveOccurrenceToToday": "Move occurrence to Today",
+    "repeat": "Repeat",
+    "beginDate": "Begin date",
+    "endDate": "End date",
+    "date": "Date",
+    "weekday": "Weekday",
+    "emergency": "Emergency",
+    "startTimeOptional": "Start Time (Optional)",
+    "endTimeOptional": "End Time (Optional)",
+    "descriptionOptional": "Description (Optional)",
+    "locationOptional": "Location (Optional)",
+    "mapProvider": "Map Provider",
+    "reAdd": "Re-add"
+  },
+  "importParent": {
+    "question_one": "Put this item under a bigger one?",
+    "question_other": "Put these {{count}} items under one bigger item?",
+    "none": "No",
+    "existing": "An existing one",
+    "new": "A new one",
+    "parent": "Bigger item",
+    "title": "Name of the new item",
+    "hint": "For example: CPSC 340 assignments",
+    "repeats": "Repeating items, such as lectures, are not included.",
+    "import": "Import",
+    "accountChanged": "The account changed, so nothing was imported."
+  },
+  "plan": {
+    "due": "due {{date}}",
+    "dueToday": "due today",
+    "moveRefused": "This is due on {{date}}. Change the deadline first.",
+    "noPlannedDay": "No planned day",
+    "deadline": "Deadline (optional)",
+    "clearDeadline": "Clear deadline",
+    "afterDeadline": "The plan is after the deadline.",
+    "badDeadline": "Enter a valid date with a four-digit year.",
+    "deadlinePlacement": "The deadline decides where this appears on Plan.",
+    "keptNames": "Not changed, because the new date is after the deadline: {{names}}.",
+    "keptCount": "{{count}} tasks were not changed, because their new dates are after their deadlines.",
+    "supports": "Supports {{title}}",
+    "parent": "Supports (optional)",
+    "noParent": "None",
+    "parentHint": "Choose a bigger item from On the Horizon or Long-Term Direction that this helps with.",
+    "parentGone": "This item can't be chosen any more. Please choose again.",
+    "nextStep": "Next: {{title}}",
+    "noNextStep": "No next step yet",
+    "stepOverdue": "overdue",
+    "stepToday": "today",
+    "steps": "Steps ({{count}})",
+    "addStep": "Add a step to {{title}}",
+    "addStepHint": "Add a step",
+    "under": "{{section}} · under {{title}}",
+    "stepRefused": "\"{{title}}\" can't take new steps any more. Your text is still here.",
+    "stepAlone": "\"{{title}}\" can't take new steps any more. You can add this on its own:",
+    "title": "Plan",
+    "capture": "Quick capture",
+    "captureHint": "Add a task",
+    "skippedToday": "Skipped for today.",
+    "dates": "Schedule item",
+    "tomorrow": "Tomorrow",
+    "nextWeek": "Next week",
+    "pick": "Pick a date",
+    "sectionAdd": "Add to {{section}}",
+    "added": "Added to {{section}}.",
+    "moveTo": "Move to",
+    "move": "Move",
+    "moved": "Moved to {{destination}}.",
+    "skip": "Skip this one",
+    "skipped": "Skipped this occurrence.",
+    "clear": "Clear all",
+    "confirmClear_one": "Delete {{count}} old unfinished item?",
+    "confirmClear_other": "Delete {{count}} old unfinished items?",
+    "cleared_one": "Deleted {{count}} item.",
+    "cleared_other": "Deleted {{count}} items.",
+    "next": "Up Next",
+    "horizon": "On the Horizon",
+    "direction": "Long-Term Direction",
+    "today": "Today",
+    "scheduled": "{{count}} scheduled today",
+    "scheduledNext": "next {{time}} {{title}}",
+    "overdue": "Overdue",
+    "anytime": "Anytime",
+    "later": "Later this week",
+    "old": "Old unfinished",
+    "done": "Done today",
+    "achieve": "Mark as achieved",
+    "noDate": "No date",
+    "placement": "Where it shows on Plan",
+    "empty": "Nothing coming up.",
+    "details": "Details for {{title}}"
+  },
+  "nav": {
+    "calendar": "Calendar",
+    "calendarViews": "Calendar views",
+    "dayShort": "Day",
+    "weekShort": "Week",
+    "monthShort": "Month",
+    "reminders": "Reminders",
+    "today": "Today",
+    "week": "Week",
+    "month": "Month",
+    "stats": "Stats",
+    "help": "Help",
+    "settings": "Settings",
+    "mobileNavigation": "Mobile navigation",
+    "logout": "Logout",
+    "switchLanguage": "Switch language",
+    "installApp": "Install app",
+    "greeting": "Hi, {{name}}!",
+    "installFallback": {
+      "title": "Install TaskTide",
+      "ios": "To add TaskTide to your Home Screen:\n1. Tap the Share button in Safari (the box with an upward arrow at the bottom of the screen).\n2. Scroll down and tap Add to Home Screen.\n3. Tap Add to confirm.\n\nThen open TaskTide from your Home Screen.",
+      "other": "Your browser does not support automatic install, or TaskTide is already installed.\n\nTo install manually:\n1. Open your browser menu (⋮ or ≡ at the top right).\n2. Look for Install TaskTide or Add to Home Screen.\n3. Confirm the install.\n\nIf the option does not appear, TaskTide may already be installed on this device."
+    }
+  },
+  "login": {
+    "title": {
+      "login": "Welcome Back",
+      "register": "Create an Account"
+    },
+    "fields": {
+      "username": "Username",
+      "password": "Password"
+    },
+    "actions": {
+      "login": "Login",
+      "register": "Register",
+      "waiting": "Please wait...",
+      "switchToLogin": "Already have an account? Log in",
+      "switchToRegister": "Don't have an account? Register"
+    },
+    "status": {
+      "registrationSuccess": "Registration successful! Please log in."
+    },
+    "errors": {
+      "usernameTaken": "Username taken",
+      "invalidCredentials": "Invalid credentials",
+      "requiredFields": "Username and password are required",
+      "usernameTooShort": "Username must be at least 3 characters",
+      "passwordTooShort": "Password must be at least 8 characters",
+      "failedToRegister": "Failed to register",
+      "failedToLogin": "Failed to log in",
+      "generic": "Something went wrong"
+    },
+    "forgot": {
+      "link": "Forgot password?",
+      "email": "Email",
+      "send": "Send reset link",
+      "sent": "If that email is registered, a reset link has been sent.",
+      "emailNotConfigured": "Email not configured on this server."
+    }
+  },
+  "resetPassword": {
+    "title": "Reset Password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "submit": "Submit",
+    "success": "Password reset! You can now log in.",
+    "loginLink": "Log in",
+    "mismatch": "New passwords do not match.",
+    "failed": "Password reset failed"
+  },
+  "adminEmail": {
+    "title": "Admin Email Broadcast",
+    "accessDenied": "Access denied",
+    "subject": "Subject",
+    "html": "HTML body",
+    "send": "Send",
+    "sent": "Sent to {{count}} subscribers",
+    "failed": "Email broadcast failed"
+  },
+  "settings": {
+    "title": "Settings",
+    "notifications": {
+      "title": "Notifications",
+      "device": "On this device",
+      "morningTime": "Morning message",
+      "morningTimeHint": "Today's tasks and deadlines ahead. Without it, nothing reminds you of a deadline early.",
+      "eveningTime": "Evening message",
+      "eveningTimeHint": "What is still open today. If everything is done, there is no message.",
+      "timeOf": "{{name}}: time",
+      "turnOff": "Turn off notifications",
+      "checking": "Checking notifications…",
+      "on": "This device gets notifications.",
+      "off": "This device gets no notifications.",
+      "denied": "Your browser blocks notifications for TaskTide. Allow them in the browser or phone settings, then try again.",
+      "unsupported": "This browser cannot get notifications. On iPhone and iPad, add TaskTide to the Home Screen first.",
+      "unconfirmed": "Could not reach TaskTide. Try again when you are online.",
+      "enableError": "Could not turn on notifications. Check your browser settings and try again.",
+      "disableError": "Could not turn off notifications. Try again."
+    },
+    "account": {
+      "title": "Account",
+      "username": "Username: {{username}}",
+      "unknownUser": "Current user",
+      "switchAccount": "Switch Account",
+      "changePassword": "Change Password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password",
+      "updatePassword": "Update password",
+      "passwordMismatch": "New passwords do not match.",
+      "passwordUpdated": "Password updated. Other devices have to sign in again, and links to other accounts were removed.",
+      "passwordUpdatedLegacy": "Password updated",
+      "passwordUpdateFailed": "Password update failed",
+      "noSavedAccounts": "No saved accounts. Use \"Add another account\" below to add one.",
+      "addAccount": "Add Account",
+      "passwordFor": "Password for {{username}}",
+      "switchToSelected": "Switch to {{username}}",
+      "switchFailed": "Account switch failed",
+      "sessionExpired": "Session expired for {{username}} — please re-add this account",
+      "addAnotherAccount": "Add another account",
+      "addAndStay": "Add & Stay",
+      "addFailed": "Failed to add account",
+      "addUsernameLabel": "Username",
+      "avatar": {
+        "upload": "Upload Photo",
+        "remove": "Remove Photo",
+        "uploading": "Uploading…",
+        "updated": "Profile photo updated",
+        "removed": "Profile photo removed",
+        "tooLarge": "Image is too large. Max ~200KB.",
+        "invalidFormat": "Please upload a JPG, PNG, or WebP image."
+      },
+      "role": {
+        "admin": "Admin",
+        "user": "User"
+      }
+    },
+    "admin": {
+      "emailBroadcast": {
+        "title": "Email Broadcast",
+        "subject": "Subject",
+        "body": "Message (HTML)",
+        "bodyPlaceholder": "<p>Your message here</p>",
+        "send": "Send to All Subscribers",
+        "sending": "Sending…",
+        "sent": "Broadcast sent successfully",
+        "error": "Failed to send broadcast"
+      }
+    },
+    "language": {
+      "title": "Language",
+      "current": "Current language: {{language}}"
+    },
+    "email": {
+      "title": "Email Notifications",
+      "description": "Get occasional messages from the admin. A saved email also lets you reset your password.",
+      "address": "Email address",
+      "receive": "Receive email notifications",
+      "saved": "Email preferences saved",
+      "passwordRequired": "Enter your current password to change the email address.",
+      "passwordInvalid": "The current password is not correct.",
+      "saveFailed": "Email preferences could not be saved"
+    },
+    "install": {
+      "title": "Install App",
+      "action": "Install TaskTide"
+    },
+    "import": {
+      "title": "Import Tasks"
+    },
+    "export": {
+      "title": "Export Tasks"
+    }
+  },
+  "notifications": {
+    "daily": {
+      "morning_one": "{{count}} task today",
+      "morning_other": "{{count}} tasks today",
+      "evening_one": "{{count}} task still open today",
+      "evening_other": "{{count}} tasks still open today",
+      "due": "{{title}} (due today)",
+      "tomorrow": "Due tomorrow: {{names}}",
+      "ahead": "Due in {{count}} days: {{names}}",
+      "allDay": "All day: {{names}}",
+      "overdue": "{{count}} overdue",
+      "more": " and {{count}} more",
+      "comma": ", ",
+      "separator": " · ",
+      "untitled": "Untitled task"
+    },
+    "zoneTitle": "Time zone",
+    "zoneNow": "Now: {{zone}}",
+    "repeatTravel": "Repeating tasks when I travel",
+    "onceTravel": "One-time tasks always follow you, unless the task says otherwise.",
+    "olderTravel": "Older repeating tasks count as made in {{zone}}.",
+    "zoneOffline": "Connect to the internet to change this setting.",
+    "zoneUnknown": "Your device’s time zone is unavailable.",
+    "zoneFailed": "Couldn’t save. Your previous choice is still in use.",
+    "zoneChanged": "You are in another time zone now: {{zone}}. Tasks that follow you show the time here.",
+    "taskStartingSoonTitle": "Task Starting Soon: {{title}}",
+    "deadlineHint": "Named in your morning message.",
+    "deadlineChoice": {
+      "1": "1 day before",
+      "3": "3 days before",
+      "7": "1 week before",
+      "-1": "Don't remind me"
+    },
+    "notify": "Notify me",
+    "settings": "As in Settings ({{value}})",
+    "series": "Same as the other days ({{value}})",
+    "defaultLead": "Before a start, for tasks without their own choice",
+    "none": "Don't notify me",
+    "atStart": "At the start",
+    "other": "Other",
+    "before": "Minutes before",
+    "minutes_one": "{{count}} minute before",
+    "minutes_other": "{{count}} minutes before",
+    "hours_one": "{{count}} hour before",
+    "hours_other": "{{count}} hours before",
+    "day": "1 day before",
+    "invalid": "Enter a whole number from 0 to 1440.",
+    "taskTomorrow": "Starts tomorrow at {{time}}",
+    "taskStartingSoonBody": "Starts at {{time}}"
+  },
+  "today": {
+    "missed": "Missed",
+    "done": "Done",
+    "allDay": "All-Day Tasks",
+    "scheduled": "Scheduled Tasks",
+    "overdue": "Overdue",
+    "noTasks": "No tasks scheduled for this date.",
+    "addTask": "Add Task",
+    "goToToday": "Go to Today",
+    "importIcs": "Import ICS",
+    "importIcsInput": "Import ICS file",
+    "importSuccess": "Imported {{count}} tasks from {{name}}.",
+    "importSuccessWithSkipped": "Imported {{count}} tasks from {{name}} and skipped {{skipped}} unsupported entries.",
+    "importUnknownZones_one": "{{count}} event has a time zone that TaskTide does not know. Please check its time.",
+    "importUnknownZones_other": "{{count}} events have a time zone that TaskTide does not know. Please check their times.",
+    "importEmpty": "No importable events were found in {{name}}.",
+    "importError": "We couldn't import {{name}}.",
+    "importPartly": "Some events in {{name}} were deleted in the meantime, so they were not imported. Choose the file again to bring them back.",
+    "importNotLoaded": "Your tasks could not be loaded, so nothing was imported. Try again.",
+    "activeCount": "Active {{count}}",
+    "completedCount": "Completed {{count}}",
+    "productivityTitle": "Productivity Stats",
+    "productivityPitch": "See your recent completion pattern at a glance. Last 7 days: {{completed}} / {{total}} completed ({{percent}}%).",
+    "productivityToday": "Selected Day",
+    "productivityLast7Days": "Last 7 Days",
+    "productivityLast30Days": "Last 30 Days",
+    "viewProductivityDetails": "View Stats and Visualization",
+    "hideProductivityDetails": "Hide Stats and Visualization",
+    "statsValue": "{{completed}} / {{total}} completed ({{percent}}%)",
+    "productivityTrendTitle": "7-Day Completion Trend",
+    "productivityTrendHint": "Bar height shows workload. Green shows completed tasks and gray shows what stayed open.",
+    "productivityLegendCompleted": "Completed",
+    "productivityLegendRemaining": "Remaining",
+    "taskMeta": "{{type}} • Priority {{priority}}",
+    "locationLabel": "Location: {{location}}",
+    "modify": "Modify",
+    "toToday": "To Today",
+    "toTomorrow": "To Tomorrow",
+    "map": "Map",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "exportIcs": "Export ICS",
+    "exportDialogTitle": "Export to Calendar",
+    "exportFilterLabel": "Include",
+    "exportAll": "All tasks",
+    "exportIncomplete": "Incomplete tasks only",
+    "exportDateRange": "Tasks in date range",
+    "exportStartDate": "Start date",
+    "exportEndDate": "End date",
+    "exportDownload": "Download .ics",
+    "exportDateRangeError": "Start date must be on or before end date.",
+    "taskTypes": {
+      "once": "Once",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    }
+  },
+  "week": {
+    "title": "Week View",
+    "listView": "List View",
+    "timeGridView": "Time Grid",
+    "todayButton": "Today",
+    "mobileCreateHint": "On phones, press-hold a time range in Time Grid to create a task there, including ranges that cross into the next day."
+  },
+  "month": {
+    "jumpToCurrentMonth": "Jump to Current Month",
+    "moreTasks": "+{{count}} more",
+    "mobileSwipeHint": "Swipe up or down to change month",
+    "mobileGestureDescription": "Swipe up for previous month or down for next month.",
+    "desktopHint": "Arrow navigation on desktop",
+    "scanHint": "Scan workload by day",
+    "weekdays": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    }
+  },
+  "reminder": {
+    "notSaved": "“{{title}}” could not be saved. Copy it to keep it.",
+    "copy": "Copy title and note",
+    "copied": "Copied!",
+    "title": "Active Reminders",
+    "addReminder": "Add Reminder",
+    "empty": "You have no active reminders!",
+    "priority": "Priority: {{value}}",
+    "modify": "Modify",
+    "createTitle": "Create Reminder",
+    "editTitle": "Edit Reminder",
+    "reminderTitle": "Title",
+    "notesOptional": "Notes (Optional)",
+    "emergencyField": "Emergency (1=Highest, 5=Lowest)"
+  },
+  "note": {
+    "label": "Note",
+    "changedElsewhere": "This item was changed on another device. Your edit wasn't saved.",
+    "copyDraft": "Copy my text",
+    "copyFailed": "Copy failed. Select your text and copy it manually.",
+    "unsaved": "Unsaved note",
+    "itemRemoved": "Item removed",
+    "undo": "Undo",
+    "hint": "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox · red, orange, green, blue, purple, gray"
+  },
+  "toast": {
+    "taskCreated": "Task created",
+    "taskAlreadyDeleted": "This task was deleted.",
+    "taskUpdated": "Task updated",
+    "taskDeleted": "Task deleted",
+    "taskDone": "Task marked as done",
+    "reminderCreated": "Reminder created",
+    "reminderUpdated": "Reminder updated",
+    "reminderDone": "Reminder completed",
+    "syllabusDeleted": "All syllabus tasks deleted.",
+    "syllabusDeleteFailed": "We couldn't confirm that the syllabus tasks were deleted. Check your connection and try again."
+  },
+  "release": {
+    "toolbar": "Updates",
+    "dialogTitle": "What's New",
+    "historyTitle": "Release History",
+    "viewHistory": "View History",
+    "latestBadge": "Latest",
+    "releasedOn": "Released {{date}}",
+    "sections": {
+      "features": "New Features",
+      "improvements": "Improvements",
+      "fixes": "Bug Fixes"
+    }
+  },
+  "help": {
+    "title": "Help Center",
+    "subtitleUser": "Learn how to use the planner, check common answers, and send a question to the admin review board.",
+    "subtitleAdmin": "Learn how to use the planner, check common answers, and review every submitted help question.",
+    "previous": "Back",
+    "walkthroughStep": "Step {{current}} / {{total}}",
+    "submitSuccess": "Your question has been saved.",
+    "submitError": "We couldn't post your question. Your draft is still here.",
+    "walkthroughs": {
+      "add-with-ai": {
+        "title": "Add or change several tasks with your own AI",
+        "text": "What it does:\nTurns something you write or say into new tasks or changes to your plan, with the help of any AI you already use.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then Anything else.\n2. Say what you want in your own words. To change, finish or delete tasks you already have, tick Let the AI see my open tasks. Then choose Next.\n3. Choose Copy, paste the text into your AI, and copy its whole answer.\n4. Come back, choose I have the answer, paste it and choose Check the answer.\n5. Look through the list. Changes show the old value, then the new one. Untick what you don't want, and open a new or changed task to edit it. Then confirm.\n6. If tasks would be deleted, a second window names them and asks again.\n\nIf you stored your own Claude API key in Settings, choose Ask Claude in step 2 instead of Next. The list then opens by itself, without steps 3 and 4.\n\nNo task is changed before you confirm. Confirmed changes also help train TaskTide's own AI: a line above the button says so, and Turn off is right beside it. To start from a reminder, choose Add to Plan on it."
+      },
+      "quick-capture": {
+        "title": "Add a task on Plan",
+        "text": "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name."
+      },
+      "choose-routines": {
+        "title": "Choose which repeating tasks need ticking",
+        "text": "What it does:\nLets you choose which tasks need a tick each time.\n\nHow to use:\n1. Open Settings and find Tasks I need to tick.\n2. Choose Review repeating tasks. Leave classes off and switch on things you need to finish, like paying rent.\n3. Choose Confirm."
+      },
+      "tick-undo": {
+        "title": "Finish a task and undo it",
+        "text": "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there.\n\nA long-term goal without a date has no box. Open it on Plan and choose Mark as achieved."
+      },
+      "add-step": {
+        "title": "Add a step to a bigger goal",
+        "text": "What it does:\nLinks a small task to a bigger one, such as an application to a degree.\n\nHow to use:\n1. On Plan, open On the Horizon or Long-Term Direction.\n2. Open the bigger task with the arrow on its right.\n3. In Add a step, choose a date if it has one and type the step.\n4. Press Enter or choose Add. When you fold the bigger task, it shows its next step.\n\nTo link a task you already have, choose Edit and pick the bigger task under Supports."
+      },
+      "group-import": {
+        "title": "Group imported assignments",
+        "text": "What it does:\nPuts the assignments and exams from one import under one bigger task.\n\nHow to use:\n1. In Day or Settings, choose Import ICS or Import Syllabus.\n2. When asked about a bigger item, choose A new one and type a name, such as CPSC 340 assignments. You can also pick one you already have.\n3. Finish the import. On Plan, open that task to see everything under it.\n\nClasses and other repeating tasks are not included."
+      },
+      "restore-deleted": {
+        "title": "Bring back a deleted task",
+        "text": "What it does:\nRestores tasks you deleted by mistake.\n\nHow to use:\n1. Right after deleting, choose Undo in the message.\n2. If the message is gone, open Settings and choose Recently deleted. It lists what you deleted in the last hour and the time left.\n3. Choose Restore beside a task, or Restore all to bring back everything you deleted together.\n\nAfter an hour, choose Ask the admin there. Add the names of the tasks and send the question. The admin can bring them back for 30 days."
+      },
+      "travel-time": {
+        "title": "Choose what your tasks do when you travel",
+        "text": "What it does:\nA one-time task with a start time follows you. A 2 PM call planned in Vancouver shows 5 PM in Toronto in summer, because it is the same moment. A repeating task keeps its clock time, so medicine at 8 AM stays at 8 AM.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under When I travel, choose Follow my time zone or Keep the same clock time.\n3. Click Save.\n\nFor all repeating tasks:\n1. Open Settings and find Time zone.\n2. Choose Follow my time zone. You can change it back at any time."
+      },
+      "notify-me": {
+        "title": "Choose when a task notifies you",
+        "text": "What it does:\nTells you before a task starts, as early as you want. The usual time is 15 minutes before.\n\nFor one task:\n1. Open it and choose Edit.\n2. Under Notify me, choose a time or Don't notify me. Choose Other to type the minutes yourself. You only see Notify me if the task has a start time.\n3. Click Save.\n\nFor all tasks without their own choice:\n1. Open Settings and find Notifications.\n2. Change the time under Before a start.\n\nNotifications must be on for each device where you want them."
+      },
+      "daily-messages": {
+        "title": "Choose your morning and evening messages",
+        "text": "What it does:\nThe morning message names today's tasks and deadlines ahead. The evening message names what is still open today. If there is nothing to say, no message comes.\n\nHow to use:\n1. Open Settings and find Notifications.\n2. Choose the time beside Morning message or Evening message, or switch the message off.\n\nFor a deadline:\n1. Open the task and choose Edit.\n2. Under Deadline reminder, choose 1 day, 3 days or 1 week before, or Don't remind me."
+      },
+      "move-item": {
+        "title": "Move a task to another day or section",
+        "text": "What it does:\nMoves a task to another day or section.\n\nHow to use:\n1. On Plan, open the task with the arrow on its right.\n2. Choose Move to.\n3. Pick a day. To remove the date, pick Anytime, On the Horizon or Long-Term Direction. If the task has a deadline, pick No planned day instead.\n4. Choose Undo in the message if you change your mind.\n\nA repeating task has Skip this one instead. It removes only that day."
+      },
+      "styleNote": {
+        "question": "Style a note",
+        "title": "Style a note",
+        "text": "What it does:\nMake key details stand out on a card.\n\nHow to use:\n1. Open Modify on a task or reminder card, or Edit on Plan.\n2. Type **Bring ID** in the note and start a new line with - [ ] Pack a pencil.\n3. Save to see the bold text and checkbox."
+      },
+      "editNoteInPlace": {
+        "question": "Edit a note in place",
+        "title": "Edit a note in place",
+        "text": "What it does:\nChange a note while reviewing your day.\n\nHow to use:\n1. Double-click the note on a Day or Reminders card, or in the details of a task on Plan.\n2. Edit the text, including any style markers.\n3. Click elsewhere on the page to save or press Esc to cancel. Switching windows keeps your draft open. For a repeating task, choose This day only or Entire series."
+      },
+      "title": "Quick Walkthroughs",
+      "open": "Open",
+      "mediaPlaceholderTitle": "GIF placeholder",
+      "mediaPlaceholderBody": "Add your walkthrough GIF at this path to replace the placeholder.",
+      "addTaskBrowser": {
+        "question": "Add a task from Day on desktop",
+        "title": "Add a task from Day on desktop",
+        "text": "1. Open Calendar and choose Day.\n2. Click Add Task.\n3. Enter a task name.\n4. Set the date, start time, and end time if needed.\n5. Click Add."
+      },
+      "quickAddWeekBrowser": {
+        "question": "Quick-add a task in Week on desktop",
+        "title": "Quick-add a task in Week on desktop",
+        "text": "1. Open Calendar and choose Week.\n2. Click an empty space under the day you want.\n3. Click Add Task. The form opens with that day filled in.\n4. Enter the task name, and a start and end time if needed.\n5. Click Add."
+      },
+      "copyReminder": {
+        "question": "How do I copy a reminder?",
+        "title": "Copy a reminder’s title and note",
+        "text": "What it does:\nCopies the title and note together.\n\nHow to use:\n1. Open Reminders.\n2. Click the copy icon beside Modify. A green check confirms the copy.\n3. Paste into your message or list."
+      },
+      "mobileBottomNavigation": {
+        "question": "Move around TaskTide on mobile",
+        "title": "Move around TaskTide on mobile",
+        "text": "What it does:\nThe bar at the bottom opens every main page: Plan, Calendar, Reminders, Stats, Help and Settings.\n\nHow to use:\n1. Tap a name to open that page.\n2. In Calendar, use Day, Week and Month at the top to switch views.\n3. Open Settings to switch language, install TaskTide or log out."
+      },
+      "addTaskWeekMobile": {
+        "question": "Add a task in Week on mobile",
+        "title": "Add a task in Week on mobile",
+        "text": "1. Open Calendar, choose Week, then Time Grid.\n2. Press and hold the time slot you want on the target day.\n3. Enter the task name in the form that appears.\n4. Adjust the time or date if needed.\n5. Tap Add."
+      },
+      "taskMap": {
+        "question": "Open the map from a task",
+        "title": "Open the map from a task",
+        "text": "1. Open a task to edit it and type an address or place name in Location.\n2. Under Map Provider, choose Google, Apple or Baidu, then save.\n3. In Day, choose Map on the task's card. On Plan, open the task with the arrow on its right and choose the location."
+      },
+      "openWebAppPc": {
+        "question": "Open the planner as a desktop web app",
+        "title": "Open the planner as a desktop web app",
+        "text": "Chrome or Edge:\n1. Open Settings and, under Install App, click Install TaskTide.\n2. When the browser prompt appears, click Install.\n3. TaskTide opens as a standalone window and appears in your taskbar or Start menu.\n\nOther browsers:\n1. Open the browser menu (⋮ or ≡ at the top right).\n2. Look for Install TaskTide or Add to apps.\n3. Click it and confirm."
+      },
+      "resetNotificationsPc": {
+        "question": "Turn notifications on or off",
+        "title": "Turn notifications on or off",
+        "text": "To turn on:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. If your browser asks for permission, click Allow.\n\nTo turn off:\n1. Turn off On this device. It stays off until you turn it on again.\n\nIf notifications are blocked:\n1. Click the lock icon or info icon in your browser's address bar.\n2. Find Notifications and change it to Allow.\n3. Go back to Settings in TaskTide and turn on On this device."
+      },
+      "exportIcs": {
+        "question": "Export tasks as a calendar file (.ics)",
+        "title": "Export tasks as a calendar file (.ics)",
+        "text": "1. Open Settings.\n2. Click Export ICS.\n3. Choose which tasks to include: all tasks, incomplete tasks only, or a specific date range.\n4. Click Download .ics.\n5. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports ICS files."
+      },
+      "addYourEmail": {
+        "question": "Add your email",
+        "title": "Add your email",
+        "text": "What it does:\nLets TaskTide's admin send you news by email. You also need a saved email to reset a forgotten password.\n\nHow to use:\n1. Open Settings and find Email Notifications.\n2. Enter your email address.\n3. If you changed the address, enter your current password.\n4. Turn on Receive email notifications if you want the news.\n5. Click Save."
+      },
+      "switchAccounts": {
+        "question": "Switch accounts",
+        "title": "Switch accounts",
+        "text": "What it does:\nSwitch Account lets you save multiple accounts and switch between them with one click — no password needed after the first login.\n\nHow to use:\n1. Open Settings.\n2. Click Switch Account (or Add Account).\n3. To add a new account: expand \"Add another account\", enter credentials, click Add & Stay.\n4. To switch: click any saved account chip. You are switched instantly.\n5. To remove an account from this device, click the bin on its chip. An account that is linked to yours can come back the next time you open TaskTide.",
+        "linkingTitle": "Automatic account linking",
+        "linkingText": "What it does:\nAfter you add an account, both accounts automatically save each other. If the new account already has other saved accounts, those connections are added too.\n\nHow to use:\n1. Open Switch Account in Settings.\n2. Add another account and stay signed in.\n3. Reopen Switch Account to see the synced accounts.\n4. Click any saved account to switch."
+      },
+      "changePassword": {
+        "question": "Change password",
+        "title": "Change password",
+        "text": "What it does:\nChange Password updates your sign-in password after you confirm the current one. Your other devices are signed out, and linked accounts are unlinked. This device stays signed in.\n\nHow to use:\n1. Open Settings.\n2. Expand Change Password.\n3. Enter your current password.\n4. Enter and confirm the new password.\n5. Click Update password."
+      },
+      "aiKey": {
+        "question": "Store your own Claude API key",
+        "title": "Store your own Claude API key",
+        "text": "What it does:\nWith your own key, TaskTide can ask Claude for you, so you don't have to copy and paste. You don't need one: copying and pasting stays free.\n\nHow to use:\n1. Open Settings and find Your AI key.\n2. Follow the link and create a key at Anthropic. Set a spending limit there.\n3. Paste the key and click Save. TaskTide checks it with one very short message.\n4. On Plan, choose Add or change with AI, then Anything else. Write what you want and choose Ask Claude.\n5. In Settings you can test, replace or delete the key at any time."
+      },
+      "settingsImportExport": {
+        "question": "Export or import tasks from Settings",
+        "title": "Export or import tasks from Settings",
+        "text": "What it does:\nSettings keeps calendar import and export tools in one place.\n\nHow to use:\n1. Open Settings.\n2. Use Import ICS for calendar files.\n3. Use Export ICS to download tasks for a calendar app.\n4. Use Import Syllabus to turn a course outline into tasks."
+      },
+      "forgotPasswordFlow": {
+        "question": "Forgot password flow",
+        "title": "Forgot password flow",
+        "text": "What it does:\nForgot password sends a reset link to the email saved in your account.\n\nHow to use:\n1. Open the login screen.\n2. Click Forgot password?.\n3. Enter your email address.\n4. Open the reset link from your email.\n5. Create a new password."
+      },
+      "syllabusAutoClarify": {
+        "question": "Import a syllabus with AI clarifications",
+        "title": "Import a syllabus with AI clarifications",
+        "text": "What it does:\nTurns a course outline into tasks and asks when something is unclear.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then the course syllabus. In Day, choose Import Syllabus.\n2. Paste the text or add a file, then choose Next and Analyze with your Claude key. This needs your own key from Settings. Without one, choose Copy prompt to my AI.\n3. Enter your section and your weekly classes if you know them, so that other sections' classes are left out. Fill in anything else you want and choose Next.\n4. You see exactly what is sent and which key pays. Choose Send to Claude.\n5. If questions appear, answer what you can and choose Analyze. You can leave the box empty.\n6. Look through the tasks, then add them to your planner. If something could not be read, its name is shown above the list."
+      }
+    },
+    "taskNotifications": {
+      "title": "Task Notifications",
+      "body": "TaskTide can tell you when a task is about to start and remind you of your tasks each day, even when it is closed. You choose this for each device in Settings.",
+      "open": "Open notification settings"
+    },
+    "guides": {
+      "title": "How To Use This Website",
+      "step0": "TaskTide keeps everything you need to do in one place, from today's errands to goals years away. Plan is the home page. Type a task in the box at the top and press Enter. A task does not need a date, but you can choose Today, Tomorrow, Next week or another date first. If you have a lot in your head, choose Add or change with AI and say it all at once.",
+      "step1": "Plan has three sections. Up Next shows today, overdue tasks, tasks without a date and the next few days. On the Horizon holds tasks 7 to 90 days away. Long-Term Direction holds anything later, such as a life goal. Click a section's name to open or fold it, and use its + to add a task there. If a goal is big, add smaller steps to it: the goal then shows the next step and when it is. New repeating tasks, such as a class, just show on the calendar unless you turn on “I need to tick this off”. Plan sums up today’s tasks that need no ticking in one line.",
+      "step2": "When you finish something, tick its box. The task leaves the list, and you can choose Undo for five seconds. Until midnight it is also under Done today, where you can reopen it. The arrow on a task opens its note, Edit and Move to. In Edit you can also set a deadline, the last day it can be done. If you delete something by mistake, choose Undo, or open Recently deleted in Settings within an hour.",
+      "step3": "If you want to plan your week by the hour, open Calendar and switch between Day, Week and Month at the top. In Week on a computer, click a day and then Add Task. On a phone, choose Time Grid and press and hold a time. Choose a date in Week or Month to open that day. To import a calendar file or a course syllabus, use the buttons in Day. A syllabus can also be added from Plan. You can put all its assignments and exams under one bigger task, so Plan stays short. If you travel, one-time tasks show the right local time by themselves.",
+      "step4": "Use Reminders for notes that should stay in view until you finish them. The copy button beside Modify copies the title and note, and Add to Plan turns the reminder into tasks. Notes and titles can have bold text and colors. On desktop, double-click a Day or Reminders card to edit its note.",
+      "step5Desktop": "Use the left sidebar to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
+      "step5Mobile": "Use the bar at the bottom to move between Plan, Calendar, Reminders, Stats, Help and Settings. Calendar opens the view you used last on this device.",
+      "step6Desktop": "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
+      "step6Mobile": "Open Settings to switch language, install TaskTide, import or export tasks, change your password, switch accounts or add an email address. To get notifications, turn on On this device under Notifications. A morning message then names today's tasks, and an evening message names what is still open.",
+      "step7Desktop": "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan, Day and Reminders open without a connection, and your changes to tasks and reminders are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new.",
+      "step7Mobile": "If your connection drops, keep going. Once you have used TaskTide online on this device, Plan, Day and Reminders open without a connection, and your changes to tasks and reminders are saved when you reconnect. Other pages, such as Week, open offline after you have opened them once online. Open Updates to see what is new."
+    },
+    "faq": {
+      "whereDay": {
+        "question": "Where did Today go?",
+        "answer": "Plan is now the home page, and Up Next starts with today's tasks. The old Today page is now called Day. To open it, choose Calendar, then Day. Calendar opens the view you used last on this device."
+      },
+      "whyMove": {
+        "question": "Why did an item move by itself?",
+        "answer": "Tasks with a date move closer by themselves as time passes. A task in On the Horizon moves to Up Next when it is six days away. A task with neither a date nor a deadline stays where you put it."
+      },
+      "oldTasks": {
+        "question": "Where are my very old tasks?",
+        "answer": "One-time tasks more than 30 days overdue are under Old unfinished, near the bottom of Up Next on Plan. You can tick, move or delete them one by one. Clear all deletes all of them. It asks first, and you can choose Undo in the message within five seconds."
+      },
+      "noteStyles": {
+        "question": "What text styles can I use in notes and titles?",
+        "answer": "In titles and notes, try **bold**, *italic*, ~~strike~~ or :red[text]. Replace red with orange, green, blue, purple or gray. Keep both markers together on one line: a style must start and end on the same line.\nIn notes only, use [course site](https://example.org) or a bare https://example.org link. Start a line with - Read or * Read for a bullet, or - [ ] Pack ID for a checkbox. Ticking it removes the line. Choose Undo within five seconds to bring it back.\nIn the desktop card editor, select text and press Ctrl+B or Cmd+B for bold, Ctrl+I or Cmd+I for italic. Other formatting appears exactly as typed."
+      },
+      "noteBoldColor": {
+        "question": "How do I make text bold or colored?",
+        "answer": "Type **exam** or :blue[exam], then save. See “What text styles can I use in notes and titles?” for every marker."
+      },
+      "notePhone": {
+        "question": "Why can't I double-click to edit on my phone?",
+        "answer": "Tap Modify on a card, or Edit on Plan, to change a note on a touchscreen. Double-click editing is available with a desktop mouse or trackpad."
+      },
+      "noteRemoved": {
+        "question": "Where did my checklist item go?",
+        "answer": "Click the box itself, or focus it and press Space, to remove that line. On desktop, double-click the item text to edit it. Choose Undo in the message within five seconds to restore it."
+      },
+      "title": "Common Q&A",
+      "q1": {
+        "question": "How does repeat work for tasks?",
+        "answer": "Choose a begin date, then choose how often the task repeats. You can keep it once, or repeat it daily, weekly, monthly, or yearly. You can also set how often, such as every 2 weeks, and a last day. New repeating tasks, including imported classes, start without a checkbox. Turn on “I need to tick this off” if you need one."
+      },
+      "q2": {
+        "question": "How do reminders differ from tasks?",
+        "answer": "Tasks can have a date, a time and repeats, and appear on Plan and in Calendar. Reminders are simple notes that stay visible until you mark them done. Completing a reminder removes it from the active list and shows a completion message."
+      },
+      "reminderDevices": {
+        "question": "I changed a reminder on two devices. Which change stays?",
+        "answer": "The later one, for the whole reminder. A change made without a connection counts from the time you made it, not from the time it was sent. So if you edit a reminder offline and later mark it done on another device, it stays done."
+      },
+      "copyReminder": {
+        "question": "What does the copy button on a reminder copy?",
+        "answer": "It copies the title, a blank line, then the note exactly as written, including any style marks. If the note is blank, it copies only the title."
+      },
+      "q3": {
+        "question": "Why does a task need a valid end time?",
+        "answer": "If you use an end time, it must be the same as or later than the start time."
+      },
+      "q4": {
+        "question": "Who can see the submitted questions?",
+        "answer": "Normal users only see their own questions. Admin accounts can see all questions and delete them if needed."
+      },
+      "q5": {
+        "question": "How does clicking in Week view work?",
+        "answer": "Click a date at the top to open that day. On a computer, click an empty space under a day and then Add Task to add a task there. On a phone, switch to Time Grid first, then press and hold the time range you want."
+      },
+      "q6": {
+        "question": "How does the layout change on mobile devices?",
+        "answer": "The app uses a bottom navigation bar with evenly spaced tabs, touch-friendly pages, horizontal Week scrolling where needed, and full-screen forms on mobile."
+      },
+      "q7": {
+        "question": "What happens if a save request fails?",
+        "answer": "Changes to tasks and reminders stay visible and are saved when you are online again. If a reminder can't be saved at all, for example because the storage of your browser is full, TaskTide says so and lets you copy the text. If a help question fails to send, your draft stays in the box."
+      },
+      "q8": {
+        "question": "Can I change the language before logging in?",
+        "answer": "Yes. Use the 中文 or English button on the login page."
+      },
+      "q9": {
+        "question": "What happens when I edit one repeating task occurrence?",
+        "answer": "The app asks whether you want to change only that day or the whole repeating series."
+      },
+      "q10": {
+        "question": "Do browser Task Notifications keep growing in storage?",
+        "answer": "No. Old notification records are cleaned up automatically."
+      },
+      "q12": {
+        "question": "How do I get Task Notifications on phone and computer?",
+        "answer": "Desktop:\n1. Open Settings and find Notifications.\n2. Turn on On this device.\n3. Allow notifications if your browser asks.\n\niPhone or iPad:\n1. Add TaskTide to Home Screen.\n2. Open TaskTide from your Home Screen.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Notifications > TaskTide.\n5. Make sure notifications are on.\n\nAndroid:\n1. Install TaskTide if your browser supports it.\n2. Open TaskTide.\n3. Open Settings and turn on On this device under Notifications.\n4. If needed, check Settings > Apps > TaskTide or your browser > Notifications.\n5. Make sure notifications are on.\n\nAfter setup, task start reminders and daily task check-ins can arrive even when TaskTide is closed. Do this on every device where you want them."
+      },
+      "timeZone": {
+        "question": "Which times change when I travel?",
+        "answer": "One-time tasks with a start time show the time where you are now, so you never have to calculate it. The moment stays the same, and so does its notification. Repeating tasks do this only if you choose Follow my time zone, in the task or for all of them in Settings. TaskTide takes the time zone from your phone or computer. If it is wrong there, it is wrong here too.\n\nThese keep their clock time:\n- All other repeating tasks.\n- Tasks without a start time.\n- Tasks set to Keep the same clock time. Exams and other one-time events from a syllabus start with this choice.\n- One-time tasks you made before this was added. Change their day or time once and they follow you too.\n\nIf a repeating task moves past midnight, it appears on the day it has where you are. When you edit it, you see the time in its own time zone, with the time here below.\n\nAfter a flight, open TaskTide once so your notifications show the new local time."
+      },
+      "noNotice": {
+        "question": "Why did I get no notification before a task?",
+        "answer": "Check these points:\n- The task needs a start time.\n- Under Notify me in the task, Don't notify me must not be chosen. If it says As in Settings, look under Notifications in Settings.\n- A finished task sends nothing. A repeating task that needs no ticking does notify you.\n- If you add a task later than its notification would have come, there is none. For example, a task at 2:00 PM with 15 minutes before, added at 1:50 PM.\n- Notifications must be on for this device."
+      },
+      "noDaily": {
+        "question": "Why did I get no morning or evening message?",
+        "answer": "Usually there was nothing to say:\n- The morning message needs a task or an all-day event today, or a deadline to name. Overdue tasks alone don't bring one.\n- The evening message only comes if one of today's tasks is still open.\n- Repeating tasks that need no ticking are not counted.\n\nAlso check Notifications in Settings: the message must be switched on, and notifications must be on for this device."
+      },
+      "signedOut": {
+        "question": "Why does it say I have been signed out?",
+        "answer": "You may have changed or reset your password on another device, or your sign-in has expired. Your tasks stay on the screen, and changes that were not sent yet are kept on this device. Choose Sign in again and use the same account, and they are sent. Another account can't see them."
+      },
+      "linkedAfterPassword": {
+        "question": "Where are my linked accounts after I changed my password?",
+        "answer": "A new password unlinks your account from the others, so nobody who knew the old one can go on using them. Add them again under Add Account in Settings. If you think someone knows your password, change the passwords of all linked accounts first, and link them after that."
+      },
+      "aiKeySafe": {
+        "question": "Is my API key safe in TaskTide, and who can use it?",
+        "answer": "TaskTide stores the key encrypted and never shows it again, only its last four characters. Anyone who is signed in to your account, or to an account linked with it, can use the key through TaskTide but cannot read it. Set a spending limit at Anthropic to be safe."
+      },
+      "aiKeyCost": {
+        "question": "I pay for Claude already. Why do I need a key?",
+        "answer": "A Claude plan and an API key are two different things. Anthropic charges for the key by use, unless your plan includes API credits. Checking a key when you click Save or Test costs far less than a cent. One Ask Claude usually costs a few cents, more with a long task list. Opening the same answer again costs nothing."
+      },
+      "sharedDevice": {
+        "question": "Whose notifications does a shared device get?",
+        "answer": "Only those of the account that is signed in. When you log out, that device gets no more notifications for you. If you turned notifications off on a device, they stay off there for every account."
+      },
+      "q13": {
+        "question": "How do I install the mobile web app?",
+        "answer": "iPhone or iPad:\n1. Open TaskTide in Safari.\n2. Tap Share.\n3. Tap Add to Home Screen.\n4. Confirm the TaskTide app name.\n5. Open TaskTide from your Home Screen.\n\nAndroid:\n1. Open TaskTide in Chrome, Edge, or another supported browser.\n2. Open the browser menu.\n3. Tap Install app or Add to Home screen.\n4. Confirm TaskTide.\n5. Open TaskTide from your Home Screen or app list."
+      },
+      "q14": {
+        "question": "Do installed mobile web apps work the same on every browser?",
+        "answer": "No.\n\niPhone and iPad:\n- Use Safari for the best install support.\n\nAndroid:\n- Chrome and Edge usually work best.\n- Other browsers can vary by device and version.\n\nIf install or notification options do not appear, try Safari on iPhone/iPad or Chrome/Edge on Android."
+      },
+      "q16": {
+        "question": "Can I use TaskTide offline?",
+        "answer": "Yes, once you have opened TaskTide online on this device while signed in. You don't have to install it. Offline you can see, add, edit and finish tasks and reminders, and delete tasks. The changes are saved when you are online again. Imports and settings need a connection."
+      },
+      "q17": {
+        "question": "Can I skip or repeat the app tour?",
+        "answer": "Choose Skip to end it. Two steps, Calendar and Help, have no Skip: open the page they point to and the tour goes on. The tour runs once for new users on each browser and can't be repeated. Everything it shows is also explained in this Help Center."
+      },
+      "q11": {
+        "question": "What does the ICS importer support?",
+        "answer": "In Day, or in Settings, use Import ICS to turn calendar events into tasks. It supports titles, notes, locations, timed events, multi-day events, and common repeat rules. If the file has one-time events, you can put them all under one bigger task. Importing the same file again keeps the deadlines and bigger tasks you chose, unless you pick another one.\n\nAn event from another time zone shows the right time where you are. An event without a time zone keeps the time in the file. Importing the file again keeps your choice under When I travel. If TaskTide doesn't know a time zone, it says so after the import. Please check those times."
+      },
+      "q18": {
+        "question": "How do I export my tasks to a calendar app?",
+        "answer": "In Settings, click Export ICS. Choose whether to include all tasks, incomplete tasks only, or tasks within a date range, then click Download .ics. Open the downloaded file in Apple Calendar, Google Calendar, Outlook, or any app that supports the ICS format. Tasks that follow your time zone show the right time there too."
+      },
+      "q19": {
+        "question": "What does the Stats page show?",
+        "answer": "Stats shows your task activity for the past 30 days. You can see how many tasks you completed, created, and left overdue, your overall completion rate, and how these compare with the previous 30 days. The page also shows daily trend bars, behaviour insights, and your most and least productive days of the week. Tasks that need no ticking are left out. Any ticks you made before changing the setting still count."
+      },
+      "q20": {
+        "question": "How does syllabus import work?",
+        "answer": "Open Import Syllabus in Day, or start from Add or change with AI on Plan. Paste the text or add a PDF, CSV or DOCX file. Then choose one of two ways:\n- Copy prompt to my AI: TaskTide writes a text that you paste into any AI. You paste its answer back. TaskTide sends nothing.\n- Analyze with your Claude key: your syllabus, your wishes and your answers are sent to Claude after you agree. This needs your own Claude API key, and Anthropic charges you for up to two requests. If you close the window before adding the tasks, they are offered again for 24 hours at no extra cost.\nBoth ways first ask about your section, your weekly classes, days to prepare and what to skip. All of it is optional. At the end you see every task. Edit or remove what doesn't fit, then add the rest to your planner."
+      },
+      "q21": {
+        "question": "Where can I see what changed recently?",
+        "answer": "Open Updates to read the latest TaskTide changes. The Help Center also stays aligned with new workflows, so you can return here when a new feature changes how you plan, manage, or complete tasks."
+      },
+      "q22": {
+        "question": "Why do I see an offline page message?",
+        "answer": "Some pages load only when you open them. If you are offline and the page has not loaded on this device before, TaskTide shows a message instead of a blank screen. Go back online, open the page once, and it will be ready for future visits."
+      },
+      "q23": {
+        "question": "Where is language switch?",
+        "answer": "Open Settings, then use the Language section to switch between English and 中文."
+      },
+      "q24": {
+        "question": "Where is install button?",
+        "answer": "Open Settings, then use Install App to install TaskTide or see manual install steps for your device."
+      },
+      "q25": {
+        "question": "How do I reset my password?",
+        "answer": "On the login screen, click Forgot password?, enter your email, then open the reset link from your email and choose a new password."
+      },
+      "q26": {
+        "question": "What are email notifications?",
+        "answer": "They are messages from TaskTide's admin, such as news about the app. TaskTide does not email you about single tasks. Add your email in Settings, turn on Receive email notifications, and save. A saved email is also needed to reset a forgotten password."
+      },
+      "q27": {
+        "question": "How do I add or change my profile photo?",
+        "answer": "Go to Settings → Account. Tap the camera icon on your avatar circle to upload a photo. Tap Remove Photo to revert to your initials. Your photo appears next to your name throughout the app."
+      },
+      "q28": {
+        "question": "What are overdue tasks and where do they appear?",
+        "answer": "If a one-time task needs a tick, it becomes overdue the day after its last scheduled day. Find it under Overdue on Plan or at the top of today in Day. After 30 days, Plan moves it to Old unfinished. Plan also shows the latest missed day of a repeating task for up to 30 days, with at most one row per repeating task."
+      },
+      "q29": {
+        "question": "Does TaskTide automatically delete old tasks?",
+        "answer": "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo in the message within five seconds, or restore it within an hour under Recently deleted in Settings. It is removed for good 30 days after you deleted it. A one-time task without a checkbox is removed 30 days after its last scheduled day. Unfinished tasks that need ticking stay. Repeating tasks stay until deleted, but ticks, skips and edits for individual days are cleared after 30 days."
+      },
+      "q30": {
+        "question": "Why does my class have no checkbox?",
+        "answer": "New repeating tasks, including imported classes, start without one. Open Tasks I need to tick in Settings and turn on the class if you want to tick it after each lesson."
+      },
+      "q31": {
+        "question": "Why is a repeating task under Overdue?",
+        "answer": "It needs a tick and you missed its latest scheduled day within the last 30 days. Plan shows one row. Tick it to finish that day, or choose Skip this one. On its next scheduled day, today’s task takes its place."
+      },
+      "q32": {
+        "question": "What do the red outline and the gray tasks mean in the calendar?",
+        "answer": "A red outline marks a task missed in the last 30 days. Gray with a check means you finished it: a one-time task you finish is hidden until its last day has passed. Gray without a check means it needed no tick, or it is a one-time task left unfinished for more than 30 days."
+      },
+      "q33": {
+        "question": "Why did a past appointment disappear?",
+        "answer": "A one-time appointment without a checkbox is removed 30 days after its last day. For a repeating appointment the calendar hides dates more than 30 days ago. Future dates stay on the calendar."
+      },
+      "q34": {
+        "question": "Where did my imported assignment go?",
+        "answer": "If you put your assignments under a bigger task, open that task on Plan to see all of them. An assignment also gets its own row in Up Next when it is six days away, with the bigger task's name beside it. Every assignment with a date is also in Calendar."
+      },
+      "q35": {
+        "question": "What happens to the steps when I finish or delete the bigger task?",
+        "answer": "The steps stay on Plan as normal tasks. If you reopen the bigger task, they go back under it. Deleting a whole syllabus is different: it removes everything from that import, including a bigger task the import created. Undo in the message brings all of it back."
+      },
+      "q36": {
+        "question": "What is the difference between a date and a deadline?",
+        "answer": "The date is the day you plan to do a task. The deadline is the last day it can be done. You can set one, both or neither. A task with only a deadline is placed on Plan by its deadline and does not appear in Calendar. Repeating tasks have no deadline."
+      },
+      "q37": {
+        "question": "Why can't I move a task past its deadline?",
+        "answer": "TaskTide never changes a deadline by itself. Choose Edit in the message, change or clear the deadline, then move the task. For the same reason, importing a calendar again leaves a task alone if its new day is after your deadline. The message says which tasks, or how many."
+      },
+      "q39": {
+        "question": "I deleted something by accident. How do I get it back?",
+        "answer": "Choose Undo in the message. If the message is gone, open Settings and choose Recently deleted. For one hour you can restore a single task or everything you deleted together. It comes back as it was, with its notes and ticks. This needs a connection. A single day of a repeating task is not listed there: only Undo brings it back."
+      },
+      "q40": {
+        "question": "I deleted a task more than an hour ago. Is it gone?",
+        "answer": "Not yet. It is kept for 30 days, but only an admin can bring it back. Open Recently deleted in Settings and choose Ask the admin. Your question is already started: add the names of the tasks and send it. The admin gets no notification, so an answer can take a while."
+      },
+      "q41": {
+        "question": "Why does a deleted task show more than an hour after I deleted it?",
+        "answer": "You probably deleted it without a connection. The hour starts when TaskTide receives the deletion, so you never have less than an hour."
+      },
+      "q42": {
+        "question": "Can TaskTide or the AI see my tasks when I add or change with AI?",
+        "answer": "Without your own API key, TaskTide sends nothing to an AI: you copy the text and paste it yourself. With a key, the text goes to Anthropic only when you choose Ask Claude, and Show what is sent opens it first. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. If a repeating task follows another time zone, it also contains that zone and yours. Your notes, locations and times are never in it."
+      },
+      "q43": {
+        "question": "Why can't I tick a line of the AI's answer?",
+        "answer": "Something in it doesn't fit, such as a time without a date, or two changes to the same thing. The reason is below the line. You can open a new or changed task and choose Edit to correct it, and it is ticked for you. When two lines change the same thing, untick the first to use the second."
+      },
+      "q44": {
+        "question": "Why does it say that the answer doesn't belong to my list?",
+        "answer": "The AI answered an older text, or one from another account. You can still add its new tasks. Changes and links to tasks you already have are left out, because TaskTide can't be sure which ones were meant. Copy the text again to get a fresh answer."
+      },
+      "q45": {
+        "question": "Can I undo what I confirmed with AI?",
+        "answer": "Deleted tasks, yes: choose Undo deleting in the message, or restore them in Settings within 1 hour. Other changes can't be undone together, so check the old and new values before you confirm. You can always change a task again yourself."
+      },
+      "q46": {
+        "question": "Why does it say that a task has changed since I copied the list?",
+        "answer": "You or another device changed the task after you copied the text, so the AI didn't know the newest version. The line is not ticked, and it shows what would change now. Tick it if you still want the change."
+      },
+      "q47": {
+        "question": "I closed the syllabus import while Claude was reading. Is it lost?",
+        "answer": "If you only opened another page in TaskTide, the reading goes on. Open the syllabus import again and choose Resume. If Claude had a question or could not finish, you get your text back. TaskTide keeps this for 24 hours, in this browser and only for your account. Tasks found with your Claude key also stay when you close the window, until you add them, choose Start Fresh or get a new result. While they wait, the text of another import is not kept. Anything else is gone when you close the window."
+      },
+      "q48": {
+        "question": "What is saved to train TaskTide's own AI?",
+        "answer": "When you confirm changes from Add or change with AI, TaskTide saves what you wrote, the task list you shared, the AI's answer and the changes you confirmed. It is used only to train TaskTide's own AI, and other users can't see it. A line above the button tells you before anything is saved, and you can choose Turn off right there. In Settings, under Help train TaskTide's own AI, you can turn it on or off and delete everything saved so far. It makes no difference to your tasks."
+      },
+      "q49": {
+        "question": "Does an imported syllabus include the classes of other sections?",
+        "answer": "It should not, if you enter your section or your weekly classes when you import. If you leave both empty, the AI may ask or may add every section. Check the list before you add it, and remove what isn't yours."
+      },
+      "q38": {
+        "question": "What does “No next step yet” mean?",
+        "answer": "It is a long-term goal without a date and without any steps. Choose the + beside the line to add a first step. You can also leave it as it is."
+      }
+    },
+    "ask": {
+      "title": "Ask A Question",
+      "field": "Your question",
+      "submit": "Send Question"
+    },
+    "community": {
+      "titleUser": "My Questions",
+      "titleAdmin": "All User Questions",
+      "scopeUser": "Only you and admin accounts can see the questions in this list.",
+      "scopeAdmin": "Admin view: you can review questions from every signed-in user.",
+      "deleteSuccess": "The question has been deleted.",
+      "deleteError": "We couldn't delete that question.",
+      "empty": "No questions yet.",
+      "meta": "Asked by {{username}} on {{createdAt}}"
+    }
+  },
+  "aiKey": {
+    "title": "Your AI key",
+    "intro": "With your own Claude API key, TaskTide asks the AI for you. Without one, copying and pasting works as before.",
+    "hint": "A Claude plan is not an API key. Anthropic charges you for every use. Best create a key only for TaskTide, for one workspace, with a spending limit.",
+    "create": "Create a key at Anthropic",
+    "linked": "Your linked accounts can open this account, so they can also use this key.",
+    "field": "Claude API key",
+    "checking": "Checking…",
+    "stored": "Claude · key ending in {{last4}} · saved on {{date}}",
+    "test": "Test",
+    "replace": "Replace",
+    "saved": "Key saved.",
+    "works": "Works",
+    "deleted": "Key deleted.",
+    "ask": "Delete your key from TaskTide?",
+    "askDetails": "The key itself still exists at Anthropic. Delete it there too if you no longer need it.",
+    "open": "Open your keys at Anthropic",
+    "keep": "Keep",
+    "no_credit": "Your key is right, but your Anthropic account has no credit left or has reached its limit.",
+    "wrong_key": "Claude does not accept this key.",
+    "workspace": "This key works in several workspaces. Create one for a single workspace.",
+    "no_model": "This key may not use the model that TaskTide needs.",
+    "format": "This does not look like a Claude API key. It begins with sk-ant-.",
+    "admin": "This key manages a whole company account. Create a normal API key instead.",
+    "enter_again": "Your stored key can no longer be opened. Enter it again.",
+    "often": "You have checked very often. Try again in an hour.",
+    "running": "Another request is still running.",
+    "changed": "Your key or account has changed. Check it and try again.",
+    "failed": "Could not check it. Try again.",
+    "deleteError": "Could not delete it. Try again."
+  },
+  "training": {
+    "title": "Help train TaskTide's own AI",
+    "loadError": "Could not load the training setting.",
+    "saveError": "Could not save the training setting.",
+    "remove": "Delete stored examples",
+    "ask": "Also delete the examples stored so far?",
+    "keep": "Keep",
+    "deleted": "Stored examples deleted.",
+    "deleteError": "Could not delete stored examples.",
+    "details": "We store what you wrote, the task list you shared, the AI’s answer and what you confirmed only to train TaskTide’s own AI, and nobody else in the app can see them.",
+    "notice": "What you wrote, the AI's answer and these changes help train TaskTide's own AI.",
+    "noticeList": "What you wrote, the task list you shared, the AI's answer and these changes help train TaskTide's own AI.",
+    "off": "Turn off",
+    "source": "Which AI answered?",
+    "chatgpt": "ChatGPT",
+    "claude": "Claude",
+    "gemini": "Gemini",
+    "copilot": "Copilot",
+    "deepseek": "DeepSeek",
+    "other": "Other",
+    "disabled": "Nothing from this review is stored. You can delete earlier examples in Settings.",
+    "failed": "Nothing from this review is stored. We could not save this setting for next time."
+  },
+  "textChanges": {
+    "open": "Add or change with AI",
+    "syllabus": "Course syllabus",
+    "anything": "Anything else",
+    "title": {
+      "write": "Say what you want",
+      "prompt": "Copy this to your AI",
+      "paste": "Paste the answer",
+      "review": "Check the changes"
+    },
+    "words": "What do you want to add or change?",
+    "wordsHint": "Write or dictate it in your own words, for example: add gym every Monday at 6 pm and move my bank call to tomorrow.",
+    "withTasks": "Let the AI see my open tasks",
+    "withTasksHint": "The AI can suggest changes. It sees titles, days, repetition, links and what you finished in the last 7 days. If a repeating task follows another time zone, it also sees that zone and yours. Notes, locations and times stay private.",
+    "listLoading": "Loading your tasks…",
+    "listMissing": "Your tasks couldn't be loaded completely, so the AI can't see them now.",
+    "ask": "Ask Claude",
+    "copyInstead": "Copy instead",
+    "tryAgain": "Try again",
+    "sends": "Your words go to Anthropic with your key ending in {{last4}}. Anthropic charges you for it.",
+    "sendsTasks": "Your words, your open tasks and the ones finished in the last 7 days go to Anthropic with your key ending in {{last4}}. Notes are not sent. Anthropic charges you for it.",
+    "showSent": "Show what is sent",
+    "hideSent": "Hide what is sent",
+    "waiting": "Claude is working on it. This can take up to two minutes.",
+    "cancelled": "Cancelled. Your words are still here. Anthropic may still charge for what Claude already did.",
+    "ownKey": "With your own API key, TaskTide can ask Claude for you.",
+    "toSettings": "Open Settings",
+    "askError": {
+      "wrong_key": "Claude does not accept your key any more.",
+      "enter_again": "Your stored key can no longer be opened. Enter it again.",
+      "workspace": "Your key works in several workspaces. Use one for a single workspace.",
+      "no_credit": "Your Anthropic account has no credit left or has reached its limit.",
+      "busy": "Claude is busy. Try again in a minute.",
+      "often": "You have asked very often today. Copying still works.",
+      "running": "Another request is still running.",
+      "no_model": "Your key may not use the model that TaskTide needs.",
+      "declined": "Claude did not want to answer this.",
+      "too_long": "That was too much at once. Leave out your tasks or ask for fewer changes.",
+      "changed": "Your key or account has changed. Check it and ask again.",
+      "no_answer": "No answer. Your words are still here."
+    },
+    "privacy": "Nothing is sent now. You paste the text into your AI yourself.",
+    "promptHint": "Paste it into any AI assistant, such as ChatGPT or Claude. Then copy its whole answer and come back here. Your words are kept on this device for seven days.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copying didn't work. Select the text below and copy it yourself.",
+    "havePrompt": "I have the answer",
+    "answer": "The AI's answer",
+    "check": "Check the answer",
+    "back": "Back",
+    "startOver": "Start over",
+    "askStartOver": "Delete your words and start over?",
+    "askReplace": "Replace what you started?",
+    "askReplaceHint": "You already wrote: {{words}}",
+    "replace": "Replace",
+    "keep": "Keep what I started",
+    "error": {
+      "notJson": "TaskTide can't read this answer. Copy the whole answer, or ask the AI to send only the JSON again.",
+      "cutOff": "This answer was cut off. Ask the AI for a shorter one, or for fewer tasks at a time.",
+      "empty": "This answer contains no changes.",
+      "tooLong": "This answer is too long. Ask the AI for fewer tasks at a time.",
+      "ownPrompt": "This is the text for the AI, not its answer. Paste it into your AI first, then copy what it answers.",
+      "tooMany": "This answer has more than {{count}} changes. Ask the AI for fewer at a time."
+    },
+    "noList": "The AI couldn't see your tasks. Only new tasks can be added.",
+    "change": "Change {{count}}",
+    "delete": "Delete {{count}}",
+    "changes": "Changes ({{count}})",
+    "deletions": "Delete ({{count}})",
+    "action": {
+      "edit": "Change",
+      "editDay": "Only {{day}}",
+      "skipDay": "Skip {{day}}",
+      "finish": "Finish",
+      "reopen": "Open again",
+      "delete": "Delete"
+    },
+    "series": "Repeating task",
+    "none": "none",
+    "yes": "yes",
+    "no": "no",
+    "append": "Add to note: {{text}}",
+    "difference": "{{field}}: {{before}} → {{after}}",
+    "zoneTime": "{{times}}, {{zone}} (here {{here}}{{shift}})",
+    "stale": "This task has changed since you copied the list.",
+    "apply_one": "Apply {{count}} change",
+    "apply_other": "Apply {{count}} changes",
+    "askDelete_one": "Delete this task?",
+    "askDelete_other": "Delete these {{count}} tasks?",
+    "restore": "You can restore them for 1 hour.",
+    "also_one": "The other change is applied too.",
+    "also_other": "The other {{count}} changes are applied too.",
+    "deleteApply": "Delete and apply",
+    "undoDelete": "Undo deleting",
+    "savedAdd": "Added {{count}}",
+    "savedChange": "Changed {{count}}",
+    "savedDelete": "Deleted {{count}}",
+    "otherList": "This answer doesn't belong to the list you copied last. Only new tasks can be added. Changes and links to existing tasks are left out.",
+    "add_one": "Add {{count}}",
+    "add_other": "Add {{count}}",
+    "nothing": "Nothing is ticked.",
+    "lostDays_one": "Changes and ticks on 1 single day are lost.",
+    "lostDays_other": "Changes and ticks on {{count}} single days are lost.",
+    "attention": "Please check ({{count}})",
+    "ready": "New tasks ({{count}})",
+    "showAll": "Show all {{count}}",
+    "untitled": "No title",
+    "include": "Add {{title}}",
+    "duplicate": "You may already have this task.",
+    "until": "until {{date}}",
+    "priority": "Priority {{value}}",
+    "notTicked": "Only shown, not ticked off",
+    "listChanged": "Your tasks have changed in the meantime. Please check the list again.",
+    "accountChanged": "The account changed, so nothing was saved.",
+    "saveFailed": "The tasks couldn't be saved. The browser's storage may be full. Please try again.",
+    "confirm_one": "Add {{count}} task",
+    "confirm_other": "Add {{count}} tasks",
+    "added_one": "Added {{count}} task.",
+    "added_other": "Added {{count}} tasks.",
+    "addToPlan": "Add to Plan",
+    "syllabusUnavailable": "The syllabus import couldn't be opened. Check your connection and try again.",
+    "field": {
+      "time": "Time",
+      "mapProvider": "Map Provider",
+      "title": "Title",
+      "date": "Date",
+      "endDate": "End date",
+      "startTime": "Start time",
+      "endTime": "End time",
+      "location": "Location",
+      "note": "Note",
+      "deadlineNotice": "Deadline reminder",
+      "priority": "Priority",
+      "deadline": "Deadline",
+      "needsTicking": "Ticking off",
+      "repeat": "Repeat",
+      "parent": "Bigger task",
+      "section": "Section",
+      "notify": "Notify me",
+      "travel": "When I travel",
+      "interval": "Repeat every",
+      "weekdays": "Weekdays",
+      "monthDays": "Days of the month",
+      "until": "Repeat until"
+    },
+    "problem": {
+      "gone": "This task is gone.",
+      "notLoaded": "This task isn't loaded right now.",
+      "unknownTask": "This task isn't on the copied list.",
+      "badSet": "List the fields to change in set.",
+      "unchanged": "This makes no change.",
+      "invalidDay": "Choose a day this task takes place on. Only repeating tasks can have a day changed or skipped.",
+      "noCheckbox": "This task has no checkbox.",
+      "finished": "This task is already finished.",
+      "open": "This task isn't finished.",
+      "finishedCheckbox": "Open this task again before changing its checkbox.",
+      "expiredEvent": "TaskTide removes events 30 days after their last day, so this one would disappear.",
+      "finishedRepeat": "Open this task again before making it repeat.",
+      "endSeries": "Include a date when you stop a task repeating.",
+      "deleting": "Untick the deletion to use this change.",
+      "conflict": "This conflicts with an earlier change. Untick that change first.",
+      "title": "The title is missing.",
+      "beginDate": "The date is missing or not valid.",
+      "endDate": "The end date is missing or not valid.",
+      "time": "A time is not valid.",
+      "timeWithoutDay": "A time needs a date.",
+      "until": "The repetition needs an end date that is not before its start.",
+      "value": "{{field}} can't be \"{{value}}\".",
+      "tooLong": "{{field}} is too long.",
+      "unknownField": "TaskTide doesn't know \"{{value}}\".",
+      "needsDeadline": "{{field}} needs a deadline.",
+      "unknownAction": "TaskTide can't do this: {{value}}",
+      "needsDay": "{{field}} needs a date.",
+      "needsTime": "\"{{field}}\" needs a start time.",
+      "notWithRepeat": "A repeating task can't have this: {{field}}.",
+      "sectionWithDay": "A task with a date or deadline can't also have a section.",
+      "parentNotLoaded": "The bigger task isn't loaded right now.",
+      "parentMissing": "The bigger task can't be found.",
+      "parentOtherList": "Its bigger task comes from another list. Choose it again.",
+      "parentNotIncluded": "Its bigger task \"{{value}}\" isn't being added.",
+      "parentCannot": "\"{{value}}\" can't take steps. Choose an open item from On the Horizon or Long-Term Direction.",
+      "circle": "These tasks support each other."
+    }
+  },
+  "routineReview": {
+    "card": "Tasks I need to tick",
+    "description": "Choose which repeating tasks need a tick when you finish them.",
+    "listSeparator": ", ",
+    "monthDay": "{{day}}",
+    "monthDays_one": "day {{days}}",
+    "monthDays_other": "days {{days}}",
+    "empty": "No repeating tasks to show.",
+    "review": "Review repeating tasks",
+    "title": "Which repeating tasks do you need to tick off?",
+    "instructions": "Leave a switch off for things that just happen, like a class. Turn it on for things you have to do, like paying rent. If you miss it, it shows under Overdue.",
+    "later": "You can change this later in Settings.",
+    "calendar": "Just show it on my calendar",
+    "undecided": "Not chosen yet",
+    "notNow": "Not now",
+    "saved": "Your choices are saved."
+  },
+  "dialog": {
+    "deleteMessage": "Delete \"{{title}}\"?",
+    "deleteSteps_one": "If you delete only this item, its {{count}} step is kept.",
+    "deleteSteps_other": "If you delete only this item, its {{count}} steps are kept.",
+    "deleteSyllabusHint": "This task was imported from a syllabus.",
+    "deleteSyllabusAction": "Delete all {{count}} syllabus tasks",
+    "addTaskTitle": "Add task",
+    "editTaskTitle": "Edit task",
+    "taskName": "Task name",
+    "endDateError": "End date must be the same as or later than begin date.",
+    "travel": "When I travel",
+    "repeatKeep": "As in Settings (keep the same clock time)",
+    "repeatFollow": "As in Settings (follow my time zone)",
+    "hereTime": "{{zone}}. Here it is {{time}}{{shift}}.",
+    "nextDayShift": " on the next day",
+    "previousDayShift": " on the day before",
+    "followZone": "Follow my time zone",
+    "keepTime": "Keep the same clock time",
+    "endTimeError": "End time must be equal to or later than start time.",
+    "repeatTitle": "Repeat options",
+    "trackCompletion": "I need to tick this off",
+    "scheduleOnly": "Only shown on your calendar. Never overdue.",
+    "scheduleRetention": "Removed 30 days after its last day.",
+    "editRepeat": "Edit",
+    "repeatEvery": "Repeat every",
+    "repeatIntervalValue": "Every {{value}} {{unit}}",
+    "onDays": "On days",
+    "onMonthDays": "On days of month",
+    "until": "Until",
+    "forever": "Forever",
+    "endDate": "End date",
+    "editSeriesTitle": "Update repeating task",
+    "editSeriesMessage": "Choose whether these changes should affect only this day or the entire repeating series.",
+    "editSeriesHint": "Repeat and begin-date changes apply when you update the entire series.",
+    "deleteSeriesTitle": "Delete repeating task",
+    "deleteSeriesMessage": "Choose whether to delete only this day or the entire repeating series.",
+    "deleteSeriesHint": "Deleting only this day hides that one occurrence and keeps the rest of the series available.",
+    "editingOccurrence": "Editing occurrence on {{date}}",
+    "editEntireSeries": "Editing repeating task",
+    "thisDayOnly": "This day only",
+    "entireSeries": "Entire series",
+    "repeatOptions": {
+      "none": "None (Once)",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    },
+    "repeatUnits": {
+      "daily": "day(s)",
+      "weekly": "week(s)",
+      "monthly": "month(s)",
+      "yearly": "year(s)"
+    },
+    "highest": "{{value}} (Highest)",
+    "lowest": "{{value}} (Lowest)",
+    "weekdays": {
+      "monday": "Monday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday",
+      "thursday": "Thursday",
+      "friday": "Friday",
+      "saturday": "Saturday",
+      "sunday": "Sunday"
+    },
+    "mapProviders": {
+      "google": "Google Maps",
+      "apple": "Apple Maps",
+      "baidu": "Baidu Maps"
+    }
+  },
+  "stats": {
+    "title": "Analytics",
+    "subtitle": "Your task activity over the past 30 days",
+    "emptyTitle": "Not enough activity yet",
+    "emptySubtitle": "Complete more tasks and your 30-day statistics will appear here.",
+    "completed": "Completed",
+    "created": "Created",
+    "completionRate": "Completion Rate",
+    "overdue": "Overdue",
+    "outOf": "of {{total}} scheduled",
+    "tasksAdded": "tasks added",
+    "ofScheduledTasks": "of scheduled tasks",
+    "incompletePastDays": "incomplete on past days",
+    "currentPeriod": "Last 30 Days",
+    "previousPeriod": "Previous 30 Days",
+    "comparisonTitle": "Compared With Previous 30 Days",
+    "vsLabel": "vs",
+    "same": "Similar",
+    "better": "+{{value}} more",
+    "worse": "−{{value}} fewer",
+    "betterRate": "+{{value}}%",
+    "worseRate": "−{{value}}%",
+    "trendTitle": "30-Day Completion Trend",
+    "trendSubtitle": "Each bar shows tasks completed (green) vs remaining (gray) that day",
+    "legendCompleted": "Completed",
+    "legendRemaining": "Remaining",
+    "insightsTitle": "Behaviour Insights",
+    "insightMoreCompleted": "You completed {{percent}}% more tasks than the previous 30 days.",
+    "insightFewerCompleted": "You completed {{percent}}% fewer tasks than the previous 30 days.",
+    "insightOverdueDown": "Overdue tasks decreased compared with the previous period.",
+    "insightOverdueUp": "Overdue tasks increased compared with the previous period.",
+    "insightBacklogGrowing": "You created more tasks than you completed, so your task backlog may be growing.",
+    "insightBacklogShrinking": "You completed more tasks than you created — great progress on your backlog.",
+    "insightMostProductiveDay": "Your most productive day was {{day}}.",
+    "insightLeastProductiveDay": "Your least productive day was {{day}}.",
+    "detailsTitle": "Details",
+    "bestDay": "Most Productive Day",
+    "worstDay": "Least Productive Day",
+    "avgDaily": "Avg. Completed Per Day",
+    "tasksPerDay": "tasks/day",
+    "backlogChange": "Backlog Change",
+    "backlogGrowing": "+{{count}} (growing)",
+    "backlogShrinking": "−{{count}} (shrinking)",
+    "backlogNeutral": "Neutral",
+    "currentPeriodRange": "Current: {{start}} – {{end}}",
+    "previousPeriodRange": "Previous: {{start}} – {{end}}",
+    "streak": {
+      "title": "Activity Streak",
+      "current": "Current Streak",
+      "longest": "Longest Streak",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "none": "No streak yet — complete a task today to start one!"
+    },
+    "categoryBreakdown": {
+      "title": "Category Breakdown",
+      "subtitle": "Last 30 days · by task type",
+      "typeONCE": "One-time",
+      "typeRECURRING": "Recurring",
+      "typePERMANENT": "Habit",
+      "typeTEMPORARY": "Temporary",
+      "tasks": "{{count}} tasks",
+      "noData": "Complete tasks to see category data."
+    },
+    "priorityBreakdown": {
+      "title": "Priority Breakdown",
+      "subtitle": "Last 30 days · by priority level",
+      "p1": "P1 · Urgent",
+      "p2": "P2 · High",
+      "p3": "P3 · Normal",
+      "p4": "P4 · Low",
+      "p5": "P5 · No priority",
+      "noData": "Complete tasks to see priority data."
+    },
+    "weekdays": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
+  },
+  "syllabus": {
+    "importButton": "Import Syllabus",
+    "step1Title": "Upload or Paste Syllabus",
+    "step2Title": "Tasks Found",
+    "pasteLabel": "Paste syllabus text",
+    "uploadLabel": "Upload PDF, CSV, or DOCX",
+    "analyze": "Analyze",
+    "item": "Item {{number}}",
+    "waiting": "Claude is working on it…",
+    "cancelled": "Cancelled",
+    "tooLong": "That was too much at once. Leave out a file or part of the text.",
+    "leftOut": "Could not be read: {{names}}",
+    "sectionQuestion": "Which section are you in?",
+    "needKey": "You need your own Claude API key. You can add it in Settings.",
+    "unavailable": "Not available right now. You can still copy the prompt.",
+    "first": "First request · Questions",
+    "second": "Second request · Tasks",
+    "charge": "Anthropic will charge your key ending in {{last4}} for this request.",
+    "skipQuestions": "Go on without questions",
+    "showFound": "Show found tasks",
+    "askAgain": "Ask again",
+    "reviewHeader": "{{count}} tasks found — review and confirm.",
+    "noDraftsFound": "No tasks could be extracted from this syllabus.",
+    "confidenceLow": "Low confidence",
+    "editItem": "Edit",
+    "deleteItem": "Remove",
+    "restoreItem": "Restore",
+    "back": "Back",
+    "confirmImport_one": "Add {{count}} to Planner",
+    "confirmImport_other": "Add {{count}} to Planner",
+    "importing": "Importing…",
+    "importSuccess_one": "{{count}} task imported",
+    "importSuccess_other": "{{count}} tasks imported",
+    "confirmError": "Import failed. Please try again.",
+    "resumePrompt": "You have an unfinished import.",
+    "resume": "Resume",
+    "startFresh": "Start Fresh",
+    "consentTitle": "Review before sending to Claude",
+    "consentBody": "Anthropic will charge your Claude key ending in {{last4}} for up to two requests, one for questions and one for tasks. Anthropic receives only the texts below, including your classes, preferences and any answers you add. TaskTide does not store the file.",
+    "consentConfirm": "Send to Claude",
+    "consentCancel": "Cancel",
+    "clarifyTitle": "Clarify Ambiguities",
+    "clarifyQuestionsHeader": "Questions about your syllabus",
+    "clarifyAnswerLabel": "Your answers (optional)",
+    "clarifySkipHint": "Answer any questions above to improve accuracy, or skip.",
+    "clarifyAnalyze": "Analyze",
+    "next": "Next",
+    "fileTypeError": "Unsupported file type. For Excel files, please export to CSV first.",
+    "methodTitle": "How would you like to import tasks?",
+    "methodManual": "Copy prompt to my AI",
+    "methodManualDesc": "Generate a prompt you paste into any AI. Nothing leaves your browser.",
+    "methodAuto": "Analyze with your Claude key",
+    "methodAutoDesc": "Your syllabus text is sent to Claude for analysis.",
+    "methodAutoQuality": "High Quality",
+    "preferencesTitle": "Study Preferences",
+    "section": "Your section",
+    "sectionHint": "101 or L03",
+    "weekly": "Your lectures, labs and tutorials each week",
+    "weeklyHint": "Lecture Tue and Thu 9:30, lab Wed 14:00",
+    "preferencesLabel": "Any hints for the AI? (optional)",
+    "preferencesPlaceholder": "e.g. remind me 3 days before each exam",
+    "preferencesHint": "These instructions are added to the AI prompt.",
+    "preferencesExamDaysLabel": "Add a 'study' task how many days before each exam or final?",
+    "preferencesExamDaysHint": "e.g. enter 3 → AI adds \"Study for Midterm\" 3 days before the exam",
+    "preferencesAssignDaysLabel": "Add a 'prep' task how many days before each assignment or quiz?",
+    "preferencesAssignDaysHint": "e.g. enter 1 → AI adds \"Finish Assignment\" 1 day before it's due",
+    "preferencesSkipLabel": "Don't import these (select any to skip)",
+    "preferencesSkipHint": "Nothing selected = import everything",
+    "preferencesSkipLectures": "Lectures",
+    "preferencesSkipOfficeHours": "Office Hours",
+    "preferencesSkipReadings": "Readings",
+    "preferencesSkipLabs": "Labs",
+    "preferencesSkipTutorials": "Tutorials",
+    "preferencesFreeTextLabel": "Anything else you want the AI to know? (optional)",
+    "preferencesDaysPlaceholder": "days",
+    "promptTitle": "Your AI Prompt",
+    "promptPrivacy": "Nothing is sent anywhere — paste this prompt into any AI you choose.",
+    "promptCopy": "Copy Prompt",
+    "promptCopied": "Copied!",
+    "promptNext": "I've pasted it — Next",
+    "pasteJsonTitle": "Paste AI Response",
+    "pasteJsonLabel": "Paste the JSON array from the AI",
+    "pasteJsonNext": "Import Tasks",
+    "pasteJsonError": "Could not read the task list. Check that the answer includes a JSON array of tasks."
+  },
+  "onboarding": {
+    "title": "Quick tour",
+    "skip": "Skip",
+    "done": "Done",
+    "steps": {
+      "addTask": {
+        "title": "Add a task",
+        "text": "Type a task here and press Enter. It does not need a date."
+      },
+      "taskList": {
+        "title": "Your tasks",
+        "text": "Up Next shows today first, then the days that follow. Tick a task when it is done."
+      },
+      "languageSwitch": {
+        "title": "Switch language",
+        "text": "Change the app language between English and Chinese."
+      },
+      "downloadApp": {
+        "title": "Download app",
+        "text": "Install TaskTide for quicker access from your home screen."
+      },
+      "openCalendar": {
+        "title": "Open Calendar",
+        "text": "Tap Calendar to see your tasks by day, week or month."
+      },
+      "openHelp": {
+        "title": "Open Help Center",
+        "text": "Tap Help to find guides, walkthroughs, and answers."
+      },
+      "notificationToggle": {
+        "title": "Task notifications",
+        "text": "Open Settings to turn on notifications for this device."
+      }
+    }
+  }
+}
