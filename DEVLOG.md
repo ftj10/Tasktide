@@ -1,5 +1,15 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Documents cleanup
+Update Date: 2026-12-29
+
+- Every document has one purpose now. The table in `AGENTS.md` says which file to update for which change.
+- `README.md` is short, with screenshots made from invented tasks. Its long feature list and the notes for running the app moved to `docs/FEATURES.md`, sorted by page. The README named the wrong version and settings of the old mail server (`EMAIL_HOST` and others), but emails have used Resend since May.
+- `AGENTS.md` holds all shared rules once, and `CLAUDE.md` loads it with `@AGENTS.md`. Only the permissions for Claude stay there. `AGENTS.md` had described a reminder as a notification of a task, which `backend/CONTEXT.md` rules out. The words of the project are now only in the two context files.
+- The numbers 2.12.1 to 2.15.0 were used twice, first on 2026-05-09 and again later. The four entries of that day are now part of 2.12.0 in `RELEASENOTES.md` and `releaseNotes.ts`, and carry their old number in this file. People who read the Updates window see every text once.
+- A test checks that the README, the app, the packages and the release notes name the same version, and that no version appears twice. The `package.json` in the main folder is left out, because it is never released.
+- Designs and plans of releases before 2.16.0 are in `docs/archive/`. The planning notes from September and the README of the Vite template are gone.
+
 ## Unreleased (planned for 2.16.0): Help videos recorded by a script
 Update Date: 2026-12-29
 
@@ -564,7 +574,7 @@ HAR comparison (debug har/) showed both devices had identical server data (147 t
 ### Note on "message channel closed" error
 The "a listener indicated an asynchronous response by returning true, but the msg channel closed before a response was received" error in the HAR device's console is from a browser extension (Chrome Extension runtime messaging API), not TaskTide. `push-sw.js` has no `message` event listener. No code change required.
 
-## Version 2.15.0
+## Version 2.12.0, later part (called 2.15.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -591,7 +601,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.14.0
+## Version 2.12.0, later part (called 2.14.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -620,7 +630,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.13.0
+## Version 2.12.0, later part (called 2.13.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -637,7 +647,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.12.1
+## Version 2.12.0, later part (called 2.12.1 at the time)
 Update Date: 2026-05-09
 
 ### Changes
