@@ -49,13 +49,13 @@ A card in Settings, for signed-in users, only when the server can store keys (se
 
 **One key per account.** Every TaskTide account has its own key, also when accounts are switched on one device. Linked accounts can open each other, so they can also use each other's key; the card says so when there are linked accounts.
 
-**The check** sends one very short message with the model that TaskTide uses. It costs far less than a cent, and it is the only way to find out whether key, model and credit all work.
+**The check** sends one very short message with the model that TaskTide uses. It costs far less than a cent, ends after 30 seconds, and is the only way to find out whether key, model and credit all work.
 
 | Result of the check | Save | Card |
 |---|---|---|
 | Works | Stored | "Works" |
 | Right key, but no credit or spending limit reached | Stored | Says so |
-| Wrong key, or it may not use the model | Not stored, an existing key stays | Says so |
+| Wrong key, a key for several workspaces, or it may not use the model | Not stored, an existing key stays | Says so |
 | Anthropic is busy or cannot be reached | Not stored, an existing key stays | "Could not check it. Try again." |
 
 The field hides what is typed, never shows a stored key, and is not kept on the device. Browser suggestions and spell checking are off. Saving, testing and deleting need a connection.

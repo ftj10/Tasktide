@@ -96,9 +96,9 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
 Tommy decided this on 2026-12-26, from the ideas list. The [design](../specs/2026-12-28-own-api-key-design.md) was approved on 2026-12-28.
 
 - [x] Run 1: signing in and linked accounts. A new password signs out the other devices, and a new email address needs the password
-- [ ] A page in Settings where a user can enter, test, replace and delete an API key. Nobody has to have one: copying and pasting stays
+- [x] Run 2: a card in Settings where a user can enter, test, replace and delete an API key. Nobody has to have one: copying and pasting stays
 - [ ] With a key, "Add or change with AI" sends the text and gets the answer by itself. The review and "Are you sure" stay the same
-- [ ] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
+- [x] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
 - [ ] The automatic syllabus import uses the user's key, and the shared key of the server is removed
 - [ ] Claude comes first. ChatGPT follows once OpenAI confirms in writing that an app may store its user's key
 
@@ -185,6 +185,8 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 ## At the release of 2.16.0
 
+- [ ] Add `AI_KEY_SECRET` to the server settings on Render (`openssl rand -base64 32`) and keep a copy in a safe place. If it is lost, everybody has to enter their key again
+- [ ] On Render, check that the server sees each visitor's own network address. The limit of 10 key checks an hour also counts per address. If it sees only the address of a proxy, all users share those 10. Try it with two accounts on two networks
 - [ ] Update the server first and the app after it. With the old server, the new app would erase the email address when someone switches only the email messages on or off
 
 ## Release notes draft for 2.16.0
@@ -201,6 +203,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: Changing your password signs out your other devices and unlinks linked accounts.
 - Improved: Changing your email address asks for your current password.
 - Improved: If you are signed out, your tasks stay on the screen, and changes that were not sent yet are kept until you sign in again.
+- Added: Store your own Claude API key in Settings. It works on all your devices, and only its last four characters are ever shown again.
 - Improved: The Help Center explains when a task becomes overdue and which tasks are removed after 30 days.
 - Fixed: Unfinished tasks that need ticking now stay in your planner, even after 30 days. This includes overdue tasks, tasks without a date and recurring tasks.
 - Fixed: Deleting a task stops its upcoming start notifications.

@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const mongoose = require('mongoose');
 
+const AiKey = require('./models/AiKey');
 const Task = require('./models/Task');
 const TrainingExample = require('./models/TrainingExample');
 const { randomUUID } = require('node:crypto');
@@ -156,7 +157,7 @@ async function readBackupFile({
 // EFFECT: Replaces every planner collection so the dataset exactly matches the backup file
 async function restoreCollectionsFromPayload({
   payload,
-  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample, AiKey },
 } = {}) {
   const collections = {
     users: Array.isArray(payload.collections.users) ? payload.collections.users : [],
@@ -193,6 +194,7 @@ async function restoreCollectionsFromPayload({
     await models.TrainingExample.insertMany(collections.trainingExamples, { ordered: true });
   }
 
+  await models.AiKey.deleteMany({ userId: { $nin: collections.users.filter(user => user._id).map(user => String(user._id)) } });
   return collections;
 }
 
@@ -233,7 +235,7 @@ async function restoreDataset({
   connection = mongoose.connection,
   connectFn = mongoose.connect,
   disconnectFn = () => mongoose.disconnect(),
-  models = { User, Task, Reminder, HelpQuestion, TrainingExample },
+  models = { User, Task, Reminder, HelpQuestion, TrainingExample, AiKey },
   fsModule = fs,
   logger = console,
 } = {}) {

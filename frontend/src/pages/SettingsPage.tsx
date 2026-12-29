@@ -38,6 +38,7 @@ import { useTranslation } from "react-i18next";
 
 import { currentPushEndpoint } from "../app/pushNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
+import { AiKeyCard } from "../components/AiKeyCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
@@ -647,6 +648,7 @@ export function SettingsPage({
 
         {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
         {recoveryOwner && <NotificationsCard key={`notifications:${recoveryOwner}`} owner={recoveryOwner} />}
+        {recoveryOwner && <AiKeyCard key={`ai-key:${recoveryOwner}`} owner={recoveryOwner} />}
         <Card variant="outlined">
           <CardContent>
             <Box component="form" onSubmit={handleSaveEmail}>

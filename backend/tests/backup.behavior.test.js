@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
+const AiKey = require('../models/AiKey');
 const TrainingExample = require('../models/TrainingExample');
 const Task = require('../models/Task');
 const User = require('../models/User');
@@ -62,7 +63,8 @@ test.afterEach(() => {
   resetStubs();
 });
 
-test('behavior: backupDataset stores all collections in one local JSON file', async () => {
+test('behavior: backupDataset stores all collections in one local JSON file', async t => {
+  t.mock.method(AiKey, 'find', () => ({ lean: async () => [{ encrypted: 'excluded' }] }));
   process.env.MONGODB_URI = 'mongodb://example.local/tasktide';
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tasktide-backup-'));
@@ -94,6 +96,7 @@ test('behavior: backupDataset stores all collections in one local JSON file', as
   });
 
   const writtenFile = await fs.readFile(result.filePath, 'utf8');
+  assert.ok(!writtenFile.includes('excluded'));
   const parsedPayload = JSON.parse(writtenFile);
 
   assert.equal(connectedUri, 'mongodb://example.local/tasktide');
@@ -129,7 +132,8 @@ test('behavior: getNextBackupDate targets the next local 1:00 AM run', () => {
   assert.equal(nextFollowingDay.getMinutes(), 0);
 });
 
-test('behavior: restoreDataset overwrites all collections from a backup JSON file', async () => {
+test('behavior: restoreDataset overwrites all collections from a backup JSON file', async t => {
+  const prune = t.mock.method(AiKey, 'deleteMany', async () => {});
   process.env.MONGODB_URI = 'mongodb://example.local/tasktide';
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tasktide-restore-'));
@@ -200,6 +204,7 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
     reminders: [{ id: 'reminder-1', title: 'Restored reminder' }],
     helpQuestions: [{ id: 'help-1', question: 'Restored help question' }],
   });
+  assert.deepEqual(prune.mock.calls[0].arguments, [{ userId: { $nin: [] } }]);
   const sessionKey = operations[1][1][0].sessionKey;
   assert.ok(sessionKey);
   assert.deepEqual(operations, [
@@ -259,7 +264,7 @@ test('both old and new backups restore with fresh keys and no device or account 
     passwordResetToken: 'reset', passwordResetExpiry: 'later', pushSubscriptions: [{}] };
   const empty = { find: () => ({ lean: async () => [] }), deleteMany: async () => {} };
   let inserted;
-  const models = { Task: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: empty,
+  const models = { AiKey: empty, Task: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: empty,
     User: { ...empty, find: () => ({ lean: async () => [legacy] }), insertMany: async rows => { inserted = rows; } } };
   const payload = await createBackupPayload({ models });
   assert.deepEqual(payload.collections.users, [{ username: 'tom', password: 'hash', pushSubscriptions: [{}] }]);
@@ -271,4 +276,17 @@ test('both old and new backups restore with fresh keys and no device or account 
     keys.add(sessionKey);
     assert.deepEqual(rest, { username: 'tom', password: 'hash' });
   }
+});
+
+test('restore prunes only keys with no restored user, even for an empty backup', async () => {
+  const { restoreCollectionsFromPayload } = require('../backup');
+  const empty = { deleteMany: async () => {}, insertMany: async () => {} };
+  let keys = [{ userId: 'a', revision: 'original' }, { userId: 'b' }];
+  const models = { Task: empty, User: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: empty,
+    AiKey: { deleteMany: async filter => { keys = keys.filter(row => !require('sift')(filter)(row)); } } };
+  const restore = users => restoreCollectionsFromPayload({ models, payload: { collections: { users, aiKeys: [{}] } } });
+  await restore([{ _id: 'a' }]);
+  assert.deepEqual(keys, [{ userId: 'a', revision: 'original' }]);
+  await restore([]);
+  assert.deepEqual(keys, []);
 });

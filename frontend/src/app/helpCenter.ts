@@ -281,6 +281,19 @@ export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
       ],
     },
     {
+      id: "ai-key",
+      audience: "all",
+      question: t("help.walkthroughs.aiKey.question"),
+      steps: [
+        {
+          mediaSrc: "/help-walkthroughs/ai key.gif",
+          mediaAlt: t("help.walkthroughs.aiKey.title"),
+          title: t("help.walkthroughs.aiKey.title"),
+          text: t("help.walkthroughs.aiKey.text"),
+        },
+      ],
+    },
+    {
       id: "settings-import-export",
       audience: "all",
       question: t("help.walkthroughs.settingsImportExport.question"),

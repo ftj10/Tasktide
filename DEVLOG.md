@@ -1,5 +1,22 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Your own API key in Settings
+Update Date: 2026-12-29
+
+- Second step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): store, test, replace and delete one Claude API key per account. Asking Claude with it follows in the next steps. The decision is in [ADR 0010](docs/adr/0010-stored-api-keys.md).
+- `backend/aiKeys.js` encrypts and opens (AES-256-GCM, `AI_KEY_SECRET`, user id and company bound in). `backend/models/AiKey.js` is the collection. `backend/claude.js` is the only file that talks to Anthropic; it returns a text or a short reason, never an error. `server.js` has `GET`, `PUT`, `DELETE /user/ai-key` and `POST /user/ai-key/test`.
+- Every request names the account of its window in `x-tasktide-account` and the `revision` of the key that the user saw. If either is different by now, the answer is 409 and nothing happens. Saving and deleting run one after the other per user, and a new password during a save stops it.
+- A check sends "Reply with OK." with the model and settings of real requests, and at most 16 tokens may come back. It ends after 30 seconds. A key without credit is stored, and the card says so.
+- Limits in memory: 10 checks an hour per account and per network address, one request at a time per account, 20 at once on the server.
+- `@anthropic-ai/sdk` went from 0.92.0 to 1.25.0. The SDK reads address, credentials, log level, tracing and extra headers from the environment. All of them are set explicitly, and `ANTHROPIC_CUSTOM_HEADERS` is removed, because nothing overrides it.
+- Anthropic has no error codes for an empty balance, an own spending limit, a key for several workspaces and missing data retention, so `claude.js` compares the beginning of the message. If Anthropic changes these texts, the app says "Could not check it" instead.
+- A request body that cannot be read is now answered with the status alone on every route, because the error repeats a part of the body.
+- A training example that contains something like a key is not stored. Backups leave the keys out, and restoring one deletes keys without a user.
+- `server.js` finds its settings file by its own folder, so the server can be started from anywhere.
+- `components/AiKeyCard.tsx` and `app/aiKey.ts`: the card appears only when the server offers keys. Nothing about the key is kept in the browser.
+- Codex built it; Claude tested it with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: the card shows the result of a check only until Settings is closed. A password manager may offer to save the key, because the field hides its text like a password.
+
 ## Unreleased (planned for 2.16.0): Safer signing in
 Update Date: 2026-12-28
 

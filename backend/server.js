@@ -1,7 +1,7 @@
 // INPUT: HTTP requests for auth, tasks, reminders, and help questions
 // OUTPUT: Express application plus startup helpers
 // EFFECT: Exposes the backend API used by the weekly planner features and persists data through MongoDB models
-require('dotenv').config();
+require('dotenv').config({ path: require('node:path').join(__dirname, '.env') });
 const { randomBytes, randomUUID } = require('node:crypto');
 const express = require('express');
 const mongoose = require('mongoose');
@@ -13,6 +13,9 @@ const jwt = require('jsonwebtoken');
 const Task = require('./models/Task');
 const User = require('./models/User');
 const TrainingExample = require('./models/TrainingExample');
+const AiKey = require('./models/AiKey');
+const aiKeys = require('./aiKeys');
+const claude = require('./claude');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
 const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
@@ -75,11 +78,10 @@ const defaultJson = express.json();
 const trainingJson = express.json({ limit: '256kb' });
 const batchJson = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
-  if (req.method === 'POST' && /^\/training-examples\/?$/i.test(req.path)) {
-    return trainingJson(req, res, error => error ? res.sendStatus(error.status || 400) : next());
-  }
-  const parser = req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path) ? batchJson : defaultJson;
-  return parser(req, res, next);
+  let parser = defaultJson;
+  if (req.method === 'POST' && /^\/training-examples\/?$/i.test(req.path)) parser = trainingJson;
+  if (req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path)) parser = batchJson;
+  return parser(req, res, error => error ? res.status(error.status || 400).end() : next());
 });
 
 function verifyCsrfOrigin(req, res, next) {
@@ -730,6 +732,108 @@ app.get('/session', authenticateToken, async (req, res) => {
   });
 });
 
+const aiKeyWrites = new Map();
+const aiRunning = new Set();
+const keyChecks = new Map();
+
+function takeAiPlace(userId) {
+  if (aiRunning.has(userId)) return 'running';
+  if (aiRunning.size >= 20) return 'busy';
+  aiRunning.add(userId);
+}
+
+function countKeyCheck(userId, ip) {
+  const now = Date.now();
+  const cutoff = now - 3600000;
+  for (const [id, times] of keyChecks) {
+    while (times[0] <= cutoff) times.shift();
+    if (!times.length) keyChecks.delete(id);
+  }
+  const ids = ['user:' + userId, 'ip:' + ip];
+  if (ids.some(id => keyChecks.get(id)?.length >= 10)) return false;
+  for (const id of ids) {
+    const times = keyChecks.get(id) ?? [];
+    times.push(now);
+    keyChecks.set(id, times);
+  }
+  return true;
+}
+
+function keyInfo({ company, revision, last4, savedAt }, usable) {
+  return { company, revision, last4, savedAt, usable };
+}
+
+async function aiKeyRoute(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  const changed = () => res.status(409).json({ reason: 'changed' });
+  let account;
+  try {
+    account = decodeURIComponent(req.get('x-tasktide-account') || '');
+  } catch {
+    return changed();
+  }
+  if (!account || account.toLowerCase() !== req.user.username.toLowerCase()) return changed();
+  if (!aiKeys.available) {
+    return req.method === 'GET' ? res.json({ available: false }) : res.status(404).json({ reason: 'unavailable' });
+  }
+  const { userId } = req.user;
+
+  async function run() {
+    const entry = await AiKey.findOne({ userId });
+    if (req.method === 'GET') {
+      return res.json({ available: true, key: entry ? keyInfo(entry, !!aiKeys.open(entry)) : null });
+    }
+    const revision = req.body?.revision;
+    if (revision !== (entry?.revision ?? null)) return changed();
+    if (req.method === 'DELETE') {
+      if (entry && !(await AiKey.deleteOne({ userId, revision })).deletedCount) return changed();
+      return res.json({ key: null });
+    }
+    const testing = req.method === 'POST';
+    let key;
+    if (testing) {
+      key = entry && aiKeys.open(entry);
+      if (!key) return res.status(422).json({ reason: 'enter_again' });
+    } else {
+      key = typeof req.body.key === 'string' ? req.body.key.trim() : '';
+      if (key.startsWith('sk-ant-admin')) return res.status(422).json({ reason: 'admin' });
+      if (!/^sk-ant-[!-~]{13,293}$/.test(key)) return res.status(422).json({ reason: 'format' });
+    }
+    if (res.destroyed) return;
+    if (!countKeyCheck(userId, req.ip)) return res.status(429).json({ reason: 'often' });
+    const controller = new AbortController();
+    res.once('close', () => controller.abort());
+    const reason = await claude.check(key, controller.signal) ?? null;
+    if (testing) return res.json({ reason });
+    if (reason && reason !== 'no_credit') return res.status(422).json({ reason });
+    if (!await accountStillCurrent(req.user)) return changed();
+    const next = aiKeys.seal(userId, key);
+    const result = await AiKey.updateOne({ userId, revision }, { $set: next }, { upsert: !entry });
+    if (!result.matchedCount && !result.upsertedCount) return changed();
+    return res.json({ key: keyInfo(next, true), reason });
+  }
+
+  const checking = req.method === 'PUT' || req.method === 'POST';
+  if (checking) {
+    const reason = takeAiPlace(userId);
+    if (reason) return res.status(429).json({ reason });
+  }
+  try {
+    if (req.method === 'PUT' || req.method === 'DELETE') return await withWrite(aiKeyWrites, userId, run);
+    return await run();
+  } catch (error) {
+    if (error?.code === 11000) return changed();
+    return res.status(503).end();
+  } finally {
+    if (checking) aiRunning.delete(userId);
+  }
+}
+
+app.get('/user/ai-key', authenticateToken, aiKeyRoute);
+app.put('/user/ai-key', authenticateToken, aiKeyRoute);
+app.delete('/user/ai-key', authenticateToken, aiKeyRoute);
+app.post('/user/ai-key/test', authenticateToken, aiKeyRoute);
+
 const trainingWrites = new Map();
 
 const subscriptionWrites = new Map();
@@ -759,6 +863,14 @@ app.delete('/training-examples', authenticateToken, async (req, res) => {
 const trainingSources = new Set(['chatgpt', 'claude', 'gemini', 'copilot', 'deepseek', 'other']);
 
 app.post('/training-examples', authenticateToken, async (req, res) => {
+  const fields = [req.body];
+  while (fields.length) {
+    const value = fields.pop();
+    if (typeof value === 'string' && /sk-(ant|proj)-/i.test(value)) return res.json({ stored: false });
+    if (value && typeof value === 'object') {
+      for (const [name, child] of Object.entries(value)) fields.push(name, child);
+    }
+  }
   const { words, taskList, answer, changes, language, source } = req.body ?? {};
   if (typeof words !== 'string' || !words.trim() || typeof taskList !== 'string' ||
       typeof answer !== 'string' || !answer.trim() || !['en', 'zh'].includes(language) ||
