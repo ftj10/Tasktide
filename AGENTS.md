@@ -125,7 +125,7 @@ The Help Center must ALWAYS maintain these three sections, and must stay short. 
 
 Prefer one short line in the app, next to the button it explains, over a new Help text.
 
-Texts are written in English in `frontend/src/locales/en.json` and translated together before a release (`npm run texts` in `frontend`).
+Texts are written in English in `frontend/src/locales/en.json` and translated together before a release (`npm run texts` in `frontend`). After a change to a page that a walkthrough video shows, record it again (`npm run record-help` in `frontend`).
 
 ---
 

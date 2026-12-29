@@ -1,7 +1,8 @@
 // INPUT: help-center translation function
 // OUTPUT: behavior coverage for onboarding and walkthrough definitions
 // EFFECT: Verifies shared Help Center content exposes the expected tour and support entries
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 
 import i18n from "../src/i18n";
@@ -116,7 +117,7 @@ it("uses every English Help text in the expected order and within the word limit
   const { guides, walkthroughs, faq } = getHelpCenterData(((key: string) => {
     used.add(key);
     return readText(key) ?? "";
-  }) as TFunction, false);
+  }) as TFunction, false, "en");
   expect(guides.map(step => step.id)).toEqual(["step1", "step2", "step3", "step4", "step5"]);
   expect(walkthroughs.map(item => item.id)).toEqual(walkthroughIds);
   expect(faq.map(item => item.id)).toEqual(faqIds);
@@ -129,7 +130,7 @@ it("uses every English Help text in the expected order and within the word limit
 });
 
 it.each(["en", "zh"])("respects Help content limits for current %s text", language => {
-  const { guides, walkthroughs, faq } = getHelpCenterData(i18n.getFixedT("en"), false);
+  const { guides, walkthroughs, faq } = getHelpCenterData(i18n.getFixedT("en"), false, "en");
   const checkText = (key: string) => language === "en" || !pendingChinese.has(key);
   for (const { id } of guides) {
     const key = "help.guides." + id + ".text";
@@ -219,7 +220,7 @@ it.each([
 ] as const)("puts the current device first for %s with %i touch points", (userAgent, maxTouchPoints, first) => {
   vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
   try {
-    const { walkthroughs } = getHelpCenterData(t, false);
+    const { walkthroughs } = getHelpCenterData(t, false, "en");
     for (const id of ["install-app", "turn-on-notifications"]) {
       const sections = walkthroughs.find(item => item.id === id)!.sections;
       expect(sections.map(section => section.device).sort()).toEqual(["android", "computer", "iphone"]);
@@ -229,4 +230,27 @@ it.each([
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+const filmed = ["tick-undo", "move-item", "add-step", "add-in-week", "add-with-ai", "notify-me", "choose-routines", "restore-deleted"];
+
+it("requires callers to pass a language for walkthrough videos", () => {
+  expectTypeOf<Parameters<typeof getHelpCenterData>>().toEqualTypeOf<[TFunction, boolean, string]>();
+});
+
+it("links exactly the eight filmed walkthroughs in the displayed language", () => {
+  for (const language of ["en", "zh", "zh-CN", "zh-Hant", "fr"]) {
+    const { walkthroughs } = getHelpCenterData(t, false, language);
+    expect.soft(walkthroughs.flatMap(item => item.video ? [item.video] : [])).toEqual(
+      filmed.map(id => `/help-walkthroughs/${id}-${language.startsWith("zh") ? "zh" : "en"}.mp4`),
+    );
+  }
+});
+
+it("ships exactly one MP4 for each walkthrough video", () => {
+  const files = ["en", "zh"].flatMap(language => getHelpCenterData(t, true, language).walkthroughs
+    .flatMap(item => item.video ? [item.video.split("/").pop()!] : []));
+  const directory = "public/help-walkthroughs";
+  expect(readdirSync(directory).filter(file => !file.startsWith(".")).sort()).toEqual(files.sort());
+  for (const file of files) expect(readFileSync(directory + "/" + file).toString("utf8", 4, 8), file).toBe("ftyp");
 });

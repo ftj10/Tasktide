@@ -1,7 +1,7 @@
 // INPUT: help page with mocked role-scoped question storage
 // OUTPUT: behavior coverage for help-center interactions
 // EFFECT: Verifies the help feature loads role-scoped questions and handles question submission outcomes
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -239,6 +239,16 @@ describe("HelpPage behavior", () => {
     expect(screen.getByText("?keep=yes")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(search).toHaveValue("missing words");
+  });
+
+  it.each([["en", "zh"], ["zh", "en"]])("opens the %s Move a task video and switches to %s in the same topic", async (first, next) => {
+    await i18n.changeLanguage(first);
+    renderWithProviders(<HelpPage />, "/help?topic=move-item");
+    expect(screen.getByRole("dialog").querySelector("video"))
+      .toHaveAttribute("src", `/help-walkthroughs/move-item-${first}.mp4#t=0.001`);
+    await act(async () => { await i18n.changeLanguage(next); });
+    expect(screen.getByRole("dialog").querySelector("video"))
+      .toHaveAttribute("src", `/help-walkthroughs/move-item-${next}.mp4#t=0.001`);
   });
 
   it.each(["quick-add-week-browser", "unknown"])("ignores topic %s and matches across device instructions", async topic => {

@@ -69,7 +69,7 @@ export function HelpPage() {
   const [deleteTarget, setDeleteTarget] = useState<HelpQuestion | undefined>();
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const isAdmin = isAdminUser();
-  const { guides, walkthroughs, faq } = useMemo(() => getHelpCenterData(t, isMobile), [t, isMobile]);
+  const { guides, walkthroughs, faq } = useMemo(() => getHelpCenterData(t, isMobile, i18n.language), [t, isMobile, i18n.language]);
   const selectedWalkthrough = walkthroughs.find(item => item.id === searchParams.get("topic")) ?? null;
   const words = normalizeSearch(search.trim()).split(/\s+/).filter(Boolean);
   function matches(text: string) {

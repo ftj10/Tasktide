@@ -50,3 +50,24 @@ describe("service worker behavior", () => {
     expect(unregister).toHaveBeenCalledTimes(1);
   });
 });
+
+it("bypasses walkthroughs, serves app files and retires the GIF cache", async () => {
+  const listeners = new Map();
+  const origin = "https://example.org";
+  const remove = vi.fn();
+  runInNewContext(worker, {
+    URL, self: { location: { origin }, clients: { claim: vi.fn() }, addEventListener: (name: string, handler: unknown) => listeners.set(name, handler) },
+    caches: { match: async () => true, keys: async () => ["tasktide-app-shell-v2", "tasktide-app-shell-v3"], delete: remove },
+  });
+  const respondWith = vi.fn();
+  const get = (path: string) => listeners.get("fetch")({ request: new Request(origin + path), respondWith });
+  get("/help-walkthroughs/x.mp4");
+  expect.soft(respondWith).not.toHaveBeenCalled();
+  respondWith.mockClear();
+  get("/tasktide.svg");
+  expect(respondWith).toHaveBeenCalledOnce();
+  const waitUntil = vi.fn();
+  listeners.get("activate")({ waitUntil });
+  await waitUntil.mock.calls[0][0];
+  expect(remove.mock.calls).toEqual([["tasktide-app-shell-v2"]]);
+});

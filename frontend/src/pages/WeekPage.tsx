@@ -513,6 +513,7 @@ export function WeekPage(props: {
         selectAllow={(info) => allowRangeCreate && !info.allDay}
         select={(info) => {
           if (!allowRangeCreate || info.allDay) return;
+          info.jsEvent?.preventDefault();
           openCreateDialogForRange(info.startStr, info.endStr);
           info.view.calendar.unselect();
         }}
