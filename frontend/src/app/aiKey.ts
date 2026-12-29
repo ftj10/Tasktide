@@ -31,3 +31,30 @@ export async function changeAiKey(owner: string, method: "PUT" | "POST" | "DELET
     return { ok: false, reason: null };
   }
 }
+
+const askReasons = new Set(["wrong_key", "enter_again", "workspace", "no_credit", "busy", "often", "running", "no_model", "declined", "too_long"]);
+
+export async function askClaude(owner: string, revision: string, prompt: string, signal: AbortSignal): Promise<{ text: string } | { reason: string }> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, 150000);
+  signal.addEventListener("abort", abort);
+  try {
+    if (signal.aborted) return { reason: "no_answer" };
+    const response = await fetch((import.meta.env.VITE_API_URL || "/api") + "/ai/ask", {
+      method: "POST", credentials: "include", signal: controller.signal,
+      headers: { "x-tasktide-account": encodeURIComponent(owner), "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, prompt }),
+    });
+    if ([401, 403, 409].includes(response.status)) return { reason: "changed" };
+    const data = await response.json();
+    if (response.status === 200 && typeof data.text === "string" && data.text.trim()) return { text: data.text };
+    if ([422, 429].includes(response.status) && askReasons.has(data.reason)) return { reason: data.reason };
+    return { reason: "no_answer" };
+  } catch {
+    return { reason: "no_answer" };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
+}

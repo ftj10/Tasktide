@@ -100,7 +100,9 @@ it("saves nothing when the window is closed at any step, and keeps the words and
   view.unmount();
   mount([goal]);
   openWindow();
-  expect(screen.getByRole("textbox", { name: "The AI's answer" })).toHaveValue("");
+  expect(await screen.findByRole("checkbox", { name: "Add One" })).toBeChecked();
+  click("Back");
+  expect(screen.getByRole("textbox", { name: "The AI's answer" })).toHaveValue(JSON.stringify({ changes: [add("One")] }));
   const list = /"list": "(\w+)"/.exec(copied)![1];
   paste([add("Step", { parent: "T1" })], list);
   expect(box("Step")).toBeChecked();

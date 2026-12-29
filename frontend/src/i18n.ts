@@ -453,7 +453,7 @@ const resources = {
         submitSuccess: "Your question has been saved.",
         submitError: "We couldn't post your question. Your draft is still here.",
         walkthroughs: {
-          "add-with-ai": { title: "Add or change several tasks with your own AI", text: "What it does:\nTurns something you write or say into new tasks or changes to your plan, with the help of any AI you already use.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then Anything else.\n2. Say what you want in your own words. To change, finish or delete tasks you already have, tick Let the AI see my open tasks. Then choose Next.\n3. Choose Copy, paste the text into your AI, and copy its whole answer.\n4. Come back, choose I have the answer, paste it and choose Check the answer.\n5. Look through the list. Changes show the old value, then the new one. Untick what you don't want, and open a new or changed task to edit it. Then confirm.\n6. If tasks would be deleted, a second window names them and asks again.\n\nNo task is changed before you confirm. Confirmed changes also help train TaskTide's own AI: a line above the button says so, and Turn off is right beside it. To start from a reminder, choose Add to Plan on it." },
+          "add-with-ai": { title: "Add or change several tasks with your own AI", text: "What it does:\nTurns something you write or say into new tasks or changes to your plan, with the help of any AI you already use.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then Anything else.\n2. Say what you want in your own words. To change, finish or delete tasks you already have, tick Let the AI see my open tasks. Then choose Next.\n3. Choose Copy, paste the text into your AI, and copy its whole answer.\n4. Come back, choose I have the answer, paste it and choose Check the answer.\n5. Look through the list. Changes show the old value, then the new one. Untick what you don't want, and open a new or changed task to edit it. Then confirm.\n6. If tasks would be deleted, a second window names them and asks again.\n\nIf you stored your own Claude API key in Settings, choose Ask Claude in step 2 instead of Next. The list then opens by itself, without steps 3 and 4.\n\nNo task is changed before you confirm. Confirmed changes also help train TaskTide's own AI: a line above the button says so, and Turn off is right beside it. To start from a reminder, choose Add to Plan on it." },
           "quick-capture": { title: "Add a task on Plan", text: "What it does:\nAdds a task in a few seconds.\n\nHow to use:\n1. Open Plan.\n2. To give the task a date, choose Today, Tomorrow, Next week or Pick a date.\n3. Type the task in the box at the top, then press Enter or choose Add.\n4. To add it to a section instead, use the + beside the section's name." },
           "choose-routines": { title: "Choose which repeating tasks need ticking", text: "What it does:\nLets you choose which tasks need a tick each time.\n\nHow to use:\n1. Open Settings and find Tasks I need to tick.\n2. Choose Review repeating tasks. Leave classes off and switch on things you need to finish, like paying rent.\n3. Choose Confirm." },
           "tick-undo": { title: "Finish a task and undo it", text: "What it does:\nFinishes a task with one click.\n\nHow to use:\n1. On Plan or in Day, click the box beside the task.\n2. To bring it back, choose Undo in the message within five seconds.\n3. Later the same day, open Done today on Plan and untick the task there.\n\nA long-term goal without a date has no box. Open it on Plan and choose Mark as achieved." },
@@ -550,7 +550,7 @@ const resources = {
           aiKey: {
             question: "Store your own Claude API key",
             title: "Store your own Claude API key",
-            text: "What it does:\nWith your own key, TaskTide can ask Claude for you, so you don't have to copy and paste. You don't need one: copying and pasting stays free.\n\nHow to use:\n1. Open Settings and find Your AI key.\n2. Follow the link and create a key at Anthropic. Set a spending limit there.\n3. Paste the key and click Save. TaskTide checks it with one very short message.\n4. Use Test, Replace or Delete at any time."
+            text: "What it does:\nWith your own key, TaskTide can ask Claude for you, so you don't have to copy and paste. You don't need one: copying and pasting stays free.\n\nHow to use:\n1. Open Settings and find Your AI key.\n2. Follow the link and create a key at Anthropic. Set a spending limit there.\n3. Paste the key and click Save. TaskTide checks it with one very short message.\n4. On Plan, choose Add or change with AI, then Anything else. Write what you want and choose Ask Claude.\n5. In Settings you can test, replace or delete the key at any time."
           },
           settingsImportExport: {
             question: "Export or import tasks from Settings",
@@ -686,7 +686,7 @@ const resources = {
           },
           aiKeyCost: {
             question: "I pay for Claude already. Why do I need a key?",
-            answer: "A Claude plan and an API key are two different things. Anthropic charges for the key by use, unless your plan includes API credits. Checking a key when you click Save or Test costs far less than a cent."
+            answer: "A Claude plan and an API key are two different things. Anthropic charges for the key by use, unless your plan includes API credits. Checking a key when you click Save or Test costs far less than a cent. One Ask Claude usually costs a few cents, more with a long task list. Opening the same answer again costs nothing."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -806,7 +806,7 @@ const resources = {
           },
           q42: {
             question: "Can TaskTide or the AI see my tasks when I add or change with AI?",
-            answer: "TaskTide sends nothing to an AI. You copy the text and paste it yourself. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. If a repeating task follows another time zone, it also contains that zone and yours. Your notes, locations and times are never in it."
+            answer: "Without your own API key, TaskTide sends nothing to an AI: you copy the text and paste it yourself. With a key, the text goes to Anthropic only when you choose Ask Claude, and Show what is sent opens it first. It contains your words. Only if you tick “Let the AI see my open tasks”, it also contains the titles, dates, repetition and links of your open tasks and of what you finished in the last 7 days. If a repeating task follows another time zone, it also contains that zone and yours. Your notes, locations and times are never in it."
           },
           q43: {
             question: "Why can't I tick a line of the AI's answer?",
@@ -920,6 +920,31 @@ const resources = {
         withTasksHint: "The AI can suggest changes. It sees titles, days, repetition, links and what you finished in the last 7 days. If a repeating task follows another time zone, it also sees that zone and yours. Notes, locations and times stay private.",
         listLoading: "Loading your tasks…",
         listMissing: "Your tasks couldn't be loaded completely, so the AI can't see them now.",
+        ask: "Ask Claude",
+        copyInstead: "Copy instead",
+        tryAgain: "Try again",
+        sends: "Your words go to Anthropic with your key ending in {{last4}}. Anthropic charges you for it.",
+        sendsTasks: "Your words, your open tasks and the ones finished in the last 7 days go to Anthropic with your key ending in {{last4}}. Notes are not sent. Anthropic charges you for it.",
+        showSent: "Show what is sent",
+        hideSent: "Hide what is sent",
+        waiting: "Claude is working on it. This can take up to two minutes.",
+        cancelled: "Cancelled. Your words are still here. Anthropic may still charge for what Claude already did.",
+        ownKey: "With your own API key, TaskTide can ask Claude for you.",
+        toSettings: "Open Settings",
+        askError: {
+          wrong_key: "Claude does not accept your key any more.",
+          enter_again: "Your stored key can no longer be opened. Enter it again.",
+          workspace: "Your key works in several workspaces. Use one for a single workspace.",
+          no_credit: "Your Anthropic account has no credit left or has reached its limit.",
+          busy: "Claude is busy. Try again in a minute.",
+          often: "You have asked very often today. Copying still works.",
+          running: "Another request is still running.",
+          no_model: "Your key may not use the model that TaskTide needs.",
+          declined: "Claude did not want to answer this.",
+          too_long: "That was too much at once. Leave out your tasks or ask for fewer changes.",
+          changed: "Your key or account has changed. Check it and ask again.",
+          no_answer: "No answer. Your words are still here.",
+        },
         privacy: "Nothing is sent now. You paste the text into your AI yourself.",
         promptHint: "Paste it into any AI assistant, such as ChatGPT or Claude. Then copy its whole answer and come back here. Your words are kept on this device for seven days.",
         copy: "Copy", copied: "Copied", copyFailed: "Copying didn't work. Select the text below and copy it yourself.",
@@ -1692,7 +1717,7 @@ const resources = {
         submitSuccess: "你的问题已保存。",
         submitError: "问题发布失败，草稿会保留在输入框中。",
         walkthroughs: {
-          "add-with-ai": { title: "用自己的 AI 一次添加或修改多个任务", text: "功能说明：\n借助任意一个你在用的 AI，把写下或说出的想法变成新任务，或用来调整计划。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选「其他内容」。\n2. 用自己的话写下想法。如果要修改、完成或删除已有的任务，请勾选「让 AI 看到我未完成的任务」，再点「下一步」。\n3. 点「复制」，把文字粘贴给你的 AI，再复制它的完整回答。\n4. 回到这里，点「我有回答了」，粘贴后点「检查回答」。\n5. 检查列表。修改会先显示旧内容，再显示新内容。不需要的可以取消勾选，点开新任务或有修改的任务可以编辑，最后确认。\n6. 如果会删除任务，第二个窗口会列出它们并再次询问。\n\n确认之前不会改动任何任务。确认的更改也会用来训练 TaskTide 自己的 AI：按钮上方会有提示，不想参与时点旁边的「不参与训练」。想从提醒开始，可以点提醒上的「添加到计划」。" },
+          "add-with-ai": { title: "用自己的 AI 一次添加或修改多个任务", text: "功能说明：\n借助任意一个你在用的 AI，把写下或说出的想法变成新任务，或用来调整计划。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选「其他内容」。\n2. 用自己的话写下想法。如果要修改、完成或删除已有的任务，请勾选「让 AI 看到我未完成的任务」，再点「下一步」。\n3. 点「复制」，把文字粘贴给你的 AI，再复制它的完整回答。\n4. 回到这里，点「我有回答了」，粘贴后点「检查回答」。\n5. 检查列表。修改会先显示旧内容，再显示新内容。不需要的可以取消勾选，点开新任务或有修改的任务可以编辑，最后确认。\n6. 如果会删除任务，第二个窗口会列出它们并再次询问。\n\n如果你在「设置」中保存了自己的 Claude API 密钥，第 2 步可以直接点「问 Claude」，不用点「下一步」。列表会自动打开，跳过第 3 步和第 4 步。\n\n确认之前不会改动任何任务。确认的更改也会用来训练 TaskTide 自己的 AI：按钮上方会有提示，不想参与时点旁边的「不参与训练」。想从提醒开始，可以点提醒上的「添加到计划」。" },
           "quick-capture": { title: "在计划中添加任务", text: "功能说明：\n几秒钟就能记下一项任务。\n\n使用方法：\n1. 打开「计划」。\n2. 需要日期时，先选「今天」「明天」「下周」或「选择日期」。\n3. 在顶部的输入框输入任务，按回车或点「添加」。\n4. 想直接加到某个部分，请用该部分名称旁的 +。" },
           "choose-routines": { title: "选择哪些重复任务需要勾选", text: "功能说明：\n选择每次做完后需要勾选的任务。\n\n使用方法：\n1. 打开「设置」，找到「需要勾选的任务」。\n2. 点「查看重复任务」。上课可以保持关闭，交房租等必须完成的事请打开开关。\n3. 点「确认」。" },
           "tick-undo": { title: "完成任务和撤销", text: "功能说明：\n点一下即可完成任务。\n\n使用方法：\n1. 在「计划」或日视图中，点击任务旁的方框。\n2. 想恢复时，五秒内点提示中的「撤销」。\n3. 当天晚些时候想恢复，可在「计划」中打开「今天已完成」，再取消勾选。\n\n没有日期的长期目标没有方框。请在「计划」中展开它，点「标记为已实现」。" },
@@ -1789,7 +1814,7 @@ const resources = {
           aiKey: {
             question: "保存自己的 Claude API 密钥",
             title: "保存自己的 Claude API 密钥",
-            text: "功能说明：\n有了自己的密钥，TaskTide 可以替你问 Claude，不用再复制和粘贴。没有密钥也可以：复制和粘贴一直免费。\n\n使用方法：\n1. 打开「设置」，找到「你的 AI 密钥」。\n2. 点击链接，在 Anthropic 创建一个密钥，并在那里设置消费上限。\n3. 粘贴密钥，点击「保存」。TaskTide 会用一条很短的消息检查它。\n4. 随时可以「测试」「更换」或「删除」。"
+            text: "功能说明：\n有了自己的密钥，TaskTide 可以替你问 Claude，不用再复制和粘贴。没有密钥也可以：复制和粘贴一直免费。\n\n使用方法：\n1. 打开「设置」，找到「你的 AI 密钥」。\n2. 点击链接，在 Anthropic 创建一个密钥，并在那里设置消费上限。\n3. 粘贴密钥，点击「保存」。TaskTide 会用一条很短的消息检查它。\n4. 在「计划」中点「用 AI 添加或修改」，再选「其他内容」。写下想法，点「问 Claude」。\n5. 随时可以在「设置」中测试、更换或删除密钥。"
           },
           settingsImportExport: {
             question: "从设置导入或导出任务",
@@ -1925,7 +1950,7 @@ const resources = {
           },
           aiKeyCost: {
             question: "我已经付费使用 Claude，为什么还需要密钥？",
-            answer: "Claude 套餐和 API 密钥是两回事。除非你的套餐包含 API 额度，否则 Anthropic 会按使用量对密钥收费。点击「保存」或「测试」时的检查费用远低于一美分。"
+            answer: "Claude 套餐和 API 密钥是两回事。除非你的套餐包含 API 额度，否则 Anthropic 会按使用量对密钥收费。点击「保存」或「测试」时的检查费用远低于一美分。问一次 Claude 通常要几美分，任务列表很长时会更多。再次打开同一个回答不收费。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2045,7 +2070,7 @@ const resources = {
           },
           q42: {
             question: "用 AI 添加或修改任务时，TaskTide 或 AI 能看到我的任务吗？",
-            answer: "TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成的任务和最近 7 天完成的任务，内容是标题、日期、重复方式和所属的大任务。如果有重复任务跟随另一个时区，还会包含那个时区和你的时区。备注、地点和具体时间始终不会包含在内。"
+            answer: "没有自己的 API 密钥时，TaskTide 不会把任何内容发给 AI，文字由你自己复制和粘贴。有密钥时，只有点「问 Claude」才会把文字发送给 Anthropic，发送前可以点「查看发送的内容」。其中有你写的内容。只有勾选「让 AI 看到我未完成的任务」后，才会包含未完成的任务和最近 7 天完成的任务，内容是标题、日期、重复方式和所属的大任务。如果有重复任务跟随另一个时区，还会包含那个时区和你的时区。备注、地点和具体时间始终不会包含在内。"
           },
           q43: {
             question: "为什么 AI 回答中的某一行不能勾选？",
@@ -2159,6 +2184,31 @@ const resources = {
         withTasksHint: "AI 可以建议修改任务。它会看到标题、日期、重复方式、关联和最近 7 天完成的任务，如果有重复任务跟随另一个时区，它还会看到那个时区和你的时区。它看不到备注、地点或具体时间。",
         listLoading: "正在加载任务…",
         listMissing: "任务没有完整加载，AI 暂时看不到它们。",
+        ask: "问 Claude",
+        copyInstead: "改用复制",
+        tryAgain: "再试一次",
+        sends: "你写的内容会用你的密钥（末四位 {{last4}}）发送给 Anthropic，由 Anthropic 向你收费。",
+        sendsTasks: "你写的内容、未完成的任务和最近 7 天完成的任务会用你的密钥（末四位 {{last4}}）发送给 Anthropic。备注不会发送。由 Anthropic 向你收费。",
+        showSent: "查看发送的内容",
+        hideSent: "收起发送的内容",
+        waiting: "Claude 正在处理，最多可能需要两分钟。",
+        cancelled: "已取消。你写的内容还在。Claude 已经完成的部分，Anthropic 可能仍会收费。",
+        ownKey: "有了自己的 API 密钥，TaskTide 可以替你问 Claude。",
+        toSettings: "打开设置",
+        askError: {
+          wrong_key: "Claude 不再接受你的密钥。",
+          enter_again: "已保存的密钥无法再打开。请重新输入。",
+          workspace: "你的密钥用于多个工作区。请使用只用于单个工作区的密钥。",
+          no_credit: "你的 Anthropic 账号余额不足或已达到上限。",
+          busy: "Claude 现在很忙。请一分钟后再试。",
+          often: "你今天问得太多了。仍然可以使用复制。",
+          running: "另一个请求还在进行中。",
+          no_model: "你的密钥不能使用 TaskTide 需要的模型。",
+          declined: "Claude 不愿意回答这个内容。",
+          too_long: "一次的内容太多了。请不要附上任务，或减少要改动的内容。",
+          changed: "你的密钥或账号已改变。请检查后再问一次。",
+          no_answer: "没有收到回答。你写的内容还在。",
+        },
         privacy: "现在不会发送任何内容，文字由你自己粘贴给 AI。",
         promptHint: "把它粘贴到任意 AI 助手，例如 ChatGPT 或 Claude。然后复制完整的回答，回到这里。你写的内容会在此设备上保留七天。",
         copy: "复制", copied: "已复制", copyFailed: "复制失败。请选中下面的文字，手动复制。",

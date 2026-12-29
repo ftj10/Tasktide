@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -75,7 +76,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-const show = () => render(<AiKeyCard key={owner} owner={owner}/>);
+const show = () => render(<AiKeyCard key={owner} owner={owner}/>, { wrapper: MemoryRouter });
 const loaded = reply({ available: true, key: stored });
 const status = () => screen.getByRole("status");
 
@@ -318,4 +319,19 @@ it("ignores late state loads and blocks writes from an outdated session", async 
   passwordChanged(owner);
   click("Save");
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("scrolls to the linked key card only once it is visible", async () => {
+  const scroll = vi.fn();
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    renderWithProviders(<AiKeyCard owner={owner}/>, "/settings#ai-key");
+    expect(scroll).not.toHaveBeenCalled();
+    await screen.findByText("Your AI key");
+    expect(scroll.mock.contexts).toEqual([document.getElementById("ai-key")]);
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original;
+  }
 });

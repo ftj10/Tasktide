@@ -20,8 +20,9 @@ async function invokeApp(app, path, options = {}) {
     }).map(([key, value]) => [key.toLowerCase(), value])
   );
 
-  const req = new Readable({
+  const req = options.stream ?? new Readable({
     read() {
+      options.onRead?.();
       if (bodyString) this.push(bodyString);
       this.push(null);
     },

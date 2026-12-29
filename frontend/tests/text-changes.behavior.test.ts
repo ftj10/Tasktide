@@ -328,3 +328,10 @@ it("names recent completions by local tick date, including ended series, without
     expect(buildPrompt("Change", today)).not.toContain('"' + action + '"');
   }
 });
+
+it("keeps the answer and source independently and ignores malformed optional draft fields", () => {
+  for (const answer of ["result", 7]) for (const source of ["claude", "other"]) {
+    saveDraft("ann", { ...draft, answer, source } as TextDraft);
+    expect(loadDraft("ann")).toEqual({ ...draft, answer: answer === 7 ? undefined : answer, source: source === "claude" ? source : undefined });
+  }
+});

@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Link, Stack, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -69,11 +70,17 @@ export function AiKeyCard({ owner }: { owner: string }) {
     setBusy(undefined);
   }
 
+  const { hash } = useLocation();
+  const visible = stored !== undefined;
+  useEffect(() => {
+    if (visible && hash === "#ai-key") document.getElementById("ai-key")?.scrollIntoView?.({ block: "center" });
+  }, [hash, visible]);
+
   if (stored === undefined) return null;
   const linked = getSavedAccounts().some(account => account.username.toLowerCase() !== owner.toLowerCase());
   const disabled = !!busy || !valid;
   const result = message || (stored?.usable === false ? "enter_again" : "");
-  return <Card variant="outlined" sx={{ overflowWrap: "anywhere", "& button": { minHeight: 44 } }}>
+  return <Card id="ai-key" variant="outlined" sx={{ overflowWrap: "anywhere", "& button": { minHeight: 44 } }}>
     <CardContent>
       <Stack component="form" spacing={1.5} onSubmit={event => {
         event.preventDefault();

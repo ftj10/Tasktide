@@ -68,7 +68,7 @@ The field hides what is typed, never shows a stored key, and is not kept on the 
 4. While waiting: a progress line, "Cancel", and the words cannot be changed. Cancelling stops the request, although Anthropic may still charge for what it already did.
 5. The answer goes through the same check as a pasted one and opens the review. Nothing is changed before Confirm.
 
-- An answer that was asked for or pasted is kept on the device together with the words until it is confirmed or started over. After a reload, opening the window again shows the review from that answer, without a second request. Ticks and corrections made in the review are not kept, as today. On the next day the window starts with the words again, as today.
+- An answer that was asked for or pasted is kept on the device together with the words until it is confirmed or started over. After a reload, opening the window again shows the review from that answer, without a second request. Going back to the words keeps it too, until the words or the choice about the tasks change. Ticks and corrections made in the review are not kept, as today. On the next day the window starts with the words again, as today.
 - TaskTide never sends a request again by itself. "Try again" is a button, because every try can cost money.
 - If the window is closed or the phone cuts the connection, the words stay and the user can ask again.
 - Without a connection the window shows the way by copying, as without a key.
@@ -124,7 +124,7 @@ The field hides what is typed, never shows a stored key, and is not kept on the 
 - Only one fixed address is called, `api.anthropic.com`, without following redirects. Neither the address nor the model comes from the browser.
 - The prompt comes from the browser, as it does today when it is copied. It is not stored and not logged.
 - The server checks who is signed in before it reads the prompt.
-- Limits: 400,000 characters and 2 MB per prompt; 32,000 tokens per answer; two minutes for the whole answer; one request at a time per account; 20 requests an hour and 100 a day per account; 10 key checks an hour per account and per network address; 20 requests at the same time on the whole server. The place is taken before anything else happens, so a double click sends one request. The server forgets the counts when it restarts.
+- Limits: 400,000 characters and 2 MB per prompt; 32,000 tokens per answer; two minutes for the whole answer; one request at a time per account; 20 requests an hour and 100 a day per account; 10 key checks an hour per account and per network address; 20 requests at the same time on the whole server. The place is taken before anything is looked up or sent, so a double click sends one request, but only after the text has arrived, so a slow upload holds none. The server forgets the counts when it restarts.
 - No automatic second try. If the browser goes away, the request to Anthropic is stopped.
 - The official SDK that TaskTide already has, updated to a current version. Address, key, retries, time limit and logging are set explicitly, because the SDK otherwise takes them from the server settings. If Claude's safety check declines, Anthropic's own fallback to another Claude model is used where there is one; it is charged to the same key.
 
