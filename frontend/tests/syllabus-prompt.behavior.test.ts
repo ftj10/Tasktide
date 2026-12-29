@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSyllabusPrompt } from "../src/app/syllabusPrompt";
+import { buildSyllabusPrompt, buildQuestionsPrompt, buildTasksPrompt, hasMultipleSections } from "../src/app/syllabusPrompt";
 
 describe("buildSyllabusPrompt", () => {
   it("includes the input text verbatim in the returned prompt", () => {
@@ -94,4 +94,22 @@ describe("buildSyllabusPrompt", () => {
       expect(syllabusIdx).toBeGreaterThan(prefsIdx);
     });
   });
+});
+
+it("shares the rules while asking separately for questions and tasks", () => {
+  const text = "Sec. 101 and Section 102";
+  expect(hasMultipleSections(text)).toBe(true);
+  expect(hasMultipleSections("L01 l01")).toBe(false);
+  expect(hasMultipleSections("L01 L02")).toBe(true);
+  const questions = buildQuestionsPrompt(text, "No labs", true);
+  const tasks = buildTasksPrompt(text, "No labs");
+  for (const prompt of [questions, tasks, buildSyllabusPrompt(text, "No labs")]) {
+    for (const part of [text, "No labs", "excludedDates", "holidays", "daily", "prep items"]) expect(prompt).toContain(part);
+  }
+  expect(questions).toMatch(/JSON array of at most 5 short question strings/);
+  expect(questions).toContain("language of the syllabus");
+  expect(questions).toContain("[]");
+  expect(questions).toContain("Do not ask about the section or about class times that the student preferences already give.");
+  expect(tasks).toContain("ONLY a valid JSON array");
+  expect(tasks).not.toContain("STEP 1");
 });

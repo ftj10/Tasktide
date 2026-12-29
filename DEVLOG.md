@@ -1,5 +1,18 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Syllabus import with your own key
+Update Date: 2026-12-29
+
+- Last step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): the automatic syllabus import sends its texts through `askClaude` with the user's own key. The server's shared key is gone: `syllabusAnalysis.js`, its four routes and its three test files are removed, and nothing reads `ANTHROPIC_API_KEY`. An app that is still open in the old version gets 404 and shows its message that the analysis failed.
+- `syllabusPrompt.ts` builds three texts from one set of rules: the one to copy, the one for the questions and the one for the tasks. All of them now ask for days without class and for preparation items. The question about the section is asked by the app itself.
+- `syllabusJson.ts` is the one check for pasted and asked answers. Text around the list is ignored, fields that are null count as left out, and items that do not fit are named above the review. A repeating item without weekdays does not fit; it used to become one on every day. Dates without class are read like all other dates, because one with a dot made the whole import fail. A range such as `2026-10-12 to 2026-10-16` does not fit either, because only its first day would be used.
+- The step before sending shows the exact text of both requests, the key that pays, and that there can be two requests. The second text contains the questions together with the answers; before, the server got the answers alone.
+- Nothing is charged twice for the same text: the questions and the found tasks are remembered while the window is open. A review that was paid for also survives closing the window and is offered for 24 hours. Until now closing deleted it, which is still so for pasted answers. If an import of another text then fails, the paid review stays and the other text is not stored.
+- `useAiKey.ts` and `jsonEnd.ts` hold what both windows share.
+- The window uses `QuestionDialog`, so the second click of a double click can neither skip the step before sending nor cancel the request.
+- Codex built it and fixed three of the eight points the reviews found; Claude took over the other five when Codex reached its limit, and fixed five smaller ones from a third review. Tested with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: corrections made in the review are lost when it is resumed after closing. A list inside another object, such as `{"tasks": [...]}`, is refused.
+
 ## Unreleased (planned for 2.16.0): Ask Claude with your own key
 Update Date: 2026-12-29
 

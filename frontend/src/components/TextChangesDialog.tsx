@@ -8,7 +8,8 @@ import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
-import { askClaude, loadAiKey, type StoredKey } from "../app/aiKey";
+import { useAiKey } from "../app/useAiKey";
+import { askClaude } from "../app/aiKey";
 import { buildPrompt, buildSnapshot, clearDraft, loadDraft, saveDraft, type TextDraft } from "../app/changePrompt";
 import { saveTrainingPreference, exampleContent, sendTrainingExample } from "../app/training";
 import { findPlace } from "../app/plan";
@@ -75,39 +76,12 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       window.removeEventListener("offline", invalidate);
     };
   }, [owner, generation]);
-  const [stored, setStored] = useState<StoredKey | null>();
-  const [reload, setReload] = useState(0);
+  const { stored, refresh: refreshKey } = useAiKey(owner, generation);
   const [showSent, setShowSent] = useState(false);
   const [failure, setFailure] = useState("");
   const [waiting, setWaiting] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const offered = stored?.usable && navigator.onLine && ownAccount();
-  useEffect(() => {
-    let lookup = 0;
-    function refreshKey() {
-      const request = ++lookup;
-      setStored(undefined);
-      if (!navigator.onLine || !canSend() || getUsername() !== owner || generation !== getAuthGeneration()) return;
-      void loadAiKey(owner).then(value => { if (request === lookup && navigator.onLine) setStored(value); });
-    }
-    function invalidate() {
-      if (getUsername() === owner && generation === getAuthGeneration() && navigator.onLine) return;
-      lookup++;
-      setStored(undefined);
-    }
-    refreshKey();
-    window.addEventListener("online", refreshKey);
-    window.addEventListener("offline", invalidate);
-    window.addEventListener("storage", invalidate);
-    window.addEventListener("tasktide-profile-cleared", invalidate);
-    return () => {
-      lookup++;
-      window.removeEventListener("online", refreshKey);
-      window.removeEventListener("offline", invalidate);
-      window.removeEventListener("storage", invalidate);
-      window.removeEventListener("tasktide-profile-cleared", invalidate);
-    };
-  }, [owner, generation, reload]);
   useEffect(() => {
     function leave() {
       if (!pending.current) return;
@@ -253,10 +227,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     if (getRecoveryUsername() !== owner) return setFailure("askError.changed");
     if ("reason" in result) {
       setFailure("askError." + result.reason);
-      if (result.reason === "changed") {
-        setStored(undefined);
-        setReload(value => value + 1);
-      }
+      if (result.reason === "changed") refreshKey();
       return;
     }
     const parsed = parseAnswer(result.text, sent.snapshot, reviewTasks(), localDay());

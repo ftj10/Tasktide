@@ -1,3 +1,4 @@
+import { jsonEnd } from "./jsonEnd";
 import { NO_NOTIFICATION } from "./startNotices";
 import { hasTime, nextRepeatStart, shownTask, storedTask, timeHere } from "./timeZones";
 import dayjs from "dayjs";
@@ -53,20 +54,6 @@ function listUnknown(value: Fields, known: string[]) {
   return Object.keys(value).filter(name => !known.includes(name)).slice(0, 3).map(name => problem("unknownField", undefined, name));
 }
 
-function findEnd(text: string, start: number) {
-  let depth = 0, quoted = false;
-  for (let i = start; i < text.length; i++) {
-    const sign = text[i];
-    if (quoted) {
-      if (sign === "\\") i++;
-      else if (sign === '"') quoted = false;
-    } else if (sign === '"') quoted = true;
-    else if (sign === "{") depth++;
-    else if (sign === "}" && --depth === 0) return i + 1;
-  }
-  return -1;
-}
-
 // INPUT: the pasted answer of an AI
 // OUTPUT: the last complete object with a list of changes, or why there is none
 // EFFECT: none; text around the object is ignored
@@ -74,7 +61,7 @@ function findAnswer(text: string): { list?: unknown; changes: unknown[] } | "not
   let found: { list?: unknown; changes: unknown[] } | undefined;
   let cut = false, starts = 0;
   for (let i = text.indexOf("{"); i >= 0 && starts++ < MAX_STARTS; i = text.indexOf("{", i)) {
-    const end = findEnd(text, i);
+    const end = jsonEnd(text, i);
     if (end < 0) cut ||= /"changes"\s*:/.test(text.slice(i));
     else {
       try {

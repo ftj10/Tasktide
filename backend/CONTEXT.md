@@ -20,9 +20,9 @@ _Avoid_: Notification, alert, note (a Reminder *has* a Note; it is not one)
 The free-text body of a Task (`description`) or a Reminder (`content`). Stored as a plain string that may contain Note Markup; the backend never renders it, and strips markers wherever it builds user-facing text (push notification payloads).
 _Avoid_: Description (outside code), content, details
 
-**Syllabus AI Endpoint**:
-`POST /syllabus/generate-drafts` — receives extracted syllabus text and study preferences, calls the configured AI provider, and returns a `SyllabusTaskDraft[]`. The raw file never reaches this endpoint.
-_Avoid_: Upload endpoint, parse endpoint
+**Ask Endpoint**:
+`POST /ai/ask` — sends one text that the app has built to Claude with the User's own key and returns the answer or a short reason. It serves "Add or change with AI" and the syllabus import, knows nothing about either, and stores neither text nor answer.
+_Avoid_: Syllabus endpoint, AI proxy
 
 **Batch Import Endpoint**:
 `POST /tasks/batch` — accepts an array of `Task` objects and saves them all, or none when one of them is not valid. A task that was deleted later than its own edit time is left out, and the answer then has `stored: false`. A database failure in the middle can still leave a part saved.

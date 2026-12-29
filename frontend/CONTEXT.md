@@ -55,7 +55,7 @@ Default `emergency` mapping during transformation (1 = most urgent, 5 = least ur
 | `office_hour`, `reading` | 5 |
 
 **Wizard Draft**:
-The unfinished syllabus import of one account in one browser: either the reviewed `SyllabusTaskDraft` items, or only the syllabus text when the analysis had questions or failed. Expires after 24 hours, on confirm and on closing the window.
+The unfinished syllabus import of one account in one browser: either the reviewed `SyllabusTaskDraft` items, or only the syllabus text when the analysis had questions or failed. Expires after 24 hours, on confirm and on closing the window. A review that Claude was paid for stays when the window is closed.
 _Avoid_: Import session, draft state
 
 **Study Preferences**:
@@ -79,7 +79,7 @@ A `SyllabusTaskDraft` generated from a study preference (e.g., a preparation rem
 _Avoid_: Preparation task, reminder task
 
 **Generation Method**:
-The user's choice at the start of the import wizard: "Automatic" (TaskTide sends extracted text to Claude via the backend) or "Manual" (TaskTide generates a prompt the user copies into their own AI tool). Both methods produce a `SyllabusImportDraftResult` and share the same review and import pipeline.
+The user's choice at the start of the import wizard: "Automatic" (TaskTide sends the text to Claude with the user's own API key) or "Manual" (TaskTide generates a prompt the user copies into their own AI tool). Both methods produce a `SyllabusImportDraftResult` and share the same review and import pipeline.
 _Avoid_: AI mode, import mode
 
 **SyllabusImportDraftResult**:
@@ -87,7 +87,7 @@ The shared output of both generation methods: a validated `SyllabusTaskDraft[]`.
 _Avoid_: Generation result, AI output
 
 **Consent Gate**:
-The mandatory wizard step shown before any extracted text is sent to an AI provider. Displays provider name, content type, storage policy, and a collapsible preview of the exact extracted text. The AI call cannot proceed until the user clicks "Send to AI and Generate Tasks." Consent is per-import, not account-wide.
+The mandatory wizard step shown before any extracted text is sent to an AI provider. Names Anthropic, the key that pays and the up to two requests, says that TaskTide does not store the file, and shows the exact texts. Nothing is sent until the user chooses Send to Claude. Consent is per-import, not account-wide.
 _Avoid_: Consent checkbox, privacy notice, terms screen
 
 **Manual Copy-Paste Generation**:
