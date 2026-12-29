@@ -85,6 +85,16 @@ describe("StatsPage behavior", () => {
     expect(screen.getByText("30-Day Completion Trend")).toBeInTheDocument();
   });
 
+  it.each([["en", "Sunday", "Saturday"], ["zh", "周日", "周六"]])("names the best and the worst weekday in %s", async (language, best, worst) => {
+    await i18n.changeLanguage(language);
+    renderWithProviders(<StatsPage tasks={[
+      ...makeCompletedTasks().filter(task => task.date === "2026-05-03" || task.date === "2026-05-04"),
+      ...[1, 2, 3].map(id => makeTask({ id: "open-" + id, date: "2026-05-02", beginDate: "2026-05-02" })),
+    ]} />);
+    expect(screen.getByText(best)).toBeInTheDocument();
+    expect(screen.getByText(worst)).toBeInTheDocument();
+  });
+
   it("renders the comparison section with five or more tasks", () => {
     renderWithProviders(<StatsPage tasks={makeCompletedTasks()} />);
 

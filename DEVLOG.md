@@ -1,5 +1,17 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): One text file per language
+Update Date: 2026-12-29
+
+- First step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md) for a shorter Help Center. Nothing visible changes: all texts were compared before and after in both languages.
+- `frontend/src/locales/en.json` and `zh.json` hold the texts; `i18n.ts` only loads them. New texts are written in English. A text without a translation shows in English until it is translated.
+- `npm run texts` in `frontend` lists missing, outdated and leftover translations, other names than the word list, and lost or added placeholders. `npm run texts -- --save <file>` checks a JSON object of key to Chinese text and stores it. One wrong text refuses the whole file.
+- `zh.made-from.json` holds a fingerprint of the English text behind every translation. `names.json` lists text keys, not words: the button text itself is the word list, so renaming a button changes the list.
+- Every test run refuses wrong names, wrong placeholders and leftovers, but not missing or outdated texts, otherwise nothing could be built in English only. An outdated text is therefore only listed as outdated, and its names and placeholders are not checked until it is translated again.
+- 21 Chinese plural texts got the ending `_other`, and four `_one` forms that Chinese never uses are gone. "Re-add" in Settings had no Chinese text.
+- A name inside a longer one does not count (计划 in 近期计划), a key on the word list that is no text is reported, and a new Chinese name is refused until every text that uses it is changed in the same file.
+- Codex built it; Claude closed the gaps found while checking and in review.
+
 ## Unreleased (planned for 2.16.0): Syllabus import with your own key
 Update Date: 2026-12-29
 

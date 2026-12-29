@@ -108,8 +108,8 @@ Design: [2026-12-29-shorter-help-and-translation-design.md](../specs/2026-12-29-
 
 Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 of the app's 9,300 English words, 58 questions and 26 walkthroughs, and 18 walkthroughs show an empty placeholder.
 
-- [ ] Texts: one file per language. New texts are written in English; AI translates only what changed, before the release. The translations are stored in the app, so nothing is translated while people use it
-- [ ] A fixed word list for names such as Plan and 「计划」, and a test that names missing and outdated translations
+- [x] Texts: one file per language. New texts are written in English; AI translates only what changed, before the release. The translations are stored in the app, so nothing is translated while people use it
+- [x] A fixed word list for names such as Plan and 「计划」, and a test that names missing and outdated translations
 - [ ] Main guide: 5 short steps instead of 8
 - [ ] Questions: about 20 instead of 58, with a search box, at most two or three sentences each
 - [ ] Walkthroughs: at most 4 steps, and only for what people cannot find out by themselves
@@ -187,6 +187,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 ## At the release of 2.16.0
 
+- [ ] `npm run texts` in `frontend` must end with "All texts are translated."
 - [ ] Add `AI_KEY_SECRET` to the server settings on Render (`openssl rand -base64 32`) and keep a copy in a safe place. If it is lost, everybody has to enter their key again
 - [ ] On Render, with a real key that Tommy enters: ask Claude once, cancel one request, and try an answer that takes long. The network there could cut a connection that stays silent for up to two minutes
 - [ ] After the release, delete `ANTHROPIC_API_KEY` on Render. Nothing uses it any more

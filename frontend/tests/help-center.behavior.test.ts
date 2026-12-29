@@ -57,11 +57,7 @@ describe("help center data behavior", () => {
     }
   });
 
-  it("has the same text keys in English and Chinese", () => {
-    const keys = (value: object, path = ""): string[] => Object.entries(value).flatMap(([key, child]) =>
-      typeof child === "object" ? keys(child, path + key + ".") : [path + key.replace(/_(one|other)$/, "")]);
-    const of = (language: string) => [...new Set(keys(i18n.getResourceBundle(language, "translation")))].sort();
-    expect(of("zh")).toEqual(of("en"));
+  it("resolves onboarding and walkthrough titles and instructions", () => {
     for (const step of [...getOnboardingSteps(i18n.t), ...getHelpCenterData(i18n.t).flatMap(item => item.steps)]) {
       expect(step.title).not.toMatch(/^(help|onboarding)\./);
       expect(step.text).not.toMatch(/^(help|onboarding)\./);
