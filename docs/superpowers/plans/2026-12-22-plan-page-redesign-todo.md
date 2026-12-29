@@ -184,7 +184,7 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Saved tasks stay behind the loading screen until the repeated read ends. Show the saved copy first, then read again. New with the repeating-tasks screen
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
   - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
-- [ ] **Bug, before the release:** a syllabus import can't be saved when the frontend and backend have different addresses. `callBatchImport` in `SyllabusImportDialog.tsx` always uses `/api` and sends no login cookie to another address. Found on 2026-12-29 while checking the documents
+- [x] **Bug, before the release:** a syllabus import can't be saved when the frontend and backend have different addresses. `callBatchImport` in `SyllabusImportDialog.tsx` always uses `/api` and sends no login cookie to another address. Found on 2026-12-29 while checking the documents
 - [ ] The note under "Let the AI see my open tasks" does not mention that the list also holds the settings for notifications and ticking
 - [ ] Week in Chinese still shows English dates and labels, such as "Mon 7/13", "Jul 13 – Jul 16" and "all-day". Seen in the Help videos on 2026-12-29
 
