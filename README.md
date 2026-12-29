@@ -106,6 +106,7 @@ PORT=2676
 MONGODB_URI=your_mongodb_connection_string_here
 JWT_SECRET=your_secure_random_secret_string
 ANTHROPIC_API_KEY=your_anthropic_api_key_for_syllabus_analysis
+AI_KEY_SECRET=32_random_bytes_as_base64_or_hex
 ADMIN_USERNAMES=comma_separated_admin_usernames
 CORS_ORIGIN=http://127.0.0.1:5173,https://your-other-origin.com
 SESSION_COOKIE_SAME_SITE=optional_lax_strict_or_none
@@ -156,6 +157,7 @@ npm --prefix frontend run build
 - If you deploy the frontend and backend on different HTTPS hostnames, set `CORS_ORIGIN` to the frontend origin. Multiple origins are supported as a comma-separated list (e.g. `https://app.example.com,https://staging.example.com`). The backend uses this value for credentialed CORS and CSRF origin checks. Cross-host login responses default to `SameSite=None; Secure`; use `SESSION_COOKIE_SAME_SITE` and `SESSION_COOKIE_SECURE` only when you need to override that behavior.
 - Local development can skip manual VAPID setup because the backend generates `backend/.push-vapid.json` on first use. Production should provide `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT`.
 - Task Notifications are turned on and off for each device in Settings, which shows whether this device gets them. Off lasts until the user turns them on again, for every account on the device. TaskTide does not request notification permission automatically after login, page load, app startup, or session restore.
+- Users can store their own Claude API key in Settings. The server encrypts it with `AI_KEY_SECRET`; make one with `openssl rand -base64 32`. Without it the server runs and the card is hidden. Keep it: if it changes, every stored key has to be entered again. See [ADR 0010](docs/adr/0010-stored-api-keys.md).
 - Email notifications are opt-in from Settings and require SMTP environment variables. If `EMAIL_HOST` is not set, email sending degrades without crashing and password reset requests report that email is not configured.
 - Turning on creates or reuses the browser subscription and saves it through `POST /notifications/subscriptions`. A device belongs to one account: the server removes the endpoint from all others, so messages are for the account that is signed in.
 - `GET` and `PUT /user/notifications` read and save `notifyBefore`, the account's usual time before a start: 0 to 1440 minutes, or -1 for none. Tasks and changed days of a series have a field of the same name. The same routes hold `morningTime` and `eveningTime`: `HH:mm`, or `off`. A `PUT` may name only some of them.

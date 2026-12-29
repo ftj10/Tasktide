@@ -53,6 +53,16 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
   return { ...props, unmount };
 }
 
+function mockAccountFetch(path: string, response: { ok: boolean; status?: number; json: () => Promise<unknown> }) {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith(path)) return response;
+    if (url.endsWith("/user/me")) return Response.json({ email: "", emailNotifications: false });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("SettingsPage", () => {
   beforeEach(async () => {
     storageMocks.isAdminUser.mockReset().mockReturnValue(false);
@@ -204,7 +214,7 @@ describe("SettingsPage", () => {
       expect(screen.getByRole("switch", { name: i18n.t("training.title") })).toBeInTheDocument();
       expect(getAuthGeneration()).toBeGreaterThan(generation);
       expect(JSON.parse(localStorage.getItem("savedAccounts")!)).toEqual(modern ? [{ username: "tom", switchToken: "fresh" }] : previous);
-      const message = zh ? "密码已更新。其他设备需要重新登录，与其他账户的关联已解除。"
+      const message = zh ? "密码已更新。其他设备需要重新登录，与其他账号的关联已解除。"
         : "Password updated. Other devices have to sign in again, and links to other accounts were removed.";
       expect(showToast).toHaveBeenCalledWith(modern ? message : zh ? "密码已更新" : "Password updated", "success");
     });
@@ -729,10 +739,7 @@ describe("SettingsPage", () => {
     storageMocks.getSwitchToken.mockReturnValue("tok-abc");
     const reloadMock = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload: reloadMock });
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ username: "casey", role: "USER" }) });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockAccountFetch("/account-switch", { ok: true, json: async () => ({ username: "casey", role: "USER" }) });
 
     const { unmount } = renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Switch Account" }));
@@ -754,10 +761,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     storageMocks.getSavedAccounts.mockReturnValue([{ username: "casey", switchToken: "expired" }]);
     storageMocks.getSwitchToken.mockReturnValue("expired");
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({ ok: false, status, json: async () => ({ error: "Switch token invalid or expired" }) });
-    vi.stubGlobal("fetch", fetchMock);
+    mockAccountFetch("/account-switch", { ok: false, status, json: async () => ({ error: "Switch token invalid or expired" }) });
 
     renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Switch Account" }));
@@ -772,10 +776,7 @@ describe("SettingsPage", () => {
   it("inline add-account form calls /account-token and stores the switch token without logging out", async () => {
     const user = userEvent.setup();
     storageMocks.getSavedAccounts.mockReturnValue([]);
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ username: "sam", switchToken: "new-tok" }) });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockAccountFetch("/account-token", { ok: true, json: async () => ({ username: "sam", switchToken: "new-tok" }) });
     const onLogout = vi.fn();
 
     renderSettingsPage({ onLogout });
@@ -798,17 +799,14 @@ describe("SettingsPage", () => {
   it("inline add-account stores newConnections returned by /account-token", async () => {
     const user = userEvent.setup();
     storageMocks.getSavedAccounts.mockReturnValue([]);
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          username: "sam",
-          switchToken: "tok-sam",
-          newConnections: [{ username: "carol", switchToken: "tok-carol" }],
-        }),
-      });
-    vi.stubGlobal("fetch", fetchMock);
+    mockAccountFetch("/account-token", {
+      ok: true,
+      json: async () => ({
+        username: "sam",
+        switchToken: "tok-sam",
+        newConnections: [{ username: "carol", switchToken: "tok-carol" }],
+      }),
+    });
 
     renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Add Account" }));
@@ -826,10 +824,7 @@ describe("SettingsPage", () => {
   it("inline add-account form shows error when credentials are rejected", async () => {
     const user = userEvent.setup();
     storageMocks.getSavedAccounts.mockReturnValue([]);
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Invalid credentials" }) });
-    vi.stubGlobal("fetch", fetchMock);
+    mockAccountFetch("/account-token", { ok: false, json: async () => ({ error: "Invalid credentials" }) });
 
     renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Add Account" }));

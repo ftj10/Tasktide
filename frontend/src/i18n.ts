@@ -547,6 +547,11 @@ const resources = {
             title: "Change password",
             text: "What it does:\nChange Password updates your sign-in password after you confirm the current one. Your other devices are signed out, and linked accounts are unlinked. This device stays signed in.\n\nHow to use:\n1. Open Settings.\n2. Expand Change Password.\n3. Enter your current password.\n4. Enter and confirm the new password.\n5. Click Update password."
           },
+          aiKey: {
+            question: "Store your own Claude API key",
+            title: "Store your own Claude API key",
+            text: "What it does:\nWith your own key, TaskTide can ask Claude for you, so you don't have to copy and paste. You don't need one: copying and pasting stays free.\n\nHow to use:\n1. Open Settings and find Your AI key.\n2. Follow the link and create a key at Anthropic. Set a spending limit there.\n3. Paste the key and click Save. TaskTide checks it with one very short message.\n4. Use Test, Replace or Delete at any time."
+          },
           settingsImportExport: {
             question: "Export or import tasks from Settings",
             title: "Export or import tasks from Settings",
@@ -674,6 +679,14 @@ const resources = {
           linkedAfterPassword: {
             question: "Where are my linked accounts after I changed my password?",
             answer: "A new password unlinks your account from the others, so nobody who knew the old one can go on using them. Add them again under Add Account in Settings. If you think someone knows your password, change the passwords of all linked accounts first, and link them after that."
+          },
+          aiKeySafe: {
+            question: "Is my API key safe in TaskTide, and who can use it?",
+            answer: "TaskTide stores the key encrypted and never shows it again, only its last four characters. Anyone who is signed in to your account, or to an account linked with it, can use the key through TaskTide but cannot read it. Set a spending limit at Anthropic to be safe."
+          },
+          aiKeyCost: {
+            question: "I pay for Claude already. Why do I need a key?",
+            answer: "A Claude plan and an API key are two different things. Anthropic charges for the key by use, unless your plan includes API credits. Checking a key when you click Save or Test costs far less than a cent."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -843,6 +856,37 @@ const resources = {
           empty: "No questions yet.",
           meta: "Asked by {{username}} on {{createdAt}}"
         }
+      },
+      aiKey: {
+        title: "Your AI key",
+        intro: "With your own Claude API key, TaskTide asks the AI for you. Without one, copying and pasting works as before.",
+        hint: "A Claude plan is not an API key. Anthropic charges you for every use. Best create a key only for TaskTide, for one workspace, with a spending limit.",
+        create: "Create a key at Anthropic",
+        linked: "Your linked accounts can open this account, so they can also use this key.",
+        field: "Claude API key",
+        checking: "Checking…",
+        stored: "Claude · key ending in {{last4}} · saved on {{date}}",
+        test: "Test",
+        replace: "Replace",
+        saved: "Key saved.",
+        works: "Works",
+        deleted: "Key deleted.",
+        ask: "Delete your key from TaskTide?",
+        askDetails: "The key itself still exists at Anthropic. Delete it there too if you no longer need it.",
+        open: "Open your keys at Anthropic",
+        keep: "Keep",
+        no_credit: "Your key is right, but your Anthropic account has no credit left or has reached its limit.",
+        wrong_key: "Claude does not accept this key.",
+        workspace: "This key works in several workspaces. Create one for a single workspace.",
+        no_model: "This key may not use the model that TaskTide needs.",
+        format: "This does not look like a Claude API key. It begins with sk-ant-.",
+        admin: "This key manages a whole company account. Create a normal API key instead.",
+        enter_again: "Your stored key can no longer be opened. Enter it again.",
+        often: "You have checked very often. Try again in an hour.",
+        running: "Another request is still running.",
+        changed: "Your key or account has changed. Check it and try again.",
+        failed: "Could not check it. Try again.",
+        deleteError: "Could not delete it. Try again.",
       },
       training: {
         title: "Help train TaskTide's own AI",
@@ -1416,7 +1460,7 @@ const resources = {
           confirmPassword: "确认新密码",
           updatePassword: "更新密码",
           passwordMismatch: "两次输入的新密码不一致。",
-          passwordUpdated: "密码已更新。其他设备需要重新登录，与其他账户的关联已解除。",
+          passwordUpdated: "密码已更新。其他设备需要重新登录，与其他账号的关联已解除。",
           passwordUpdatedLegacy: "密码已更新",
           passwordUpdateFailed: "密码更新失败",
           noSavedAccounts: "没有已保存账号。在下方「添加其他账号」中添加一个。",
@@ -1742,6 +1786,11 @@ const resources = {
             title: "修改密码",
             text: "功能说明：\n「修改密码」会在确认当前密码后更新你的登录密码。其他设备会退出登录，关联的账号会解除关联。这台设备保持登录。\n\n使用方法：\n1. 打开「设置」。\n2. 展开「修改密码」。\n3. 输入当前密码。\n4. 输入并确认新密码。\n5. 点击「更新密码」。"
           },
+          aiKey: {
+            question: "保存自己的 Claude API 密钥",
+            title: "保存自己的 Claude API 密钥",
+            text: "功能说明：\n有了自己的密钥，TaskTide 可以替你问 Claude，不用再复制和粘贴。没有密钥也可以：复制和粘贴一直免费。\n\n使用方法：\n1. 打开「设置」，找到「你的 AI 密钥」。\n2. 点击链接，在 Anthropic 创建一个密钥，并在那里设置消费上限。\n3. 粘贴密钥，点击「保存」。TaskTide 会用一条很短的消息检查它。\n4. 随时可以「测试」「更换」或「删除」。"
+          },
           settingsImportExport: {
             question: "从设置导入或导出任务",
             title: "从设置导入或导出任务",
@@ -1869,6 +1918,14 @@ const resources = {
           linkedAfterPassword: {
             question: "修改密码后，关联的账号去哪了？",
             answer: "新密码会解除你的账号与其他账号的关联，避免知道旧密码的人继续使用。可以在「设置」的「添加账号」中重新添加。如果你怀疑有人知道你的密码，请先修改所有关联账号的密码，再重新关联。"
+          },
+          aiKeySafe: {
+            question: "API 密钥放在 TaskTide 安全吗？谁能使用它？",
+            answer: "TaskTide 会加密保存密钥，之后只显示最后四位。登录你的账号或关联账号的人可以通过 TaskTide 使用密钥，但看不到它。为了安全，请在 Anthropic 设置消费上限。"
+          },
+          aiKeyCost: {
+            question: "我已经付费使用 Claude，为什么还需要密钥？",
+            answer: "Claude 套餐和 API 密钥是两回事。除非你的套餐包含 API 额度，否则 Anthropic 会按使用量对密钥收费。点击「保存」或「测试」时的检查费用远低于一美分。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",
@@ -2038,6 +2095,37 @@ const resources = {
           empty: "还没有问题。",
           meta: "{{username}} 提问于 {{createdAt}}"
         }
+      },
+      aiKey: {
+        title: "你的 AI 密钥",
+        intro: "有了你自己的 Claude API 密钥，TaskTide 可以替你问 AI。没有密钥时，复制和粘贴照常可用。",
+        hint: "Claude 套餐不等于 API 密钥。每次使用由 Anthropic 向你收费。最好为 TaskTide 单独创建一个密钥，只用于一个工作区，并设置消费上限。",
+        create: "去 Anthropic 创建密钥",
+        linked: "你关联的账号可以打开这个账号，所以它们也能使用这个密钥。",
+        field: "Claude API 密钥",
+        checking: "正在检查…",
+        stored: "Claude · 密钥末四位 {{last4}} · 保存于 {{date}}",
+        test: "测试",
+        replace: "更换",
+        saved: "密钥已保存。",
+        works: "可以使用。",
+        deleted: "密钥已删除。",
+        ask: "从 TaskTide 删除你的密钥？",
+        askDetails: "密钥在 Anthropic 那边仍然存在。如果不再需要，也请到那里删除。",
+        open: "打开 Anthropic 的密钥页面",
+        keep: "保留",
+        no_credit: "密钥正确，但你的 Anthropic 账号余额不足或已达到上限。",
+        wrong_key: "Claude 不接受这个密钥。",
+        workspace: "这个密钥用于多个工作区。请创建一个只用于单个工作区的密钥。",
+        no_model: "这个密钥不能使用 TaskTide 需要的模型。",
+        format: "这看起来不像 Claude API 密钥。它以 sk-ant- 开头。",
+        admin: "这个密钥用于管理整个公司账号。请创建普通的 API 密钥。",
+        enter_again: "已保存的密钥无法再打开。请重新输入。",
+        often: "检查次数太多了。请一小时后再试。",
+        running: "另一个请求还在进行中。",
+        changed: "你的密钥或账号已改变。请检查后再试。",
+        failed: "无法检查。请再试一次。",
+        deleteError: "无法删除。请再试一次。",
       },
       training: {
         title: "帮助训练 TaskTide 自己的 AI",

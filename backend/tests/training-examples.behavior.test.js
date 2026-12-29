@@ -104,7 +104,7 @@ test('requires login, has no read route even for admins, and deletes only owned 
 test('backs up and restores example text and clears examples when restoring an older backup', async () => {
   const { createBackupPayload, restoreCollectionsFromPayload } = require('../backup');
   const empty = { find: () => ({ lean: async () => [] }), deleteMany: async () => {} };
-  const models = { User: empty, Task: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: {
+  const models = { AiKey: empty, User: empty, Task: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: {
     find: () => ({ lean: async () => [...docs] }), deleteMany: async () => { docs = []; },
     insertMany: async rows => docs.push(...rows),
   } };
@@ -148,4 +148,25 @@ test('example text stays out of console output even when saving fails', async t 
   t.mock.method(TrainingExample, 'create', async () => { throw new Error(JSON.stringify(example)); });
   assert.equal((await call('POST', path, example)).statusCode, 500);
   assert.doesNotMatch(messages.join('\n'), /private (words|list|answer|change) marker/);
+});
+
+test('key prefixes anywhere in training data skip storage before validation', async () => {
+  for (const prefix of ['SK-Ant-', 'sK-pRoJ-']) {
+    const value = 'pasted ' + prefix + ' here';
+    for (const patch of [...Object.keys({ ...sample, source: '' }).map(field => ({ [field]: value })),
+      { changes: [{ nested: [[{ value }]] }] }, { extra: { [value]: 1 } }]) {
+      const result = await call('POST', path, { ...sample, ...patch });
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(result.json, { stored: false });
+    }
+  }
+  assert.equal(docs.length, 0);
+});
+
+test('a deeply nested pasted key is still skipped', async () => {
+  const rawBody = '{"extra":' + '['.repeat(12000) + '"SK-ANT-"' + ']'.repeat(12000) + '}';
+  const result = await invokeApp(app, path, { method: 'POST', headers: { Authorization: 'Bearer token' }, rawBody });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.json, { stored: false });
+  assert.equal(docs.length, 0);
 });

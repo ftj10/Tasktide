@@ -44,6 +44,10 @@ _Avoid_: Cleanup job, pruner (use "pruner" only for the occurrence override sub-
 One confirmed set of changes from "Add or change with AI", stored by `POST /training-examples` as text for training TaskTide's own AI. Belongs to one User, who can delete all of their own with `DELETE /training-examples`. No endpoint returns them. Stored only while the User's `shareTraining` is not `false`, and at most 50 in 24 hours.
 _Avoid_: Log, telemetry, analytics
 
+**Stored API Key**:
+The Claude API key of one User, encrypted in a collection of its own (`AiKey`). Only the server uses it; the app sees the company, the last four characters and the date. Each saved key has a random `revision`, so a window can only act on the key it shows (ADR 0010).
+_Avoid_: Token, password, shared key
+
 ## Flagged ambiguities
 
 - "Upload" in the syllabus feature does not mean the backend stores files — resolved: raw syllabus files are parsed client-side. The backend has no file storage role in MVP.

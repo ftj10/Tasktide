@@ -11,7 +11,7 @@ require('node:test').beforeEach(t => {
 
 async function invokeApp(app, path, options = {}) {
   const method = options.method || 'GET';
-  const bodyString = options.body ? JSON.stringify(options.body) : '';
+  const bodyString = options.rawBody ?? (options.body ? JSON.stringify(options.body) : '');
   const headers = Object.fromEntries(
     Object.entries({
       ...(options.headers || {}),
@@ -107,6 +107,7 @@ async function invokeApp(app, path, options = {}) {
     });
   };
 
+  options.onResponse?.(res);
   app.handle(req, res);
 
   return done;

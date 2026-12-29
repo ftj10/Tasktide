@@ -212,10 +212,10 @@ test('behavior: task writes validate the whole request before retention and pers
   }
 });
 
-test('behavior: task routes use the standard JSON parser response', async () => {
+test('behavior: task routes return only the status for invalid JSON', async () => {
   for (const [method, path] of [['POST', '/tasks'], ['PUT', '/tasks/task-1']]) {
     const result = await invokeApp(app, path, { method, body: 'sample' });
     assert.equal(result.statusCode, 400);
-    assert.match(result.headers['content-type'], /text\/html/);
+    assert.equal(result.text, '');
   }
 });
