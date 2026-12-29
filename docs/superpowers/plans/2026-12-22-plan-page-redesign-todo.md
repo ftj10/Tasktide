@@ -122,15 +122,15 @@ Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 o
 
 Tommy asked for this on 2026-12-24: every update keeps the documents in sync, files with the same purpose are merged, and each file has a clear reason to exist.
 
-- [ ] Show Tommy the list of files to delete, merge or archive, and wait for a yes
-- [ ] README: visual and easy to understand, with screenshots, about 8 main features, a simple architecture diagram and setup steps. Take the screenshots in a test account
-- [ ] Keep the README's long feature list. Suggestion: `docs/FEATURES.md` with the current features grouped by page, while small past fixes that `DEVLOG.md` does not have yet move there, so nothing is lost
-- [ ] README shows the right version, and an automatic test fails when README, the app and the release notes disagree
-- [ ] One place for the rules shared by `AGENTS.md` and `CLAUDE.md`, including which file to update for which kind of change. `backend/tests/agents-doc.behavior.test.js` checks headings in `AGENTS.md` and may need an update
-- [ ] `DEVLOG.md` and `RELEASENOTES.md`: sort out versions listed twice, such as 2.13.0 to 2.15.0
-- [ ] Archive the designs and plans of finished features. Remove the local folder path in `2026-05-08-account-switch-reload.md`
-- [ ] Stay public on GitHub (suggestion): `AGENTS.md`, `CLAUDE.md`, the context files, decision records, `docs/agents`, designs, plans and `docs/IDEAS.md`
-- [ ] Check, then remove locally and from GitHub: `task_plan.md`, `findings.md` and `progress.md` from September, and `frontend/README.md`
+- [x] Show Tommy the list of files to delete, merge or archive, and wait for a yes
+- [x] README: visual and easy to understand, with screenshots, about 8 main features, a simple architecture diagram and setup steps. Take the screenshots in a test account
+- [x] Keep the README's long feature list. Suggestion: `docs/FEATURES.md` with the current features grouped by page, while small past fixes that `DEVLOG.md` does not have yet move there, so nothing is lost
+- [x] README shows the right version, and an automatic test fails when README, the app and the release notes disagree
+- [x] One place for the rules shared by `AGENTS.md` and `CLAUDE.md`, including which file to update for which kind of change. `backend/tests/agents-doc.behavior.test.js` checks headings in `AGENTS.md` and may need an update
+- [x] `DEVLOG.md` and `RELEASENOTES.md`: sort out versions listed twice, such as 2.13.0 to 2.15.0
+- [x] Archive the designs and plans of finished features. Remove the local folder path in `2026-05-08-account-switch-reload.md`
+- [x] Stay public on GitHub (suggestion): `AGENTS.md`, `CLAUDE.md`, the context files, decision records, `docs/agents`, designs, plans and `docs/IDEAS.md`
+- [x] Check, then remove locally and from GitHub: `task_plan.md`, `findings.md` and `progress.md` from September, and `frontend/README.md`
 
 ## Every phase also needs
 
@@ -184,6 +184,8 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Saved tasks stay behind the loading screen until the repeated read ends. Show the saved copy first, then read again. New with the repeating-tasks screen
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
   - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
+- [ ] **Bug, before the release:** a syllabus import can't be saved when the frontend and backend have different addresses. `callBatchImport` in `SyllabusImportDialog.tsx` always uses `/api` and sends no login cookie to another address. Found on 2026-12-29 while checking the documents
+- [ ] The note under "Let the AI see my open tasks" does not mention that the list also holds the settings for notifications and ticking
 - [ ] Week in Chinese still shows English dates and labels, such as "Mon 7/13", "Jul 13 – Jul 16" and "all-day". Seen in the Help videos on 2026-12-29
 
 ## At the release of 2.16.0

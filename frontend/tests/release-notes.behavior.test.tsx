@@ -1,6 +1,7 @@
 // INPUT: release metadata, localStorage state, and release-notes UI
 // OUTPUT: behavior coverage for the update center
 // EFFECT: Verifies the latest shipped release is shown once per user and remains available in history
+import { readFileSync } from "node:fs";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, beforeEach, expect, it } from "vitest";
@@ -9,6 +10,42 @@ import i18n from "../src/i18n";
 import { LATEST_RELEASE_ID, RELEASE_NOTES } from "../src/app/releaseNotes";
 import { ReleaseNotesCenter } from "../src/components/ReleaseNotesCenter";
 import { renderWithProviders } from "./test-utils";
+
+describe("Release versions", () => {
+  const releaseNotes = readFileSync("../RELEASENOTES.md", "utf8");
+  const markdownVersions = Array.from(
+    releaseNotes.matchAll(/^## Version (\d+\.\d+\.\d+)\b/gm),
+    ([, version]) => `v${version}`,
+  );
+
+  it("uses the same current version in the app, docs, and packages", () => {
+    const version = RELEASE_NOTES[0].version;
+    const readme = readFileSync("../README.md", "utf8");
+
+    expect(readme.match(/^Current version: `(v\d+\.\d+\.\d+)`/m)?.[1], "README.md").toBe(version);
+    expect(markdownVersions[0], "RELEASENOTES.md").toBe(version);
+
+    for (const directory of [".", "../backend"]) {
+      const manifestPath = `${directory}/package.json`;
+      const lockPath = `${directory}/package-lock.json`;
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+
+      expect(`v${manifest.version}`, manifestPath).toBe(version);
+      expect(`v${lock.version}`, lockPath).toBe(version);
+      expect(`v${lock.packages?.[""]?.version}`, `${lockPath} root package`).toBe(version);
+    }
+  });
+
+  it("lists each release once and in the same order in the app and Markdown", () => {
+    const appVersions = RELEASE_NOTES.map(({ version }) => version);
+
+    expect(appVersions, "app release history").toEqual([...new Set(appVersions)]);
+    expect(markdownVersions, "Markdown release history").toEqual([...new Set(markdownVersions)]);
+    expect(markdownVersions).toEqual(appVersions);
+    expect(releaseNotes).not.toMatch(/^Title: Version/m);
+  });
+});
 
 describe("ReleaseNotesCenter behavior", () => {
   beforeEach(async () => {

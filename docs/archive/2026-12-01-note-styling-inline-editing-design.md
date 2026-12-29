@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Track: A (Medium feature). Features 1 (text styling) and 3 (double-click in-place editing), designed together.
-Related: `.planning/note-styling-decisions.md`, `docs/superpowers/specs/2026-12-01-reminder-copy-button-design.md` (Track B; its copy button copies raw source including markers)
+Related: `.planning/note-styling-decisions.md`, `docs/archive/2026-12-01-reminder-copy-button-design.md` (Track B; its copy button copies raw source including markers)
 
 ## Goal
 

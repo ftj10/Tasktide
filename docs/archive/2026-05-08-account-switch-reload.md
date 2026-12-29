@@ -96,7 +96,7 @@ Expected: all tests PASS
 - [ ] **Step 3: Run full test suite**
 
 ```bash
-cd /Users/ftj_tom/Desktop/Personal\ Project/todo/weekly-todo && npm test 2>&1 | tail -20
+npm test 2>&1 | tail -20
 ```
 
 Expected: no new failures

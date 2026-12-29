@@ -31,3 +31,14 @@ test('behavior: AGENTS.md exists with required repository guidance', () => {
     assert.equal(content.includes(section), true);
   });
 });
+
+test('behavior: CLAUDE.md loads AGENTS.md and both protect the backend environment file', () => {
+  const claude = fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
+  const agents = fs.readFileSync(agentsPath, 'utf8');
+
+  assert.match(claude, /^@AGENTS\.md$/m);
+  assert.match(claude, /^## Permissions & Autonomy$/m);
+  assert.match(claude, /^## When to Ask vs\. Act$/m);
+  assert.match(claude, /^The only exception: never read or modify `backend\/\.env`$/m);
+  assert.match(agents, /^- Never open, print or change `backend\/\.env`/m);
+});

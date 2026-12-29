@@ -1,6 +1,6 @@
 # Backend Context
 
-The backend is a single-file Express + MongoDB API. It owns auth, task persistence, reminders, push notifications, and the syllabus AI endpoint — which receives extracted text from the browser, calls the configured AI provider, and returns SyllabusTaskDraft items.
+The backend is a single-file Express + MongoDB API. It owns auth, task persistence, reminders, push notifications, and the **Ask Endpoint**, which asks Claude with the User's own key.
 
 ## Language
 
