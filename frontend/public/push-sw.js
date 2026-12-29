@@ -1,7 +1,7 @@
 // INPUT: app shell requests, push payloads, and notification clicks from the browser service worker
 // OUTPUT: cached offline shell, displayed system notifications, and window focus behavior
 // EFFECT: Delivers offline app startup and backend Web Push alerts for desktop browsers and installed mobile web apps
-const CACHE_NAME = "tasktide-app-shell-v2";
+const CACHE_NAME = "tasktide-app-shell-v3";
 const APP_SHELL_URLS = [
   "/",
   "/index.html",
@@ -41,6 +41,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/help-walkthroughs/")) return;
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api")) return;
 
   if (request.mode === "navigate") {

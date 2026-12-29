@@ -971,7 +971,7 @@
     "empty": "No repeating tasks to show.",
     "review": "Review repeating tasks",
     "title": "Which repeating tasks do you need to tick off?",
-    "instructions": "Leave a switch off for things that just happen, like a class. Turn it on for things you have to do, like paying rent. If you miss it, it shows under Overdue.",
+    "instructions": "Leave a switch off for things that just happen, like a weekly call. Turn it on for things you have to do, like paying rent. If you miss it, it shows under Overdue.",
     "later": "You can change this later in Settings.",
     "calendar": "Just show it on my calendar",
     "undecided": "Not chosen yet",

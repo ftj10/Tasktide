@@ -39,6 +39,7 @@ type MockCalendarProps = {
     startStr: string;
     endStr: string;
     allDay: boolean;
+    jsEvent?: Event;
     view: {
       calendar: {
         unselect: () => void;
@@ -368,6 +369,21 @@ describe("WeekPage behavior", () => {
     expect(screen.getByLabelText("End date")).toHaveValue("2026-04-24");
     expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("09:30");
     expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("11:00");
+  });
+
+  it("keeps the lifted finger from also clicking in the dialog it just opened", async () => {
+    setScreenWidth(390);
+    const user = userEvent.setup();
+    renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Time Grid" }));
+    const jsEvent = new Event("touchend", { cancelable: true });
+    act(() => calendarRenderProps.at(-1)!.select!({
+      startStr: "2026-04-24T09:30:00", endStr: "2026-04-24T11:00:00", allDay: false, jsEvent,
+      view: { calendar: { unselect: () => {} } },
+    }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(jsEvent.defaultPrevented).toBe(true);
   });
 
   it("prefills and saves the end date when a mobile week selection crosses into the next day", async () => {

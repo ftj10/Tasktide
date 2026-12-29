@@ -114,7 +114,7 @@ Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 o
 - [x] Questions: about 20 instead of 58, with a search box, at most two or three sentences each
 - [x] Walkthroughs: at most 4 steps, and only for what people cannot find out by themselves
 - [x] One short line in the app next to buttons that are hard to understand
-- [ ] Recordings: make one sample with a script that clicks through the real app, and show it to Tommy. If it is good, about 8 short videos in both languages, which the script can record again after a change. If not, short text with small pictures of the buttons
+- [x] Recordings: make one sample with a script that clicks through the real app, and show it to Tommy. If it is good, about 8 short videos in both languages, which the script can record again after a change. If not, short text with small pictures of the buttons
 - [x] In both cases, remove the 8 old GIFs (26 MB) and all empty placeholders
 - [x] Change the rule in `CLAUDE.md` that asks for a walkthrough for every new interactive feature
 
@@ -177,17 +177,20 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - Closing the window while a large file is still being read: the late text can reach the next window
   - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
 - [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
-- [ ] 18 Help Center walkthroughs have no GIF. Solved by the recordings or their removal in F3
+- [x] 18 Help Center walkthroughs have no GIF. Solved by the recordings or their removal in F3
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
 - [ ] Unstable connection, when the browser reports "online" while a task read is still running. Rare, no data is lost. Found in review (2026-12-24):
   - Saved tasks stay behind the loading screen until the repeated read ends. Show the saved copy first, then read again. New with the repeating-tasks screen
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
   - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
+- [ ] Week in Chinese still shows English dates and labels, such as "Mon 7/13", "Jul 13 – Jul 16" and "all-day". Seen in the Help videos on 2026-12-29
 
 ## At the release of 2.16.0
 
 - [ ] `npm run texts` in `frontend` must end with "All texts are translated."
+- [ ] Tommy opens one Help video on an iPhone, for example "Move a task to another day", also with the installed app. Then check that the server sends no long `max-age` for `/help-walkthroughs/`, or a new recording is not shown
+- [ ] Record the Help videos again if a page in them has changed (`npm run record-help` in `frontend`)
 - [ ] Add `AI_KEY_SECRET` to the server settings on Render (`openssl rand -base64 32`) and keep a copy in a safe place. If it is lost, everybody has to enter their key again
 - [ ] On Render, with a real key that Tommy enters: ask Claude once, cancel one request, and try an answer that takes long. The network there could cut a connection that stays silent for up to two minutes
 - [ ] After the release, delete `ANTHROPIC_API_KEY` on Render. Nothing uses it any more
@@ -249,6 +252,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
 - Improved: Enter your section and weekly classes when you import a syllabus, so classes of other sections stay out of your plan.
 - Improved: The Help Center is much shorter and has a search field. Type a word such as “delete” to find the answer.
+- Added: Eight short videos in the Help Center show how to do something, for example how to move a task or bring back a deleted one.
+- Fixed: In Week on a phone, press and hold keeps the day and time you chose.
 - Fixed: The bar at the top no longer jumps away when you open a menu or a window on a page you have scrolled.
 - Improved: Notifications have their own place in Settings, which shows whether this device gets them.
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.

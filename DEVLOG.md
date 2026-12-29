@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Help videos recorded by a script
+Update Date: 2026-12-29
+
+- Last step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): eight walkthroughs have a video in English and Chinese, 16 files, 8 to 24 seconds and 0.3 to 1.1 MB each. All together they are 11 MB instead of the 1 MB estimated from the sample, which had only 10 pictures and jerked. Every new recording adds that much to the repository, so record single ones where possible.
+- `frontend/scripts/record-help.mjs` builds the app into a temporary folder and clicks through it in an invisible Chrome, with real touches. `record-help-server.mjs` answers the app's requests from memory with invented tasks. A request it does not know, a missing or covered button, or a wrong result at the end stops the recording, and the old videos stay.
+- The recording can only reach its own server: every other address is blocked in Chrome, and the build always uses `/api`, whatever an `.env` file of the frontend says. Clock and time zone are fixed. The script controls Chrome through a pipe, not an open port, and the server refuses requests from other pages.
+- Chrome counts pixels differently for a moment while it takes a picture, and a touch in that moment lands somewhere else. So pictures and touches take turns.
+- Buttons are found by their text keys. A renamed button needs a new recording, but no change to the script.
+- `HelpWalkthroughModal.tsx` shows the video beside the steps, on a phone above them. It is loaded when the walkthrough is opened, and only the steps are shown when it can't be loaded. With reduced motion it waits for the play button.
+- `push-sw.js` leaves `/help-walkthroughs/` to the browser: a kept video would never be replaced, and Safari asks for videos in parts. The new cache name removes the old GIFs from people's devices.
+- Fixed in Week, found by the recording: on a phone, the editor opens when the finger is lifted after press and hold, and the same touch then clicked on what had just appeared under it, for example "No date", which removed the chosen day and time. `WeekPage.tsx` now stops that click.
+- Known limits: playing on an iPhone has not been tried yet; it is on the release list. The file names stay the same after a new recording, so the host has to let browsers ask for a new version. The videos use the computer's own font, because the web font is blocked while recording.
+- The question about repeating tasks now gives a weekly call as its example instead of a class.
+- Codex built it; Claude recorded, and corrected the touches, the pace and Week.
+
 ## Unreleased (planned for 2.16.0): A shorter Help Center with search
 Update Date: 2026-12-29
 
