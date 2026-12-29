@@ -565,7 +565,7 @@ const resources = {
           syllabusAutoClarify: {
             question: "Import a syllabus with AI clarifications",
             title: "Import a syllabus with AI clarifications",
-            text: "What it does:\nTurns a course outline into tasks and asks when something is unclear.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then the course syllabus. In Day, choose Import Syllabus.\n2. Paste the text or add a file, then choose Next and Analyze with Claude.\n3. Enter your section and your weekly classes if you know them, so that other sections' classes are left out. Fill in anything else you want and choose Next.\n4. Check the text and choose Send to Claude.\n5. If questions appear, answer what you can and choose Analyze. You can leave the box empty.\n6. Look through the tasks, then add them to your planner."
+            text: "What it does:\nTurns a course outline into tasks and asks when something is unclear.\n\nHow to use:\n1. On Plan, choose Add or change with AI, then the course syllabus. In Day, choose Import Syllabus.\n2. Paste the text or add a file, then choose Next and Analyze with your Claude key. This needs your own key from Settings. Without one, choose Copy prompt to my AI.\n3. Enter your section and your weekly classes if you know them, so that other sections' classes are left out. Fill in anything else you want and choose Next.\n4. You see exactly what is sent and which key pays. Choose Send to Claude.\n5. If questions appear, answer what you can and choose Analyze. You can leave the box empty.\n6. Look through the tasks, then add them to your planner. If something could not be read, its name is shown above the list."
           }
         },
         taskNotifications: {
@@ -722,7 +722,7 @@ const resources = {
           },
           q20: {
             question: "How does syllabus import work?",
-            answer: "Open Import Syllabus in Day, or start from Add or change with AI on Plan. Paste the text or add a PDF, CSV or DOCX file. Then choose one of two ways:\n- Copy prompt to my AI: TaskTide writes a text that you paste into any AI. You paste its answer back. TaskTide sends nothing.\n- Analyze with Claude: your syllabus, your wishes and your answers are sent to Claude after you agree.\nBoth ways first ask about your section, your weekly classes, days to prepare and what to skip. All of it is optional. At the end you see every task. Edit or remove what doesn't fit, then add the rest to your planner."
+            answer: "Open Import Syllabus in Day, or start from Add or change with AI on Plan. Paste the text or add a PDF, CSV or DOCX file. Then choose one of two ways:\n- Copy prompt to my AI: TaskTide writes a text that you paste into any AI. You paste its answer back. TaskTide sends nothing.\n- Analyze with your Claude key: your syllabus, your wishes and your answers are sent to Claude after you agree. This needs your own Claude API key, and Anthropic charges you for up to two requests. If you close the window before adding the tasks, they are offered again for 24 hours at no extra cost.\nBoth ways first ask about your section, your weekly classes, days to prepare and what to skip. All of it is optional. At the end you see every task. Edit or remove what doesn't fit, then add the rest to your planner."
           },
           q21: {
             question: "Where can I see what changed recently?",
@@ -826,7 +826,7 @@ const resources = {
           },
           q47: {
             question: "I closed the syllabus import while Claude was reading. Is it lost?",
-            answer: "If you only opened another page in TaskTide, the reading goes on. Open the syllabus import again and choose Resume. If Claude had a question or could not finish, you get your text back. TaskTide keeps this for 24 hours, in this browser and only for your account. It is gone if you close the import window yourself or start another import."
+            answer: "If you only opened another page in TaskTide, the reading goes on. Open the syllabus import again and choose Resume. If Claude had a question or could not finish, you get your text back. TaskTide keeps this for 24 hours, in this browser and only for your account. Tasks found with your Claude key also stay when you close the window, until you add them, choose Start Fresh or get a new result. While they wait, the text of another import is not kept. Anything else is gone when you close the window."
           },
           q48: {
             question: "What is saved to train TaskTide's own AI?",
@@ -1176,8 +1176,20 @@ const resources = {
         pasteLabel: "Paste syllabus text",
         uploadLabel: "Upload PDF, CSV, or DOCX",
         analyze: "Analyze",
-        analyzing: "Analyzing…",
-        analyzeError: "Analysis failed. Please try again.",
+        item: "Item {{number}}",
+        waiting: "Claude is working on it…",
+        cancelled: "Cancelled",
+        tooLong: "That was too much at once. Leave out a file or part of the text.",
+        leftOut: "Could not be read: {{names}}",
+        sectionQuestion: "Which section are you in?",
+        needKey: "You need your own Claude API key. You can add it in Settings.",
+        unavailable: "Not available right now. You can still copy the prompt.",
+        first: "First request · Questions",
+        second: "Second request · Tasks",
+        charge: "Anthropic will charge your key ending in {{last4}} for this request.",
+        skipQuestions: "Go on without questions",
+        showFound: "Show found tasks",
+        askAgain: "Ask again",
         reviewHeader: "{{count}} tasks found — review and confirm.",
         noDraftsFound: "No tasks could be extracted from this syllabus.",
         confidenceLow: "Low confidence",
@@ -1195,11 +1207,11 @@ const resources = {
         resume: "Resume",
         startFresh: "Start Fresh",
         consentTitle: "Review before sending to Claude",
-        consentBody: "The following text will be sent to Claude for analysis:",
+        consentBody: "Anthropic will charge your Claude key ending in {{last4}} for up to two requests, one for questions and one for tasks. Anthropic receives only the texts below, including your classes, preferences and any answers you add. TaskTide does not store the file.",
         consentConfirm: "Send to Claude",
         consentCancel: "Cancel",
         clarifyTitle: "Clarify Ambiguities",
-        clarifyQuestionsHeader: "The AI found these questions about your syllabus:",
+        clarifyQuestionsHeader: "Questions about your syllabus",
         clarifyAnswerLabel: "Your answers (optional)",
         clarifySkipHint: "Answer any questions above to improve accuracy, or skip.",
         clarifyAnalyze: "Analyze",
@@ -1208,7 +1220,7 @@ const resources = {
         methodTitle: "How would you like to import tasks?",
         methodManual: "Copy prompt to my AI",
         methodManualDesc: "Generate a prompt you paste into any AI. Nothing leaves your browser.",
-        methodAuto: "Analyze with Claude",
+        methodAuto: "Analyze with your Claude key",
         methodAutoDesc: "Your syllabus text is sent to Claude for analysis.",
         methodAutoQuality: "High Quality",
         preferencesTitle: "Study Preferences",
@@ -1240,7 +1252,7 @@ const resources = {
         pasteJsonTitle: "Paste AI Response",
         pasteJsonLabel: "Paste the JSON array from the AI",
         pasteJsonNext: "Import Tasks",
-        pasteJsonError: "Could not parse the JSON — check the errors below."
+        pasteJsonError: "Could not read the task list. Check that the answer includes a JSON array of tasks."
       },
       onboarding: {
         title: "Quick tour",
@@ -1829,7 +1841,7 @@ const resources = {
           syllabusAutoClarify: {
             question: "通过 AI 澄清信息后导入课程大纲",
             title: "通过 AI 澄清信息后导入课程大纲",
-            text: "功能说明：\n把课程大纲变成任务，有不清楚的地方会先问你。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选课程大纲。在日视图中，点「导入课程大纲」。\n2. 粘贴文字或添加文件，点「下一步」，再选「用 Claude 自动分析」。\n3. 知道的话，请填写你的班号和每周的课，这样就不会导入其他班的课。其他内容按需填写，再点「下一步」。\n4. 检查文字，点「发送给 Claude」。\n5. 如果出现问题，回答你知道的，再点「分析」。也可以留空。\n6. 检查任务，再加入计划。"
+            text: "功能说明：\n把课程大纲变成任务，有不清楚的地方会先问你。\n\n使用方法：\n1. 在「计划」中点「用 AI 添加或修改」，再选课程大纲。在日视图中，点「导入课程大纲」。\n2. 粘贴文字或添加文件，点「下一步」，再选「用你自己的 Claude 密钥分析」。这需要先在「设置」中添加自己的密钥。没有密钥时，请选「复制提示词到我的 AI」。\n3. 知道的话，请填写你的班号和每周的课，这样就不会导入其他班的课。其他内容按需填写，再点「下一步」。\n4. 这里会显示要发送的全部文字，以及用哪个密钥付费。点「发送给 Claude」。\n5. 如果出现问题，回答你知道的，再点「分析」。也可以留空。\n6. 检查任务，再加入计划。如果有内容无法读取，列表上方会显示它的名称。"
           }
         },
         taskNotifications: {
@@ -1986,7 +1998,7 @@ const resources = {
           },
           q20: {
             question: "课程大纲导入功能是如何工作的？",
-            answer: "在日视图中点「导入课程大纲」，或在「计划」中从「用 AI 添加或修改」开始。粘贴文字，或添加 PDF、CSV、DOCX 文件。然后选择一种方式：\n- 复制提示词到我的 AI：TaskTide 会写好一段文字，你粘贴给任意 AI，再把回答粘贴回来。TaskTide 不会发送任何内容。\n- 用 Claude 自动分析：在你同意后，课程大纲、你的要求和你的回答会发送给 Claude。\n两种方式都会先问你的班号、每周的课、需要提前几天准备，以及要跳过什么，全部可以不填。最后会列出每个任务。修改或去掉不合适的，再把其余的加入计划。"
+            answer: "在日视图中点「导入课程大纲」，或在「计划」中从「用 AI 添加或修改」开始。粘贴文字，或添加 PDF、CSV、DOCX 文件。然后选择一种方式：\n- 复制提示词到我的 AI：TaskTide 会写好一段文字，你粘贴给任意 AI，再把回答粘贴回来。TaskTide 不会发送任何内容。\n- 用你自己的 Claude 密钥分析：在你同意后，课程大纲、你的要求和你的回答会发送给 Claude。这需要你自己的 Claude API 密钥，Anthropic 最多收取两次请求的费用。如果在加入任务之前关闭了窗口，24 小时内可以继续，不会再次收费。\n两种方式都会先问你的班号、每周的课、需要提前几天准备，以及要跳过什么，全部可以不填。最后会列出每个任务。修改或去掉不合适的，再把其余的加入计划。"
           },
           q21: {
             question: "在哪里查看最近更新？",
@@ -2090,7 +2102,7 @@ const resources = {
           },
           q47: {
             question: "Claude 分析课程大纲时我离开了，内容会丢失吗？",
-            answer: "如果只是打开了 TaskTide 的其他页面，分析会继续。再次打开课程大纲导入，点「继续」即可。如果 Claude 有问题要问，或没能完成，会把你的文字还给你。这些内容在此浏览器中保留 24 小时，而且只有你的账号能看到。如果你自己关闭了导入窗口，或开始了另一次导入，它就不会保留。"
+            answer: "如果只是打开了 TaskTide 的其他页面，分析会继续。再次打开课程大纲导入，点「继续」即可。如果 Claude 有问题要问，或没能完成，会把你的文字还给你。这些内容在此浏览器中保留 24 小时，而且只有你的账号能看到。用你的 Claude 密钥找到的任务，在你关闭窗口后也会保留，直到你加入这些任务、点「重新开始」或得到新的结果。在此期间，另一次导入的文字不会保留。其他内容会在你关闭窗口时消失。"
           },
           q48: {
             question: "为了训练 TaskTide 自己的 AI，会保存什么？",
@@ -2438,8 +2450,20 @@ const resources = {
         pasteLabel: "粘贴课程大纲文本",
         uploadLabel: "上传 PDF、CSV 或 DOCX",
         analyze: "分析",
-        analyzing: "正在分析…",
-        analyzeError: "分析失败，请重试。",
+        item: "第 {{number}} 项",
+        waiting: "Claude 正在处理…",
+        cancelled: "已取消",
+        tooLong: "内容太多了。请去掉一个文件或删掉部分文字。",
+        leftOut: "无法读取：{{names}}",
+        sectionQuestion: "你在哪个班？",
+        needKey: "需要你自己的 Claude API 密钥。你可以在设置里添加。",
+        unavailable: "暂时无法使用。你仍然可以复制提示词。",
+        first: "第一次请求 · 问题",
+        second: "第二次请求 · 任务",
+        charge: "Anthropic 会通过你尾号为 {{last4}} 的密钥收取这次请求的费用。",
+        skipQuestions: "跳过问题继续",
+        showFound: "查看找到的任务",
+        askAgain: "再问一次",
         reviewHeader: "找到 {{count}} 个任务 — 核对后确认。",
         noDraftsFound: "未能从该大纲中提取到任何任务。",
         confidenceLow: "置信度低",
@@ -2457,11 +2481,11 @@ const resources = {
         resume: "继续",
         startFresh: "重新开始",
         consentTitle: "发送前请确认内容",
-        consentBody: "以下文本将发送给 Claude 进行分析：",
+        consentBody: "Anthropic 会通过你尾号为 {{last4}} 的 Claude 密钥收费。最多发送两次请求，一次用来提问，一次用来生成任务。Anthropic 只会收到下方的文字，其中包括你的上课安排、偏好和你填写的回答。TaskTide 不保存文件。",
         consentConfirm: "发送给 Claude",
         consentCancel: "取消",
         clarifyTitle: "澄清模糊信息",
-        clarifyQuestionsHeader: "AI 对您的课程大纲有以下疑问：",
+        clarifyQuestionsHeader: "关于你课程大纲的问题",
         clarifyAnswerLabel: "您的回答（可选）",
         clarifySkipHint: "回答上述问题可提高准确性，也可跳过。",
         clarifyAnalyze: "分析",
@@ -2470,7 +2494,7 @@ const resources = {
         methodTitle: "请选择导入方式",
         methodManual: "复制提示词到我的 AI",
         methodManualDesc: "生成一段提示词，粘贴到任意 AI。数据不会离开您的浏览器。",
-        methodAuto: "用 Claude 自动分析",
+        methodAuto: "用你自己的 Claude 密钥分析",
         methodAutoDesc: "课程大纲文本将发送给 Claude 进行分析。",
         methodAutoQuality: "高质量",
         preferencesTitle: "学习偏好",
@@ -2502,7 +2526,7 @@ const resources = {
         pasteJsonTitle: "粘贴 AI 回复",
         pasteJsonLabel: "将 AI 返回的 JSON 数组粘贴到此处",
         pasteJsonNext: "导入任务",
-        pasteJsonError: "无法解析 JSON — 请检查以下错误。"
+        pasteJsonError: "无法读取任务列表。请检查回答中是否包含任务的 JSON 数组。"
       },
       onboarding: {
         title: "快速引导",

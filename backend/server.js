@@ -21,7 +21,6 @@ const HelpQuestion = require('./models/HelpQuestion');
 const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
 const { readNotificationSettings, validDailyTime, validNotifyBefore, startNotificationScheduler } = require('./notificationScheduler');
-const syllabusAnalysis = require('./syllabusAnalysis');
 const emailService = require('./emailService');
 
 const app = express();
@@ -1699,50 +1698,6 @@ app.delete('/help-questions/:id', authenticateToken, async (req, res) => {
     res.status(500).json({ error: "Failed to delete" });
   }
 });
-
-// INPUT: authenticated request with syllabus text / OUTPUT: SyllabusTaskDraft[] / EFFECT: calls Claude API to extract schedule events
-app.post('/syllabus/analyze', authenticateToken, async (req, res) => {
-  try {
-    const text = String(req.body?.text ?? '').trim();
-    if (!text) return res.status(400).json({ error: 'text is required' });
-    const drafts = await syllabusAnalysis.analyzeSyllabus(text);
-    res.json(drafts);
-  } catch (err) {
-    if (err.claudeError) return res.status(502).json({ error: 'Claude API is unavailable. Please try the manual path.' });
-    res.status(500).json({ error: 'Analysis failed' });
-  }
-});
-
-// INPUT: authenticated request with extractedText + optional studyPreferences / OUTPUT: validated SyllabusTaskDraft[] / EFFECT: calls Claude API; requires ANTHROPIC_API_KEY in .env
-app.post('/syllabus/generate-drafts', authenticateToken, async (req, res) => {
-  try {
-    const extractedText = String(req.body?.extractedText ?? '').trim();
-    if (!extractedText) return res.status(400).json({ error: 'extractedText is required' });
-    const studyPreferences = String(req.body?.studyPreferences ?? '').trim();
-    const drafts = await syllabusAnalysis.generateDrafts(extractedText, studyPreferences);
-    res.json(drafts);
-  } catch (err) {
-    if (err.validationError) return res.status(422).json({ error: 'Claude response did not match the expected schema' });
-    if (err.claudeError) return res.status(502).json({ error: 'Claude API is unavailable. Please try the manual path.' });
-    res.status(502).json({ error: 'Draft generation failed' });
-  }
-});
-
-async function detectSyllabusAmbiguities(req, res) {
-  try {
-    const extractedText = String(req.body?.extractedText ?? '').trim();
-    if (!extractedText) return res.status(400).json({ error: 'extractedText is required' });
-    const ownClasses = typeof req.body.ownClasses === 'string' ? req.body.ownClasses.trim().slice(0, 1500) : '';
-    const questions = await syllabusAnalysis.detectAmbiguities(extractedText, undefined, ownClasses);
-    res.json({ questions });
-  } catch (err) {
-    if (err.claudeError) return res.status(503).json({ error: 'Claude API is unavailable. Please continue without clarifications.' });
-    res.status(500).json({ error: 'Ambiguity detection failed' });
-  }
-}
-
-app.post('/api/syllabus/detect-ambiguities', authenticateToken, detectSyllabusAmbiguities);
-app.post('/syllabus/detect-ambiguities', authenticateToken, detectSyllabusAmbiguities);
 
 const PORT = process.env.PORT || 2676;
 

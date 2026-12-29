@@ -33,10 +33,10 @@ export const SyllabusTaskDraftSchema = z.object({
   endTime: z.string().optional(),
   location: z.string().optional(),
   description: z.string().optional(),
-  excludedDates: z.array(z.string()).optional(),
+  excludedDates: z.array(z.string().transform(value => toYmd(value, true)).pipe(z.string())).optional(),
   confidence: z.enum(["high", "medium", "low"]),
   sourceText: z.string(),
-});
+}).refine(item => item.type !== "recurring" || !!item.weekdays?.length);
 
 export type SyllabusTaskDraft = z.infer<typeof SyllabusTaskDraftSchema>;
 export type SyllabusImportDraftResult = SyllabusTaskDraft[];

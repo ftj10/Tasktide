@@ -10,6 +10,8 @@ export type UnfinishedImport = {
   extractedText: string;
   studyPreferences: string;
   drafts: SyllabusTaskDraft[];
+  leftOut?: string[];
+  paid?: boolean;
   savedAt: number;
 };
 
@@ -30,9 +32,10 @@ export function clearExpiredImports() {
   }
 }
 
-export function loadUnfinished(owner: string): UnfinishedImport | null {
+export function loadUnfinished(owner: string, evenSaving = false): UnfinishedImport | null {
   clearExpiredImports();
   const saved = JSON.parse(localStorage.getItem(syllabusDraftKey(owner)) ?? "null") as UnfinishedImport | null;
+  if (evenSaving) return saved;
   return saved && !saving.has(saved.savedAt) ? saved : null;
 }
 

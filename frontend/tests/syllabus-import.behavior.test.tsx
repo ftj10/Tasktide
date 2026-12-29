@@ -8,6 +8,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as aiKey from "../src/app/aiKey";
+import { buildTasksPrompt } from "../src/app/syllabusPrompt";
 import i18n from "../src/i18n";
 import { SyllabusImportDialog } from "../src/pages/SyllabusImportDialog";
 import { readQuestion, renderWithProviders } from "./test-utils";
@@ -16,6 +18,7 @@ vi.mock("../src/app/syllabusExtraction", () => ({
   extract: vi.fn().mockResolvedValue("extracted pdf text"),
 }));
 
+const reply = (items: unknown) => Response.json({ text: JSON.stringify(items) });
 const noop = () => {};
 
 function renderSyllabusImportDialog(tasks: Task[] = []) {
@@ -40,9 +43,9 @@ function Wizard() {
 async function goToConsent(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /^next$/i }));
   await waitFor(() =>
-    screen.getByRole("button", { name: /analyze with claude/i })
+    screen.getByRole("button", { name: /analyze with your claude key/i })
   );
-  await user.click(screen.getByRole("button", { name: /analyze with claude/i }));
+  await user.click(screen.getByRole("button", { name: /analyze with your claude key/i }));
   await waitFor(() =>
     screen.getByRole("button", { name: /^next$/i })
   );
@@ -61,7 +64,10 @@ describe("SyllabusImportDialog behavior", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     localStorage.clear();
+    vi.spyOn(aiKey, "loadAiKey").mockResolvedValue({ revision: "first", last4: "Q123", usable: true, savedAt: "2026-12-29" });
     localStorage.setItem("tasktide_username", "student");
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now += 1000);
   });
 
   afterEach(() => {
@@ -93,7 +99,7 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(screen.getByRole("button", { name: /^next$/i }));
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /analyze with claude/i })
+        screen.getByRole("button", { name: /analyze with your claude key/i })
       ).toBeInTheDocument()
     );
     expect(
@@ -101,7 +107,7 @@ describe("SyllabusImportDialog behavior", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows consent gate with extracted text after choosing Analyze with Claude", async () => {
+  it("shows consent gate with extracted text after choosing Analyze with your Claude key", async () => {
     const user = userEvent.setup();
     renderSyllabusImportDialog();
     await user.type(
@@ -109,7 +115,7 @@ describe("SyllabusImportDialog behavior", () => {
       "CSCI 101 syllabus"
     );
     await goToConsent(user);
-    expect(screen.getByText("CSCI 101 syllabus")).toBeInTheDocument();
+    expect(screen.getAllByText(/CSCI 101 syllabus/)).toHaveLength(2);
     expect(
       screen.getByRole("button", { name: /send to claude/i })
     ).toBeInTheDocument();
@@ -135,13 +141,8 @@ describe("SyllabusImportDialog behavior", () => {
     const user = userEvent.setup();
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ questions: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([
           {
             title: "Midterm",
             sourceType: "midterm",
@@ -152,12 +153,11 @@ describe("SyllabusImportDialog behavior", () => {
           {
             title: "Lecture",
             sourceType: "lecture",
-            type: "recurring",
+            type: "recurring", weekdays: [1],
             confidence: "medium",
             sourceText: "Mon 10am",
           },
-        ],
-      } as Response);
+        ]));
 
     renderSyllabusImportDialog();
     await user.type(
@@ -173,12 +173,12 @@ describe("SyllabusImportDialog behavior", () => {
       screen.getByRole("heading", { name: /tasks found/i })
     ).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/syllabus/generate-drafts",
+      "/api/ai/ask",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          extractedText: "CSCI 101 syllabus",
-          studyPreferences: "",
+          revision: "first",
+          prompt: buildTasksPrompt("CSCI 101 syllabus"),
         }),
       })
     );
@@ -186,10 +186,10 @@ describe("SyllabusImportDialog behavior", () => {
 
   it("retries the same syllabus batch and explicitly clears links when the answer changes to No", async () => {
     const user = userEvent.setup();
-    const answers = [{ questions: [] }, [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]];
+    const answers = [[], [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]];
     const batches: Task[][] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-      if (url !== "/api/tasks/batch") return Response.json(answers.shift());
+      if (url !== "/api/tasks/batch") return reply(answers.shift());
       batches.push(JSON.parse(String(init?.body)).tasks);
       return Response.json({}, { status: batches.length < 3 ? 500 : 201 });
     });
@@ -223,9 +223,9 @@ describe("SyllabusImportDialog behavior", () => {
         batches.push(JSON.parse(String(init?.body)).tasks);
         return Response.json({}, { status: batches.length === 1 ? 500 : 201 });
       }
-      return Response.json(url === "/api/syllabus/generate-drafts"
+      return reply(JSON.parse(String(init?.body)).prompt === buildTasksPrompt("Exam")
         ? [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]
-        : { questions: [] });
+        : []);
     });
     renderSyllabusImportDialog();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
@@ -235,7 +235,7 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(screen.getByRole("button", { name: "Add 1 to Planner" }));
     await screen.findByRole("alert");
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await user.click(screen.getByRole("button", { name: /send to claude/i }));
+    await user.click(screen.getByRole("button", { name: "Ask again" }));
     expect(await screen.findByRole("radio", { name: "A new one" })).toBeChecked();
     expect(screen.getByLabelText("Name of the new item")).toHaveValue("Course");
     await user.click(screen.getByRole("button", { name: "Add 1 to Planner" }));
@@ -251,14 +251,17 @@ describe("SyllabusImportDialog behavior", () => {
     const user = userEvent.setup();
     const draft = { title: "Old exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" };
     const fetch = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json({ questions: [] }))
-      .mockResolvedValueOnce(Response.json([draft]));
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([draft]));
     renderWithProviders(<Wizard />);
     await user.type(screen.getByLabelText(/paste syllabus text/i), "Old syllabus");
     await analyzeWithConsent(user);
     await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.change(screen.getByLabelText("Your section"), { target: { value: "102" } });
+    await user.click(screen.getByRole("button", { name: "Next" }));
     if (stage !== "ambiguity") {
-      fetch.mockResolvedValueOnce(Response.json({ questions: stage === "clarified drafts" ? ["Which day?"] : [] }));
+      fetch.mockResolvedValueOnce(reply(stage === "clarified drafts" ? ["Which day?"] : []));
     }
     let finish!: (value: Response) => void;
     let fail!: () => void;
@@ -268,21 +271,23 @@ describe("SyllabusImportDialog behavior", () => {
     }));
     await user.click(screen.getByRole("button", { name: /send to claude/i }));
     if (stage === "clarified drafts") await user.click(screen.getByRole("button", { name: "Analyze" }));
-    expect(screen.getByRole("button", { name: "Analyzing…" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Claude is working on it…");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await user.click(await screen.findByRole("button", { name: "Open syllabus" }));
+    await user.click(await screen.findByRole("button", { name: "Start Fresh" }));
     const requests = fetch.mock.calls.length;
-    fetch.mockResolvedValue(Response.json([]));
+    fetch.mockResolvedValue(reply([]));
     await act(async () => {
       if (outcome === "failure") fail();
-      else finish(Response.json(stage === "ambiguity" ? { questions: outcome === "questions" ? ["Old question"] : [] } : [draft]));
+      else finish(reply(stage === "ambiguity" ? (outcome === "questions" ? ["Old question"] : []) : [draft]));
     });
     expect(fetch).toHaveBeenCalledTimes(requests);
     expect(screen.getByLabelText(/paste syllabus text/i)).toHaveValue("");
     expect(localStorage.getItem("syllabus_wizard_draft:student")).toBeNull();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "New syllabus");
     await goToConsent(user);
-    expect(screen.queryByText(i18n.t("syllabus.analyzeError"))).toBeNull();
+    expect(screen.queryByText(i18n.t("textChanges.askError.no_answer"))).toBeNull();
   });
 
   it("keeps the next analysis loading when the previous analysis ends first", async () => {
@@ -292,25 +297,26 @@ describe("SyllabusImportDialog behavior", () => {
     const fetch = vi.spyOn(globalThis, "fetch")
       .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
       .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }))
-      .mockResolvedValueOnce(Response.json([]));
+      .mockResolvedValueOnce(reply([]));
     renderWithProviders(<Wizard />);
     await user.type(screen.getByLabelText(/paste syllabus text/i), "Old syllabus");
     await analyzeWithConsent(user);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await user.click(await screen.findByRole("button", { name: "Open syllabus" }));
     await user.type(screen.getByLabelText(/paste syllabus text/i), "New syllabus");
     await analyzeWithConsent(user);
-    await act(async () => finishOld(Response.json({ questions: [] })));
+    await act(async () => finishOld(reply([])));
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("button", { name: "Analyzing…" })).toBeDisabled();
-    await act(async () => finishNew(Response.json({ questions: [] })));
+    expect(screen.getByRole("status")).toHaveTextContent("Claude is working on it…");
+    await act(async () => finishNew(reply([])));
     expect(await screen.findByRole("heading", { name: /tasks found/i })).toBeVisible();
   });
 
   it("keeps a lecture off the to-tick list when its draft is edited for this day only", async () => {
     const user = userEvent.setup();
-    const answers = [{ questions: [] }, [{ title: "Lecture", sourceType: "lecture", type: "recurring", confidence: "medium", sourceText: "Mon 10am" }], {}];
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(answers.shift()));
+    const answers = [[], [{ title: "Lecture", sourceType: "lecture", type: "recurring", weekdays: [1], confidence: "medium", sourceText: "Mon 10am" }], {}];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(answers.shift()));
     renderSyllabusImportDialog();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "CSCI 101 syllabus");
     await analyzeWithConsent(user);
@@ -328,8 +334,8 @@ describe("SyllabusImportDialog behavior", () => {
 
   it.each(["Save", "Cancel"])("keeps the closing editor on top of the review for the second click of a double click on %s", async name => {
     const user = userEvent.setup();
-    const answers = [{ questions: [] }, ["Quiz", "Essay"].map(title => ({ title, sourceType: "quiz", type: "once", date: "2026-10-05", confidence: "high", sourceText: title }))];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(answers.shift()));
+    const answers = [[], ["Quiz", "Essay"].map(title => ({ title, sourceType: "quiz", type: "once", date: "2026-10-05", confidence: "high", sourceText: title }))];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(answers.shift()));
     renderSyllabusImportDialog();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "CSCI 101 syllabus");
     await analyzeWithConsent(user);
@@ -348,10 +354,7 @@ describe("SyllabusImportDialog behavior", () => {
   it("shows error message when auto API call fails", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ questions: [] }),
-      } as Response)
+      .mockResolvedValueOnce(reply([]))
       .mockResolvedValueOnce({
         ok: false,
         status: 500,
@@ -365,7 +368,7 @@ describe("SyllabusImportDialog behavior", () => {
     await analyzeWithConsent(user);
 
     await waitFor(() =>
-      expect(screen.getByText(/analysis failed/i)).toBeInTheDocument()
+      expect(screen.getByText(/no answer/i)).toBeInTheDocument()
     );
     expect(
       screen.getByRole("heading", { name: /review before sending/i })
@@ -375,14 +378,8 @@ describe("SyllabusImportDialog behavior", () => {
   it("Back from review (auto path) returns to consent screen", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ questions: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [],
-      } as Response);
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]));
 
     renderSyllabusImportDialog();
     await user.type(
@@ -404,14 +401,8 @@ describe("SyllabusImportDialog behavior", () => {
   it("shows zero-drafts message when auto API returns empty array", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ questions: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [],
-      } as Response);
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]));
 
     renderSyllabusImportDialog();
     await user.type(
@@ -431,13 +422,8 @@ describe("SyllabusImportDialog behavior", () => {
     const user = userEvent.setup();
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ questions: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([
           {
             title: "Final",
             sourceType: "final",
@@ -445,8 +431,7 @@ describe("SyllabusImportDialog behavior", () => {
             confidence: "high",
             sourceText: "Final Dec 15",
           },
-        ],
-      } as Response);
+        ]));
 
     renderSyllabusImportDialog();
 
@@ -466,10 +451,10 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(screen.getByRole("button", { name: /^next$/i }));
 
     await waitFor(() =>
-      screen.getByRole("button", { name: /analyze with claude/i })
+      screen.getByRole("button", { name: /analyze with your claude key/i })
     );
     await user.click(
-      screen.getByRole("button", { name: /analyze with claude/i })
+      screen.getByRole("button", { name: /analyze with your claude key/i })
     );
     await waitFor(() =>
       screen.getByRole("button", { name: /^next$/i })
@@ -484,11 +469,11 @@ describe("SyllabusImportDialog behavior", () => {
       expect(screen.getByText(/1 task/i)).toBeInTheDocument()
     );
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/syllabus/generate-drafts",
+      "/api/ai/ask",
       expect.objectContaining({
         body: JSON.stringify({
-          extractedText: "extracted pdf text",
-          studyPreferences: "",
+          revision: "first",
+          prompt: buildTasksPrompt("extracted pdf text"),
         }),
       })
     );
@@ -649,7 +634,7 @@ describe("SyllabusImportDialog behavior", () => {
       );
     });
 
-    it("shows field-level errors for invalid JSON without losing pasted content", async () => {
+    it("shows a readable error for invalid JSON without losing pasted content", async () => {
       const user = userEvent.setup();
       renderSyllabusImportDialog();
       await goToManualPaste(user);
@@ -661,12 +646,12 @@ describe("SyllabusImportDialog behavior", () => {
       );
 
       await waitFor(() =>
-        expect(screen.getByText(/not valid json/i)).toBeInTheDocument()
+        expect(screen.getByText(i18n.t("syllabus.pasteJsonError"))).toBeInTheDocument()
       );
       expect(textarea).toHaveValue("[{not json}]");
     });
 
-    it("shows field-level errors for items failing schema validation", async () => {
+    it("shows a readable error for items failing schema validation", async () => {
       const user = userEvent.setup();
       renderSyllabusImportDialog();
       await goToManualPaste(user);
@@ -678,7 +663,7 @@ describe("SyllabusImportDialog behavior", () => {
       );
 
       await waitFor(() =>
-        expect(screen.getAllByText(/Item 1/).length).toBeGreaterThan(0)
+        expect(screen.getByText(i18n.t("syllabus.pasteJsonError"))).toBeVisible()
       );
     });
 

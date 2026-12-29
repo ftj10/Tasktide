@@ -5,6 +5,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as aiKey from "../app/aiKey";
+import { buildQuestionsPrompt } from "../app/syllabusPrompt";
 import i18n from "../i18n";
 import * as clipboard from "../app/clipboard";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
@@ -32,7 +34,10 @@ describe("SyllabusImportDialog ambiguity clarification", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     localStorage.clear();
+    vi.spyOn(aiKey, "loadAiKey").mockResolvedValue({ revision: "first", last4: "Q123", usable: true, savedAt: "2026-12-29" });
     localStorage.setItem("tasktide_username", "student");
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now += 1000);
   });
 
   afterEach(() => {
@@ -60,11 +65,14 @@ STEP 2 — EXTRACT (after I answer, or if no clarifications needed)
 Extract all academic tasks and return ONLY a valid JSON array. No surrounding code fences or preamble.
 
 Each object must conform to this shape:
-{"title":string,"sourceType":"final"|"midterm"|"assignment"|"quiz"|"project"|"prep"|"lecture"|"lab"|"tutorial"|"other"|"office_hour"|"reading","type":"once"|"recurring","confidence":"high"|"medium"|"low","sourceText":"verbatim excerpt","date":"YYYY-MM-DD" (once only),"termStart":"YYYY-MM-DD" (recurring only),"termEnd":"YYYY-MM-DD" (recurring only),"weekdays":[1-7] (recurring only),"interval":integer,"startTime":"HH:MM","endTime":"HH:MM","location":string,"description":"short note of a few lines"}
+{"title":string,"sourceType":"final"|"midterm"|"assignment"|"quiz"|"project"|"prep"|"lecture"|"lab"|"tutorial"|"other"|"office_hour"|"reading","type":"once"|"recurring","confidence":"high"|"medium"|"low","sourceText":"verbatim excerpt","date":"YYYY-MM-DD" (once only),"termStart":"YYYY-MM-DD" (recurring only),"termEnd":"YYYY-MM-DD" (recurring only),"weekdays":[1-7] (recurring only),"excludedDates": ["YYYY-MM-DD"] (recurring only),"interval":integer,"startTime":"HH:MM","endTime":"HH:MM","location":string,"description":"short note of a few lines"}
 
 Descriptions may use only - bullets (start a line with "- "), [label](https://example.org) links or bare URLs, and **bold** for key facts such as exam weight.
 
 Rules: omit null/inapplicable fields; dates in YYYY-MM-DD; times in HH:MM 24h; confidence=high if explicit, medium if inferred, low if ambiguous.
+Every recurring item needs weekdays (1=Monday through 7=Sunday). For daily items list all their days.
+List the days without class (holidays, breaks) on which a recurring item would otherwise take place in its excludedDates.
+Add prep items for exams and other important work unless the student preferences say otherwise.
 
 Syllabus:
 Section A and B`);
@@ -94,11 +102,11 @@ Section A and B`);
     expect(screen.getByLabelText(weekly)).toHaveValue("Wednesday lab");
   });
 
-  it.each(["", "101"])("sends only class details for ambiguity detection (%s)", async section => {
+  it.each(["", "101"])("sends class details and preferences for ambiguity detection (%s)", async section => {
     const user = userEvent.setup();
     const request = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ questions: ["What is the midterm date?"] }),
+      status: 200,
+      json: async () => ({ text: JSON.stringify(["What is the midterm date?"]) }),
     } as Response);
 
     renderSyllabusImportDialog();
@@ -108,10 +116,10 @@ Section A and B`);
     );
     await user.click(screen.getByRole("button", { name: /^next$/i }));
     await waitFor(() =>
-      screen.getByRole("button", { name: /analyze with claude/i })
+      screen.getByRole("button", { name: /analyze with your claude key/i })
     );
     await user.click(
-      screen.getByRole("button", { name: /analyze with claude/i })
+      screen.getByRole("button", { name: /analyze with your claude key/i })
     );
     await waitFor(() =>
       screen.getByRole("button", { name: /^next$/i })
@@ -125,8 +133,10 @@ Section A and B`);
     await user.click(screen.getByRole("button", { name: /send to claude/i }));
 
     expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
-      extractedText: "CSCI 101 syllabus",
-      ...(section && { ownClasses: "The student is in section 101. Ignore lectures, labs and tutorials of other sections." }),
+      revision: "first",
+      prompt: buildQuestionsPrompt("CSCI 101 syllabus", section
+        ? "The student is in section 101. Ignore lectures, labs and tutorials of other sections. Private preference"
+        : "Private preference", !!section),
     });
     await waitFor(() =>
       expect(screen.getByText("What is the midterm date?")).toBeInTheDocument()

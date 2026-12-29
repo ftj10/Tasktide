@@ -34,10 +34,13 @@ export function isYmd(value?: string | null): value is string {
 
 // INPUT: possible date text, such as 2026-5-1 or 2026-05-01T23:59
 // OUTPUT: YYYY-MM-DD string, or null when no date can be read
-// EFFECT: Keeps loosely written dates from imports and older tasks usable
-export function toYmd(value?: string | null) {
-  const parts = DATE_FORMATS.map(format => format.exec(value?.trim() ?? "")?.groups).find(Boolean);
+// EFFECT: Keeps loosely written dates from imports and older tasks usable; with alone, refuses text that goes on with more numbers than a time, such as a range
+export function toYmd(value?: string | null, alone = false) {
+  const text = value?.trim() ?? "";
+  const match = DATE_FORMATS.map(format => format.exec(text)).find(Boolean);
+  const parts = match?.groups;
   if (!parts) return null;
+  if (alone && /\d/.test(text.slice(match[0].length).replace(/^[T ]\d{1,2}:\d{2}[\d:.+-]*/, ""))) return null;
   const year = Number(parts.year.length === 2 ? "20" + parts.year : parts.year);
   const month = parts.name ? MONTHS.indexOf(parts.name.slice(0, 3).toLowerCase()) + 1 : Number(parts.month);
   const day = Number(parts.day);
