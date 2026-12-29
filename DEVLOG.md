@@ -1,5 +1,11 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Syllabus import saves to the configured server
+Update Date: 2026-12-29
+
+- `callBatchImport` in `SyllabusImportDialog.tsx` always posted to `/api/tasks/batch` on the address of the website, without the login cookie. Where the frontend and backend have different addresses, no syllabus import could be saved since the feature was added in May. Sites that use `/api` for both were never affected. It now uses `VITE_API_URL` and `credentials: "include"` like all other requests.
+- Nothing had noticed it, because during development and in the tests both share one address. A test now sets another address.
+
 ## Unreleased (planned for 2.16.0): Documents cleanup
 Update Date: 2026-12-29
 

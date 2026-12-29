@@ -71,6 +71,7 @@ describe("SyllabusImportDialog behavior", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -182,6 +183,22 @@ describe("SyllabusImportDialog behavior", () => {
         }),
       })
     );
+  });
+
+  it("posts a reviewed syllabus import to the configured API with credentials", async () => {
+    const user = userEvent.setup();
+    const answers = [[], [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(answers.shift()));
+    renderSyllabusImportDialog();
+    await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
+    await analyzeWithConsent(user);
+    const add = await screen.findByRole("button", { name: "Add 1 to Planner" });
+    vi.stubEnv("VITE_API_URL", "https://api.example.test");
+    await user.click(add);
+    expect(fetchSpy).toHaveBeenCalledWith("https://api.example.test/tasks/batch", expect.objectContaining({
+      method: "POST",
+      credentials: "include",
+    }));
   });
 
   it("retries the same syllabus batch and explicitly clears links when the answer changes to No", async () => {
@@ -326,8 +343,12 @@ describe("SyllabusImportDialog behavior", () => {
     await screen.findByRole("button", { name: "This day only" });
     await readQuestion();
     await user.click(await screen.findByRole("button", { name: "This day only" }));
+    vi.stubEnv("VITE_API_URL", undefined);
     await user.click(await screen.findByRole("button", { name: "Add 1 to Planner" }));
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/tasks/batch", expect.anything()));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/tasks/batch", expect.objectContaining({
+      method: "POST",
+      credentials: "include",
+    })));
     const body = fetchSpy.mock.calls.find(call => call[0] === "/api/tasks/batch")![1]!.body;
     expect(JSON.parse(String(body)).tasks[0]).toMatchObject({ title: "Lecture A", trackCompletion: false, timeZone: null, timeMode: null });
   });

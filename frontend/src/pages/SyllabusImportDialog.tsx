@@ -68,8 +68,9 @@ type ReviewItem = {
 let runningAnalysis: AbortController | null = null;
 
 async function callBatchImport(tasks: Task[]): Promise<void> {
-  const res = await fetch("/api/tasks/batch", {
+  const res = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/tasks/batch`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tasks: tasks.map(normalizeTask) }),
   });
