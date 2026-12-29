@@ -32,6 +32,7 @@ describe("SyllabusImportDialog ambiguity clarification", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     localStorage.clear();
+    localStorage.setItem("tasktide_username", "student");
   });
 
   afterEach(() => {

@@ -200,9 +200,11 @@ test('behavior: restoreDataset overwrites all collections from a backup JSON fil
     reminders: [{ id: 'reminder-1', title: 'Restored reminder' }],
     helpQuestions: [{ id: 'help-1', question: 'Restored help question' }],
   });
+  const sessionKey = operations[1][1][0].sessionKey;
+  assert.ok(sessionKey);
   assert.deepEqual(operations, [
     ['users:deleteMany', {}],
-    ['users:insertMany', [{ username: 'tom', password: 'hashed' }], { ordered: true }],
+    ['users:insertMany', [{ sessionKey, username: 'tom', password: 'hashed' }], { ordered: true }],
     ['tasks:deleteMany', {}],
     ['tasks:insertMany', [{ id: 'task-1', title: 'Restored task', timeZone: 'Asia/Kolkata', timeMode: 'keep' }], { ordered: true }],
     ['reminders:deleteMany', {}],
@@ -249,4 +251,24 @@ test('behavior: startDailyBackupScheduler schedules the next run and reschedules
   scheduler.stop();
 
   assert.deepEqual(clearedTimers, [2]);
+});
+
+test('both old and new backups restore with fresh keys and no device or account links', async () => {
+  const { createBackupPayload, restoreCollectionsFromPayload } = require('../backup');
+  const legacy = { username: 'tom', password: 'hash', sessionKey: 'previous', savedAccounts: [{}],
+    passwordResetToken: 'reset', passwordResetExpiry: 'later', pushSubscriptions: [{}] };
+  const empty = { find: () => ({ lean: async () => [] }), deleteMany: async () => {} };
+  let inserted;
+  const models = { Task: empty, Reminder: empty, HelpQuestion: empty, TrainingExample: empty,
+    User: { ...empty, find: () => ({ lean: async () => [legacy] }), insertMany: async rows => { inserted = rows; } } };
+  const payload = await createBackupPayload({ models });
+  assert.deepEqual(payload.collections.users, [{ username: 'tom', password: 'hash', pushSubscriptions: [{}] }]);
+  const keys = new Set(['previous']);
+  for (const users of [[legacy], payload.collections.users]) {
+    await restoreCollectionsFromPayload({ models, payload: { collections: { users } } });
+    const { sessionKey, ...rest } = inserted[0];
+    assert.ok(sessionKey && !keys.has(sessionKey));
+    keys.add(sessionKey);
+    assert.deepEqual(rest, { username: 'tom', password: 'hash' });
+  }
 });

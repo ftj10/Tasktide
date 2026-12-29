@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Safer signing in
+Update Date: 2026-12-28
+
+- New account field `sessionKey`, a random value that every sign-in and every switch token carries. `checkToken` in `server.js` compares it with the account on every request and takes the role from the database, not from the token. Accounts without the field and older sign-ins stay valid, so the update signs nobody out.
+- A new password, from Settings or from a reset link, writes a new `sessionKey` in one conditional write (`replacePassword`). That ends every other sign-in, unlinks the linked accounts and removes the other devices from notifications. The device that made the change gets a new cookie and stays signed in.
+- `PUT /user/email` needs `currentPassword` when the address changes or is removed. Switching only the messages does not, and the app then leaves the address out.
+- When the database cannot be reached, the server answers 503 instead of 403, so nobody is signed out by a short outage.
+- App: a refused session no longer empties the screen. A bar at the top says that the changes are kept on this device and offers "Sign in again". Waiting tasks, reminders and drafts stay under their owner (`getRecoveryUsername`) and are sent once that account signs in again. Another account neither sees nor sends them. All open tabs follow.
+- A refused request that arrives while the own password change is running waits for its result and is then sent again.
+- A password change and an account switch share one lock in `storage.ts`, also when Settings is closed in between. "Logout" waits too, because the late answer would set a new cookie. After a successful switch the page sends nothing more and reloads.
+- A 403 because a role was taken away does not count as a refused session.
+- Codex built it and fixed the findings of two reviews; Claude tested it with a real database and with two browsers and two tabs.
+- Known limits: a device that has already switched into a linked account stays signed in there until that account's password changes too. The lock has no time limit, so on a stalled connection "Logout" waits until the browser gives up or the page is reloaded.
+
 ## Unreleased (planned for 2.16.0): Reminders without a connection
 Update Date: 2026-12-28
 

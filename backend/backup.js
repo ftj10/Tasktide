@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 
 const Task = require('./models/Task');
 const TrainingExample = require('./models/TrainingExample');
+const { randomUUID } = require('node:crypto');
 const User = require('./models/User');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
@@ -58,6 +59,10 @@ async function fetchCollection(model) {
   return model.find({}).lean();
 }
 
+function backupUser({ savedAccounts, passwordResetToken, passwordResetExpiry, sessionKey, ...user }) {
+  return user;
+}
+
 // INPUT: planner models, timestamp, and active MongoDB connection
 // OUTPUT: full dataset snapshot payload
 // EFFECT: Aggregates every persisted planner collection into one export structure
@@ -79,7 +84,7 @@ async function createBackupPayload({
     generatedAt: now.toISOString(),
     databaseName: connection.name || '',
     collections: {
-      users,
+      users: users.map(backupUser),
       tasks,
       reminders,
       helpQuestions,
@@ -163,7 +168,9 @@ async function restoreCollectionsFromPayload({
 
   await models.User.deleteMany({});
   if (collections.users.length > 0) {
-    await models.User.insertMany(collections.users, { ordered: true });
+    await models.User.insertMany(collections.users.map(({ pushSubscriptions, ...user }) => ({
+      ...backupUser(user), sessionKey: randomUUID(),
+    })), { ordered: true });
   }
 
   await models.Task.deleteMany({});

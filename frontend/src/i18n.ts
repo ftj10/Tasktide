@@ -28,6 +28,8 @@ const resources = {
         emptyAdmin: "No deleted tasks in the last 30 days.", limit: "Only the newest 1000 are shown.",
       },
       app: {
+        signedOut: "You have been signed out. Your changes are kept on this device.",
+        signInAgain: "Sign in again",
         loading: "Loading your data...",
         taskChangesRefused: "Some task changes could not be saved.",
         offlinePageUnavailable: "This page isn't available offline. Go back online to load it."
@@ -217,7 +219,8 @@ const resources = {
           confirmPassword: "Confirm new password",
           updatePassword: "Update password",
           passwordMismatch: "New passwords do not match.",
-          passwordUpdated: "Password updated",
+          passwordUpdated: "Password updated. Other devices have to sign in again, and links to other accounts were removed.",
+          passwordUpdatedLegacy: "Password updated",
           passwordUpdateFailed: "Password update failed",
           noSavedAccounts: "No saved accounts. Use \"Add another account\" below to add one.",
           addAccount: "Add Account",
@@ -265,6 +268,8 @@ const resources = {
           address: "Email address",
           receive: "Receive email notifications",
           saved: "Email preferences saved",
+          passwordRequired: "Enter your current password to change the email address.",
+          passwordInvalid: "The current password is not correct.",
           saveFailed: "Email preferences could not be saved"
         },
         install: {
@@ -530,7 +535,7 @@ const resources = {
           addYourEmail: {
             question: "Add your email",
             title: "Add your email",
-            text: "What it does:\nLets TaskTide's admin send you news by email. You also need a saved email to reset a forgotten password.\n\nHow to use:\n1. Open Settings and find Email Notifications.\n2. Enter your email address.\n3. Turn on Receive email notifications if you want the news.\n4. Click Save."
+            text: "What it does:\nLets TaskTide's admin send you news by email. You also need a saved email to reset a forgotten password.\n\nHow to use:\n1. Open Settings and find Email Notifications.\n2. Enter your email address.\n3. If you changed the address, enter your current password.\n4. Turn on Receive email notifications if you want the news.\n5. Click Save."
           },
           switchAccounts: {
             question: "Switch accounts",
@@ -540,7 +545,7 @@ const resources = {
           changePassword: {
             question: "Change password",
             title: "Change password",
-            text: "What it does:\nChange Password updates your sign-in password after you confirm the current one.\n\nHow to use:\n1. Open Settings.\n2. Expand Change Password.\n3. Enter your current password.\n4. Enter and confirm the new password.\n5. Click Update password."
+            text: "What it does:\nChange Password updates your sign-in password after you confirm the current one. Your other devices are signed out, and linked accounts are unlinked. This device stays signed in.\n\nHow to use:\n1. Open Settings.\n2. Expand Change Password.\n3. Enter your current password.\n4. Enter and confirm the new password.\n5. Click Update password."
           },
           settingsImportExport: {
             question: "Export or import tasks from Settings",
@@ -661,6 +666,14 @@ const resources = {
           noDaily: {
             question: "Why did I get no morning or evening message?",
             answer: "Usually there was nothing to say:\n- The morning message needs a task or an all-day event today, or a deadline to name. Overdue tasks alone don't bring one.\n- The evening message only comes if one of today's tasks is still open.\n- Repeating tasks that need no ticking are not counted.\n\nAlso check Notifications in Settings: the message must be switched on, and notifications must be on for this device."
+          },
+          signedOut: {
+            question: "Why does it say I have been signed out?",
+            answer: "You may have changed or reset your password on another device, or your sign-in has expired. Your tasks stay on the screen, and changes that were not sent yet are kept on this device. Choose Sign in again and use the same account, and they are sent. Another account can't see them."
+          },
+          linkedAfterPassword: {
+            question: "Where are my linked accounts after I changed my password?",
+            answer: "A new password unlinks your account from the others, so nobody who knew the old one can go on using them. Add them again under Add Account in Settings. If you think someone knows your password, change the passwords of all linked accounts first, and link them after that."
           },
           sharedDevice: {
             question: "Whose notifications does a shared device get?",
@@ -1214,6 +1227,8 @@ const resources = {
         emptyAdmin: "最近 30 天内没有删除任务。", limit: "仅显示最新的 1000 个任务。",
       },
       app: {
+        signedOut: "你已退出登录。你的改动保存在这台设备上。",
+        signInAgain: "重新登录",
         loading: "正在加载数据...",
         taskChangesRefused: "部分任务更改未能保存。",
         offlinePageUnavailable: "此页面在离线状态下无法访问，请联网后重试。"
@@ -1401,7 +1416,8 @@ const resources = {
           confirmPassword: "确认新密码",
           updatePassword: "更新密码",
           passwordMismatch: "两次输入的新密码不一致。",
-          passwordUpdated: "密码已更新",
+          passwordUpdated: "密码已更新。其他设备需要重新登录，与其他账户的关联已解除。",
+          passwordUpdatedLegacy: "密码已更新",
           passwordUpdateFailed: "密码更新失败",
           noSavedAccounts: "没有已保存账号。在下方「添加其他账号」中添加一个。",
           addAccount: "添加账号",
@@ -1449,6 +1465,8 @@ const resources = {
           address: "邮箱地址",
           receive: "接收邮件通知",
           saved: "邮件偏好已保存",
+          passwordRequired: "更改邮箱地址需要输入当前密码。",
+          passwordInvalid: "当前密码不正确。",
           saveFailed: "无法保存邮件偏好"
         },
         install: {
@@ -1712,7 +1730,7 @@ const resources = {
           addYourEmail: {
             question: "添加邮箱",
             title: "添加邮箱",
-            text: "功能说明：\n管理员可以通过邮件向你发送消息。忘记密码时，也需要用保存的邮箱来重置。\n\n使用方法：\n1. 打开「设置」，找到「邮件通知」。\n2. 输入邮箱地址。\n3. 想收到消息时，开启「接收邮件通知」。\n4. 点击「保存」。"
+            text: "功能说明：\n管理员可以通过邮件向你发送消息。忘记密码时，也需要用保存的邮箱来重置。\n\n使用方法：\n1. 打开「设置」，找到「邮件通知」。\n2. 输入邮箱地址。\n3. 如果改了邮箱地址，请输入当前密码。\n4. 想收到消息时，开启「接收邮件通知」。\n5. 点击「保存」。"
           },
           switchAccounts: {
             question: "切换账号",
@@ -1722,7 +1740,7 @@ const resources = {
           changePassword: {
             question: "修改密码",
             title: "修改密码",
-            text: "功能说明：\n「修改密码」会在确认当前密码后更新你的登录密码。\n\n使用方法：\n1. 打开「设置」。\n2. 展开「修改密码」。\n3. 输入当前密码。\n4. 输入并确认新密码。\n5. 点击「更新密码」。"
+            text: "功能说明：\n「修改密码」会在确认当前密码后更新你的登录密码。其他设备会退出登录，关联的账号会解除关联。这台设备保持登录。\n\n使用方法：\n1. 打开「设置」。\n2. 展开「修改密码」。\n3. 输入当前密码。\n4. 输入并确认新密码。\n5. 点击「更新密码」。"
           },
           settingsImportExport: {
             question: "从设置导入或导出任务",
@@ -1843,6 +1861,14 @@ const resources = {
           noDaily: {
             question: "为什么没有收到早上或傍晚的消息？",
             answer: "通常是因为没有需要通知的内容：\n- 今天有任务、有全天活动，或有需要提醒的截止日期时，才会发早上的消息。只有逾期任务时不会发送。\n- 今天还有任务没完成时，才会发傍晚的消息。\n- 不需要勾选的重复任务不计算在内。\n\n另外请查看「设置」中的「通知」：这条消息要打开，这台设备也要开启通知。"
+          },
+          signedOut: {
+            question: "为什么提示我已退出登录？",
+            answer: "可能是你在另一台设备上修改或重置了密码，也可能是登录已过期。你的任务仍然显示在这台设备上，还没有发送的改动也会保留。点击「重新登录」，用同一个账号登录，这些改动就会发送。其他账号看不到这些内容。"
+          },
+          linkedAfterPassword: {
+            question: "修改密码后，关联的账号去哪了？",
+            answer: "新密码会解除你的账号与其他账号的关联，避免知道旧密码的人继续使用。可以在「设置」的「添加账号」中重新添加。如果你怀疑有人知道你的密码，请先修改所有关联账号的密码，再重新关联。"
           },
           sharedDevice: {
             question: "多人共用的设备会收到谁的通知？",

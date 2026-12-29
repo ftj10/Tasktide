@@ -834,3 +834,35 @@ describe("offline storage behavior", () => {
     expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull();
   });
 });
+
+it("does not clear a new login when a previous session check finishes late", async () => {
+  setAuth("tom");
+  let reply!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { reply = resolve; })));
+  const pending = loadSession();
+  setAuth("tom", "ADMIN");
+  reply(new Response(null, { status: 403 }));
+  expect(await pending).toEqual({ username: "tom", role: "ADMIN" });
+  expect(localStorage.getItem("tasktide_username")).toBe("tom");
+});
+
+it("sends nothing after a successful account switch until the page reloads", async () => {
+  vi.resetModules();
+  const store = await import("../src/app/storage");
+  const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  store.setAuth("ann");
+  await store.createTask(buildTask());
+  store.pauseTaskSync(true);
+  fetchMock.mockClear();
+
+  store.pauseTaskSync();
+  store.resumeTaskSync();
+  await store.flushPendingTaskSync();
+  expect(store.canSend()).toBe(false);
+  store.setAuth("ann");
+  await store.flushPendingTaskSync();
+
+  expect(store.canSend()).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+});

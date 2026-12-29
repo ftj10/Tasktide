@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { beginAccountChange, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
 import i18n from "../i18n";
 import { renderWithProviders } from "../../tests/test-utils";
 import { SettingsPage } from "./SettingsPage";
@@ -21,6 +22,7 @@ vi.mock("../app/storage", async () => {
   const actual = await vi.importActual<typeof import("../app/storage")>("../app/storage");
   return {
     ...actual,
+    beginAccountChange: vi.fn(actual.beginAccountChange),
     isAdminUser: storageMocks.isAdminUser,
     getSavedAccounts: storageMocks.getSavedAccounts,
     getSwitchToken: storageMocks.getSwitchToken,
@@ -47,8 +49,8 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
     ...overrides,
   } as Parameters<typeof SettingsPage>[0];
 
-  renderWithProviders(<SettingsPage {...props} />, route);
-  return props;
+  const { unmount } = renderWithProviders(<SettingsPage {...props} />, route);
+  return { ...props, unmount };
 }
 
 describe("SettingsPage", () => {
@@ -67,6 +69,88 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it.each(["/user/password", "/account-switch"])("locks reopened Settings until %s ends, even offline", async path => {
+    setAuth("tom");
+    storageMocks.getSavedAccounts.mockReturnValue([{ username: "casey", switchToken: "token" }]);
+    let fail!: () => void;
+    const pending = new Promise<Response>((_, reject) => { fail = () => reject(new TypeError("offline")); });
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (!url.endsWith("/user/password") && !url.endsWith("/account-switch")) return Response.json({});
+      requests.push(url);
+      return pending;
+    }));
+    const update = () => screen.getByText(i18n.t("settings.account.updatePassword"));
+    const first = renderSettingsPage();
+    if (path === "/account-switch") {
+      fireEvent.click(screen.getByText("Switch Account"));
+      fireEvent.click(await screen.findByText("casey"));
+    } else {
+      fireEvent.submit(update().closest("form")!);
+    }
+    await waitFor(() => expect(requests).toEqual([expect.stringContaining(path)]));
+    first.unmount();
+    const { onLogout } = renderSettingsPage();
+    const buttons = [update(), screen.getByText("Switch Account"), screen.getByText("Logout")];
+    for (const button of buttons) expect.soft(button).toBeDisabled();
+    fireEvent.click(buttons[2]);
+    expect.soft(onLogout).not.toHaveBeenCalled();
+    fireEvent.submit(buttons[0].closest("form")!);
+    fireEvent.click(screen.getByText("Add Account"));
+    const chip = await screen.findByRole("button", { name: "casey" });
+    expect.soft(chip).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(chip);
+    await act(async () => fail());
+    expect(requests).toHaveLength(1);
+    for (const button of buttons) expect(button).toBeEnabled();
+    expect(chip).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.each([true, false])("waits for the password result before handling refusals, success = %s", async success => {
+    setAuth("tom");
+    let finish!: (response: Response) => void;
+    const change = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    const reminders = vi.fn().mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(Response.json([]));
+    const session = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ username: "tom", role: "USER" }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/user/password")) return change();
+      if (url.endsWith("/reminders")) return reminders();
+      if (url.endsWith("/session")) return session();
+      return Response.json({});
+    }));
+    const { showToast } = renderSettingsPage();
+    fireEvent.click(screen.getByText(i18n.t("settings.account.changePassword")));
+    const button = screen.getByText(i18n.t("settings.account.updatePassword"));
+    fireEvent.submit(button.closest("form")!);
+    await waitFor(() => expect(change).toHaveBeenCalledOnce());
+    const done = vi.fn();
+    const read = loadReminders().then(done, done);
+    const check = loadSession();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(localStorage.getItem("tasktide_username")).toBe("tom");
+    expect(done).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+    expect(screen.getByText("Switch Account")).toBeDisabled();
+    fireEvent.submit(button.closest("form")!);
+    await act(async () => {
+      finish(Response.json({ switchToken: "fresh" }, { status: success ? 200 : 400 }));
+      await Promise.all([read, check]);
+    });
+    expect(change).toHaveBeenCalledOnce();
+    expect(button).toBeEnabled();
+    expect(screen.getByText("Logout")).toBeEnabled();
+    expect(localStorage.getItem("tasktide_username")).toBe(success ? "tom" : null);
+    expect(reminders).toHaveBeenCalledTimes(success ? 2 : 1);
+    expect(session).toHaveBeenCalledTimes(success ? 2 : 1);
+    if (success) {
+      expect(done).toHaveBeenCalledWith([]);
+      expect(localStorage.getItem("savedAccounts")).toContain("fresh");
+      expect(showToast).toHaveBeenCalledOnce();
+    }
   });
 
   describe.each(["en", "zh"])("device notifications in %s", language => {
@@ -98,6 +182,31 @@ describe("SettingsPage", () => {
     afterEach(() => {
       Reflect.deleteProperty(navigator, "serviceWorker");
       localStorage.clear();
+    });
+
+    it.each([true, false])("changes password with an existing device, new server = %s", async modern => {
+      const previous = [{ username: "casey", switchToken: "old" }];
+      localStorage.setItem("savedAccounts", JSON.stringify(previous));
+      storageMocks.getSavedAccounts.mockReturnValue(previous);
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+        modern && url.endsWith("/user/password") ? { switchToken: "fresh" } : {})));
+      const { showToast } = renderSettingsPage();
+      const generation = getAuthGeneration();
+      fireEvent.click(screen.getByText(i18n.t("settings.account.changePassword")));
+      const fields = document.querySelectorAll('input[type="password"]');
+      fields.forEach((field, i) => fireEvent.change(field, { target: { value: i ? "new-pass" : "old-pass" } }));
+      fireEvent.submit(fields[0].closest("form")!);
+      await waitFor(() => expect(showToast).toHaveBeenCalled());
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/user/password"), expect.objectContaining({
+        credentials: "include", body: JSON.stringify({ currentPassword: "old-pass", newPassword: "new-pass", endpoint: "phone" }),
+      }));
+      expect(permission).not.toHaveBeenCalled();
+      expect(screen.getByRole("switch", { name: i18n.t("training.title") })).toBeInTheDocument();
+      expect(getAuthGeneration()).toBeGreaterThan(generation);
+      expect(JSON.parse(localStorage.getItem("savedAccounts")!)).toEqual(modern ? [{ username: "tom", switchToken: "fresh" }] : previous);
+      const message = zh ? "密码已更新。其他设备需要重新登录，与其他账户的关联已解除。"
+        : "Password updated. Other devices have to sign in again, and links to other accounts were removed.";
+      expect(showToast).toHaveBeenCalledWith(modern ? message : zh ? "密码已更新" : "Password updated", "success");
     });
 
     it("scrolls to the signed-in card and waits for confirmation", async () => {
@@ -380,6 +489,69 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("switch", { name: /Help train/ })).toBeDisabled();
   });
 
+  it.each(["en", "zh"])("asks for the password only for an email change and translates errors in %s", async language => {
+    await i18n.changeLanguage(language);
+    const save = vi.fn()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ error: "Current password is required to change the email address" }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ error: "Invalid current password" }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit) => url.endsWith("/user/email")
+      ? save(JSON.parse(String(options.body))) : Response.json({ email: "old@example.com" })));
+    renderSettingsPage();
+    const address = await screen.findByDisplayValue("old@example.com");
+    const form = address.closest("form")!;
+    const password = () => within(form).queryByLabelText(new RegExp(i18n.t("settings.account.currentPassword")));
+    expect(password()).toBeNull();
+    fireEvent.click(within(form).getByLabelText(i18n.t("settings.email.receive")));
+    await act(async () => { fireEvent.submit(form); });
+    expect(save).toHaveBeenCalledWith({ emailNotifications: true });
+    fireEvent.change(address, { target: { value: "" } });
+    expect(password()).toBeRequired();
+    fireEvent.change(password()!, { target: { value: "secret" } });
+    fireEvent.submit(form);
+    await screen.findByText(language === "en" ? "Enter your current password to change the email address." : "更改邮箱地址需要输入当前密码。");
+    fireEvent.submit(form);
+    await screen.findByText(language === "en" ? "The current password is not correct." : "当前密码不正确。");
+    await act(async () => { fireEvent.submit(form); });
+    expect(save).toHaveBeenLastCalledWith({ email: "", emailNotifications: false, currentPassword: "secret" });
+    expect(password()).toBeNull();
+    fireEvent.change(address, { target: { value: "new@example.com" } });
+    expect(password()).toHaveValue("");
+  });
+
+  it("keeps the saved training choice across password renewal and expiry", async () => {
+    setAuth("tom");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ shareTraining: false })));
+    const { showToast } = renderSettingsPage();
+    const toggle = () => screen.getByRole("switch", { name: /Help train/ });
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    fireEvent.click(toggle());
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).toBeChecked();
+    fireEvent.click(screen.getByText(i18n.t("settings.account.changePassword")));
+    fireEvent.submit(screen.getByText(i18n.t("settings.account.updatePassword")).closest("form")!);
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(toggle()).toBeChecked();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await act(async () => { await loadReminders().catch(() => {}); });
+    expect(toggle()).toBeChecked();
+    expect(toggle()).toBeDisabled();
+  });
+
+  it("keeps the admin label and unfinished broadcast after expiry", async () => {
+    setAuth("tom", "ADMIN");
+    storageMocks.isAdminUser.mockReturnValue(true);
+    renderSettingsPage();
+    fireEvent.click(screen.getByRole("button", { name: "Email Broadcast" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: /Subject/ }), { target: { value: "News" } });
+    storageMocks.isAdminUser.mockReturnValue(false);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await act(async () => { await loadReminders().catch(() => {}); });
+    expect(screen.getByText("Admin")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /Subject/ })).toHaveValue("News");
+  });
+
   it("rolls back a failed save and offers deletion only after saving", async () => {
     const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ shareTraining: true }) });
     vi.stubGlobal("fetch", request);
@@ -562,7 +734,7 @@ describe("SettingsPage", () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ username: "casey", role: "USER" }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    renderSettingsPage();
+    const { unmount } = renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Switch Account" }));
     await user.click(screen.getByRole("button", { name: "casey" }));
 
@@ -573,15 +745,18 @@ describe("SettingsPage", () => {
       );
       expect(reloadMock).toHaveBeenCalledTimes(1);
     });
+    unmount();
+    const lock = vi.mocked(beginAccountChange).mock.results.at(-1);
+    if (lock?.type === "return") lock.value?.(false);
   });
 
-  it("shows session-expired error with Re-add button when switch token is rejected", async () => {
+  it.each([401, 403])("shows session-expired error with Re-add button on %s", async status => {
     const user = userEvent.setup();
     storageMocks.getSavedAccounts.mockReturnValue([{ username: "casey", switchToken: "expired" }]);
     storageMocks.getSwitchToken.mockReturnValue("expired");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ email: "", emailNotifications: false }) })
-      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Switch token invalid or expired" }) });
+      .mockResolvedValueOnce({ ok: false, status, json: async () => ({ error: "Switch token invalid or expired" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     renderSettingsPage();

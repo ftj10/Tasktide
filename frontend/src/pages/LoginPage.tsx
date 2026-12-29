@@ -19,7 +19,7 @@ import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
 import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
 import { useTranslation } from "react-i18next";
-import { addSavedAccount, setAuth } from "../app/storage";
+import { addSavedAccount, getAuthGeneration, setAuth } from "../app/storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -66,6 +66,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     setFeedback(null);
     setIsLoading(true);
 
+    const generation = getAuthGeneration();
     const endpoint = isRegistering ? "/register" : "/login";
     const normalizedUsername = username.trim();
 
@@ -92,6 +93,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
         setUsername("");
         setPassword("");
       } else {
+        if (generation !== getAuthGeneration()) return;
         setAuth(data.username, data.role);
         addSavedAccount(data.username, data.switchToken ?? "");
         onLoginSuccess();

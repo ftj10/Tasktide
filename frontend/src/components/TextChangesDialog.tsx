@@ -15,7 +15,7 @@ import { toPlainText } from "../app/noteMarkup";
 import { describeRepeat } from "../app/repeatText";
 import { isRecurringTask, putTasksBack } from "../app/tasks";
 import { copyToClipboard } from "../app/clipboard";
-import { canSend, getUsername, getAuthGeneration } from "../app/storage";
+import { canSend, getRecoveryUsername, getUsername, getAuthGeneration } from "../app/storage";
 import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ChangeRow, type RowCheck } from "../app/textChanges";
 import type { ShowToast } from "../app/toast";
 import type { Task } from "../types";
@@ -34,7 +34,7 @@ const emptyDraft = (words = ""): TextDraft => ({ words, withTasks: false, step: 
 export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTasksLoaded, showToast, words = "", onExited }: Props) {
   const { t, i18n } = useTranslation();
   const isMobile = useMediaQuery(useTheme().breakpoints.down("sm"));
-  const [owner] = useState(() => getUsername() ?? "");
+  const [owner] = useState(() => getRecoveryUsername() ?? "");
   const [generation] = useState(getAuthGeneration);
   const [sharing, setSharing] = useState(false);
   const ownAccount = () => canSend() && getUsername() === owner && getAuthGeneration() === generation;
@@ -123,7 +123,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   function change(next: Partial<TextDraft>) {
     const value = { ...draft, ...next };
     setDraft(value);
-    if ((getUsername() ?? "") !== owner) return;
+    if (!owner || getRecoveryUsername() !== owner) return;
     if (value.words.trim()) saveDraft(owner, value);
     else clearDraft(owner);
   }
@@ -134,7 +134,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     setReview(undefined);
     setReviewing(false);
     setCopied(undefined);
-    if ((getUsername() ?? "") !== owner) return;
+    if (!owner || getRecoveryUsername() !== owner) return;
     if (text) saveDraft(owner, emptyDraft(text));
     else clearDraft(owner);
   }

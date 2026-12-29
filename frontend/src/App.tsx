@@ -47,6 +47,7 @@ import {
   newDeletionId,
   addSavedAccount,
   getUsername,
+  getRecoveryUsername,
   getAuthGeneration,
   loadSession,
   loadCachedReminders,
@@ -196,7 +197,13 @@ export default function App() {
       setLastView("week");
     }
   }, [currentView]);
-  const username = getUsername() || "";
+  const [expiredOwner, setExpiredOwner] = useState<string | null>(null);
+  const username = getUsername() || expiredOwner || "";
+  useEffect(() => {
+    const cleared = () => setExpiredOwner(getRecoveryUsername());
+    window.addEventListener("tasktide-profile-cleared", cleared);
+    return () => window.removeEventListener("tasktide-profile-cleared", cleared);
+  }, []);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -508,12 +515,14 @@ export default function App() {
   useEffect(() => {
     if (!isAuthenticated) return;
 
+    const authGeneration = getAuthGeneration();
     async function fetchUserProfile() {
       try {
         const apiUrl = import.meta.env.VITE_API_URL || "/api";
         const res = await fetch(`${apiUrl}/user/me`, { credentials: "include" });
         if (!res.ok) return;
         const data = await res.json() as { avatar?: string | null };
+        if (authGeneration !== getAuthGeneration()) return;
         setAvatarUrl(data.avatar ?? null);
       } catch {
         // non-critical — avatar just stays unset
@@ -525,6 +534,7 @@ export default function App() {
         const apiUrl = import.meta.env.VITE_API_URL || "/api";
         const res = await fetch(`${apiUrl}/account-connections`, { credentials: "include" });
         const data = await res.json() as { connections?: { username: string; switchToken: string }[] };
+        if (!res.ok || authGeneration !== getAuthGeneration()) return;
         for (const conn of data.connections ?? []) {
           addSavedAccount(conn.username, conn.switchToken);
         }
@@ -674,7 +684,10 @@ export default function App() {
     window.addEventListener("focus", onVisible);
     window.addEventListener("offline", invalidateReviewRead);
     window.addEventListener("online", onOnline);
-    const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload());
+    const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload(), owner => {
+      setExpiredOwner(owner);
+      if (!owner) syncOfflineTaskChanges();
+    });
 
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
@@ -794,6 +807,12 @@ export default function App() {
     void disablePushNotifications("logout").catch((error) => {
       console.error(error);
     });
+    void logoutUser();
+    returnToLogin();
+  };
+
+  function returnToLogin() {
+    setExpiredOwner(null);
     notifyVersion.current++;
     savingSettings.current = false;
     sessionGeneration.current++;
@@ -803,7 +822,8 @@ export default function App() {
     hasRefusedChanges.current = false;
     reminderReload.current = undefined;
     remindersRef.current = [];
-    void logoutUser();
+    tasksRef.current = [];
+    setTaskDialogOpen(false);
     setToast(undefined);
     setDraftNotices([]);
     setCopyFallback(undefined);
@@ -812,7 +832,7 @@ export default function App() {
     setReminders([]);
     setIsLoaded(false);
     setAvatarUrl(null);
-  };
+  }
 
   const handleLoginSuccess = () => {
     setIsAuthenticated(true);
@@ -911,46 +931,57 @@ export default function App() {
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <Box sx={{ minHeight: "100dvh", overflowX: "hidden" }}>
-      <AppBar position="sticky" sx={{ display: { xs: "flex", md: "none" } }}>
-        <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
-          <Avatar
-            src={avatarUrl || undefined}
-            sx={{
-              width: 36,
-              height: 36,
-              background: "rgba(255,255,255,0.2)",
-              border: "1px solid rgba(255,255,255,0.4)",
-              color: "#fff",
-              fontWeight: 700,
-            }}
-          >
-            {avatarUrl ? null : userInitial}
-          </Avatar>
-          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
-              TaskTide
-            </Typography>
-            <Typography
-              variant="body2"
+    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
+      <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
+        {expiredOwner && (
+          <Stack role="alert" direction={{ xs: "column", sm: "row" }} spacing={1}
+            sx={{ bgcolor: "warning.light", color: "common.black", alignItems: "center", px: 2, py: 1 }}>
+            <Typography>{t("app.signedOut")}</Typography>
+            <Button variant="contained" sx={{ minHeight: 44, flexShrink: 0 }} onClick={returnToLogin}>
+              {t("app.signInAgain")}
+            </Button>
+          </Stack>
+        )}
+        <AppBar position="static" sx={{ display: { xs: "flex", md: "none" } }}>
+          <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
+            <Avatar
+              src={avatarUrl || undefined}
               sx={{
-                fontSize: "0.75rem",
-                opacity: 0.9,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                width: 36,
+                height: 36,
+                background: "rgba(255,255,255,0.2)",
+                border: "1px solid rgba(255,255,255,0.4)",
+                color: "#fff",
+                fontWeight: 700,
               }}
             >
-              {t("nav.greeting", { name: username })}
-            </Typography>
-          </Box>
-          {username ? (
-            <Suspense fallback={null}>
-              <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-            </Suspense>
-          ) : null}
-        </Toolbar>
-      </AppBar>
+              {avatarUrl ? null : userInitial}
+            </Avatar>
+            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+              <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
+                TaskTide
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontSize: "0.75rem",
+                  opacity: 0.9,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {t("nav.greeting", { name: username })}
+              </Typography>
+            </Box>
+            {username ? (
+              <Suspense fallback={null}>
+                <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+              </Suspense>
+            ) : null}
+          </Toolbar>
+        </AppBar>
+      </Box>
 
       <Box sx={{ width: "100%", maxWidth: "100%", overflowX: "hidden", px: { xs: 0, sm: 2, lg: 3 }, py: { xs: 0, md: 3 } }}>
         <Box

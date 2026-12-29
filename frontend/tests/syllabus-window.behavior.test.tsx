@@ -5,7 +5,7 @@ import { useState } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearAuth, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
+import { clearAuth, onAccountChangedElsewhere, loadReminders, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
 import { extract } from "../src/app/syllabusExtraction";
 import { clearExpiredImports } from "../src/app/syllabusUnfinished";
 import i18n from "../src/i18n";
@@ -438,4 +438,70 @@ describe("syllabus window", () => {
     expect(await pasteBox()).toHaveValue("");
     expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
   });
+});
+
+it("keeps syllabus edits after refusal without sending them and resumes only for the original account", async () => {
+  const view = renderWithProviders(<Pages />);
+  fireEvent.change(await pasteBox(), { target: { value: "First" } });
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 403 }));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  request.mockClear();
+  await analyze("First and second");
+  expect(request).not.toHaveBeenCalled();
+  expect(localStorage.getItem(LEGACY_KEY + ":")).toBeNull();
+  view.unmount();
+  setAuth("other");
+  const other = renderWithProviders(<Pages />);
+  expect(await pasteBox()).toHaveValue("");
+  expect(screen.queryByText("Resume")).toBeNull();
+  other.unmount();
+  setAuth("student");
+  renderWithProviders(<Pages />);
+  fireEvent.click(button("Resume"));
+  expect(await pasteBox()).toHaveValue("First and second");
+});
+
+it("keeps review drafts that arrive after expiry but cannot confirm for another user", async () => {
+  const waiting = mockServer();
+  renderWithProviders(<Pages />);
+  await analyze("Exam");
+  await waiting[0].reply({ questions: [] });
+  const refusal = loadReminders().catch(() => {});
+  await waitFor(() => expect(waiting).toHaveLength(3));
+  await waiting[2].reply({}, 401);
+  await refusal;
+  await waiting[1].reply([draft("Exam")]);
+  expect(localStorage.getItem(LEGACY_KEY + ":student")).toContain("Exam");
+  setAuth("other");
+  fireEvent.click(button("Add 1 to Planner"));
+  expect(waiting).toHaveLength(3);
+});
+
+it("resumes the latest syllabus text edited after going back during expiry", async () => {
+  renderWithProviders(<Pages />);
+  fireEvent.change(await pasteBox(), { target: { value: "Original" } });
+  fireEvent.click(button("Next"));
+  fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 403 }));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  fireEvent.change(await pasteBox(), { target: { value: "Revised" } });
+  escape();
+  outside("Leave");
+  setAuth("student");
+  outside("Open window");
+  fireEvent.click(button("Resume"));
+  expect(await pasteBox()).toHaveValue("Revised");
+});
+
+
+it("keeps typing for the syllabus owner when another tab removes the profile", async () => {
+  const stop = onAccountChangedElsewhere(vi.fn());
+  const view = renderWithProviders(<Pages />);
+  fireEvent.change(await pasteBox(), { target: { value: "First" } });
+  localStorage.removeItem("tasktide_username");
+  fireEvent(window, new StorageEvent("storage", { key: "tasktide_username", oldValue: "student" }));
+  stop();
+  await analyze("Second");
+  view.unmount();
+  expect(JSON.parse(localStorage.getItem(LEGACY_KEY + ":student")!).pasteText).toBe("Second");
 });

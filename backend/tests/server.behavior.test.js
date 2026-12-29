@@ -129,6 +129,7 @@ test('behavior: register hashes the password and saves the user', async () => {
 
   let savedUser;
   User.prototype.save = async function save() {
+    assert.ok(this.sessionKey);
     savedUser = { username: this.username, password: this.password, role: this.role };
   };
 
@@ -307,7 +308,7 @@ test('behavior: login response includes a switchToken for the account switcher',
 test('behavior: account-switch sets a session cookie for a valid switch token', async () => {
   User.findOne = async () => ({ _id: 'user-1', username: 'tom', password: 'hashed', role: 'USER' });
   User.updateOne = async () => ({ matchedCount: 0 });
-  jwt.verify = (_token, _secret) => ({ type: 'switch', username: 'tom', userId: 'user-1', role: 'USER' });
+  jwt.verify = (_, __, callback) => callback(null, { type: 'switch', username: 'tom', userId: 'user-1', role: 'USER' });
   jwt.sign = () => 'new-session-token';
 
   const result = await invokeApp(app, '/account-switch', {
@@ -333,7 +334,7 @@ test('behavior: account-switch returns 401 for an expired or invalid switch toke
 });
 
 test('behavior: account-switch returns 401 when username does not match token payload', async () => {
-  jwt.verify = () => ({ type: 'switch', username: 'casey', userId: 'user-2', role: 'USER' });
+  jwt.verify = (_, __, callback) => callback(null, { type: 'switch', username: 'casey', userId: 'user-2', role: 'USER' });
 
   const result = await invokeApp(app, '/account-switch', {
     method: 'POST',
@@ -392,6 +393,7 @@ test('behavior: account-token returns 400 for invalid credentials', async () => 
 test('behavior: session endpoint returns the authenticated user from the session cookie', async () => {
   jwt.verify = (token, secret, callback) =>
     callback(null, { userId: 'user-1', username: 'tom', role: 'ADMIN' });
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'tom', role: 'ADMIN' }));
 
   const result = await invokeApp(app, '/session', {
     headers: { Cookie: 'tasktide_session=signed-token' },
@@ -545,6 +547,7 @@ test('behavior: authenticated help question fetch falls back to username for leg
 test('behavior: authenticated help question fetch returns all questions for admins', async () => {
   jwt.verify = (token, secret, callback) =>
     callback(null, { userId: 'user-1', username: 'tom', role: 'ADMIN' });
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'tom', role: 'ADMIN' }));
 
   let capturedFilter;
   HelpQuestion.find = (filter) => {
@@ -652,6 +655,7 @@ test('behavior: non-admin help question delete is rejected', async () => {
 
 test('behavior: admin help question delete removes the selected question', async () => {
   jwt.verify = (token, secret, callback) => callback(null, { userId: 'admin-1', username: 'root', role: 'ADMIN' });
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'root', role: 'ADMIN' }));
 
   let deleteFilter;
   HelpQuestion.findOneAndDelete = async (filter) => {

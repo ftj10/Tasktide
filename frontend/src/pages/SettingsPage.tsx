@@ -36,6 +36,7 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { currentPushEndpoint } from "../app/pushNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
@@ -50,13 +51,19 @@ import {
   addSavedAccount,
   getSavedAccounts,
   getAuthGeneration,
+  getLastSignInGeneration,
   getSwitchToken,
   getUsername,
   getRecoveryUsername,
   isAdminUser,
   removeSavedAccount,
+  beginAccountChange,
+  isAccountBusy,
+  subscribeToAccountChanges,
+  passwordChanged,
   pauseTaskSync,
   resumeTaskSync,
+  removeStoredProfile,
   saveSwitchedProfile,
 } from "../app/storage";
 import { useCalendarImport } from "../components/useCalendarImport";
@@ -139,7 +146,7 @@ export function SettingsPage({
   const [exportOpen, setExportOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => getSavedAccounts());
-  const [switchingAccount, setSwitchingAccount] = useState<string | null>(null);
+  const accountBusy = useSyncExternalStore(subscribeToAccountChanges, isAccountBusy);
   const [switchError, setSwitchError] = useState("");
   const [failedAccount, setFailedAccount] = useState("");
   const [addAccountOpen, setAddAccountOpen] = useState(false);
@@ -152,6 +159,9 @@ export function SettingsPage({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [email, setEmail] = useState("");
+  const [savedEmail, setSavedEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const emailChanged = email.trim() !== savedEmail;
   const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -160,21 +170,21 @@ export function SettingsPage({
   const [broadcastStatus, setBroadcastStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const signedInUsername = useSyncExternalStore(subscribeToProfileChanges, getUsername);
-  const username = signedInUsername || t("settings.account.unknownUser");
-  const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername);
-  const recoveryUsername = recoveryOwner || username;
+  const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername) || signedInUsername;
+  const username = recoveryOwner || t("settings.account.unknownUser");
   const isAdmin = isAdminUser();
   const [lastAdmin, setLastAdmin] = useState<string | null>(null);
   useEffect(() => {
     if (signedInUsername || !recoveryOwner) setLastAdmin(isAdmin ? signedInUsername : null);
   }, [signedInUsername, recoveryOwner, isAdmin]);
-  const showAdminRestore = signedInUsername ? isAdmin : !!recoveryOwner && recoveryOwner === lastAdmin;
+  const showAdmin = signedInUsername ? isAdmin : !!recoveryOwner && recoveryOwner === lastAdmin;
 
   function handleLanguageToggle() {
     void i18n.changeLanguage(currentLanguage === "en" ? "zh" : "en");
   }
 
   useEffect(() => {
+    if (!signedInUsername) return;
     let cancelled = false;
     const generation = getAuthGeneration();
     setTraining(undefined);
@@ -188,6 +198,8 @@ export function SettingsPage({
       setTraining({ owner: signedInUsername, enabled: (!data.username || data.username === signedInUsername)
         && typeof data.shareTraining === "boolean" ? data.shareTraining : null });
       setEmail(data.email ?? "");
+      setSavedEmail(data.email ?? "");
+      setEmailPassword("");
       setEmailNotifications(Boolean(data.emailNotifications));
     }
 
@@ -223,30 +235,49 @@ export function SettingsPage({
       return;
     }
 
-    const response = await fetch(`${API_URL}/user/password`, {
-      method: "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const data = await response.json().catch(() => ({}));
+    if (!signedInUsername) return;
+    const finish = beginAccountChange("password");
+    if (!finish) return;
+    let success = false;
+    try {
+      const generation = getAuthGeneration();
+      const endpoint = await currentPushEndpoint().catch(() => undefined);
+      if (!signedInUsername || signedInUsername !== getUsername() || generation !== getAuthGeneration()) return;
+      const response = await fetch(`${API_URL}/user/password`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword, endpoint }),
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setPasswordError(data.error || t("settings.account.passwordUpdateFailed"));
-      return;
+      if (!response.ok) {
+        setPasswordError(data.error || t("settings.account.passwordUpdateFailed"));
+        return;
+      }
+
+      passwordChanged(signedInUsername, data.switchToken);
+      success = true;
+      if (data.switchToken) setSavedAccounts([{ username: signedInUsername, switchToken: data.switchToken }]);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast(t(data.switchToken ? "settings.account.passwordUpdated" : "settings.account.passwordUpdatedLegacy"), "success");
+    } catch {
+      setPasswordError(t("settings.account.passwordUpdateFailed"));
+    } finally {
+      finish(success);
     }
-
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast(t("settings.account.passwordUpdated"), "success");
   }
 
   async function handleSwitchAccount(username: string) {
+    const finish = beginAccountChange("switch");
+    if (!finish) return;
     setSwitchError("");
     setFailedAccount("");
-    setSwitchingAccount(username);
+    let switched = false;
 
+    const generation = getLastSignInGeneration();
     const switchToken = getSwitchToken(username) ?? "";
     pauseTaskSync();
 
@@ -257,22 +288,31 @@ export function SettingsPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, switchToken }),
       });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        resumeTaskSync();
-        setSwitchError(t("settings.account.sessionExpired", { username }));
-        setFailedAccount(username);
-        setSwitchingAccount(null);
+      if (response.ok) {
+        switched = true;
+        pauseTaskSync(true);
+        const data = await response.json().catch(() => ({}));
+        const current = generation === getLastSignInGeneration();
+        if (current) saveSwitchedProfile(data.username, data.role);
+        else removeStoredProfile();
         return;
       }
-
-      saveSwitchedProfile(data.username, data.role);
-      window.location.reload();
+      if (generation === getLastSignInGeneration()) {
+        if (response.status === 401 || response.status === 403) {
+          setSwitchError(t("settings.account.sessionExpired", { username }));
+          setFailedAccount(username);
+        } else {
+          setSwitchError(t("settings.account.switchFailed"));
+        }
+      }
     } catch {
-      resumeTaskSync();
-      setSwitchError(t("settings.account.switchFailed"));
-      setSwitchingAccount(null);
+      if (generation === getLastSignInGeneration()) setSwitchError(t("settings.account.switchFailed"));
+    } finally {
+      if (switched) window.location.reload();
+      else {
+        finish(false);
+        resumeTaskSync();
+      }
     }
   }
 
@@ -280,6 +320,7 @@ export function SettingsPage({
     event.preventDefault();
     setAddError("");
     setAddLoading(true);
+    const generation = getAuthGeneration();
 
     try {
       const response = await fetch(`${API_URL}/account-token`, {
@@ -296,6 +337,7 @@ export function SettingsPage({
         return;
       }
 
+      if (generation !== getAuthGeneration()) return;
       addSavedAccount(data.username, data.switchToken ?? "");
       for (const conn of data.newConnections ?? []) {
         addSavedAccount(conn.username, conn.switchToken);
@@ -403,15 +445,23 @@ export function SettingsPage({
       method: "PUT",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, emailNotifications }),
+      body: JSON.stringify(emailChanged ? { email, emailNotifications, currentPassword: emailPassword } : { emailNotifications }),
     });
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      setEmailError(data.error || t("settings.email.saveFailed"));
+      if (data.error === "Current password is required to change the email address") {
+        setEmailError(t("settings.email.passwordRequired"));
+      } else if (data.error === "Invalid current password") {
+        setEmailError(t("settings.email.passwordInvalid"));
+      } else {
+        setEmailError(data.error || t("settings.email.saveFailed"));
+      }
       return;
     }
 
+    setSavedEmail(email.trim());
+    setEmailPassword("");
     showToast(t("settings.email.saved"), "success");
   }
 
@@ -439,7 +489,6 @@ export function SettingsPage({
     setSwitchOpen(false);
     setSwitchError("");
     setFailedAccount("");
-    setSwitchingAccount(null);
     setAddAccountOpen(false);
     setAddUsername("");
     setAddPassword("");
@@ -489,8 +538,8 @@ export function SettingsPage({
                 <Stack spacing={0.5}>
                   <Chip label={t("settings.account.username", { username })} sx={{ alignSelf: "flex-start" }} />
                   <Chip
-                    label={isAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
-                    color={isAdmin ? "warning" : "default"}
+                    label={showAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
+                    color={showAdmin ? "warning" : "default"}
                     size="small"
                     sx={{ alignSelf: "flex-start" }}
                   />
@@ -502,10 +551,10 @@ export function SettingsPage({
                 </Stack>
               </Stack>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="contained" startIcon={<LogoutRoundedIcon />} onClick={onLogout}>
+                <Button variant="contained" startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}>
                   {t("nav.logout")}
                 </Button>
-                <Button variant="outlined" onClick={() => setSwitchOpen(true)}>
+                <Button variant="outlined" disabled={accountBusy} onClick={() => setSwitchOpen(true)}>
                   {t("settings.account.switchAccount")}
                 </Button>
                 <Button
@@ -547,14 +596,14 @@ export function SettingsPage({
                         onChange={(event) => setConfirmPassword(event.target.value)}
                         required
                       />
-                      <Button type="submit" variant="contained">
+                      <Button type="submit" variant="contained" disabled={accountBusy}>
                         {t("settings.account.updatePassword")}
                       </Button>
                     </Stack>
                   </Box>
                 </AccordionDetails>
               </Accordion>
-              {isAdmin && (
+              {showAdmin && (
                 <Accordion variant="outlined">
                   <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                     <Typography fontWeight={700}>{t("settings.admin.emailBroadcast.title")}</Typography>
@@ -587,17 +636,17 @@ export function SettingsPage({
                   </AccordionDetails>
                 </Accordion>
               )}
-              {showAdminRestore && <AdminRestore key={recoveryUsername} username={recoveryUsername} reload={onImportSuccess}/>}
+              {showAdmin && <AdminRestore key={username} username={username} reload={onImportSuccess}/>}
             </Stack>
           </CardContent>
         </Card>
 
-        {signedInUsername && <TrainingCard key={signedInUsername} owner={signedInUsername}
-          initial={training?.owner === signedInUsername ? training.enabled : undefined}/>}
-        <RecentlyDeletedCard username={recoveryUsername} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
+        {recoveryOwner && <TrainingCard key={recoveryOwner} owner={recoveryOwner}
+          initial={training?.owner === recoveryOwner ? training.enabled : undefined}/>}
+        <RecentlyDeletedCard username={username} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
 
-        {signedInUsername && saveRepeatTimes && <TimeZoneCard key={`zone:${signedInUsername}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
-        {signedInUsername && <NotificationsCard key={`notifications:${signedInUsername}`} owner={signedInUsername} />}
+        {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
+        {recoveryOwner && <NotificationsCard key={`notifications:${recoveryOwner}`} owner={recoveryOwner} />}
         <Card variant="outlined">
           <CardContent>
             <Box component="form" onSubmit={handleSaveEmail}>
@@ -616,6 +665,16 @@ export function SettingsPage({
                     }
                   }}
                 />
+                {emailChanged && (
+                  <TextField
+                    label={t("settings.account.currentPassword")}
+                    type="password"
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(event) => setEmailPassword(event.target.value)}
+                    required
+                  />
+                )}
                 <FormControlLabel
                   control={
                     <Switch
@@ -735,7 +794,7 @@ export function SettingsPage({
                     onClick={() => { void handleSwitchAccount(username); }}
                     onDelete={() => handleRemoveAccount(username)}
                     deleteIcon={<DeleteRoundedIcon />}
-                    disabled={switchingAccount !== null}
+                    disabled={accountBusy}
                   />
                 ))}
               </Stack>

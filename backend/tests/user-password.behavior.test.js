@@ -9,7 +9,7 @@ const jwt = require('jsonwebtoken');
 
 const User = require('../models/User');
 const { app } = require('../server');
-const { invokeApp } = require('./helpers/http');
+const { invokeApp, applyLink } = require('./helpers/http');
 
 const originals = {
   bcrypt: {
@@ -58,27 +58,27 @@ function usernameFromFilter(filter) {
 
 test.beforeEach(() => {
   jwt.verify = (token, secret, callback) => callback(null, {
-    userId: 'user-1',
-    username: 'tom',
-    role: 'USER',
+    userId: token === 'old-carol' ? 'carol-id' : 'tom-id',
+    username: token === 'old-carol' ? 'carol' : 'tom',
+    type: token === 'old-carol' ? 'switch' : undefined,
   });
+  User.findById.mock.mockImplementation(async id => createTestUser(id.split('-')[0]));
 });
 
 test.afterEach(() => {
   resetStubs();
 });
 
-test('behavior: PUT /user/password with valid credentials returns 200', async () => {
+test('behavior: PUT /user/password with valid credentials returns 200', async t => {
   let savedPassword;
   User.findOne = async () => ({
     _id: 'user-1',
     username: 'tom',
     password: 'hashed-old',
     role: 'USER',
-    save: async function save() {
-      savedPassword = this.password;
-    },
   });
+  User.updateOne = async (_, { $set }) => { savedPassword = $set.password; return { matchedCount: 1 }; };
+  t.mock.method(User, 'updateMany', async () => {});
   bcrypt.compare = async () => true;
   bcrypt.genSalt = async () => 'salt';
   bcrypt.hash = async () => 'hashed-new';
@@ -90,7 +90,8 @@ test('behavior: PUT /user/password with valid credentials returns 200', async ()
   });
 
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(result.json, { message: 'Password updated' });
+  assert.ok(result.json.switchToken);
+  assert.deepEqual(result.json, { message: 'Password updated', switchToken: result.json.switchToken });
   assert.equal(savedPassword, 'hashed-new');
 });
 
@@ -164,8 +165,8 @@ test('behavior: POST /account-token propagates A to B and B to A connections in 
   jwt.sign = (payload) => `tok-${payload.username}`;
   User.findOne = async (filter) => users.get(usernameFromFilter(filter).toLowerCase()) ?? null;
   User.updateOne = async (filter, payload) => {
-    const user = users.get(usernameFromFilter(filter).toLowerCase());
-    if (user) user.savedAccounts = payload.$set.savedAccounts;
+    const user = users.get(filter._id.split('-')[0]);
+    if (user) applyLink(user, payload);
     return { matchedCount: user ? 1 : 0 };
   };
 
@@ -192,8 +193,8 @@ test('behavior: POST /account-token when B already has C gives A C and C A', asy
   jwt.sign = (payload) => `tok-${payload.username}`;
   User.findOne = async (filter) => users.get(usernameFromFilter(filter).toLowerCase()) ?? null;
   User.updateOne = async (filter, payload) => {
-    const user = users.get(usernameFromFilter(filter).toLowerCase());
-    if (user) user.savedAccounts = payload.$set.savedAccounts;
+    const user = users.get(filter._id.split('-')[0]);
+    if (user) applyLink(user, payload);
     return { matchedCount: user ? 1 : 0 };
   };
 

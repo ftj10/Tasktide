@@ -105,11 +105,19 @@ function removeFromServer(endpoint: string) {
   });
 }
 
+function currentRegistration() {
+  return supportsPushNotifications() ? navigator.serviceWorker.getRegistration(PUSH_SW_PATH) : undefined;
+}
+
+export async function currentPushEndpoint() {
+  const registration = await currentRegistration();
+  return (await registration?.pushManager.getSubscription())?.endpoint;
+}
+
 async function stopDevice(retry = false, sentEndpoint?: string) {
   lastZone = undefined;
   lastEndpoint = undefined;
-  const registration = supportsPushNotifications()
-    ? await navigator.serviceWorker.getRegistration(PUSH_SW_PATH) : undefined;
+  const registration = await currentRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (subscription) {
     const { endpoint } = subscription;
