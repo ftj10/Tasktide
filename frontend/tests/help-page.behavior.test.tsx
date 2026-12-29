@@ -5,6 +5,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useLocation } from "react-router-dom";
+import { getOnboardingSteps } from "../src/app/helpCenter";
 import i18n from "../src/i18n";
 import { HelpPage } from "../src/pages/HelpPage";
 import { readQuestion, renderWithProviders } from "./test-utils";
@@ -54,9 +56,6 @@ describe("HelpPage behavior", () => {
 
     renderWithProviders(<HelpPage />);
 
-    expect(screen.getByRole("button", { name: /Add a task from Day on desktop/i })).toBeInTheDocument();
-    expect(screen.getByText(/Plan is the home page\. Type a task in the box at the top and press Enter\./)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Add a task in Week on mobile/i })).not.toBeInTheDocument();
     expect(screen.queryByText("Notifications stopped after a key change?")).not.toBeInTheDocument();
     expect(await screen.findByText("My Questions")).toBeInTheDocument();
     expect(await screen.findByText("How do I move a task?")).toBeInTheDocument();
@@ -71,70 +70,196 @@ describe("HelpPage behavior", () => {
     expect(storageMocks.loadHelpQuestions).toHaveBeenCalledTimes(1);
   }, 15000);
 
+  it.each([320, 1024])("shows the guide, every walkthrough and all questions at %i px", async width => {
+    setScreenWidth(width);
+    renderWithProviders(<HelpPage />);
+    await screen.findByText("How do I move a task?");
+    const help = i18n.getResourceBundle("en", "translation").help;
+    for (const { title, text } of Object.values<{ title: string; text: string }>(help.guides).filter(item => item.title)) {
+      const guideTitle = screen.getByText(title);
+      expect(guideTitle.tagName).toBe("STRONG");
+      expect(guideTitle).toHaveStyle({ display: "block" });
+      expect(guideTitle.parentElement).toHaveTextContent(text.replace(/\s+/g, " "));
+      expect(guideTitle.parentElement).toBeVisible();
+    }
+    for (const { title } of Object.values<{ title: string }>(help.walkthroughs)) {
+      if (title) expect(screen.getByText(title).closest("button")).toBeVisible();
+    }
+    for (const { question } of Object.values<{ question: string }>(help.faq)) {
+      if (question) expect(screen.getByText(question).closest("button")).toBeVisible();
+    }
+  });
+
+  it("renders the Help sections in reading order", async () => {
+    renderWithProviders(<HelpPage />);
+    await screen.findByText("How do I move a task?");
+    const sections = [
+      screen.getByRole("searchbox"),
+      ...["How To Use This Website", "Quick Walkthroughs", "Task Notifications", "Common Q&A",
+        "Ask A Question", "My Questions"].map(title => screen.getByText(title)),
+    ];
+    for (const [index, section] of sections.slice(1).entries()) {
+      expect(sections[index].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("insets the white search field and aligns the no-results controls on phones", async () => {
+    setScreenWidth(320);
+    renderWithProviders(<HelpPage />);
+    await screen.findByText("How do I move a task?");
+    const search = screen.getByRole("searchbox");
+    const input = search.parentElement!;
+    const field = input.parentElement!;
+    const group = field.parentElement!;
+    const guideContent = screen.getByText("How To Use This Website").parentElement!.parentElement!;
+    const inset = getComputedStyle(guideContent).paddingLeft;
+    expect(inset).toBe("16px");
+    expect(group).toHaveStyle({ paddingLeft: inset, paddingRight: inset });
+    expect(getComputedStyle(input).backgroundColor).toBe("rgb(255, 255, 255)");
+    fireEvent.change(search, { target: { value: "unlisted words" } });
+    expect(screen.getByText("Nothing found").parentElement).toBe(group);
+    const ask = screen.getByRole("button", { name: "Ask a question" });
+    expect(ask.parentElement).toBe(group);
+    expect(getComputedStyle(ask).paddingLeft).toBe("0px");
+  });
+
+  it("finds walkthroughs by their device headings", async () => {
+    renderWithProviders(<HelpPage />);
+    await screen.findByText("How do I move a task?");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Android" } });
+    expect(within(screen.getByText("Quick Walkthroughs").parentElement!.parentElement!)
+      .getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: /Turn notifications on/ }),
+      screen.getByRole("button", { name: /Install TaskTide/ }),
+    ]);
+  });
+
+  it.each(["'", "’", "‘"])("matches straight and curly apostrophes for a query typed with %s", async apostrophe => {
+    const key = "help.faq.aiLine.question";
+    const original = i18n.t(key);
+    const question = "Why can't I tick what’s in the AI‘s answer?";
+    i18n.addResource("en", "translation", key, question);
+    try {
+      renderWithProviders(<HelpPage />);
+      await screen.findByText("How do I move a task?");
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: ["can't", "what's", "AI's"].join(" ").replaceAll("'", apostrophe) },
+      });
+      expect(screen.getByRole("button", { name: question })).toBeVisible();
+    } finally {
+      i18n.addResource("en", "translation", key, original);
+    }
+  });
+
   it.each([
-    ["en", "What are overdue tasks and where do they appear?", "Does TaskTide automatically delete old tasks?", "A completed task is removed 30 days after you finished it. If you delete a task, you can choose Undo"],
-    ["zh", "逾期任务是什么？它们显示在哪里？", "TaskTide 会自动删除旧任务吗？", "已完成的任务会在完成 30 天后移除。删除任务后，五秒内可以点提示中的「撤销」"],
-  ])("opens the task retention FAQ in %s", async (language, overdue, retention, answer) => {
+    ["iPad", 1024, "add-in-week", ["On a computer", "On a phone"]],
+    ["Macintosh", 599, "add-in-week", ["On a phone", "On a computer"]],
+    ["Android", 600, "add-in-week", ["On a computer", "On a phone"]],
+    ["iPad", 1024, "install-app", ["iPhone or iPad", "Android", "On a computer"]],
+    ["Android", 1024, "turn-on-notifications", ["Android", "iPhone or iPad", "On a computer"]],
+  ] as const)("orders device sections for %s at %i px in %s", async (userAgent, width, topic, headings) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    try {
+      setScreenWidth(width);
+      renderWithProviders(<HelpPage />, "/help?topic=" + topic);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent)).toEqual(headings);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each(["en", "zh"])("filters retention questions and walkthroughs in %s without closing a match", async language => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);
-
-    expect(screen.getByRole("button", { name: overdue })).toBeVisible();
-    const question = screen.getByRole("button", { name: retention });
+    const help = i18n.getResourceBundle(language, "translation").help;
+    const search = screen.getByRole("searchbox", { name: help.search.field });
+    const question = screen.getByRole("button", { name: help.faq.autoDelete.question });
     expect(question).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(question);
+    fireEvent.click(question);
+    fireEvent.change(search, { target: { value: language === "en" ? " DeLeTe " : "删除" } });
+    expect(screen.getByText(help.walkthroughs["restore-deleted"].title)).toBeVisible();
+    expect(screen.queryByText(help.guides.title)).toBeNull();
+    expect(screen.queryByText(help.taskNotifications.title)).toBeNull();
+    expect(screen.queryByText(help.faq.whereDay.question)).toBeNull();
     expect(question).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(text => text.startsWith(answer))).toBeVisible();
+    expect(screen.getByText(help.faq.autoDelete.answer)).toBeVisible();
+    fireEvent.click(question);
+    expect(question).toHaveAttribute("aria-expanded", "false");
+    fireEvent.change(search, { target: { value: language === "en" ? "   30   dELETE  " : "30   删除" } });
+    expect(screen.getByText(help.faq.autoDelete.question)).toBeVisible();
+    expect(screen.queryByText(help.walkthroughs.title)).toBeNull();
+    fireEvent.change(search, { target: { value: "   " } });
+    for (const title of [help.guides.title, help.taskNotifications.title, help.walkthroughs.title]) expect(screen.getByText(title)).toBeVisible();
   });
 
-  it.each([
-    ["en", "What text styles can I use in notes and titles?", "a style must start and end on the same line"],
-    ["zh", "备注和标题支持哪些文字样式？", "每种样式必须在同一行开始并结束"],
-  ])("opens the full note style reference in %s", async (language, question, rule) => {
+  it("treats unspaced Chinese as one word and searches only the displayed language", async () => {
+    await i18n.changeLanguage("zh");
+    renderWithProviders(<HelpPage />);
+    const search = screen.getByRole("searchbox");
+    for (const value of ["deleted", "删除的任务", "删除任务"]) {
+      fireEvent.change(search, { target: { value } });
+      expect(!!screen.queryByText("恢复删除的任务")).toBe(value === "删除的任务");
+    }
+  });
+
+  it.each(["", "My draft"])("offers to ask after no matches and respects draft '%s'", async draft => {
+    renderWithProviders(<HelpPage />);
+    const search = screen.getByRole("searchbox");
+    const field = screen.getByLabelText("Your question");
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    field.scrollIntoView = vi.fn(() => {
+      expect(screen.getByText("Task Notifications")).toBeVisible();
+    });
+    fireEvent.change(field, { target: { value: draft } });
+    fireEvent.change(search, { target: { value: "unlisted words" } });
+    expect(status).toHaveTextContent("Nothing found");
+    expect(screen.queryByText("Common Q&A")).toBeNull();
+    expect(screen.queryByText("Quick Walkthroughs")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
+    expect(search).toHaveValue("");
+    expect(field).toHaveValue(draft || "unlisted words");
+    expect(field.scrollIntoView).toHaveBeenCalled();
+    expect(field).toHaveFocus();
+    expect(screen.getByText("Task Notifications")).toBeVisible();
+  });
+
+  it("keeps a linked topic open while filtering and removes only topic on Close", async () => {
+    function Address() {
+      return <span>{useLocation().search}</span>;
+    }
+    renderWithProviders(<><HelpPage /><Address /></>, "/help?keep=yes&topic=add-in-week");
+    const search = screen.getByLabelText("Search Help");
+    fireEvent.change(search, { target: { value: "missing words" } });
+    expect(screen.getByRole("dialog", { name: "Add a task in Week" })).toBeVisible();
+    expect(screen.getByText(/Click an empty space/)).toBeVisible();
+    expect(screen.getByText(/Press and hold/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText("?keep=yes")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(search).toHaveValue("missing words");
+  });
+
+  it.each(["quick-add-week-browser", "unknown"])("ignores topic %s and matches across device instructions", async topic => {
+    renderWithProviders(<HelpPage />, "/help?topic=" + topic);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "empty  HOLD week" } });
+    expect(screen.queryByText("Common Q&A")).toBeNull();
+    expect(screen.queryByText("Install TaskTide")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Add a task in Week/ }));
+    expect(screen.getByRole("dialog", { name: "Add a task in Week" })).toBeVisible();
+  });
+
+  it.each(["en", "zh"])("shows note markers and editing instructions in %s", async language => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);
-    const related = language === "en"
-      ? ["How do I make text bold or colored?", "Why can't I double-click to edit on my phone?", "Where did my checklist item go?"]
-      : ["怎样让文字加粗或变色？", "为什么手机上不能双击编辑备注？", "我勾选的清单项去哪了？"];
-    for (const name of related) expect(screen.getByRole("button", { name })).toBeVisible();
-    expect(screen.getByText(language === "en" ? /double-click a Day or Reminders card/ : /双击日视图或提醒卡片编辑备注/)).toBeVisible();
-    const button = screen.getByRole("button", { name: question });
-    fireEvent.click(button);
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    const answer = screen.getByText(text => text.includes(rule));
-    for (const example of ["**", "~~", ":red[", "orange", "green", "blue", "purple", "gray",
-      "](https://", "- [ ]", "Ctrl+B", "Cmd+I"]) expect(answer).toHaveTextContent(example);
-  });
-
-  it("opens a walkthrough modal when a help question is selected", async () => {
-    const user = userEvent.setup();
-
-    renderWithProviders(<HelpPage />);
-
-    await user.click(screen.getByRole("button", { name: /Quick-add a task in Week on desktop/i }));
-
-    expect(await screen.findByRole("dialog", { name: "Quick-add a task in Week on desktop" })).toBeInTheDocument();
-    expect(screen.queryByText("how to quickly add task in weekpage browser.gif")).not.toBeInTheDocument();
-    expect(screen.getByText(/Click an empty space under the day you want/i)).toBeInTheDocument();
-    fireEvent.error(screen.getByRole("img", { name: "Quick-add a task in Week on desktop" }));
-    expect(screen.getByText("GIF placeholder")).toBeInTheDocument();
-    expect(screen.getByText("/help-walkthroughs/how to quickly add task in weekpage browser.gif")).toBeInTheDocument();
-  });
-
-  it("shows the updated mobile notification and install guidance in the FAQ", async () => {
-    renderWithProviders(<HelpPage />);
-
-    expect(await screen.findByText("How do I get Task Notifications on phone and computer?")).toBeInTheDocument();
-    expect(screen.getByText("Can I use TaskTide offline?")).toBeInTheDocument();
-    expect(screen.getByText("Why do I see an offline page message?")).toBeInTheDocument();
-    expect(screen.getByText(/Offline you can see, add, edit and finish tasks and reminders, and delete tasks/i)).toBeInTheDocument();
-    expect(screen.getByText(/shows a message instead of a blank screen/i)).toBeInTheDocument();
-    expect(screen.getByText(/1\. Open Settings and find Notifications\./i)).toBeInTheDocument();
-    expect(screen.getByText("Whose notifications does a shared device get?")).toBeInTheDocument();
-    expect(screen.getByText(/Settings > Notifications > TaskTide/i)).toBeInTheDocument();
-    expect(screen.getByText(/Settings > Apps > TaskTide or your browser > Notifications/i)).toBeInTheDocument();
-    expect(screen.queryByText(/How do I install the mobile web app\?/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Do installed mobile web apps work the same on every browser\?/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/How does the layout change on mobile devices\?/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText(i18n.t("help.walkthroughs.style-note.title")));
+    const dialog = screen.getByRole("dialog");
+    for (const example of ["**", "~~", ":red[", "orange", "green", "blue", "purple", "gray", "- [ ]",
+      language === "en" ? "double-click" : "双击", language === "en" ? "On a phone" : "在手机上"]) {
+      expect(dialog).toHaveTextContent(example);
+    }
   });
 
   it.each([["en", "Open notification settings"], ["zh", "打开通知设置"]])("links the tour to Settings in %s", async (language, name) => {
@@ -143,17 +268,8 @@ describe("HelpPage behavior", () => {
     const link = await screen.findByRole("link", { name });
     expect(link).toHaveAttribute("href", "/settings#notifications");
     expect(link).toHaveAttribute("data-onboarding", "notification-toggle-button");
-  });
-
-  it("shows mobile-only help items on mobile and hides desktop-only ones", async () => {
-    setScreenWidth(390);
-
-    renderWithProviders(<HelpPage />);
-
-    expect(await screen.findByRole("button", { name: /Add a task in Week on mobile/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Add a task from Day on desktop/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/How does the layout change on mobile devices\?/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Do browser reminder notifications keep growing in storage\?/i)).not.toBeInTheDocument();
+    const last = getOnboardingSteps(i18n.t).at(-1)!;
+    expect(document.querySelector(last.targets[0])).toBe(link);
   });
 
   it("keeps the draft when posting a question fails", async () => {
@@ -211,11 +327,11 @@ it.each([
   setScreenWidth(width);
   try {
     renderWithProviders(<HelpPage />);
-    for (const key of ["whereDay", "whyMove", "oldTasks", "reminderDevices"]) {
+    for (const key of ["whereDay", "whyMove", "oldTasks", "twoDevices"]) {
       fireEvent.click(screen.getByRole("button", { name: i18n.t("help.faq." + key + ".question") }));
       expect(screen.getByText(i18n.t("help.faq." + key + ".answer"))).toBeVisible();
     }
-    for (const id of ["quick-capture", "tick-undo", "move-item", "choose-routines"]) expect(screen.getByText(i18n.t("help.walkthroughs." + id + ".title"))).toBeVisible();
+    for (const id of ["tick-undo", "move-item", "choose-routines"]) expect(screen.getByText(i18n.t("help.walkthroughs." + id + ".title"))).toBeVisible();
     const texts = JSON.stringify(i18n.getResourceBundle(language, "translation").help);
     expect(texts).not.toMatch(/mark all done|main task view|主任务视图|Import Syllabus \(AI\)/i);
     expect(texts).not.toMatch(/\b([Oo]pen|[Ff]rom|[Oo]n|[Ii]n) Today\b|(在|打开|从|今日) ?(Today|Week|Month|页面|视图)/);
@@ -226,16 +342,23 @@ it.each([
   }
 });
 
-it.each(["en", "zh"] as const)("names every walkthrough, explains training and keeps one language in %s", async language => {
+it.each(["en", "zh"] as const)("shows the walkthrough and question titles with fallback in %s", async language => {
   await i18n.changeLanguage(language);
   try {
     renderWithProviders(<HelpPage />);
-    const help = i18n.getResourceBundle(language, "translation").help;
-    const titles = Object.values(help.walkthroughs).flatMap(item => (item as { title?: string }).title ?? []);
-    expect(titles.length).toBeGreaterThan(20);
-    for (const title of titles) expect(title).not.toMatch(/\.gif$/);
-    for (const key of ["q47", "q48", "q49"]) expect(screen.getByRole("button", { name: help.faq[key].question })).toBeInTheDocument();
-    if (language === "zh") expect(JSON.stringify(help)).not.toMatch(/Task Notifications|task alerts|check-ins|IPhone/);
+    await screen.findByText("How do I move a task?");
+    const help = i18n.getResourceBundle("en", "translation").help;
+    const t = i18n.getFixedT(language);
+    for (const [id, item] of Object.entries(help.walkthroughs)) {
+      if (!(item as { title?: string }).title) continue;
+      const title = t("help.walkthroughs." + id + ".title");
+      expect(title).not.toMatch(/\.gif$/);
+      expect(screen.getByText(title)).toBeVisible();
+    }
+    for (const [id, item] of Object.entries(help.faq)) {
+      if (!(item as { question?: string }).question) continue;
+      expect(screen.getByRole("button", { name: t("help.faq." + id + ".question") })).toBeVisible();
+    }
   } finally {
     await i18n.changeLanguage("en");
   }

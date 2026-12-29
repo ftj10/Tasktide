@@ -14,22 +14,6 @@ export type OnboardingTooltipStep = {
   expectedAction?: string;
 };
 
-export type HelpWalkthroughStep = {
-  mediaSrc: string;
-  mediaAlt: string;
-  title: string;
-  text: string;
-};
-
-export type HelpAudience = "all" | "desktop" | "mobile";
-
-export type HelpCenterItem = {
-  id: string;
-  audience: HelpAudience;
-  question: string;
-  steps: HelpWalkthroughStep[];
-};
-
 export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
   return [
     {
@@ -81,252 +65,40 @@ export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
   ];
 }
 
-export function getHelpCenterData(t: TFunction): HelpCenterItem[] {
-  return [
-    ...["quick-capture", "add-with-ai", "tick-undo", "restore-deleted", "move-item", "notify-me", "daily-messages", "travel-time", "add-step", "group-import", "choose-routines"].map(id => ({
-      id, audience: "all" as const, question: t("help.walkthroughs." + id + ".title"),
-      steps: [{
-        mediaSrc: "/help-walkthroughs/" + id + ".gif",
-        mediaAlt: t("help.walkthroughs." + id + ".title"),
-        title: t("help.walkthroughs." + id + ".title"),
-        text: t("help.walkthroughs." + id + ".text"),
-      }],
-    })),
-    {
-      id: "add-task-browser",
-      audience: "desktop",
-      question: t("help.walkthroughs.addTaskBrowser.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to add task in todaypage in browser.gif",
-          mediaAlt: t("help.walkthroughs.addTaskBrowser.title"),
-          title: t("help.walkthroughs.addTaskBrowser.title"),
-          text: t("help.walkthroughs.addTaskBrowser.text"),
-        },
-      ],
-    },
-    {
-      id: "quick-add-week-browser",
-      audience: "desktop",
-      question: t("help.walkthroughs.quickAddWeekBrowser.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to quickly add task in weekpage browser.gif",
-          mediaAlt: t("help.walkthroughs.quickAddWeekBrowser.title"),
-          title: t("help.walkthroughs.quickAddWeekBrowser.title"),
-          text: t("help.walkthroughs.quickAddWeekBrowser.text"),
-        },
-      ],
-    },
-    {
-      id: "style-note",
-      audience: "all",
-      question: t("help.walkthroughs.styleNote.question"),
-      steps: [{
-        mediaSrc: "/help-walkthroughs/how to style a note.gif",
-        mediaAlt: t("help.walkthroughs.styleNote.title"),
-        title: t("help.walkthroughs.styleNote.title"),
-        text: t("help.walkthroughs.styleNote.text"),
-      }],
-    },
-    {
-      id: "edit-note-in-place",
-      audience: "desktop",
-      question: t("help.walkthroughs.editNoteInPlace.question"),
-      steps: [{
-        mediaSrc: "/help-walkthroughs/how to edit a note in place.gif",
-        mediaAlt: t("help.walkthroughs.editNoteInPlace.title"),
-        title: t("help.walkthroughs.editNoteInPlace.title"),
-        text: t("help.walkthroughs.editNoteInPlace.text"),
-      }],
-    },
-    {
-      id: "copy-reminder",
-      audience: "desktop",
-      question: t("help.walkthroughs.copyReminder.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to copy a reminder title and note.gif",
-          mediaAlt: t("help.walkthroughs.copyReminder.title"),
-          title: t("help.walkthroughs.copyReminder.title"),
-          text: t("help.walkthroughs.copyReminder.text"),
-        },
-      ],
-    },
-    {
-      id: "mobile-bottom-navigation",
-      audience: "mobile",
-      question: t("help.walkthroughs.mobileBottomNavigation.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to use mobile bottom navigation.gif",
-          mediaAlt: t("help.walkthroughs.mobileBottomNavigation.title"),
-          title: t("help.walkthroughs.mobileBottomNavigation.title"),
-          text: t("help.walkthroughs.mobileBottomNavigation.text"),
-        },
-      ],
-    },
-    {
-      id: "add-task-week-mobile",
-      audience: "mobile",
-      question: t("help.walkthroughs.addTaskWeekMobile.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to add task in weekpage in mobile.gif",
-          mediaAlt: t("help.walkthroughs.addTaskWeekMobile.title"),
-          title: t("help.walkthroughs.addTaskWeekMobile.title"),
-          text: t("help.walkthroughs.addTaskWeekMobile.text"),
-        },
-      ],
-    },
-    {
-      id: "task-map",
-      audience: "all",
-      question: t("help.walkthroughs.taskMap.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to enable map function for each task(both mobile and desktop browser).gif",
-          mediaAlt: t("help.walkthroughs.taskMap.title"),
-          title: t("help.walkthroughs.taskMap.title"),
-          text: t("help.walkthroughs.taskMap.text"),
-        },
-      ],
-    },
-    {
-      id: "open-web-app-pc",
-      audience: "desktop",
-      question: t("help.walkthroughs.openWebAppPc.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to open a web app in pc.gif",
-          mediaAlt: t("help.walkthroughs.openWebAppPc.title"),
-          title: t("help.walkthroughs.openWebAppPc.title"),
-          text: t("help.walkthroughs.openWebAppPc.text"),
-        },
-      ],
-    },
-    {
-      id: "reset-notifications-pc",
-      audience: "desktop",
-      question: t("help.walkthroughs.resetNotificationsPc.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to reset:enable notification in pc.gif",
-          mediaAlt: t("help.walkthroughs.resetNotificationsPc.title"),
-          title: t("help.walkthroughs.resetNotificationsPc.title"),
-          text: t("help.walkthroughs.resetNotificationsPc.text"),
-        },
-      ],
-    },
-    {
-      id: "export-ics",
-      audience: "all",
-      question: t("help.walkthroughs.exportIcs.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to export tasks as ics calendar file.gif",
-          mediaAlt: t("help.walkthroughs.exportIcs.title"),
-          title: t("help.walkthroughs.exportIcs.title"),
-          text: t("help.walkthroughs.exportIcs.text"),
-        },
-      ],
-    },
-    {
-      id: "add-your-email",
-      audience: "all",
-      question: t("help.walkthroughs.addYourEmail.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/add your email.gif",
-          mediaAlt: t("help.walkthroughs.addYourEmail.title"),
-          title: t("help.walkthroughs.addYourEmail.title"),
-          text: t("help.walkthroughs.addYourEmail.text"),
-        },
-      ],
-    },
-    {
-      id: "switch-accounts",
-      audience: "all",
-      question: t("help.walkthroughs.switchAccounts.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/switch accounts.gif",
-          mediaAlt: t("help.walkthroughs.switchAccounts.title"),
-          title: t("help.walkthroughs.switchAccounts.title"),
-          text: t("help.walkthroughs.switchAccounts.text"),
-        },
-        {
-          mediaSrc: "/help-walkthroughs/switch accounts.gif",
-          mediaAlt: t("help.walkthroughs.switchAccounts.title"),
-          title: t("help.walkthroughs.switchAccounts.linkingTitle"),
-          text: t("help.walkthroughs.switchAccounts.linkingText"),
-        },
-      ],
-    },
-    {
-      id: "change-password",
-      audience: "all",
-      question: t("help.walkthroughs.changePassword.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/change password.gif",
-          mediaAlt: t("help.walkthroughs.changePassword.title"),
-          title: t("help.walkthroughs.changePassword.title"),
-          text: t("help.walkthroughs.changePassword.text"),
-        },
-      ],
-    },
-    {
-      id: "ai-key",
-      audience: "all",
-      question: t("help.walkthroughs.aiKey.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/ai key.gif",
-          mediaAlt: t("help.walkthroughs.aiKey.title"),
-          title: t("help.walkthroughs.aiKey.title"),
-          text: t("help.walkthroughs.aiKey.text"),
-        },
-      ],
-    },
-    {
-      id: "settings-import-export",
-      audience: "all",
-      question: t("help.walkthroughs.settingsImportExport.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/settings import export.gif",
-          mediaAlt: t("help.walkthroughs.settingsImportExport.title"),
-          title: t("help.walkthroughs.settingsImportExport.title"),
-          text: t("help.walkthroughs.settingsImportExport.text"),
-        },
-      ],
-    },
-    {
-      id: "forgot-password-flow",
-      audience: "all",
-      question: t("help.walkthroughs.forgotPasswordFlow.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/forgot password flow.gif",
-          mediaAlt: t("help.walkthroughs.forgotPasswordFlow.title"),
-          title: t("help.walkthroughs.forgotPasswordFlow.title"),
-          text: t("help.walkthroughs.forgotPasswordFlow.text"),
-        },
-      ],
-    },
-    {
-      id: "syllabus-auto-clarify",
-      audience: "all",
-      question: t("help.walkthroughs.syllabusAutoClarify.question"),
-      steps: [
-        {
-          mediaSrc: "/help-walkthroughs/how to import syllabus with clarifications.gif",
-          mediaAlt: t("help.walkthroughs.syllabusAutoClarify.title"),
-          title: t("help.walkthroughs.syllabusAutoClarify.title"),
-          text: t("help.walkthroughs.syllabusAutoClarify.text"),
-        },
-      ],
-    },
-  ];
+export type HelpCenterItem = {
+  id: string;
+  title: string;
+  sections: { device: string; heading?: string; steps: string[] }[];
+};
+
+export function getHelpCenterData(t: TFunction, isMobile: boolean) {
+  const { userAgent, maxTouchPoints } = navigator;
+  const iphone = /iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);
+  const current = iphone ? "iphone" : /Android/i.test(userAgent) ? "android" : "computer";
+  const guides = ["step1", "step2", "step3", "step4", "step5"].map(id => ({
+    id, title: t("help.guides." + id + ".title"), text: t("help.guides." + id + ".text"),
+  }));
+  const walkthroughs: HelpCenterItem[] = [
+    "tick-undo", "move-item", "add-step", "add-in-week", "add-with-ai", "notify-me", "choose-routines",
+    "restore-deleted", "turn-on-notifications", "install-app", "import", "style-note", "own-key",
+  ].map(id => {
+    const key = "help.walkthroughs." + id + ".";
+    const devices = id === "add-in-week" ? ["phone", "computer"]
+      : id === "turn-on-notifications" || id === "install-app" ? ["iphone", "android", "computer"] : ["steps"];
+    const first = id === "add-in-week" ? (isMobile ? "phone" : "computer") : current;
+    const sections = devices.sort((a, b) => Number(b === first) - Number(a === first)).map(device => ({
+      device,
+      heading: device === "steps" ? undefined : t("help.devices." + device),
+      steps: t(key + device).split("\n"),
+    }));
+    return { id, title: t(key + "title"), sections };
+  });
+  const faq = [
+    "whereDay", "whyMove", "oldTasks", "autoDelete", "getBack", "undoAi", "noCheckbox", "dateDeadline",
+    "reminders", "colors", "timeZone", "noNotice", "offline", "twoDevices", "aiSees", "keySafe", "aiLine",
+    "training", "importedTasks", "signedOut", "linkedAccounts", "email",
+  ].map(id => ({
+    id, question: t("help.faq." + id + ".question"), answer: t("help.faq." + id + ".answer"),
+  }));
+  return { guides, walkthroughs, faq };
 }

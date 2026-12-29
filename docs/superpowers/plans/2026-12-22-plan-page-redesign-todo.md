@@ -110,13 +110,13 @@ Tommy approved the plan on 2026-12-27. Today the Help Center holds about 6,000 o
 
 - [x] Texts: one file per language. New texts are written in English; AI translates only what changed, before the release. The translations are stored in the app, so nothing is translated while people use it
 - [x] A fixed word list for names such as Plan and 「计划」, and a test that names missing and outdated translations
-- [ ] Main guide: 5 short steps instead of 8
-- [ ] Questions: about 20 instead of 58, with a search box, at most two or three sentences each
-- [ ] Walkthroughs: at most 4 steps, and only for what people cannot find out by themselves
-- [ ] One short line in the app next to buttons that are hard to understand
+- [x] Main guide: 5 short steps instead of 8
+- [x] Questions: about 20 instead of 58, with a search box, at most two or three sentences each
+- [x] Walkthroughs: at most 4 steps, and only for what people cannot find out by themselves
+- [x] One short line in the app next to buttons that are hard to understand
 - [ ] Recordings: make one sample with a script that clicks through the real app, and show it to Tommy. If it is good, about 8 short videos in both languages, which the script can record again after a change. If not, short text with small pictures of the buttons
-- [ ] In both cases, remove the 8 old GIFs (26 MB) and all empty placeholders
-- [ ] Change the rule in `CLAUDE.md` that asks for a walkthrough for every new interactive feature
+- [x] In both cases, remove the 8 old GIFs (26 MB) and all empty placeholders
+- [x] Change the rule in `CLAUDE.md` that asks for a walkthrough for every new interactive feature
 
 ## G. Documents cleanup, after Phase 6 and before the 2.16.0 release
 
@@ -211,7 +211,6 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Store your own Claude API key in Settings. It works on all your devices, and only its last four characters are ever shown again.
 - Added: With your own key, Add or change with AI asks Claude for you. No copying and pasting, and you still check everything before it is saved.
 - Improved: The syllabus import can use your own Claude key. You see exactly what is sent, days without class are left out, and anything that could not be read is named. Without a key, copying works as before.
-- Improved: The Help Center explains when a task becomes overdue and which tasks are removed after 30 days.
 - Fixed: Unfinished tasks that need ticking now stay in your planner, even after 30 days. This includes overdue tasks, tasks without a date and recurring tasks.
 - Fixed: Deleting a task stops its upcoming start notifications.
 - Fixed: Multi-day tasks keep their end date and send a start notification only on the first day. If unfinished after the last day, they count once in Stats as overdue.
@@ -238,7 +237,7 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Added: Give a task a deadline. Plan shows when it is due and stops you from planning it later than that.
 - Added: Put imported assignments and exams under one bigger task, so a whole course takes one line on Plan until something is close.
 - Improved: Importing the same calendar again keeps your deadlines and the bigger tasks you chose.
-- Improved: You can open another page while your syllabus is being read. Come back within 24 hours to continue.
+- Improved: The tasks found in your syllabus wait for 24 hours. Open the import again and choose Resume to continue.
 - Fixed: The syllabus import window always starts empty, and it stays open until your tasks are saved, so you never miss an error.
 - Added: Recently deleted in Settings brings back anything you deleted in the last hour, one task or everything deleted together. After that, ask the admin, who can bring it back for 30 days.
 - Added: Deleted something by mistake? Choose Undo in the message. It works for a task, a whole series, a single day, a syllabus and Clear all, even without a connection.
@@ -249,7 +248,8 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: You can import a course syllabus from Plan too, and you stay there afterwards.
 - Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
 - Improved: Enter your section and weekly classes when you import a syllabus, so classes of other sections stay out of your plan.
-- Fixed: The Help Center now matches the app everywhere, and task notifications are fully explained in Chinese.
+- Improved: The Help Center is much shorter and has a search field. Type a word such as “delete” to find the answer.
+- Fixed: The bar at the top no longer jumps away when you open a menu or a window on a page you have scrolled.
 - Improved: Notifications have their own place in Settings, which shows whether this device gets them.
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.
 - Added: One-time tasks follow you to another time zone. A 2 PM meeting shows the right local time where you are, and its notification comes at the right moment. Choose When I travel in the task to keep the clock time instead.

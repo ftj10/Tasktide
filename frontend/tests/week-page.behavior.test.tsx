@@ -228,7 +228,7 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Help Center" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/help?topic=quick-add-week-browser");
+    expect(navigateMock).toHaveBeenCalledWith("/help?topic=add-in-week");
   });
 
   it("uses the clicked blank week date as the default date for a new task", async () => {
@@ -469,11 +469,11 @@ it("shows a task whose time cannot be read as an all-day task", () => {
   expect(events.find(event => event.title === "open")).toMatchObject({ allDay: false, start: day + "T09:00:00", end: day + "T10:00:00" });
 });
 
-it("opens the phone walkthrough from the week header on a phone", () => {
+it("opens the shared walkthrough from the week header on a phone", () => {
   setScreenWidth(390);
   renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Help Center" }));
-  expect(navigateMock).toHaveBeenLastCalledWith("/help?topic=add-task-week-mobile");
+  expect(navigateMock).toHaveBeenLastCalledWith("/help?topic=add-in-week");
   setScreenWidth(1024);
 });
 

@@ -112,24 +112,21 @@ The `changes` strings must mirror the RELEASENOTES.md bullets — same content, 
 
 ### 3. Help Center (`frontend/src/app/helpCenter.ts`) — User Guidance
 
-The Help Center must always contain and maintain exactly these three sections:
+The Help Center must always contain and maintain exactly these three sections, and it must stay short: at most 2,500 English words. A test checks all limits. Prefer one short line in the app, next to the button it explains, over a new Help text.
 
 **Section 1 — How To Use This Website**
-- Explains the full product workflow from start to finish
+- Explains the full product workflow in 5 short steps
 - Beginner-friendly; avoids feature-by-feature fragmentation
-- Covers: what the app is for, how to get started, the main creation→management→completion flow
-- May include short usage scenarios (e.g., "If you want to plan your week…")
-- Must be improved with every meaningful feature change
+- Changes when the workflow changes; no sixth step
 
 **Section 2 — Quick Walkthroughs**
-- Short, task-oriented guides for features that are hard to explain in words
-- Step-by-step (click, drag, swipe), kept concise
-- Add a new walkthrough for every new interactive feature
+- At most 4 steps of one sentence for each kind of device
+- Add a walkthrough only when people cannot find something out by themselves
 
 **Section 3 — Common Q&A**
 - Clickable questions, each revealing a direct answer
-- Covers confusion, edge cases, and "why does this happen?" scenarios
-- Add entries for any new behavior that is likely to confuse users
+- At most 3 sentences, or 5 for questions about losing data or access
+- Add a question only when new behavior confuses people
 
 ### 4. `README.md` — Public Developer Overview
 

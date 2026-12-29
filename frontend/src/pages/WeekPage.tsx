@@ -561,7 +561,7 @@ export function WeekPage(props: {
                 variant="text"
                 size="small"
                 startIcon={<HelpOutlineIcon />}
-                onClick={() => navigate("/help?topic=" + (isMobile ? "add-task-week-mobile" : "quick-add-week-browser"))}
+                onClick={() => navigate("/help?topic=add-in-week")}
                 sx={{ minWidth: "auto", borderRadius: 2 }}
               >
                 {t("help.title")}
