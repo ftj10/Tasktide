@@ -6,7 +6,7 @@ import { TaskDialog } from "../src/components/TaskDialog";
 import i18n from "../src/i18n";
 import { PlanPage } from "../src/pages/PlanPage";
 import { ReminderPage } from "../src/pages/ReminderPage";
-import { clearAuth, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
+import { clearAuth, loadReminders, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
 import { newOneTimeTask } from "../src/app/tasks";
 import type { Reminder, Task } from "../src/types";
 import { readQuestion, renderWithProviders } from "./test-utils";
@@ -926,4 +926,31 @@ it("keeps the answer's times in the editor when its date cannot be read", async 
   fireEvent.click(screen.getByRole("checkbox", { name: "No date" }));
   expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("09:00");
   expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("10:00");
+});
+
+it("keeps words typed after refusal for the original account across reloads", async () => {
+  const view = mount();
+  openWindow();
+  fireEvent.change(words(), { target: { value: "Before" } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  fireEvent.change(words(), { target: { value: "Before and after" } });
+  view.unmount();
+  setAuth("bob");
+  const other = mount();
+  openWindow();
+  expect(words()).toHaveValue("");
+  other.unmount();
+  setAuth("ann");
+  mount();
+  openWindow();
+  expect(words()).toHaveValue("Before and after");
+});
+
+it("never stores words without an owner", () => {
+  clearAuth();
+  mount();
+  openWindow();
+  fireEvent.change(words(), { target: { value: "Private" } });
+  expect(localStorage.getItem("tasktide_text_changes_v1:")).toBeNull();
 });

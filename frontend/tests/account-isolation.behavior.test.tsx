@@ -5,9 +5,12 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import dayjs from "dayjs";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import App from "../src/App";
+let App: typeof import("../src/App").default;
+let TextChangesDialog: typeof import("../src/components/TextChangesDialog").TextChangesDialog;
+import { loadDraft } from "../src/app/changePrompt";
+import { loadUnfinished, saveUnfinished } from "../src/app/syllabusUnfinished";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { addSavedAccount, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } from "../src/app/storage";
+let { addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } = await import("../src/app/storage");
 import i18n from "../src/i18n";
 import type { Reminder, Task } from "../src/types";
 import { renderWithProviders } from "./test-utils";
@@ -32,6 +35,10 @@ vi.mock("../src/pages/WeekPage", () => ({ WeekPage: (props: typeof week) => { we
 vi.mock("../src/pages/ReminderPage", () => ({ ReminderPage: (props: typeof reminderPage) => { reminderPage = props; return <p>Reminder page</p>; } }));
 
 beforeEach(async () => {
+  vi.resetModules();
+  ({ default: App } = await import("../src/App"));
+  ({ TextChangesDialog } = await import("../src/components/TextChangesDialog"));
+  ({ addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } = await import("../src/app/storage"));
   await logoutUser().catch(() => {});
   localStorage.clear();
   resumeTaskSync();
@@ -91,6 +98,27 @@ it("keeps a waiting task for its account when switching accounts", async () => {
   expect(sent).toEqual(["ann:First"]);
   expect(localStorage.getItem(QUEUE + ":ann")).toContain("Second");
   expect(localStorage.getItem(QUEUE + ":bob")).toBeNull();
+});
+
+it("keeps Settings locked without notifying listeners after a successful switch", async () => {
+  const { isAccountBusy, subscribeToAccountChanges } = await import("../src/app/storage");
+  let finish!: () => void;
+  holdSwitch = new Promise(resolve => { finish = resolve; });
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await switchToBob();
+  await waitFor(() => expect(cookie).toBe("bob"));
+  const listener = vi.fn();
+  const unsubscribe = subscribeToAccountChanges(listener);
+  vi.mocked(fetch).mockClear();
+  await act(async () => finish());
+  unsubscribe();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(isAccountBusy()).toBe(true);
+  expect(listener).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("sends nothing while an account switch is waiting for its answer", async () => {
@@ -241,6 +269,7 @@ it("sends no write from Settings when the only event would pass its deadline, an
 
 async function logOutAndSignInAsBob() {
   fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
+  expect(screen.queryByText("Sign in again")).toBeNull();
   cookie = "bob";
   fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
@@ -375,4 +404,231 @@ it("still imports while offline into an account whose saved list is empty", asyn
   fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(sent).toEqual(["ann:Imported"]));
   await settle();
+});
+
+it("keeps the saved account on a temporary switch failure", async () => {
+  switchStatus = 503;
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await switchToBob();
+  expect(await screen.findByText("Account switch failed")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Re-add/ })).toBeNull();
+  expect(localStorage.getItem("savedAccounts")).toContain("bob");
+});
+
+it("ignores late connections and a late refusal after signing in as the same user", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let connections!: (response: Response) => void;
+  let refuse!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith("/account-connections")) return new Promise(resolve => { connections = resolve; });
+    if (url.endsWith("/reminders")) return new Promise(resolve => { refuse = resolve; });
+    return answer(url, options);
+  }));
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  setAuth("ann");
+  await act(async () => {
+    connections(Response.json({ connections: [{ username: "bob", switchToken: "old" }] }));
+    refuse(new Response(null, { status: 403 }));
+  });
+  expect(localStorage.getItem("tasktide_username")).toBe("ann");
+  expect(localStorage.getItem("savedAccounts")).toBeNull();
+});
+
+async function signIn(name: string) {
+  cookie = name;
+  fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  await screen.findByText("Week page");
+}
+
+it.each(["en", "zh"])("keeps the current page and offers sign-in after refusal in %s", async language => {
+  await i18n.changeLanguage(language);
+  setScreenWidth(320);
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  expect(screen.getByText("Week page")).toBeVisible();
+  expect(week.tasks.map(task => task.title)).toEqual(["Saved"]);
+  expect(screen.getByText(language === "en" ? "You have been signed out. Your changes are kept on this device."
+    : "你已退出登录。你的改动保存在这台设备上。")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: language === "en" ? "Sign in again" : "重新登录" }));
+  expect(await screen.findByRole("textbox")).toBeVisible();
+  expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/logout|subscriptions/), expect.anything());
+});
+
+it.each([false, true])("replays waiting edits once for their owner, another login and reload = %s", async other => {
+  const answer = globalThis.fetch;
+  const view = renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+  act(() => week.setTasks([...week.tasks, buildTask("Offline")]));
+  fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
+  await screen.findByText("Reminder page");
+  act(() => reminderPage.setReminders([buildReminder("Note")]));
+  await settle();
+  fireEvent.click(screen.getAllByRole("link", { name: "Calendar" })[0]);
+  await screen.findByText("Week page");
+  saveUnfinished("ann", { wizardStep: "upload", pasteText: "Exam", extractedText: "Exam",
+    studyPreferences: "", drafts: [], savedAt: Date.now() });
+  const dialog = renderWithProviders(<TextChangesDialog tasks={week.tasks} getTasks={() => week.tasks}
+    setTasks={week.setTasks} today={dayjs().format("YYYY-MM-DD")} onExited={vi.fn()} />);
+  const words = screen.getByRole("textbox", { name: "What do you want to add or change?" });
+  fireEvent.change(words, { target: { value: "Study" } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  fireEvent.change(words, { target: { value: "Study on Friday" } });
+  dialog.unmount();
+  expect(week.tasks.map(task => task.title)).toContain("Offline");
+  if (other) {
+    view.unmount();
+    renderWithProviders(<App />, "/week");
+    await screen.findByLabelText(/^Username/);
+    vi.stubGlobal("fetch", answer);
+    await signIn("bob");
+    expect(week.tasks).toEqual([]);
+    expect(loadUnfinished("bob")).toBeNull();
+    expect(loadDraft("bob")).toBeNull();
+    expect(loadCachedReminders()).toEqual([]);
+    expect(sent).toEqual([]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+    await act(async () => { await loadReminders().catch(() => {}); });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+  vi.stubGlobal("fetch", answer);
+  const login = signIn("ann");
+  await waitFor(() => expect(finishFirst).toBeDefined());
+  await settle();
+  await login;
+  fireEvent(window, new Event("focus"));
+  await settle();
+  expect(sent.sort()).toEqual(["ann:Note", "ann:Offline"]);
+  expect(loadDraft("ann")?.words).toBe("Study on Friday");
+  expect(loadUnfinished("ann")?.pasteText).toBe("Exam");
+  expect(screen.queryByText("Sign in again")).toBeNull();
+});
+
+it("ignores a switch response after another sign-in", async () => {
+  let finish!: () => void;
+  holdSwitch = new Promise(resolve => { finish = resolve; });
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  const view = renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  await switchToBob();
+  await waitFor(() => expect(cookie).toBe("bob"));
+  await createTask(buildTask("Waiting"));
+  await saveReminder(buildReminder("Waiting reminder"));
+  expect(localStorage.getItem(QUEUE + ":ann")).toContain("Waiting");
+  expect(loadCachedReminders().map(row => row.title)).toContain("Waiting reminder");
+  setAuth("ann");
+  vi.mocked(fetch).mockClear();
+  await act(async () => finish());
+  expect(fetch).not.toHaveBeenCalled();
+  resumeTaskSync();
+  await settle();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(canSend()).toBe(false);
+  expect(localStorage.getItem("tasktide_username")).toBeNull();
+  expect(localStorage.getItem("tasktide_user_role")).toBeNull();
+  expect(reload).toHaveBeenCalledOnce();
+  view.unmount();
+  vi.resetModules();
+  const { default: RestartedApp } = await import("../src/App");
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+  renderWithProviders(<RestartedApp />, "/week");
+  expect(await screen.findByRole("textbox")).toBeVisible();
+  await settle();
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/session"), expect.anything());
+  expect(sent).toEqual([]);
+  expect(localStorage.getItem(QUEUE + ":ann")).toContain("Waiting");
+  expect(localStorage.getItem("tasktide_reminders_sync_queue_v1:ann")).toContain("Waiting reminder");
+});
+
+it("keeps open Settings fields on screen until the sign-in button is used", async () => {
+  renderWithProviders(<App />, "/settings");
+  await screen.findByText("Username: ann");
+  const email = screen.getByLabelText(i18n.t("settings.email.address"));
+  fireEvent.change(email, { target: { value: "ann@example.org" } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  expect(screen.getByText("Username: ann")).toBeVisible();
+  expect(screen.getByLabelText(i18n.t("settings.email.address"))).toHaveValue("ann@example.org");
+  expect(screen.getByText("On this device")).toBeVisible();
+  expect(screen.getByText(i18n.t("training.title"))).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in again" })).toBeVisible();
+});
+
+it("keeps drafts when another tab signs out and sends waiting edits on its return", async () => {
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  const dialog = renderWithProviders(<TextChangesDialog tasks={week.tasks} getTasks={() => week.tasks}
+    setTasks={week.setTasks} today={dayjs().format("YYYY-MM-DD")} onExited={vi.fn()} />);
+  const key = "tasktide_username";
+  localStorage.removeItem(key);
+  fireEvent(window, new StorageEvent("storage", { key, oldValue: "ann" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "What do you want to add or change?" }),
+    { target: { value: "Friday" } });
+  dialog.unmount();
+  expect(loadDraft("ann")?.words).toBe("Friday");
+  expect(screen.getByText("Sign in again")).toBeVisible();
+  act(() => week.setTasks([...week.tasks, buildTask("Waiting")]));
+  await settle();
+  expect(sent).toEqual([]);
+  localStorage.setItem(key, "ann");
+  fireEvent(window, new StorageEvent("storage", { key, newValue: "ann" }));
+  await waitFor(() => expect(sent).toEqual(["ann:Waiting"]));
+  await settle();
+  expect(screen.queryByText("Sign in again")).toBeNull();
+});
+
+it.each(["refusal", "password", "failure"])("finishes a switch during a concurrent %s", async event => {
+  let finish!: () => void;
+  holdSwitch = new Promise(resolve => { finish = resolve; });
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  let refuse!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { refuse = resolve; }));
+  const read = loadReminders().catch(() => {});
+  await waitFor(() => expect(refuse).toBeDefined());
+  if (event === "failure") vi.mocked(fetch).mockImplementation(async url => {
+    if (String(url).endsWith("/account-switch")) {
+      await holdSwitch;
+      throw new TypeError("offline");
+    }
+    return Response.json({});
+  });
+  await switchToBob();
+  await act(async () => {
+    refuse(new Response(null, { status: event === "refusal" ? 403 : 200 }));
+    await read;
+    if (event !== "refusal") passwordChanged("ann");
+    finish();
+  });
+  if (event === "failure") {
+    expect(canSend()).toBe(true);
+    expect(screen.getByRole("button", { name: "bob" })).not.toHaveAttribute("aria-disabled", "true");
+  } else {
+    expect(reload).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("tasktide_username")).toBe(event === "refusal" ? "bob" : null);
+  }
+});
+
+it.each([320, 1200])("pins the sign-out message above the app bar at %i px", async width => {
+  setScreenWidth(width);
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  const alert = screen.getByText("Sign in again").closest('[role="alert"]')!;
+  const header = alert.parentElement!;
+  expect(header).toHaveStyle({ position: "sticky", top: "0px" });
+  expect(header.firstElementChild).toBe(alert);
+  expect(header.querySelector("header")).toBeTruthy();
+  expect(getComputedStyle(header.parentElement!).overflowX).not.toBe("hidden");
 });

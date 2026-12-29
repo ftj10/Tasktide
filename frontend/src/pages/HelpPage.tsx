@@ -112,6 +112,8 @@ export function HelpPage() {
       { question: t("help.faq.noNotice.question"), answer: t("help.faq.noNotice.answer"), audience: "all" },
       { question: t("help.faq.noDaily.question"), answer: t("help.faq.noDaily.answer"), audience: "all" },
       { question: t("help.faq.sharedDevice.question"), answer: t("help.faq.sharedDevice.answer"), audience: "all" },
+      { question: t("help.faq.signedOut.question"), answer: t("help.faq.signedOut.answer"), audience: "all" },
+      { question: t("help.faq.linkedAfterPassword.question"), answer: t("help.faq.linkedAfterPassword.answer"), audience: "all" },
       { question: t("help.faq.timeZone.question"), answer: t("help.faq.timeZone.answer"), audience: "all" },
       { question: t("help.faq.q13.question"), answer: t("help.faq.q13.answer"), audience: "mobile" },
       { question: t("help.faq.q14.question"), answer: t("help.faq.q14.answer"), audience: "mobile" },

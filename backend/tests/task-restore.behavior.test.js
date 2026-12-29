@@ -13,6 +13,7 @@ const task = (id, minutes, fields) => ({ id, title: id, userId: '1', deletedAt: 
 const call = (path, body, headers = { Authorization: 'Bearer token' }) =>
   invokeApp(app, path, { method: body ? 'POST' : 'GET', headers, body });
 test.beforeEach(t => {
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'ann' }));
   docs = [];
   session = { userId: '1', username: 'ann', role: 'USER' };
   t.mock.method(jwt, 'verify', (_, __, callback) => callback(null, session));
@@ -142,7 +143,7 @@ test('invalid admin restore input is rejected before resolving the target', asyn
 
 test('both restore routes accept long imported ids', async t => {
   const id = 'calendar-'.repeat(100);
-  t.mock.method(User, 'findById', async () => ({ role: 'ADMIN', username: 'ann' }));
+  t.mock.method(User, 'findById', async id => ({ _id: id, role: 'ADMIN', username: 'ann' }));
   t.mock.method(User, 'findOne', async () => ({ _id: '2', username: 'bob' }));
   docs.push(task(id, 1), task(id, 1, { userId: '2' }));
   assert.deepEqual((await call('/tasks/restore', { id })).json, { restored: 1, tooLate: 0 });
@@ -155,7 +156,7 @@ for (const [path, failing] of [
   ['/admin/deleted-tasks', 'find'], ['/admin/restore', 'updateMany'],
 ]) test(path + ' returns JSON when ' + failing + ' fails', async t => {
   const fail = () => { throw new Error('database unavailable'); };
-  t.mock.method(User, 'findById', failing === 'findById' ? fail : async () => ({ role: 'ADMIN' }));
+  t.mock.method(User, 'findById', failing === 'findById' ? async (id, projection) => projection ? { _id: id, username: 'ann' } : fail() : async () => ({ role: 'ADMIN' }));
   t.mock.method(User, 'findOne', failing === 'findOne' ? fail : async () => ({ _id: '2' }));
   if (failing === 'find' || failing === 'updateMany') t.mock.method(Task, failing, fail);
   const body = path.startsWith('/admin') ? { username: 'bob', ids: ['x'] } : path.endsWith('/restore') ? { id: 'x' } : undefined;

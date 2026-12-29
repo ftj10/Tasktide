@@ -42,7 +42,7 @@ import { serializeOwnClasses, serializePreferences } from "../app/syllabusPrefs"
 import type { StructuredPrefs } from "../app/syllabusPrefs";
 import { applyImportParent, hasParentChoice, type ParentChoice } from "../app/importParent";
 import { newOneTimeTask } from "../app/tasks";
-import { canSend, getUsername } from "../app/storage";
+import { canSend, getRecoveryUsername, getUsername } from "../app/storage";
 import { clearUnfinished, loadUnfinished, onUnfinishedSaved, saveUnfinished, whileSaving, type UnfinishedImport } from "../app/syllabusUnfinished";
 import { ImportParentChoice } from "../components/ImportParentChoice";
 import { TaskDialog } from "../components/TaskDialog";
@@ -195,7 +195,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [owner] = useState(() => getUsername() ?? "");
+  const [owner] = useState(() => getRecoveryUsername() ?? "");
   const [pendingResume, setPendingResume] = useState(() => loadUnfinished(owner));
   const known = useRef(pendingResume?.savedAt);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -215,14 +215,14 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
   }, [untouched, owner]);
 
   function keepUnfinished(step: UnfinishedImport["wizardStep"], drafts: SyllabusTaskDraft[], preferences = studyPreferences) {
-    if (!owner || !isStillOwner()) return;
+    if (!owner || getRecoveryUsername() !== owner) return;
     const savedAt = Date.now();
     known.current = savedAt;
     saveUnfinished(owner, { wizardStep: step, pasteText, extractedText, studyPreferences: preferences, drafts, savedAt });
   }
 
   function isStillOwner() {
-    return (getUsername() ?? "") === owner;
+    return canSend() && getUsername() === owner;
   }
 
   function keepText() {
@@ -230,6 +230,16 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     const hasReview = saved?.savedAt === known.current && saved?.extractedText === extractedText && saved.drafts.length;
     if (!hasReview) keepUnfinished("upload", []);
   }
+
+  useEffect(() => {
+    if (!props.open || wizardStep === "review" || (!pasteText && !extractedText)) return;
+    function saveOnExpiry() {
+      if (!getUsername()) keepText();
+    }
+    saveOnExpiry();
+    window.addEventListener("tasktide-profile-cleared", saveOnExpiry);
+    return () => window.removeEventListener("tasktide-profile-cleared", saveOnExpiry);
+  });
 
   function forgetUnfinished() {
     if (known.current && loadUnfinished(owner)?.savedAt === known.current) clearUnfinished(owner);
@@ -271,7 +281,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
 
   function close() {
     analysis.current?.abort();
-    forgetUnfinished();
+    if (getUsername() === owner) forgetUnfinished();
     props.onClose();
   }
 
@@ -381,6 +391,11 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
 
   async function handleAnalyze(clarifying: boolean) {
     if (!props.open) return;
+    if (!isStillOwner()) {
+      setAnalyzeError(t("importParent.accountChanged"));
+      keepText();
+      return;
+    }
     runningAnalysis?.abort();
     const controller = new AbortController();
     runningAnalysis = controller;
@@ -470,7 +485,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     if (!props.open || !review || loading || raw.length === 0) return;
     const answer: ParentChoice = oneTimeCount ? choice : { kind: "none" };
     const linked = applyImportParent(raw, props.getTasks(), answer, dayjs().format("YYYY-MM-DD"));
-    if (!canSend()) {
+    if (!isStillOwner()) {
       setConfirmError(t("importParent.accountChanged"));
       return;
     }
@@ -554,7 +569,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                 minRows={6}
                 fullWidth
                 value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
+                onChange={(e) => { setPasteText(e.target.value); setExtractedText(""); }}
               />
               <Button
                 variant="outlined"

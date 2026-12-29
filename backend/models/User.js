@@ -28,6 +28,7 @@ const pushSubscriptionSchema = new mongoose.Schema({
 
 const userSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true },
+  sessionKey: String,
   password: { type: String, required: true },
   role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER', required: true },
   email: { type: String, default: null },

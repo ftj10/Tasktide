@@ -74,6 +74,35 @@ function migrateSavedAccounts(raw: unknown): SavedAccount[] {
 
 let activeAccount = "";
 let authGeneration = 0;
+let profileGeneration = 0;
+let lastSignIn = 0;
+export function getLastSignInGeneration() { return lastSignIn; }
+let passwordChange: Promise<number | null> | undefined;
+
+let accountBusy = false;
+const accountListeners = new Set<() => void>();
+
+export function isAccountBusy() { return accountBusy; }
+
+export function subscribeToAccountChanges(listener: () => void) {
+  accountListeners.add(listener);
+  return () => { accountListeners.delete(listener); };
+}
+
+export function beginAccountChange(kind: "password" | "switch") {
+  if (accountBusy) return;
+  accountBusy = true;
+  let finish: ((generation: number | null) => void) | undefined;
+  if (kind === "password") passwordChange = new Promise(resolve => { finish = resolve; });
+  accountListeners.forEach(listener => listener());
+  return (success: boolean) => {
+    accountBusy = false;
+    passwordChange = undefined;
+    finish?.(success ? authGeneration : null);
+    accountListeners.forEach(listener => listener());
+  };
+}
+
 let expiredUsername: string | null = null;
 
 export function getRecoveryUsername() {
@@ -82,7 +111,7 @@ export function getRecoveryUsername() {
   return username || expiredUsername;
 }
 export function getAuthGeneration() { return authGeneration; }
-let syncPaused = false;
+let syncPaused: boolean | "reload" = false;
 let legacyCheckedFor = "";
 
 function normalizeAccount(username: string | null) {
@@ -167,17 +196,18 @@ function enqueueTaskSync(entry: PendingTaskSync, owner: string) {
   setPendingTaskSyncQueue([...queue.filter(isActive), ...mergePendingTaskSync(waiting, entry)], owner);
 }
 
-// INPUT: none
+// INPUT: whether sending must stay paused until the page reloads
 // OUTPUT: none
 // EFFECT: Stops task saving and all planner requests while the signed-in account is being switched
-export function pauseTaskSync() {
-  syncPaused = true;
+export function pauseTaskSync(untilReload = false) {
+  if (syncPaused !== "reload") syncPaused = untilReload ? "reload" : true;
 }
 
 // INPUT: none
 // OUTPUT: none
 // EFFECT: Restarts task saving after an account switch did not happen
 export function resumeTaskSync() {
+  if (syncPaused === "reload") return;
   syncPaused = false;
   void flushPendingTaskSync();
   void flushReminders(account());
@@ -186,12 +216,18 @@ export function resumeTaskSync() {
 // INPUT: change callback
 // OUTPUT: unsubscribe function
 // EFFECT: Reports when another window signs in to a different account
-export function onAccountChangedElsewhere(onChange: () => void) {
+export function onAccountChangedElsewhere(onChange: () => void, onSession?: (expired: string | null) => void) {
   function handleStorage(event: StorageEvent) {
-    if (event.key === USERNAME_KEY && event.newValue && normalizeAccount(event.newValue) !== account()) onChange();
+    if (event.key !== USERNAME_KEY) return;
+    if (event.newValue && normalizeAccount(event.newValue) !== account()) return onChange();
+    if (event.newValue !== getUsername()) return;
+    profileGeneration = ++authGeneration;
+    if (event.newValue) lastSignIn = authGeneration;
+    expiredUsername = event.newValue ? null : event.oldValue || activeAccount;
+    onSession?.(expiredUsername);
   }
-  window.addEventListener("storage", handleStorage);
-  return () => window.removeEventListener("storage", handleStorage);
+  window.addEventListener("storage", handleStorage, true);
+  return () => window.removeEventListener("storage", handleStorage, true);
 }
 
 function getPendingTaskId(entry: PendingTaskSync) {
@@ -403,7 +439,7 @@ export type SessionProfile = {
 };
 
 async function authorizedRequest(path: string, options: RequestInit = {}): Promise<Response | null> {
-  if (activeAccount && !canSend()) return null;
+  if (syncPaused || (activeAccount && !canSend())) return null;
   const owner = account();
   const generation = authGeneration;
   const response = await fetch(`${API_URL}${path}`, {
@@ -415,6 +451,13 @@ async function authorizedRequest(path: string, options: RequestInit = {}): Promi
   });
 
   if (response.status === 401 || response.status === 403) {
+    const pending = generation === authGeneration ? passwordChange : undefined;
+    if (response.status === 403 && path.startsWith("/help-questions/") &&
+        await readErrorMessage(response, "") === "Admin access required") return response;
+    if (pending) {
+      const renewed = await pending;
+      if (renewed === authGeneration && owner === account() && canSend()) return authorizedRequest(path, options);
+    }
     if (generation === authGeneration && account() === owner && normalizeAccount(getUsername()) === owner) {
       clearSessionProfile(getUsername());
     }
@@ -484,10 +527,10 @@ export async function deletedTaskRequest(
   onSend?: () => void,
 ) {
   const owner = account();
-  const generation = authGeneration;
+  const generation = profileGeneration;
   const checkSession = () => {
     if (!getUsername() && expiredUsername) throw new RequestError(401, "", "Session expired");
-    if (!canSend() || generation !== authGeneration || account() !== owner) throw new Error("Account changed");
+    if (!canSend() || generation !== profileGeneration || account() !== owner) throw new Error("Account changed");
   };
   checkSession();
   const refused = await flushPendingTaskSync();
@@ -524,6 +567,7 @@ export function isAdminUser() { return getUserRole() === "ADMIN"; }
 // OUTPUT: persisted session profile
 // EFFECT: Stores the signed-in browser profile alongside the server-managed session cookie
 export function setAuth(username: string, role: AuthRole = "USER") {
+  if (syncPaused !== "reload") syncPaused = false;
   activeAccount = normalizeAccount(username);
   legacyCheckedFor = "";
   saveSwitchedProfile(username, role);
@@ -534,7 +578,7 @@ export function setAuth(username: string, role: AuthRole = "USER") {
 // EFFECT: Signs in the next page load while changes made on the current page still belong to the previous account
 export function saveSwitchedProfile(username: string, role: AuthRole = "USER") {
   expiredUsername = null;
-  if (normalizeAccount(getUsername()) !== normalizeAccount(username)) authGeneration++;
+  lastSignIn = profileGeneration = ++authGeneration;
   localStorage.setItem(USERNAME_KEY, username);
   localStorage.setItem(ROLE_KEY, role);
 }
@@ -578,11 +622,20 @@ export function getSwitchToken(username: string): string | null {
   return account?.switchToken || null;
 }
 
-function clearSessionProfile(recoveryUsername: string | null) {
-  expiredUsername = recoveryUsername;
-  authGeneration++;
+export function passwordChanged(username: string, switchToken?: string) {
+  lastSignIn = ++authGeneration;
+  if (switchToken) writeJsonStorage(SAVED_ACCOUNTS_KEY, [{ username, switchToken }]);
+}
+
+export function removeStoredProfile() {
   localStorage.removeItem(USERNAME_KEY);
   localStorage.removeItem(ROLE_KEY);
+}
+
+function clearSessionProfile(recoveryUsername: string | null) {
+  expiredUsername = recoveryUsername;
+  profileGeneration = ++authGeneration;
+  removeStoredProfile();
   window.dispatchEvent(new Event("tasktide-profile-cleared"));
 }
 
@@ -596,17 +649,24 @@ export function clearAuth() {
 // INPUT: none
 // OUTPUT: current session profile or null
 // EFFECT: Restores the current browser session from the HttpOnly auth cookie
-export async function loadSession(): Promise<SessionProfile | null> {
+export async function loadSession(renewedSession = false): Promise<SessionProfile | null> {
   activeAccount = normalizeAccount(getUsername());
   showLegacyCache(activeAccount);
+  const generation = authGeneration;
   const hasSwitchedElsewhere = () => normalizeAccount(getUsername()) !== activeAccount;
   try {
     const response = await fetch(`${API_URL}/session`, {
       credentials: "include",
     });
+    if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
 
     if (response.status === 401 || response.status === 403) {
+      if (passwordChange) {
+        const renewed = await passwordChange;
+        if (renewed === authGeneration && !hasSwitchedElsewhere()) return loadSession(true);
+        if (generation !== authGeneration) return getSavedSessionProfile();
+      }
       clearAuth();
       activeAccount = "";
       return null;
@@ -617,10 +677,14 @@ export async function loadSession(): Promise<SessionProfile | null> {
     }
 
     const session = (await response.json()) as SessionProfile;
+    if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
-    setAuth(session.username, session.role);
+    if (!renewedSession || session.username !== getUsername() || session.role !== getUserRole()) {
+      setAuth(session.username, session.role);
+    }
     return session;
   } catch (error) {
+    if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
     const savedProfile = getSavedSessionProfile();
     if (savedProfile) {
@@ -830,8 +894,8 @@ export function saveReminder(reminder: Reminder) {
 // EFFECT: Sends one change after the other; without a connection or after an account change they keep waiting
 function flushReminders(owner: string): Promise<void> {
   const state = reminderState(owner);
-  const generation = authGeneration;
-  const current = () => canSend() && account() === owner && generation === authGeneration;
+  const generation = profileGeneration;
+  const current = () => canSend() && account() === owner && generation === profileGeneration;
   if (state.running) {
     if (state.generation === generation) return state.running;
     return state.running.then(() => { if (current()) return flushReminders(owner); });
@@ -881,15 +945,15 @@ function flushReminders(owner: string): Promise<void> {
 // EFFECT: Sends waiting changes, and reads again if a reminder changed here or in another tab while the list was on its way
 export async function loadReminders(): Promise<Reminder[]> {
   const owner = account();
-  const generation = authGeneration;
+  const generation = profileGeneration;
   const state = reminderState(owner);
   const stored = () => JSON.stringify([state.version, readReminders(REMINDER_CACHE, owner), readReminders(REMINDER_QUEUE, owner)]);
   await flushReminders(owner);
-  while (owner === account() && generation === authGeneration) {
+  while (owner === account() && generation === profileGeneration) {
     if (!canSend()) return loadCachedReminders();
     const before = stored();
     const rows = await requestJson<unknown>("/reminders").catch(() => null);
-    if (owner !== account() || generation !== authGeneration) break;
+    if (owner !== account() || generation !== profileGeneration) break;
     if (before !== stored()) continue;
     if (Array.isArray(rows) && canSend()) rememberReminders(owner, readableReminders(rows));
     return loadCachedReminders();

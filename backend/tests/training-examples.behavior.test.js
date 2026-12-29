@@ -20,6 +20,7 @@ test.beforeEach(t => {
   t.mock.method(TrainingExample, 'create', async data => docs.push(data));
   users = { a: { username: 'ann' }, b: { username: 'bob', shareTraining: false } };
   session = { userId: 'a', username: 'ann', role: 'USER' };
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: users[id].username, role: session.role }));
   t.mock.method(jwt, 'verify', (_, __, callback) => callback(null, session));
   t.mock.method(User, 'findOne', async ({ _id }) => users[_id]);
   t.mock.method(User, 'updateOne', async ({ _id }, { $set }) => {

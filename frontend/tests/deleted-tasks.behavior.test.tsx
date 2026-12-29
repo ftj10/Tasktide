@@ -5,7 +5,7 @@ import { AdminRestore } from "../src/components/AdminRestore";
 import { SettingsPage } from "../src/pages/SettingsPage";
 import { HelpPage } from "../src/pages/HelpPage";
 import { useLocation, useNavigate } from "react-router-dom";
-import { clearAuth, deletedTaskRequest, getUsername, setAuth } from "../src/app/storage";
+import { clearAuth, deleteHelpQuestion, deletedTaskRequest, getUsername, setAuth } from "../src/app/storage";
 import { refreshTimeZone } from "../src/app/timeZones";
 import i18n from "../src/i18n";
 import { renderWithProviders } from "./test-utils";
@@ -724,4 +724,18 @@ it("shows the local day for a deleted one-time task that follows", async () => {
     spy.mockRestore();
     refreshTimeZone();
   }
+});
+
+it("keeps the session when an admin action is forbidden", async () => {
+  setAuth("ann", "ADMIN");
+  fetcher.mockResolvedValueOnce(Response.json({ error: "Admin access required" }, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ error: "Forbidden" }, { status: 403 }));
+  await expect(deleteHelpQuestion("one")).rejects.toThrow("Admin access required");
+  expect(getUsername()).toBe("ann");
+  renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
+  click("Restore for a user");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ann" } });
+  click("Show deleted tasks");
+  expect(await screen.findByText(i18n.t("restore.forbidden"))).toBeVisible();
+  expect(getUsername()).toBe("ann");
 });

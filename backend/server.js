@@ -7,6 +7,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
+const { promisify } = require('node:util');
 const jwt = require('jsonwebtoken');
 
 const Task = require('./models/Task');
@@ -66,18 +67,10 @@ function isTrustedRequestOrigin(req, origin) {
   return origin === getRequestOrigin(req) || getConfiguredOrigins().includes(origin);
 }
 
-app.use(cors({
-  origin(origin, callback) {
-    const configuredOrigins = getConfiguredOrigins();
-    if (!origin || configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
-      callback(null, true);
-      return;
-    }
-
-    callback(null, false);
-  },
+app.use(cors((req, callback) => callback(null, {
+  origin: !req.headers.origin || isTrustedRequestOrigin(req, req.headers.origin),
   credentials: true,
-}));
+})));
 const defaultJson = express.json();
 const trainingJson = express.json({ limit: '256kb' });
 const batchJson = express.json({ limit: '1mb' });
@@ -194,7 +187,8 @@ function resolveUserRole(user) {
 
 function toSessionUser(user) {
   return {
-    userId: user.userId ?? user._id,
+    userId: String(user._id),
+    sessionKey: user.sessionKey,
     username: user.username,
     role: resolveUserRole(user),
   };
@@ -236,28 +230,30 @@ async function persistResolvedUserRole(user) {
   return resolvedRole;
 }
 
-async function upsertDbSavedAccount(ownerUsername, entry) {
-  const norm = entry.username.toLowerCase();
-  const user = await User.findOne(buildUsernameLookup(ownerUsername));
-  if (!user) return;
-  const filtered = (user.savedAccounts || []).filter((account) => account.username.toLowerCase() !== norm);
-  const updated = [entry, ...filtered].slice(0, 10);
-  await User.updateOne(
-    buildUsernameLookup(ownerUsername),
-    { $set: { savedAccounts: updated } },
-    { runValidators: true }
-  );
+async function accountStillCurrent(account) {
+  const current = await User.findById(account.userId, 'sessionKey');
+  return current && current.sessionKey === account.sessionKey;
 }
 
-async function generateSwitchTokenForUser(username) {
-  const user = await User.findOne(buildUsernameLookup(username));
-  if (!user) return null;
-  const role = await persistResolvedUserRole(user);
-  return jwt.sign(
-    { userId: user._id, username: user.username, role, type: 'switch' },
-    process.env.JWT_SECRET,
-    { expiresIn: SWITCH_TOKEN_EXPIRY }
+async function upsertDbSavedAccount(owner, target, switchToken) {
+  if (!await accountStillCurrent(target)) return false;
+  const entry = { username: target.username, switchToken };
+  const others = {
+    $filter: {
+      input: { $ifNull: ['$savedAccounts', []] },
+      cond: { $ne: [{ $toLower: '$$this.username' }, { $literal: target.username.toLowerCase() }] },
+    },
+  };
+  const result = await User.updateOne(
+    { _id: owner.userId, sessionKey: owner.sessionKey ?? null },
+    [{ $set: { savedAccounts: { $slice: [{ $concatArrays: [{ $literal: [entry] }, others] }, 10] } } }],
+    { updatePipeline: true }
   );
+  return Boolean(result.matchedCount);
+}
+
+function signSwitchToken(user) {
+  return jwt.sign({ ...user, type: 'switch' }, process.env.JWT_SECRET, { expiresIn: SWITCH_TOKEN_EXPIRY });
 }
 
 function readCookieValue(cookieHeader, name) {
@@ -553,44 +549,37 @@ function cleanupRemindersForUser(userId) {
   });
 }
 
+async function checkToken(token, switchUsername) {
+  let payload;
+  try {
+    payload = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
+  } catch {
+    return null;
+  }
+  if (payload.type !== (switchUsername ? 'switch' : undefined)) return null;
+  if (switchUsername && payload.username?.toLowerCase() !== switchUsername.toLowerCase()) return null;
+  const user = await User.findById(payload.userId, '_id username role sessionKey');
+  if (!user || user.sessionKey !== payload.sessionKey) return null;
+  if (switchUsername && user.username.toLowerCase() !== switchUsername.toLowerCase()) return null;
+  return toSessionUser(user);
+}
+
 // INPUT: session cookie or bearer token request header
 // OUTPUT: decoded user on req.user or an auth error response
 // EFFECT: Protects planner routes so each request is tied to a signed-in user
-const authenticateToken = (req, res, next) => {
-  const cookieToken = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-  const authHeader = req.headers['authorization'];
-  const headerToken = authHeader && authHeader.split(' ')[1];
-  const token = cookieToken || headerToken;
-
-  if (!token) return res.status(401).json({ error: "Access denied" });
-
-  jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err || decodedUser?.type === "switch") return res.status(403).json({ error: "Invalid token" });
-    req.user = toSessionUser(decodedUser);
-    next();
-  });
-};
-
-// INPUT: optional session cookie or bearer token request header
-// OUTPUT: decoded user on req.user when available
-// EFFECT: Lets secondary account token creation sync saved-account links for signed-in users
-const optionalAuthenticateToken = (req, res, next) => {
-  const cookieToken = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-  const authHeader = req.headers['authorization'];
-  const headerToken = authHeader && authHeader.split(' ')[1];
-  const token = cookieToken || headerToken;
-
-  if (!token) {
-    next();
-    return;
+async function authenticateToken(req, res, next, optional = false) {
+  const token = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME) || req.headers.authorization?.split(' ')[1];
+  if (!token) return optional ? next() : res.status(401).json({ error: "Access denied" });
+  try {
+    req.user = await checkToken(token);
+  } catch {
+    return res.status(503).json({ error: 'Unable to check session' });
   }
+  if (!req.user) return res.status(403).json({ error: "Invalid token" });
+  next();
+}
 
-  jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err || decodedUser?.type === "switch") return res.status(403).json({ error: "Invalid token" });
-    req.user = toSessionUser(decodedUser);
-    next();
-  });
-};
+const optionalAuthenticateToken = (req, res, next) => authenticateToken(req, res, next, true);
 
 // INPUT: username and password
 // OUTPUT: registration success or validation failure
@@ -611,6 +600,7 @@ app.post('/register', async (req, res) => {
     const newUser = new User({
       username: validatedPayload.username,
       password: hashedPassword,
+      sessionKey: randomUUID(),
       role: resolveUserRole({ username: validatedPayload.username }),
     });
     await newUser.save();
@@ -637,14 +627,10 @@ app.post('/login', async (req, res) => {
     const validPassword = await bcrypt.compare(validatedPayload.password, user.password);
     if (!validPassword) return res.status(400).json({ error: "Invalid credentials" });
 
-    const role = await persistResolvedUserRole(user);
-    const sessionUser = toSessionUser({ userId: user._id, username: user.username, role });
+    await persistResolvedUserRole(user);
+    const sessionUser = toSessionUser(user);
     const token = jwt.sign(sessionUser, process.env.JWT_SECRET, { expiresIn: '7d' });
-    const switchToken = jwt.sign(
-      { userId: user._id, username: user.username, role, type: 'switch' },
-      process.env.JWT_SECRET,
-      { expiresIn: SWITCH_TOKEN_EXPIRY }
-    );
+    const switchToken = signSwitchToken(sessionUser);
 
     setSessionCookie(req, res, token);
     res.status(200).json({ username: user.username, role: sessionUser.role, switchToken });
@@ -664,29 +650,15 @@ app.post("/account-switch", async (req, res) => {
     return res.status(400).json({ error: "Username and switchToken are required" });
   }
 
-  let payload;
   try {
-    payload = jwt.verify(switchToken, process.env.JWT_SECRET);
-  } catch {
-    return res.status(401).json({ error: "Switch token invalid or expired" });
-  }
-
-  if (payload.type !== 'switch' || String(payload.username ?? '').toLowerCase() !== username.toLowerCase()) {
-    return res.status(401).json({ error: "Switch token invalid or expired" });
-  }
-
-  try {
-    const user = await User.findOne(buildUsernameLookup(username));
-    if (!user) return res.status(401).json({ error: "Switch token invalid or expired" });
-
-    const role = await persistResolvedUserRole(user);
-    const sessionUser = toSessionUser({ userId: user._id, username: user.username, role });
+    const sessionUser = await checkToken(switchToken, username);
+    if (!sessionUser) return res.status(401).json({ error: "Switch token invalid or expired" });
     const token = jwt.sign(sessionUser, process.env.JWT_SECRET, { expiresIn: '7d' });
 
     setSessionCookie(req, res, token);
-    res.status(200).json({ username: user.username, role: sessionUser.role });
+    res.status(200).json({ username: sessionUser.username, role: sessionUser.role });
   } catch {
-    res.status(500).json({ error: "Failed to switch account" });
+    res.status(503).json({ error: "Failed to switch account" });
   }
 });
 
@@ -706,49 +678,33 @@ app.post("/account-token", optionalAuthenticateToken, async (req, res) => {
     const validPassword = await bcrypt.compare(validatedPayload.password, user.password);
     if (!validPassword) return res.status(400).json({ error: "Invalid credentials" });
 
-    const role = await persistResolvedUserRole(user);
-    const switchToken = jwt.sign(
-      { userId: user._id, username: user.username, role, type: 'switch' },
-      process.env.JWT_SECRET,
-      { expiresIn: SWITCH_TOKEN_EXPIRY }
-    );
-
+    await persistResolvedUserRole(user);
+    const target = toSessionUser(user);
+    const switchToken = signSwitchToken(target);
     const newConnections = [];
-
-    if (req.user?.username) {
-      const ownerUsername = req.user.username;
-      const switchTokenForOwner = await generateSwitchTokenForUser(ownerUsername);
-      const existingConnections = (user.savedAccounts || [])
-        .filter((account) => account?.username)
-        .filter((account) => account.username.toLowerCase() !== ownerUsername.toLowerCase())
-        .filter((account) => account.username.toLowerCase() !== user.username.toLowerCase());
-
-      if (switchTokenForOwner) {
-        for (const connection of existingConnections) {
-          const freshTokenForConnection = await generateSwitchTokenForUser(connection.username);
-          if (!freshTokenForConnection) continue;
-          await upsertDbSavedAccount(ownerUsername, {
-            username: connection.username,
-            switchToken: freshTokenForConnection,
-          });
-          await upsertDbSavedAccount(connection.username, {
-            username: ownerUsername,
-            switchToken: switchTokenForOwner,
-          });
-          newConnections.push({
-            username: connection.username,
-            switchToken: freshTokenForConnection,
-          });
+    const owner = req.user;
+    if (owner) {
+      const ownerToken = signSwitchToken(owner);
+      for (const entry of user.savedAccounts || []) {
+        if (!entry.username || [owner.username, target.username].some(name => name.toLowerCase() === entry.username.toLowerCase())) continue;
+        const connection = await checkToken(entry.switchToken, entry.username);
+        if (!connection) continue;
+        const freshToken = signSwitchToken(connection);
+        if (await upsertDbSavedAccount(owner, connection, freshToken) &&
+            await upsertDbSavedAccount(connection, owner, ownerToken)) {
+          newConnections.push({ username: connection.username, switchToken: freshToken });
         }
-
-        await upsertDbSavedAccount(ownerUsername, { username: user.username, switchToken });
-        await upsertDbSavedAccount(user.username, { username: ownerUsername, switchToken: switchTokenForOwner });
+      }
+      if (!await upsertDbSavedAccount(owner, target, switchToken) ||
+          !await upsertDbSavedAccount(target, owner, ownerToken) ||
+          !await accountStillCurrent(owner)) {
+        return res.status(409).json({ error: 'Account changed' });
       }
     }
 
     res.status(200).json({ username: user.username, switchToken, newConnections });
   } catch {
-    res.status(500).json({ error: "Failed to generate account token" });
+    res.status(503).json({ error: "Failed to generate account token" });
   }
 });
 
@@ -915,6 +871,24 @@ app.get('/user/me', authenticateToken, async (req, res) => {
   }
 });
 
+async function replacePassword(user, newPassword, reset, endpoint) {
+  const sessionKey = randomUUID();
+  const password = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
+  const filter = { _id: user._id, password: user.password, sessionKey: user.sessionKey ?? null };
+  if (reset) filter.passwordResetToken = user.passwordResetToken;
+  const update = { $set: { password, sessionKey, savedAccounts: [], passwordResetToken: null, passwordResetExpiry: null } };
+  if (typeof endpoint === 'string' && endpoint) update.$pull = { pushSubscriptions: { endpoint: { $ne: endpoint } } };
+  else update.$set.pushSubscriptions = [];
+  const result = await User.updateOne(filter, update);
+  if (!result.matchedCount) return null;
+  try {
+    await User.updateMany({ _id: { $ne: user._id } }, {
+      $pull: { savedAccounts: buildUsernameLookup(user.username) },
+    });
+  } catch {}
+  return sessionKey;
+}
+
 // INPUT: authenticated current and new password fields
 // OUTPUT: password update confirmation or validation error
 // EFFECT: Lets signed-in users rotate their account password after confirming the current one
@@ -933,11 +907,12 @@ app.put('/user/password', authenticateToken, async (req, res) => {
     const validPassword = await bcrypt.compare(currentPassword, user.password);
     if (!validPassword) return res.status(401).json({ error: "Invalid current password" });
 
-    const hashedPassword = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
-    user.password = hashedPassword;
-    await user.save();
-
-    res.status(200).json({ message: 'Password updated' });
+    if (user.sessionKey !== req.user.sessionKey) return res.status(403).json({ error: "Invalid token" });
+    const sessionKey = await replacePassword(user, newPassword, false, req.body.endpoint);
+    if (!sessionKey) return res.status(409).json({ error: 'Password already changed' });
+    const session = { ...req.user, sessionKey };
+    setSessionCookie(req, res, jwt.sign(session, process.env.JWT_SECRET, { expiresIn: '7d' }));
+    res.status(200).json({ message: 'Password updated', switchToken: signSwitchToken(session) });
   } catch (err) {
     res.status(500).json({ error: "Failed to update password" });
   }
@@ -976,18 +951,32 @@ app.put('/user/email', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "Invalid email" });
     }
 
-    const nextEmail = email || null;
-    await User.updateOne(
-      { _id: req.user.userId },
+    const user = await User.findById(req.user.userId, 'email password');
+    if (!user) return res.status(404).json({ error: "User not found" });
+    const nextEmail = req.body?.email === undefined ? user.email ?? null : email || null;
+    const emailChanged = nextEmail !== (user.email || null);
+    if (emailChanged) {
+      const currentPassword = String(req.body?.currentPassword ?? '');
+      if (!currentPassword) {
+        return res.status(400).json({ error: "Current password is required to change the email address" });
+      }
+      if (!await bcrypt.compare(currentPassword, user.password)) {
+        return res.status(400).json({ error: "Invalid current password" });
+      }
+    }
+    const result = await User.updateOne(
+      { _id: req.user.userId, sessionKey: req.user.sessionKey ?? null, email: user.email ?? null },
       {
         $set: {
           email: nextEmail,
           emailNotifications: nextEmail ? emailNotifications : false,
+          ...(emailChanged && { passwordResetToken: null, passwordResetExpiry: null }),
         },
       },
       { runValidators: true }
     );
 
+    if (!result.matchedCount) return res.status(409).json({ error: 'Email preferences changed' });
     res.status(200).json({ message: 'Email preferences updated' });
   } catch (err) {
     res.status(500).json({ error: "Failed to update email preferences" });
@@ -1012,9 +1001,13 @@ app.post('/auth/forgot-password', async (req, res) => {
     }
 
     const plainToken = randomBytes(32).toString('hex');
-    user.passwordResetToken = await bcrypt.hash(plainToken, await bcrypt.genSalt(10));
-    user.passwordResetExpiry = new Date(Date.now() + 60 * 60 * 1000);
-    await user.save();
+    const passwordResetToken = await bcrypt.hash(plainToken, await bcrypt.genSalt(10));
+    const passwordResetExpiry = new Date(Date.now() + 60 * 60 * 1000);
+    const result = await User.updateOne(
+      { _id: user._id, email },
+      { $set: { passwordResetToken, passwordResetExpiry } }
+    );
+    if (!result.matchedCount) return res.status(200).json({ message: genericMessage });
 
     const origin = String(process.env.CORS_ORIGIN ?? '').split(',')[0].trim();
     const resetLink = `${origin}/reset-password?token=${plainToken}&email=${encodeURIComponent(email)}`;
@@ -1053,10 +1046,9 @@ app.post('/auth/reset-password', async (req, res) => {
       return res.status(400).json({ error: "Invalid or expired reset token" });
     }
 
-    user.password = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
-    user.passwordResetToken = null;
-    user.passwordResetExpiry = null;
-    await user.save();
+    if (!await replacePassword(user, newPassword, true)) {
+      return res.status(400).json({ error: "Invalid or expired reset token" });
+    }
 
     res.status(200).json({ message: 'Password reset successful' });
   } catch (err) {
@@ -1428,14 +1420,14 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
     const saved = await withWrite(subscriptionWrites, endpoint, async () => {
       const updatedAt = new Date().toISOString();
       const added = await User.updateOne(
-        { _id, 'pushSubscriptions.endpoint': { $ne: endpoint } },
+        { _id, sessionKey: req.user.sessionKey ?? null, 'pushSubscriptions.endpoint': { $ne: endpoint } },
         { $push: { pushSubscriptions: { ...subscription, createdAt: updatedAt, updatedAt, notificationHistory: [] } } },
         { runValidators: true }
       );
       if (!added.matchedCount) {
         const fields = Object.entries({ ...subscription, updatedAt }).map(([key, value]) => [`pushSubscriptions.$.${key}`, value]);
         const refreshed = await User.updateOne(
-          { _id, 'pushSubscriptions.endpoint': endpoint },
+          { _id, sessionKey: req.user.sessionKey ?? null, 'pushSubscriptions.endpoint': endpoint },
           { $set: Object.fromEntries(fields) },
           { runValidators: true }
         );

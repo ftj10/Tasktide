@@ -95,7 +95,7 @@ Design: [2026-12-26-useful-notifications-design.md](../specs/2026-12-26-useful-n
 
 Tommy decided this on 2026-12-26, from the ideas list. The [design](../specs/2026-12-28-own-api-key-design.md) was approved on 2026-12-28.
 
-- [ ] First: signing in and linked accounts
+- [x] Run 1: signing in and linked accounts. A new password signs out the other devices, and a new email address needs the password
 - [ ] A page in Settings where a user can enter, test, replace and delete an API key. Nobody has to have one: copying and pasting stays
 - [ ] With a key, "Add or change with AI" sends the text and gets the answer by itself. The review and "Are you sure" stay the same
 - [ ] The key is stored encrypted on the server, so it works on every device. Only its last four characters are ever shown again. It never goes into logs, readable backups or training examples
@@ -183,6 +183,10 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
   - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
 
+## At the release of 2.16.0
+
+- [ ] Update the server first and the app after it. With the old server, the new app would erase the email address when someone switches only the email messages on or off
+
 ## Release notes draft for 2.16.0
 
 Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src/app/releaseNotes.ts` at release.
@@ -194,6 +198,9 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: Finish a task with one click on Plan and in Day, and undo it for five seconds. The confirmation question and Mark All Done are gone.
 - Improved: Day, Week and Month are now together under Calendar, which opens the view you used last. The old Today page is now Day.
 - Improved: The quick tour and the Help Center now start with Plan.
+- Improved: Changing your password signs out your other devices and unlinks linked accounts.
+- Improved: Changing your email address asks for your current password.
+- Improved: If you are signed out, your tasks stay on the screen, and changes that were not sent yet are kept until you sign in again.
 - Improved: The Help Center explains when a task becomes overdue and which tasks are removed after 30 days.
 - Fixed: Unfinished tasks that need ticking now stay in your planner, even after 30 days. This includes overdue tasks, tasks without a date and recurring tasks.
 - Fixed: Deleting a task stops its upcoming start notifications.

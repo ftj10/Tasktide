@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Dialog, DialogActions, DialogTitle, Card, CardContent, FormControlLabel, Switch, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { canSend, getAuthGeneration, getUsername } from "../app/storage";
+import { canSend, getAuthGeneration, getRecoveryUsername, getUsername } from "../app/storage";
 import { saveTrainingPreference, waitForTrainingUploads } from "../app/training";
 
 export function TrainingCard({ owner, initial }: { owner: string; initial?: boolean | null }) {
@@ -11,7 +11,7 @@ export function TrainingCard({ owner, initial }: { owner: string; initial?: bool
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState("");
   const enabled = value ?? initial;
-  const [generation] = useState(getAuthGeneration);
+  const generation = getAuthGeneration();
   const current = () => owner === getUsername() && generation === getAuthGeneration() && canSend();
 
   async function toggle(next: boolean) {
@@ -40,16 +40,16 @@ export function TrainingCard({ owner, initial }: { owner: string; initial?: bool
     setBusy(false);
   }
 
-  if (!current()) return null;
+  if (getRecoveryUsername() !== owner) return null;
 
   return <Card variant="outlined">
     <CardContent>
       <FormControlLabel label={t("training.title")} control={<Switch checked={enabled === true}
-        disabled={busy || enabled == null} slotProps={{ input: { role: "switch" } }}
+        disabled={!current() || busy || enabled == null} slotProps={{ input: { role: "switch" } }}
         onChange={event => void toggle(event.target.checked)}/>}/>
       <Typography variant="body2" color="text.secondary">{t("training.details")}</Typography>
       {initial === null && <Typography color="error">{t("training.loadError")}</Typography>}
-      <Button size="small" disabled={busy} sx={{ minHeight: 44 }} onClick={() => setAsking(true)}>{t("training.remove")}</Button>
+      <Button size="small" disabled={!current() || busy} sx={{ minHeight: 44 }} onClick={() => setAsking(true)}>{t("training.remove")}</Button>
       {message && <Typography role="status" color={message === "deleted" ? "success.main" : "error"}>{t("training." + message)}</Typography>}
       <Dialog open={asking} onClose={() => setAsking(false)} aria-labelledby="delete-training">
         <DialogTitle id="delete-training">{t("training.ask")}</DialogTitle>
