@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const agentsPath = path.join(repoRoot, 'AGENTS.md');
@@ -41,4 +42,12 @@ test('behavior: CLAUDE.md loads AGENTS.md and both protect the backend environme
   assert.match(claude, /^## When to Ask vs\. Act$/m);
   assert.match(claude, /^The only exception: never read or modify `backend\/\.env`$/m);
   assert.match(agents, /^- Never open, print or change `backend\/\.env`/m);
+});
+
+test('behavior: private notes are never part of the repository', () => {
+  const tracked = execFileSync('git', ['ls-files'], { cwd: repoRoot, encoding: 'utf8' }).split('\n');
+  const isPrivate = /^(docs\/(private|superpowers|archive)\/|docs\/(IDEAS|TOKEN_USAGE)\.md$|skills-lock\.json$)/;
+
+  assert.deepEqual(tracked.filter((file) => isPrivate.test(file)), []);
+  assert.match(fs.readFileSync(path.join(repoRoot, '.gitignore'), 'utf8'), /^docs\/private\/$/m);
 });

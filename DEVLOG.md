@@ -1,5 +1,12 @@
 # Development Log
 
+## Unreleased: Private notes leave the repository
+Update Date: 2026-12-29
+
+- Ideas, designs, plans and token statistics are working notes, not documentation. They are now in `docs/private/`, which Git ignores, together with `skills-lock.json`. Decisions stay in `docs/adr/`, and what changed stays in this file. Links from older entries to the designs are removed.
+- A test fails when one of these files is added again.
+- These files have no copy on GitHub any more, so a backup of the computer has to include them. `git clean -x` deletes them.
+
 ## Unreleased: Package updates, and PDF import on older phones
 Update Date: 2026-12-29
 
@@ -12,7 +19,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: Release
 Update Date: 2026-12-29
 
-- The version is 2.16.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. The 30 points for users sum up the longer draft in the [to-do](docs/superpowers/plans/2026-12-22-plan-page-redesign-todo.md).
+- The version is 2.16.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. The 30 points for users sum up the longer draft in the to-do.
 - `ReleaseNotesCenter.tsx`: the update window sorted points by English words only, so in Chinese everything stood under "Improvements". It now knows 新增 and 修复 too, and a test compares both languages.
 - The Help videos `add-in-week` and `add-with-ai` were recorded again, because Week and the text for an AI had changed.
 
@@ -49,7 +56,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: Help videos recorded by a script
 Update Date: 2026-12-29
 
-- Last step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): eight walkthroughs have a video in English and Chinese, 16 files, 8 to 24 seconds and 0.3 to 1.1 MB each. All together they are 11 MB instead of the 1 MB estimated from the sample, which had only 10 pictures and jerked. Every new recording adds that much to the repository, so record single ones where possible.
+- Last step of the design: eight walkthroughs have a video in English and Chinese, 16 files, 8 to 24 seconds and 0.3 to 1.1 MB each. All together they are 11 MB instead of the 1 MB estimated from the sample, which had only 10 pictures and jerked. Every new recording adds that much to the repository, so record single ones where possible.
 - `frontend/scripts/record-help.mjs` builds the app into a temporary folder and clicks through it in an invisible Chrome, with real touches. `record-help-server.mjs` answers the app's requests from memory with invented tasks. A request it does not know, a missing or covered button, or a wrong result at the end stops the recording, and the old videos stay.
 - The recording can only reach its own server: every other address is blocked in Chrome, and the build always uses `/api`, whatever an `.env` file of the frontend says. Clock and time zone are fixed. The script controls Chrome through a pipe, not an open port, and the server refuses requests from other pages.
 - Chrome counts pixels differently for a moment while it takes a picture, and a touch in that moment lands somewhere else. So pictures and touches take turns.
@@ -64,7 +71,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: A shorter Help Center with search
 Update Date: 2026-12-29
 
-- Second step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): 5 guide steps, 13 walkthroughs and 22 questions instead of 8, 29 and 65. In English about 2,300 words instead of 7,200.
+- Second step of the design: 5 guide steps, 13 walkthroughs and 22 questions instead of 8, 29 and 65. In English about 2,300 words instead of 7,200.
 - `helpCenter.ts` only lists ids, and the texts follow from them. A walkthrough has one text, or one for each kind of device with the device in use first. The device comes from the user agent. Only "Add a task in Week" follows the width of the window, because Week does too: on a wide tablet, press and hold does nothing. Nothing is hidden by device any more.
 - The search is a plain comparison in the page: every word must occur in the title or the text. Without a result the words move into the question field, unless something is already written there.
 - `HelpWalkthroughModal.tsx` shows all steps at once. The eight GIFs (26 MB) and the placeholders are gone; the recordings follow in the next step.
@@ -78,7 +85,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: One text file per language
 Update Date: 2026-12-29
 
-- First step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md) for a shorter Help Center. Nothing visible changes: all texts were compared before and after in both languages.
+- First step of the design for a shorter Help Center. Nothing visible changes: all texts were compared before and after in both languages.
 - `frontend/src/locales/en.json` and `zh.json` hold the texts; `i18n.ts` only loads them. New texts are written in English. A text without a translation shows in English until it is translated.
 - `npm run texts` in `frontend` lists missing, outdated and leftover translations, other names than the word list, and lost or added placeholders. `npm run texts -- --save <file>` checks a JSON object of key to Chinese text and stores it. One wrong text refuses the whole file.
 - `zh.made-from.json` holds a fingerprint of the English text behind every translation. `names.json` lists text keys, not words: the button text itself is the word list, so renaming a button changes the list.
@@ -90,7 +97,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: Syllabus import with your own key
 Update Date: 2026-12-29
 
-- Last step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): the automatic syllabus import sends its texts through `askClaude` with the user's own key. The server's shared key is gone: `syllabusAnalysis.js`, its four routes and its three test files are removed, and nothing reads `ANTHROPIC_API_KEY`. An app that is still open in the old version gets 404 and shows its message that the analysis failed.
+- Last step of the design: the automatic syllabus import sends its texts through `askClaude` with the user's own key. The server's shared key is gone: `syllabusAnalysis.js`, its four routes and its three test files are removed, and nothing reads `ANTHROPIC_API_KEY`. An app that is still open in the old version gets 404 and shows its message that the analysis failed.
 - `syllabusPrompt.ts` builds three texts from one set of rules: the one to copy, the one for the questions and the one for the tasks. All of them now ask for days without class and for preparation items. The question about the section is asked by the app itself.
 - `syllabusJson.ts` is the one check for pasted and asked answers. Text around the list is ignored, fields that are null count as left out, and items that do not fit are named above the review. A repeating item without weekdays does not fit; it used to become one on every day. Dates without class are read like all other dates, because one with a dot made the whole import fail. A range such as `2026-10-12 to 2026-10-16` does not fit either, because only its first day would be used.
 - The step before sending shows the exact text of both requests, the key that pays, and that there can be two requests. The second text contains the questions together with the answers; before, the server got the answers alone.
@@ -103,7 +110,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: Ask Claude with your own key
 Update Date: 2026-12-29
 
-- Third step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): "Add or change with AI" sends its text with the user's own key and opens the same review as a pasted answer. The syllabus import follows in the last step.
+- Third step of the design: "Add or change with AI" sends its text with the user's own key and opens the same review as a pasted answer. The syllabus import follows in the last step.
 - `POST /ai/ask` is left out of the general body parser: sign-in and account are checked first, then up to 2 MB are read, then the place, the `revision` of the key, the session and the limits (20 an hour, 100 a day per account, in memory). At most 400,000 characters go out and 32,000 tokens come back. The answer has two minutes, and a browser that goes away stops the request.
 - The place of the account is taken only after the text has arrived. In a first version it was taken before, and an upload that never ended kept it.
 - `TextChangesDialog.tsx` asks the server for the key state each time it opens. "Ask Claude" stands left of "Copy instead", which keeps the place of "Next": the state arrives a moment later, and a tap meant for "Next" must not send a paid request. While waiting only "Cancel" works.
@@ -116,7 +123,7 @@ Update Date: 2026-12-29
 ## Version 2.16.0: Your own API key in Settings
 Update Date: 2026-12-29
 
-- Second step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): store, test, replace and delete one Claude API key per account. Asking Claude with it follows in the next steps. The decision is in [ADR 0010](docs/adr/0010-stored-api-keys.md).
+- Second step of the design: store, test, replace and delete one Claude API key per account. Asking Claude with it follows in the next steps. The decision is in [ADR 0010](docs/adr/0010-stored-api-keys.md).
 - `backend/aiKeys.js` encrypts and opens (AES-256-GCM, `AI_KEY_SECRET`, user id and company bound in). `backend/models/AiKey.js` is the collection. `backend/claude.js` is the only file that talks to Anthropic; it returns a text or a short reason, never an error. `server.js` has `GET`, `PUT`, `DELETE /user/ai-key` and `POST /user/ai-key/test`.
 - Every request names the account of its window in `x-tasktide-account` and the `revision` of the key that the user saw. If either is different by now, the answer is 409 and nothing happens. Saving and deleting run one after the other per user, and a new password during a save stops it.
 - A check sends "Reply with OK." with the model and settings of real requests, and at most 16 tokens may come back. It ends after 30 seconds. A key without credit is stored, and the card says so.
