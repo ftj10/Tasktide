@@ -3,17 +3,17 @@
 // EFFECT: Recreates the planner's router, theme, and i18n context inside frontend tests
 import type { ReactElement } from "react";
 import { CssBaseline } from "@mui/material";
-import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { ThemeProvider } from "@mui/material/styles";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 import "../src/i18n";
 
-const theme = createTheme();
+import { lookThemes } from "../src/app/theme";
 
 export function renderWithProviders(ui: ReactElement, route = "/") {
   return render(
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={lookThemes.day}>
       <CssBaseline />
       <MemoryRouter initialEntries={[route]}>
         {ui}

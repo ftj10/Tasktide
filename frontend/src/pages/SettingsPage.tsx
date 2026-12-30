@@ -39,6 +39,7 @@ import { useTranslation } from "react-i18next";
 import { currentPushEndpoint } from "../app/pushNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { AiKeyCard } from "../components/AiKeyCard";
+import { AppearanceCard } from "../components/AppearanceCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
@@ -514,7 +515,7 @@ export function SettingsPage({
                 <Box sx={{ position: "relative", display: "inline-flex" }}>
                   <Avatar
                     src={avatarUrl || undefined}
-                    sx={{ width: 72, height: 72, background: "linear-gradient(135deg, #4f46e5, #0ea5e9)", fontSize: "1.75rem", fontWeight: 700 }}
+                    sx={{ width: 72, height: 72, bgcolor: "primary.main", color: "primary.contrastText", fontSize: "1.75rem", fontWeight: 700 }}
                   >
                     {avatarUrl ? null : (username[0] ?? "?").toUpperCase()}
                   </Avatar>
@@ -704,6 +705,8 @@ export function SettingsPage({
             </Stack>
           </CardContent>
         </Card>
+
+        <AppearanceCard />
 
         <Card variant="outlined">
           <CardContent>

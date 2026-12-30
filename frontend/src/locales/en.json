@@ -233,6 +233,13 @@
     "failed": "Email broadcast failed"
   },
   "settings": {
+    "appearance": {
+      "title": "Appearance",
+      "description": "Light by day, dark by night. For this device only.",
+      "auto": "Automatic (day from 7 a.m. to 7 p.m.)",
+      "day": "Always day",
+      "night": "Always night"
+    },
     "title": "Settings",
     "notifications": {
       "title": "Notifications",

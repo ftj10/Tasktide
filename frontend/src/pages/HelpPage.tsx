@@ -179,7 +179,7 @@ export function HelpPage() {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
           overflow: "hidden",
           position: "relative",
         }}
@@ -189,7 +189,7 @@ export function HelpPage() {
             sx={{
               width: 56,
               height: 56,
-              background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+              bgcolor: "primary.main", color: "primary.contrastText",
             }}
           >
             <HelpOutlineIcon sx={{ fontSize: 30 }} />
@@ -221,7 +221,7 @@ export function HelpPage() {
             label={t("help.search.field")}
             value={search}
             onChange={event => setSearch(event.target.value)}
-            slotProps={{ input: { sx: { bgcolor: "common.white" } } }}
+            slotProps={{ input: { sx: { bgcolor: "field" } } }}
           />
           <Typography role="status" sx={{ mt: noMatches ? 2 : 0 }}>
             {noMatches && t("help.search.none")}
@@ -243,7 +243,7 @@ export function HelpPage() {
         {!words.length && (
           <Card>
             <CardContent>
-              {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), "#4f46e5")}
+              {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), theme.palette.primary.main)}
               <Stack spacing={1.25}>
                 {guides.map((step, index) => (
                   <Stack key={step.id} direction="row" spacing={1.5} alignItems="flex-start">
@@ -256,8 +256,7 @@ export function HelpPage() {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                        color: "#fff",
+                        bgcolor: "primary.main", color: "primary.contrastText",
                         fontSize: "0.8rem",
                         fontWeight: 800,
                       }}
@@ -278,7 +277,7 @@ export function HelpPage() {
         {results.length > 0 && (
           <Card>
             <CardContent>
-              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), "#2563eb")}
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), theme.palette.info.main)}
               <Stack spacing={1}>
                 {results.map((item) => (
                   <Button
@@ -310,7 +309,7 @@ export function HelpPage() {
         {!words.length && (
           <Card>
             <CardContent>
-              {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), "#7c3aed")}
+              {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), theme.palette.secondary.main)}
               <Stack spacing={2}>
                 <Typography color="text.secondary">
                   {t("help.taskNotifications.body")}
@@ -327,7 +326,7 @@ export function HelpPage() {
         {faqItems.length > 0 && (
           <Card>
             <CardContent>
-              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), "#0ea5e9")}
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), theme.palette.info.main)}
               <Stack spacing={0.75}>
                 {faqItems.map((item) => (
                   <Accordion
@@ -345,12 +344,12 @@ export function HelpPage() {
                     <AccordionSummary
                       expandIcon={<ExpandMoreIcon />}
                       sx={{
-                        "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                        "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.04) },
                       }}
                     >
                       <Typography fontWeight={700}>{item.question}</Typography>
                     </AccordionSummary>
-                    <AccordionDetails sx={{ bgcolor: alpha("#0f172a", 0.02) }}>
+                    <AccordionDetails sx={{ bgcolor: alpha(theme.palette.text.primary, 0.02) }}>
                       <Typography color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
                         {item.answer}
                       </Typography>
@@ -364,7 +363,7 @@ export function HelpPage() {
 
         <Card>
           <CardContent>
-            {sectionHeader(<ForumRoundedIcon />, t("help.ask.title"), "#10b981")}
+            {sectionHeader(<ForumRoundedIcon />, t("help.ask.title"), theme.palette.success.main)}
             <Stack spacing={2}>
               {submitMessage ? (
                 <Alert severity={submitSeverity} sx={{ borderRadius: 2 }}>
@@ -398,7 +397,7 @@ export function HelpPage() {
             {sectionHeader(
               <ForumRoundedIcon />,
               t(isAdmin ? "help.community.titleAdmin" : "help.community.titleUser"),
-              "#f59e0b"
+              theme.palette.warning.main
             )}
             <Alert severity={isAdmin ? "info" : "success"} sx={{ mb: 2, borderRadius: 2 }}>
               {t(isAdmin ? "help.community.scopeAdmin" : "help.community.scopeUser")}
@@ -423,8 +422,8 @@ export function HelpPage() {
                     sx={{
                       p: 2,
                       borderRadius: 2.5,
-                      bgcolor: alpha("#0f172a", 0.015),
-                      "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                      bgcolor: alpha(theme.palette.text.primary, 0.015),
+                      "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.04) },
                     }}
                   >
                     <Stack direction="row" spacing={2} justifyContent="space-between" alignItems="flex-start">

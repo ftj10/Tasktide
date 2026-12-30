@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
@@ -12,6 +13,7 @@ import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
 import App from "../src/App";
+import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
@@ -59,6 +61,28 @@ const milk = { id: "milk", title: "Milk", type: "ONCE", date: "2026-04-26", crea
 function storedLead() {
   return JSON.parse(localStorage.getItem("tasktide_notify:tom") ?? "{}").notifyBefore;
 }
+
+it("renders lazy components inside a chunk error boundary", () => {
+  const source = ts.createSourceFile("App.tsx", appSource, ts.ScriptTarget.Latest, true);
+  const lazyComponents = new Set<string>();
+  const unprotected: string[] = [];
+
+  function visit(node: ts.Node, insideBoundary = false) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
+      ts.isCallExpression(node.initializer) && node.initializer.expression.getText(source) === "lazy") {
+      lazyComponents.add(node.name.text);
+    }
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = (ts.isJsxElement(node) ? node.openingElement : node).tagName.getText(source);
+      insideBoundary ||= tag === "ChunkErrorBoundary";
+      if (!insideBoundary && lazyComponents.has(tag)) unprotected.push(tag);
+    }
+    ts.forEachChild(node, child => visit(child, insideBoundary));
+  }
+
+  visit(source);
+  expect(unprotected).toEqual([]);
+});
 
 describe("App behavior", () => {
   beforeEach(async () => {
@@ -1944,7 +1968,7 @@ describe("App behavior", () => {
 });
 
 it("keeps horizontal clipping on the app root and off the document during scroll lock", async () => {
-  const { default: source } = await import("../src/main.tsx?raw");
+  const { default: source } = await import("../src/app/theme.ts?raw");
   for (const selector of ["html", "body"]) {
     expect(source.match(new RegExp(selector + ": \\{([^}]*)\\}"))?.[1]).not.toContain("overflowX");
   }

@@ -153,7 +153,7 @@ export function OnboardingTooltip(props: {
         sx={{
           position: "fixed",
           inset: 0,
-          bgcolor: "rgba(15, 23, 42, 0.42)",
+          bgcolor: (theme) => theme.palette.backdrop,
           zIndex: 2100,
           pointerEvents: "none",
         }}
@@ -166,7 +166,7 @@ export function OnboardingTooltip(props: {
           width: Math.min(targetRect.right + 8, vw - 4) - ringLeft,
           height: Math.min(targetRect.bottom + 8, vh - 4) - ringTop,
           borderRadius: 3,
-          boxShadow: "0 0 0 3px rgba(255,255,255,0.92)",
+          boxShadow: (theme) => `0 0 0 3px ${theme.palette.primary.main}`,
           zIndex: 2101,
           pointerEvents: "none",
         }}

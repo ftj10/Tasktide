@@ -1,10 +1,11 @@
 // INPUT: app shell requests, push payloads, and notification clicks from the browser service worker
 // OUTPUT: cached offline shell, displayed system notifications, and window focus behavior
 // EFFECT: Delivers offline app startup and backend Web Push alerts for desktop browsers and installed mobile web apps
-const CACHE_NAME = "tasktide-app-shell-v3";
+const CACHE_NAME = "tasktide-app-shell-v4";
 const APP_SHELL_URLS = [
   "/",
   "/index.html",
+  "/look.js",
   "/manifest.webmanifest",
   "/tasktide.svg",
 ];
@@ -16,12 +17,28 @@ self.addEventListener("install", (event) => {
       const index = await cache.match("/index.html");
       const html = await index.text();
       const assets = new Set();
+      const styles = new Set();
       for (const [tag, kind] of html.matchAll(/<(script|link)\b[^>]*>/gi)) {
         if (kind.toLowerCase() === "link" && !/\srel=["'](?:modulepreload|stylesheet)["']/i.test(tag)) continue;
         const url = tag.match(/\s(?:src|href)=["']([^"']+)["']/i)?.[1];
-        if (url) assets.add(url);
+        if (!url || APP_SHELL_URLS.includes(url)) continue;
+        assets.add(url);
+        if (/\srel=["']stylesheet["']/i.test(tag)) styles.add(url);
       }
-      await Promise.allSettled([...assets].map(url => cache.add(url)));
+      const fonts = new Set();
+      await Promise.allSettled([...assets].map(async url => {
+        await cache.add(url);
+        if (!styles.has(url)) return;
+        const sheet = await cache.match(url);
+        const base = new URL(url, self.location.origin);
+        for (const [face] of (await sheet.text()).matchAll(/@font-face\s*\{[^}]*\}/gi)) {
+          for (const [, path] of face.matchAll(/url\(\s*["']?([^"')]+?)["']?\s*\)/gi)) {
+            const font = new URL(path, base);
+            if (font.origin === self.location.origin) fonts.add(font.href);
+          }
+        }
+      }));
+      await Promise.allSettled([...fonts].map(url => cache.add(url)));
     })
   );
   self.skipWaiting();

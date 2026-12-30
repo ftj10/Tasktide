@@ -59,6 +59,7 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 - **Your AI key.** Stores an own Claude API key, encrypted on the server. It is never shown again.
 - **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
+- **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or always light or always dark. For this device only.
 - **Training examples** on or off, the language, help with installing the app, and logging out.
 
 ## Imports

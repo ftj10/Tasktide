@@ -223,6 +223,13 @@
     "failed": "邮件广播失败"
   },
   "settings": {
+    "appearance": {
+      "title": "外观",
+      "description": "白天明亮，夜晚深色。只对这台设备有效。",
+      "auto": "自动（7:00 到 19:00 为白天）",
+      "day": "总是白天",
+      "night": "总是夜晚"
+    },
     "title": "设置",
     "notifications": {
       "title": "通知",

@@ -84,6 +84,7 @@ import { here, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTi
 import { areTasksEqual } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { ReleaseNotesCenter } from "./components/ReleaseNotesCenter";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
 import { PlanPage } from "./pages/PlanPage";
 import { ReminderPage } from "./pages/ReminderPage";
@@ -113,9 +114,6 @@ const ResetPasswordPage = lazy(() =>
 const AdminEmailPage = lazy(() =>
   import("./pages/AdminEmailPage").then((module) => ({ default: module.AdminEmailPage }))
 );
-const ReleaseNotesCenter = lazy(() =>
-  import("./components/ReleaseNotesCenter").then((module) => ({ default: module.ReleaseNotesCenter }))
-);
 
 function areRemindersEqual(source: Reminder, target: Reminder) {
   return (
@@ -138,7 +136,7 @@ function PageLoadingFallback() {
         sx={{
           width: 44,
           height: 44,
-          background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+          bgcolor: "primary.main", color: "primary.contrastText",
         }}
       >
         <TaskAltRoundedIcon fontSize="small" />
@@ -859,7 +857,7 @@ export default function App() {
           sx={{
             width: 56,
             height: 56,
-            background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+            bgcolor: "primary.main", color: "primary.contrastText",
           }}
         >
           <TaskAltRoundedIcon />
@@ -873,9 +871,11 @@ export default function App() {
 
   if (location.pathname === "/reset-password") {
     return (
-      <Suspense fallback={<PageLoadingFallback />}>
-        <ResetPasswordPage />
-      </Suspense>
+      <ChunkErrorBoundary resetKey={location.pathname}>
+        <Suspense fallback={<PageLoadingFallback />}>
+          <ResetPasswordPage />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -903,7 +903,7 @@ export default function App() {
           sx={{
             width: 56,
             height: 56,
-            background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+            bgcolor: "primary.main", color: "primary.contrastText",
           }}
         >
           <TaskAltRoundedIcon />
@@ -935,7 +935,7 @@ export default function App() {
       <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
         {expiredOwner && (
           <Stack role="alert" direction={{ xs: "column", sm: "row" }} spacing={1}
-            sx={{ bgcolor: "warning.light", color: "common.black", alignItems: "center", px: 2, py: 1 }}>
+            sx={{ bgcolor: "warning.light", color: "warning.contrastText", alignItems: "center", px: 2, py: 1 }}>
             <Typography>{t("app.signedOut")}</Typography>
             <Button variant="contained" sx={{ minHeight: 44, flexShrink: 0 }} onClick={returnToLogin}>
               {t("app.signInAgain")}
@@ -949,9 +949,10 @@ export default function App() {
               sx={{
                 width: 36,
                 height: 36,
-                background: "rgba(255,255,255,0.2)",
-                border: "1px solid rgba(255,255,255,0.4)",
-                color: "#fff",
+                bgcolor: "primary.main",
+                border: "1px solid",
+                borderColor: "divider",
+                color: "primary.contrastText",
                 fontWeight: 700,
               }}
             >
@@ -975,9 +976,7 @@ export default function App() {
               </Typography>
             </Box>
             {username ? (
-              <Suspense fallback={null}>
-                <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-              </Suspense>
+              <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
             ) : null}
           </Toolbar>
         </AppBar>
@@ -1005,8 +1004,8 @@ export default function App() {
               p: 2.5,
               border: "1px solid",
               borderColor: "divider",
-              background: "#ffffff",
-              boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+              bgcolor: "menu",
+              boxShadow: 1,
             }}
           >
             <Stack spacing={2.5}>
@@ -1016,7 +1015,7 @@ export default function App() {
                   sx={{
                     width: 44,
                     height: 44,
-                    background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+                    bgcolor: "primary.main", color: "primary.contrastText",
                   }}
                 >
                   {avatarUrl ? null : <TaskAltRoundedIcon fontSize="small" />}
@@ -1060,23 +1059,11 @@ export default function App() {
                         borderRadius: 2.5,
                         fontWeight: 600,
                         color: isActive ? "primary.main" : "text.primary",
-                        background: isActive
-                          ? (theme) =>
-                              `linear-gradient(135deg, ${alpha(
-                                theme.palette.primary.main,
-                                0.12
-                              )}, ${alpha(theme.palette.secondary.main, 0.1)})`
-                          : "transparent",
+                        bgcolor: isActive ? "action.selected" : "transparent",
                         border: "1px solid",
-                        borderColor: isActive ? alpha("#4f46e5", 0.25) : "transparent",
+                        borderColor: isActive ? (theme) => alpha(theme.palette.primary.main, 0.25) : "transparent",
                         "&:hover": {
-                          background: isActive
-                            ? (theme) =>
-                                `linear-gradient(135deg, ${alpha(
-                                  theme.palette.primary.main,
-                                  0.18
-                                )}, ${alpha(theme.palette.secondary.main, 0.14)})`
-                            : "rgba(15, 23, 42, 0.04)",
+                          bgcolor: isActive ? (theme) => alpha(theme.palette.primary.main, 0.18) : "action.hover",
                         },
                       }}
                     >
@@ -1090,9 +1077,7 @@ export default function App() {
 
               <Stack spacing={1}>
                 {username ? (
-                  <Suspense fallback={null}>
-                    <ReleaseNotesCenter onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-                  </Suspense>
+                  <ReleaseNotesCenter onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
                 ) : null}
               </Stack>
             </Stack>
@@ -1231,7 +1216,7 @@ export default function App() {
           borderTopRightRadius: 0,
           overflow: "hidden",
           pointerEvents: "auto",
-          boxShadow: "0 -2px 8px rgba(15,23,42,0.08)",
+          boxShadow: 1,
           paddingBottom: "env(safe-area-inset-bottom)",
         }}
       >
@@ -1315,7 +1300,7 @@ export default function App() {
                 <CloseIcon fontSize="small" />
               </IconButton>
             </>}
-            sx={{ width: "100%", borderRadius: 2.5, boxShadow: "0 2px 8px rgba(15,23,42,0.08)" }}
+            sx={{ width: "100%", borderRadius: 2.5, boxShadow: 1 }}
           >{notice.message}</Alert>
         </Snackbar>;
       })}

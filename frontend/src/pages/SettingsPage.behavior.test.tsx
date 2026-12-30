@@ -5,7 +5,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { beginAccountChange, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
+import { LookProvider } from "../components/LookProvider";
+import { beginAccountChange, clearAuth, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
 import i18n from "../i18n";
 import { renderWithProviders } from "../../tests/test-utils";
 import { SettingsPage } from "./SettingsPage";
@@ -49,7 +50,7 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
     ...overrides,
   } as Parameters<typeof SettingsPage>[0];
 
-  const { unmount } = renderWithProviders(<SettingsPage {...props} />, route);
+  const { unmount } = renderWithProviders(<LookProvider><SettingsPage {...props} /></LookProvider>, route);
   return { ...props, unmount };
 }
 
@@ -79,6 +80,41 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("changes Appearance offline, remembers it after logout and tolerates blocked writes", () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const key = "tasktide_look_v1";
+    const radio = (name: string) => screen.getByRole("radio", { name });
+    try {
+      const first = renderSettingsPage();
+      expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeVisible();
+      expect(screen.getByText("Light by day, dark by night. For this device only.")).toBeVisible();
+      const auto = "Automatic (day from 7 a.m. to 7 p.m.)";
+      expect(radio(auto)).toBeChecked();
+      fireEvent.click(radio("Always day"));
+      expect(document.documentElement.dataset.look).toBe("day");
+      expect(localStorage.getItem(key)).toBe("day");
+      fireEvent.click(radio(auto));
+      expect(localStorage.getItem(key)).toBe("auto");
+      fireEvent.click(radio("Always night"));
+      expect(document.documentElement.dataset.look).toBe("night");
+      first.unmount();
+      clearAuth();
+      renderSettingsPage();
+      expect(radio("Always night")).toBeChecked();
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+      try {
+        fireEvent.click(radio("Always day"));
+        expect(radio("Always day")).toBeChecked();
+        expect(document.documentElement.dataset.look).toBe("day");
+      } finally {
+        write.mockRestore();
+      }
+    } finally {
+      online.mockRestore();
+      localStorage.removeItem(key);
+    }
   });
 
   it.each(["/user/password", "/account-switch"])("locks reopened Settings until %s ends, even offline", async path => {

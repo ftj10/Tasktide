@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased: A look for the day and one for the night
+Update Date: 2026-12-30
+
+First of five steps (issue 67). The colors of Plan and the calendar pages, the picture on Plan and the celebration follow.
+
+- **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
+- **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
+- **The choice** (automatic, always day, always night) is in Settings and stays on the device under `tasktide_look_v1`, also after logging out. Other open windows follow. When the storage is blocked, it holds until the page is closed.
+- **First picture.** `public/look.js` runs before the app and colors the page, so a night start never flashes white. It is a file of its own because a script inside `index.html` is not allowed by a strict security rule. It repeats the rule of `look.ts`; a test runs both for all hours and choices.
+- **Font.** Figtree comes with the app (`@fontsource-variable/figtree`) instead of from Google, so it is there offline and Google no longer sees visitors. Chinese keeps the fonts of the device.
+- **Service worker.** Cache version 4 also stores `look.js` and the fonts named in the stylesheet. A font that fails does not stop the installation.
+- **Empty page offline.** After the first visit, or the first one after an update, the next start without a connection stayed empty. The update window was loaded separately and outside the error boundary, and its file was not stored yet. It is now part of the app. Version 2.16.0 has this problem.
+- **No fixed colors.** `tests/fixed-colors.behavior.test.ts` fails when a file other than `theme.ts` contains one. Its list of eight files is what the next step has to do.
+- **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
+
 ## Unreleased: Private notes leave the repository
 Update Date: 2026-12-29
 

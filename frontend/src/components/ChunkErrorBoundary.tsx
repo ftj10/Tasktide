@@ -33,8 +33,8 @@ export class ChunkErrorBoundary extends Component<
                 sx={{
                   width: 44,
                   height: 44,
-                  background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                  boxShadow: "0 10px 24px rgba(79, 70, 229, 0.24)",
+                  bgcolor: "primary.main", color: "primary.contrastText",
+                  boxShadow: 1,
                 }}
               >
                 <TaskAltRoundedIcon fontSize="small" />

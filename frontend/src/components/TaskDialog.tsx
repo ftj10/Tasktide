@@ -571,7 +571,7 @@ export function TaskDialog(props: {
               minRows={3}
               InputLabelProps={{ shrink: true }}
             />
-            <small style={{ color: "#595959" }}>{t("note.hint")}</small>
+            <Box component="small" sx={{ color: "text.secondary" }}>{t("note.hint")}</Box>
           </DialogContent>
 
           <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } }}>

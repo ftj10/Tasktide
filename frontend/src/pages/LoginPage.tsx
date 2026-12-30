@@ -148,8 +148,8 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
           borderRadius: 2,
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
-          boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+          bgcolor: "background.paper",
+          boxShadow: 1,
         }}
       >
         <Stack spacing={3}>
@@ -158,7 +158,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
               sx={{
                 width: 48,
                 height: 48,
-                background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+                bgcolor: "primary.main", color: "primary.contrastText",
               }}
             >
               <TaskAltRoundedIcon />
@@ -225,11 +225,11 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                   py: 1.3,
                   minHeight: 48,
                   fontSize: "1rem",
-                  background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+                  bgcolor: "primary.main", color: "primary.contrastText",
                   boxShadow: "none",
                   "&:hover": {
-                    background: "linear-gradient(135deg, #4338ca, #0284c7)",
-                    boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+                    bgcolor: "primary.dark",
+                    boxShadow: 1,
                   },
                 }}
                 disabled={isLoading}
