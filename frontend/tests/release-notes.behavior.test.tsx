@@ -67,6 +67,27 @@ describe("ReleaseNotesCenter behavior", () => {
     });
   });
 
+  it("sorts the points of a release into the same sections in both languages", async () => {
+    const sections = (language: "en" | "zh") => {
+      const view = renderWithProviders(<ReleaseNotesCenter username="tom" />);
+      const names = ["features", "improvements", "fixes"].map((key) => i18n.t(`release.sections.${key}`, { lng: language }));
+      const text = screen.getByRole("dialog").textContent ?? "";
+      const counts = names.map((name, index) => {
+        const start = text.indexOf(name + "•");
+        const end = names.slice(index + 1).map((next) => text.indexOf(next + "•")).find((at) => at > start) ?? text.length;
+        return start < 0 ? 0 : text.slice(start, end).split("•").length - 1;
+      });
+      view.unmount();
+      return counts;
+    };
+
+    const english = sections("en");
+    await i18n.changeLanguage("zh");
+
+    expect(english[0]).toBeGreaterThan(0);
+    expect(sections("zh")).toEqual(english);
+  });
+
   it("shows the latest shipped version in the update dialog", () => {
     renderWithProviders(<ReleaseNotesCenter username="tom" />);
 
