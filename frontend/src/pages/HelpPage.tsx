@@ -22,7 +22,6 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
@@ -152,7 +151,7 @@ export function HelpPage() {
       <Avatar sx={{ width: 36, height: 36, bgcolor: alpha(tone, 0.12), color: tone }}>
         {icon}
       </Avatar>
-      <Typography variant="h6" fontWeight={800}>
+      <Typography component="h2" variant="h6" fontWeight={800}>
         {label}
       </Typography>
     </Stack>
@@ -165,7 +164,7 @@ export function HelpPage() {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -176,7 +175,6 @@ export function HelpPage() {
         sx={{
           mb: 3,
           p: { xs: 2, sm: 3 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -185,23 +183,7 @@ export function HelpPage() {
         }}
       >
         <Stack direction="row" spacing={2} alignItems="center">
-          <Avatar
-            sx={{
-              width: 56,
-              height: 56,
-              bgcolor: "primary.main", color: "primary.contrastText",
-            }}
-          >
-            <HelpOutlineIcon sx={{ fontSize: 30 }} />
-          </Avatar>
           <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="h4"
-              fontWeight={800}
-              sx={{ mb: 0.5, fontSize: { xs: "1.4rem", sm: "2rem" }, letterSpacing: 0 }}
-            >
-              {t("help.title")}
-            </Typography>
             <Typography
               variant="body1"
               color="text.secondary"
@@ -336,7 +318,7 @@ export function HelpPage() {
                     sx={{
                       border: "1px solid",
                       borderColor: "divider",
-                      borderRadius: "12px !important",
+                      borderRadius: theme.shape.borderRadius + "px !important",
                       "&:before": { display: "none" },
                       overflow: "hidden",
                     }}
@@ -366,7 +348,7 @@ export function HelpPage() {
             {sectionHeader(<ForumRoundedIcon />, t("help.ask.title"), theme.palette.success.main)}
             <Stack spacing={2}>
               {submitMessage ? (
-                <Alert severity={submitSeverity} sx={{ borderRadius: 2 }}>
+                <Alert severity={submitSeverity}>
                   {submitMessage}
                 </Alert>
               ) : null}
@@ -399,11 +381,11 @@ export function HelpPage() {
               t(isAdmin ? "help.community.titleAdmin" : "help.community.titleUser"),
               theme.palette.warning.main
             )}
-            <Alert severity={isAdmin ? "info" : "success"} sx={{ mb: 2, borderRadius: 2 }}>
+            <Alert severity={isAdmin ? "info" : "success"} sx={{ mb: 2 }}>
               {t(isAdmin ? "help.community.scopeAdmin" : "help.community.scopeUser")}
             </Alert>
             {boardMessage ? (
-              <Alert severity={boardSeverity} sx={{ mb: 2, borderRadius: 2 }}>
+              <Alert severity={boardSeverity} sx={{ mb: 2 }}>
                 {boardMessage}
               </Alert>
             ) : null}
@@ -421,7 +403,6 @@ export function HelpPage() {
                     variant="outlined"
                     sx={{
                       p: 2,
-                      borderRadius: 2.5,
                       bgcolor: alpha(theme.palette.text.primary, 0.015),
                       "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.04) },
                     }}

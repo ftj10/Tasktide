@@ -224,6 +224,11 @@ it("shows how many items the closed sections hold", () => {
   mountClosed([task("A", { date: null, horizon: "HORIZON" }), task("B", { date: "2026-06-01" }), task("C", { date: "2027-06-01" })]);
   expect(screen.getByRole("button", { name: "On the Horizon (2)" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByRole("button", { name: "Long-Term Direction (1)" })).toHaveAttribute("aria-expanded", "false");
+  for (const name of ["On the Horizon (2)", "Long-Term Direction (1)"]) {
+    expect(screen.getByRole("button", { name }).closest("section")).toHaveStyle({
+      borderRadius: lookThemes.day.shape.borderRadius + "px",
+    });
+  }
 });
 
 it("keeps the note of a finished item read-only", () => {
@@ -1856,10 +1861,10 @@ it("groups the flag with the date on a dated step and directly follows the title
   setScreenWidth(390);
   mount([project, step("Dated step", "2026-06-01", { emergency: 1 }), step("Undated step", null, { emergency: 2, horizon: "HORIZON" })]);
   clickButton("Details for Project");
-  const dated = screen.getByRole("img", { name: "Highest urgency" });
+  const dated = screen.getByRole("img", { name: "Priority: Urgent" });
   expect(dated.nextElementSibling?.textContent).toMatch(/Jun/);
   expect(getComputedStyle(dated.parentElement!).flexDirection).toBe("row");
-  const undated = screen.getByRole("img", { name: "High urgency" });
+  const undated = screen.getByRole("img", { name: "Priority: High" });
   expect(undated.closest(".MuiPaper-root")).toHaveTextContent("Undated step");
   expect(undated.parentElement?.previousElementSibling).toHaveTextContent("Undated step");
   expect(undated.nextElementSibling).toBeNull();
@@ -1912,7 +1917,7 @@ it("names only the two urgent open flags and keeps native checkboxes", () => {
     const name = box.getAttribute("aria-label")!;
     const row = within(box.closest<HTMLElement>(".MuiPaper-root")!);
     const flag = row.queryByRole("img");
-    if (name === "Open1" || name === "Open2") expect(flag).toHaveAccessibleName(name === "Open1" ? "Highest urgency" : "High urgency");
+    if (name === "Open1" || name === "Open2") expect(flag).toHaveAccessibleName(name === "Open1" ? "Priority: Urgent" : "Priority: High");
     else expect(flag).toBeNull();
     expect(box).toHaveAccessibleName(name);
   }

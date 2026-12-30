@@ -49,7 +49,7 @@ export function ResetPasswordPage() {
       <Paper variant="outlined" sx={{ width: "100%", maxWidth: 420, p: 3 }}>
         <Box component="form" onSubmit={handleSubmit}>
           <Stack spacing={2}>
-            <Typography variant="h4" fontWeight={800}>{t("resetPassword.title")}</Typography>
+            <Typography component="h1" variant="h4" fontWeight={800}>{t("resetPassword.title")}</Typography>
             {message && <Alert severity="success">{message}</Alert>}
             {error && <Alert severity="error">{error}</Alert>}
             <TextField

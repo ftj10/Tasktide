@@ -44,7 +44,7 @@ Key fields: `title`, `sourceType`, `type` (`"recurring"` | `"once"`), `termStart
 
 `sourceType` enum: `"lecture"` | `"lab"` | `"tutorial"` | `"office_hour"` | `"assignment"` | `"midterm"` | `"final"` | `"quiz"` | `"project"` | `"prep"` | `"reading"` | `"other"`
 
-Default `emergency` mapping during transformation (1 = most urgent, 5 = least urgent):
+Default `emergency` mapping during transformation (shown in the app as priority: 1 = Urgent, 2 = High, 3 = Normal, 4 = Low, 5 = None):
 
 | sourceType | emergency |
 |---|---|

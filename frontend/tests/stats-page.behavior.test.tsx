@@ -69,11 +69,11 @@ describe("StatsPage behavior", () => {
       makeTask({ id: "two", date: "2026-05-05", beginDate: "2026-05-05" }),
     ]} />);
 
-    expect(screen.getByText(i18n.t("stats.subtitle")).nextElementSibling).toHaveTextContent(i18n.t("stats.tickHint"));
+    expect(screen.getByText(i18n.t("stats.tickHint"))).toBeVisible();
     expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
   });
 
-  it.each(["day", "night"] as const)("uses %s inset for streaks, stripes, category tracks and the title icon", look => {
+  it.each(["day", "night"] as const)("uses %s inset for streaks, stripes and category tracks without the title icon", look => {
     const theme = lookThemes[look];
     renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={makeCompletedTasks()} /></ThemeProvider>);
     const inset = { backgroundColor: theme.palette.inset };
@@ -81,13 +81,13 @@ describe("StatsPage behavior", () => {
       expect(screen.getByText(i18n.t(key)).parentElement).toHaveStyle(inset);
     }
     expect(screen.getByText(i18n.t("stats.categoryBreakdown.typeONCE")).parentElement?.nextElementSibling).toHaveStyle(inset);
-    expect(screen.getByTestId("BarChartRoundedIcon").parentElement).toHaveStyle(inset);
+    expect(screen.queryByTestId("BarChartRoundedIcon")).toBeNull();
   });
 
   it.each(["day", "night"] as const)("uses the %s chart palette for priority bars", look => {
     const theme = lookThemes[look];
     renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={makeCompletedTasks()} /></ThemeProvider>);
-    const label = screen.getByText(i18n.t("stats.priorityBreakdown.p5"));
+    const label = screen.getByText("None");
     const track = label.parentElement?.nextElementSibling;
     expect(track?.firstElementChild).toHaveStyle({ backgroundColor: theme.palette.chart[4] });
     expect(track).toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
@@ -120,7 +120,7 @@ describe("StatsPage behavior", () => {
   it("renders the trend chart section with five or more tasks", () => {
     renderWithProviders(<StatsPage tasks={makeCompletedTasks()} />);
 
-    expect(screen.getByText(i18n.t("stats.subtitle")).nextElementSibling).toHaveTextContent(i18n.t("stats.tickHint"));
+    expect(screen.getByText(i18n.t("stats.tickHint"))).toBeVisible();
     expect(screen.getByText("30-Day Completion Trend")).toBeInTheDocument();
   });
 

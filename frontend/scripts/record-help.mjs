@@ -353,12 +353,13 @@ export function controls({ run, cmd }, language, check) {
     await wait(label + " " + minutes, () => run(value => document.activeElement.value === value, String(minutes)));
   }
   const unwanted = () => ({ selector: '[role="dialog"] input[type="checkbox"]:checked', label: t("textChanges.include", titles(language).call) });
-  return { wait, tap, key, type, choose, button, t, unwanted };
+  const week = button("nav.weekShort", 'nav a[href="/week"], nav a[href^="/week?"]');
+  return { wait, tap, key, type, choose, button, t, unwanted, week };
 }
 
 async function play(id, language, page, { api, check }) {
   const { run } = page;
-  const { wait, tap, key, type, choose, button, t, unwanted } = controls(page, language, check);
+  const { wait, tap, key, type, choose, button, t, unwanted, week } = controls(page, language, check);
   const text = titles(language);
   const tasks = () => api("GET", "/api/tasks");
   const task = id => tasks().find(item => item.id === id);
@@ -400,7 +401,7 @@ async function play(id, language, page, { api, check }) {
       break;
     case "add-in-week":
       await tap(button("nav.calendar", "#nav-calendar-mobile"));
-      await tap(button("nav.weekShort", 'nav a[href="/week"]'));
+      await tap(week);
       await tap("week.timeGridView");
       await tap({ selector: '[data-testid="mobile-week-pager"] > :nth-child(2) .fc-timegrid-slot-lane[data-time="10:00:00"]', day: today }, 850);
       await type("dialog.taskName", text.water);

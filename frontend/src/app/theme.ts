@@ -1,6 +1,8 @@
 import { alpha, createTheme, lighten, type Theme } from "@mui/material/styles";
 import type { Look } from "./look";
 
+export const windowRadius = "18px";
+
 const dayNotes = {
   red: "#b91c1c", orange: "#9a3412", green: "#166534", blue: "#1d4ed8", purple: "#7e22ce", gray: "#4b5563",
 };
@@ -154,9 +156,11 @@ function makeTheme(look: Look) {
               fontSize: "1rem",
             },
           },
-          ".MuiButtonBase-root": {
+          ".MuiButtonBase-root:where(:not(.MuiSwitch-switchBase))": {
             minWidth: 44,
             minHeight: 44,
+          },
+          ".MuiButtonBase-root": {
             transition: "background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease",
           },
           ".MuiButtonBase-root.Mui-focusVisible": {
@@ -177,6 +181,12 @@ function makeTheme(look: Look) {
           "*::-webkit-scrollbar-thumb:hover": {
             background: alpha(text, 0.3),
           },
+        },
+      },
+      MuiSwitch: {
+        styleOverrides: {
+          root: { height: 44, paddingBlock: 15 },
+          switchBase: { height: "100%" },
         },
       },
       MuiButton: {
@@ -217,7 +227,6 @@ function makeTheme(look: Look) {
       MuiCard: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
             boxShadow: shadow,
             border: `1px solid ${divider}`,
           },
@@ -264,7 +273,9 @@ function makeTheme(look: Look) {
             "&.Mui-selected": { color: primary },
           },
           label: {
-            fontSize: "0.65rem",
+            "--nav-label-size": "clamp(13px, 0.8125rem, 4.0625vw)",
+            "&&": { fontSize: "var(--nav-label-size)" },
+            letterSpacing: "-0.035em",
             lineHeight: 1.15,
             whiteSpace: "nowrap",
           },
@@ -284,7 +295,7 @@ function makeTheme(look: Look) {
       MuiDialog: {
         styleOverrides: {
           paper: ({ theme }) => ({
-            borderRadius: 18,
+            borderRadius: windowRadius,
             border: `1px solid ${divider}`,
             [theme.breakpoints.down("sm")]: {
               width: "100%",

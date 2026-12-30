@@ -64,7 +64,7 @@ import {
   type TaskSaveScope,
 } from "../app/tasks";
 import { visuallyHidden } from "@mui/utils";
-import { getPriority, getPriorityColors } from "../app/priorities";
+import { priorityName, getPriority, getPriorityColors } from "../app/priorities";
 import { useCalendarImport } from "../components/useCalendarImport";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -340,7 +340,6 @@ export function TodayPage(props: {
           mb: 1.25,
           position: "relative",
           overflow: "hidden",
-          borderRadius: 2,
           transition: "transform 180ms ease, box-shadow 180ms ease",
           "&:hover": {
             transform: editor.edit?.id === key ? "none" : "translateY(-2px)",
@@ -374,7 +373,7 @@ export function TodayPage(props: {
                 sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />}
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography
-                  variant="h6"
+                  component="h3" variant="h6"
                   sx={{
                     wordBreak: "break-word",
                     fontSize: { xs: "1rem", sm: "1.1rem" },
@@ -391,7 +390,7 @@ export function TodayPage(props: {
                     bgcolor: muted ? "background.paper" : "inset",
                     color: muted ? "past" : level.text,
                     fontWeight: 700,
-                    fontSize: "0.7rem",
+                    fontSize: "0.75rem",
                   }}
                 />
                 {look === "missed" && <Chip size="small" id={"day-status-" + key} label={t("today.missed")} />}
@@ -404,19 +403,19 @@ export function TodayPage(props: {
                     sx={{
                       height: 22,
                       fontWeight: 800,
-                      fontSize: "0.7rem",
+                      fontSize: "0.75rem",
                     }}
                   />
                 )}
                 <Chip
-                  label={`P${task.emergency ?? 5}`}
+                  label={priorityName(t, task.emergency)}
                   size="small"
                   sx={{
                     height: 22,
                     bgcolor: chip.bg,
                     color: chip.text,
                     fontWeight: 700,
-                    fontSize: "0.7rem",
+                    fontSize: "0.75rem",
                   }}
                 />
               </Stack>
@@ -483,7 +482,7 @@ export function TodayPage(props: {
                 onClick={() => openTaskEditor(task)}
                 sx={{ borderRadius: 2 }}
               >
-                {t("today.modify")}
+                {t("common.edit")}
               </Button>
               {look !== "done" && isOneTimeTask(task) && !isTodayView && (
                 <Button
@@ -535,7 +534,7 @@ export function TodayPage(props: {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -546,7 +545,6 @@ export function TodayPage(props: {
         sx={{
           mb: 2.5,
           p: { xs: 2, sm: 2.5 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -556,9 +554,10 @@ export function TodayPage(props: {
           direction={{ xs: "column", md: "row" }}
           justifyContent="space-between"
           alignItems={{ xs: "stretch", md: "center" }}
-          spacing={{ xs: 2, sm: 3 }}
+          gap={{ xs: 2, sm: 3 }}
+          flexWrap="wrap"
         >
-          <Stack direction="row" alignItems="center" spacing={1.25}>
+          <Stack direction="row" alignItems="center" spacing={1.25} sx={{ width: "max-content", maxWidth: "100%" }}>
             <IconButton
               aria-label={t("today.previousDay")}
               onClick={() => updateSelectedDay(ymd(dayjs(selectedDay).subtract(1, "day")))}
@@ -580,9 +579,9 @@ export function TodayPage(props: {
                 {isTodayView ? t("nav.today") : ""}
               </Typography>
               <Typography
-                variant="h6"
+                component="h2" variant="h6"
                 fontWeight={800}
-                sx={{ fontSize: { xs: "1.05rem", sm: "1.35rem" }, lineHeight: 1.15 }}
+                sx={{ fontSize: { xs: "1.05rem", sm: "1.35rem" }, lineHeight: 1.15, overflowWrap: "anywhere" }}
               >
                 {title}
               </Typography>
@@ -601,7 +600,8 @@ export function TodayPage(props: {
             </IconButton>
           </Stack>
 
-          <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center" useFlexGap>
+          <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center" useFlexGap
+            sx={{ width: "max-content", maxWidth: "100%", "& .MuiButton-root": { maxWidth: "100%", overflowWrap: "anywhere" } }}>
             <Button
               variant="outlined"
               startIcon={<TodayRoundedIcon />}
@@ -687,7 +687,6 @@ export function TodayPage(props: {
             mt: 4,
             textAlign: "center",
             py: 8,
-            borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
             bgcolor: "background.paper",
@@ -696,7 +695,7 @@ export function TodayPage(props: {
           <Box sx={{ color: "text.disabled", mb: 1.5, display: "flex", justifyContent: "center" }}>
             <CheckCircleOutlineRoundedIcon sx={{ fontSize: 48 }} />
           </Box>
-          <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 600, mb: 1 }}>
+          <Typography component="h2" variant="h6" color="text.secondary" sx={{ fontWeight: 600, mb: 1 }}>
             {t("today.noTasks")}
           </Typography>
           <Button

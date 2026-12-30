@@ -320,3 +320,12 @@ it("limits Chrome's proxy bypass to the exact recording origin", async () => {
   expect(options.proxyBypassList).toBe("<-loopback>;http://127.0.0.1:45001");
   expect(options.proxyServer).toContain(".invalid");
 });
+
+it.each(["en", "zh"])("finds Week in the joined calendar navigation with a date in %s", async language => {
+  const { controls } = await import(script);
+  const { week, t } = controls({}, language);
+  const main = document.createElement("main");
+  main.innerHTML = '<nav><a href="/day"></a><a href="/week?date=2026-12-30"></a><a href="/month"></a></nav>';
+  expect(main.querySelector(week.selector)).toBe(main.querySelectorAll("a")[1]);
+  expect(week.text).toBe(t("nav.weekShort"));
+});

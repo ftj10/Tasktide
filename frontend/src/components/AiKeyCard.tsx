@@ -86,7 +86,7 @@ export function AiKeyCard({ owner }: { owner: string }) {
         event.preventDefault();
         void submit("PUT");
       }}>
-        <Typography variant="h6">{t("aiKey.title")}</Typography>
+        <Typography component="h2" variant="h6">{t("aiKey.title")}</Typography>
         <Typography>{t("aiKey.intro")}</Typography>
         {(!stored || replacing) && <>
           <Typography variant="body2" color="text.secondary">{t("aiKey.hint")}</Typography>

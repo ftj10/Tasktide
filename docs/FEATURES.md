@@ -8,7 +8,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - The picture at the top shows the progress of the day. It counts today's tasks and what was finished today, but not overdue tasks, tasks without a day or scheduled events. The water rises with every finished task, by night a star lights up for each one (up to eight), and the boat gets a flag when all are done. Nothing moves when the device asks for less motion.
 - Ticking a task shows a small burst, drops by day and light by night. The task stays in its place for about a second after the last tick, then moves to Done today. A second tick in that time takes it back.
 - From 1200 px on, Up Next stands on the left and the two farther sections on the right. All sections can be folded, and the device remembers it.
-- Tasks with the highest or high urgency have a flag. Other levels show no mark here.
+- Tasks with the priority Urgent or High have a flag. Other levels show no mark here.
 - A task needs only a title. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
 - One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
 - Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished.
@@ -29,7 +29,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - Changing or deleting a repeating task asks for `This day only` or `Entire series`, in Plan, Day and Week alike. Changing one day keeps the others, also in tasks from older versions.
 - New repeating tasks and imported classes appear without a checkbox. `Tasks I need to tick` in Settings decides which repeating tasks need one.
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
-- Every task has a priority from 1 to 5.
+- Every task has a priority: Urgent, High, Normal, Low or None.
 - Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
 - A place opens in a map app.
 - Most changes are confirmed by a short message at the bottom, unless the result is already in view.
@@ -105,7 +105,7 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Layout
 
-- A bar at the side on a computer and at the bottom on a phone, where it hides while a task is being edited. On a phone, forms fill the screen.
+- Five pages: Plan, Calendar, Reminders, Stats and Settings, in a bar at the side on a computer and at the bottom on a phone, where it hides while a task is being edited. Help opens with "?" at the top on a phone, and stands below the pages on a computer. On a phone, forms fill the screen.
 
 # Running TaskTide
 

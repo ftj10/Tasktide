@@ -73,6 +73,7 @@ vi.mock("@fullcalendar/react", () => ({
     return (
       <div>
         <div className="fc-col-header-cell"/>
+        {props.headerToolbar && <button className="fc-button">Previous week</button>}
         <button type="button" onClick={() => props.navLinkDayClick?.(new Date("2026-04-22T00:00:00"))}>
         jump-day
         </button>
@@ -257,6 +258,7 @@ describe("WeekPage behavior", () => {
     for (const width of [390, 1280]) {
       setScreenWidth(width);
       const view = renderWithProviders(<ThemeProvider theme={theme}><WeekPage tasks={[]} setTasks={vi.fn()} /></ThemeProvider>);
+      if (width === 1280) expect(view.container.querySelector(".fc-button")).toHaveStyle({ minHeight: "44px" });
       const heads = view.container.querySelectorAll(".fc-col-header-cell");
       expect(heads.length).toBeGreaterThan(0);
       for (const head of heads) {

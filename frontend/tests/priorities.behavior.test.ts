@@ -3,7 +3,8 @@
 // EFFECT: Verifies active and completed task styling stays consistent across planner surfaces
 import { describe, expect, it } from "vitest";
 
-import { getPriorityAccent, getPriorityColors } from "../src/app/priorities";
+import i18n from "../src/i18n";
+import { priorityName, getPriorityAccent, getPriorityColors } from "../src/app/priorities";
 
 import { lookThemes } from "../src/app/theme";
 
@@ -29,4 +30,10 @@ describe("priority color behavior", () => {
       bg: urgency[5].fill, border: urgency[5].fill, text: urgencyText,
     });
   });
+});
+
+it("names priorities and treats missing or unknown levels as None", () => {
+  const t = i18n.getFixedT("en");
+  expect([1, 2, 3, 4, 5, undefined, 0, 6, 1.5].map(value => priorityName(t, value)))
+    .toEqual(["Urgent", "High", "Normal", "Low", "None", "None", "None", "None", "None"]);
 });

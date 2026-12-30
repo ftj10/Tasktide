@@ -101,7 +101,7 @@ export function MonthPage(props: { tasks: Task[] }) {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 0.75, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -112,7 +112,6 @@ export function MonthPage(props: { tasks: Task[] }) {
         sx={{
           mb: 2,
           p: { xs: 2, sm: 2 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -131,7 +130,7 @@ export function MonthPage(props: { tasks: Task[] }) {
               </IconButton>
             ) : null}
             <Typography
-              variant="subtitle1"
+              component="h2" variant="subtitle1"
               sx={{
                 fontSize: { xs: "0.95rem", sm: "1.1rem" },
                 fontWeight: 800,
@@ -172,7 +171,6 @@ export function MonthPage(props: { tasks: Task[] }) {
         elevation={0}
         sx={{
           p: { xs: 1, sm: 1.25 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -222,7 +220,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                 sx={{
                   mb: 0.15,
                   py: { xs: 0.55, sm: 0.8 },
-                  fontSize: { xs: "0.62rem", sm: "0.78rem" },
+                  fontSize: { xs: "0.75rem", sm: "0.78rem" },
                   fontWeight: 800,
                   textTransform: "uppercase",
                   letterSpacing: 1,

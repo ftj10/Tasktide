@@ -503,14 +503,10 @@ export function SettingsPage({
       {review && <RoutineReviewDialog tasks={review} mode="all" getTasks={getTasks} setTasks={setTasks} showToast={showToast}
         onExited={() => setReview(undefined)}/>}
       <Stack spacing={2.5}>
-        <Typography variant="h4" fontWeight={800}>
-          {t("settings.title")}
-        </Typography>
-
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h6">{t("settings.account.title")}</Typography>
+              <Typography component="h2" variant="h6">{t("settings.account.title")}</Typography>
               <Stack direction="row" spacing={2} alignItems="center">
                 <Box sx={{ position: "relative", display: "inline-flex" }}>
                   <Avatar
@@ -654,7 +650,7 @@ export function SettingsPage({
           <CardContent>
             <Box component="form" onSubmit={handleSaveEmail}>
               <Stack spacing={2}>
-                <Typography variant="h6">{t("settings.email.title")}</Typography>
+                <Typography component="h2" variant="h6">{t("settings.email.title")}</Typography>
                 <Typography color="text.secondary">{t("settings.email.description")}</Typography>
                 {emailError && <Alert severity="error">{emailError}</Alert>}
                 <TextField
@@ -699,7 +695,7 @@ export function SettingsPage({
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={1} alignItems="flex-start">
-              <Typography variant="h6">{t("routineReview.card")}</Typography>
+              <Typography component="h2" variant="h6">{t("routineReview.card")}</Typography>
               <Typography>{t(hasRepeats ? "routineReview.description" : "routineReview.empty")}</Typography>
               <Button variant="outlined" disabled={!hasRepeats} onClick={() => setReview(listReviewTasks(getTasks(), dayjs().format("YYYY-MM-DD"), "all"))}>{t("routineReview.review")}</Button>
             </Stack>
@@ -711,7 +707,7 @@ export function SettingsPage({
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h6">{t("settings.language.title")}</Typography>
+              <Typography component="h2" variant="h6">{t("settings.language.title")}</Typography>
               <Typography color="text.secondary">
                 {t("settings.language.current", {
                   language: currentLanguage === "en" ? "English" : "中文",
@@ -727,7 +723,7 @@ export function SettingsPage({
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h6">{t("settings.install.title")}</Typography>
+              <Typography component="h2" variant="h6">{t("settings.install.title")}</Typography>
               {installFallback && <Alert severity="info" sx={{ whiteSpace: "pre-line" }}>{installFallback}</Alert>}
               <Button id="install-web-app-settings" data-onboarding="download-app-button" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
                 {t("settings.install.action")}
@@ -739,7 +735,7 @@ export function SettingsPage({
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h6">{t("settings.import.title")}</Typography>
+              <Typography component="h2" variant="h6">{t("settings.import.title")}</Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                 <Button variant="outlined" ref={importButtonRef} disabled={calendar.busy} startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
                   {t("today.importIcs")}
@@ -766,7 +762,7 @@ export function SettingsPage({
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h6">{t("settings.export.title")}</Typography>
+              <Typography component="h2" variant="h6">{t("settings.export.title")}</Typography>
               <Button variant="outlined" startIcon={<FileDownloadRoundedIcon />} onClick={() => setExportOpen(true)}>
                 {t("today.exportIcs")}
               </Button>

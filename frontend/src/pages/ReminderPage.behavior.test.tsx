@@ -40,11 +40,11 @@ it("hides completed reminders", () => {
   expect(screen.queryByText(reminder.title)).not.toBeInTheDocument();
 });
 
-it("places copy before Modify within the card", () => {
+it("places copy before Edit within the card", () => {
   renderReminders();
   const copy = screen.getByTestId("reminder-copy-button");
-  const modify = screen.getByRole("button", { name: "Modify" });
-  expect(copy.nextElementSibling).toBe(modify);
+  const edit = screen.getByRole("button", { name: "Edit" });
+  expect(copy.nextElementSibling).toBe(edit);
 });
 
 it("shows independent success feedback on each copied card", async () => {

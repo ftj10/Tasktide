@@ -1,3 +1,4 @@
+import { priorityName } from "../app/priorities";
 import { formatTaskTime, formatPlanDate } from "../app/date";
 import { useId, type MouseEvent, type ReactNode } from "react";
 import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography, useTheme } from "@mui/material";
@@ -61,7 +62,7 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
         </Box>
         {(urgent || metadata) && <Box sx={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 0.5,
           ml: nested && metadata ? { sm: 1 } : 0.5, maxWidth: { xs: nested ? undefined : urgent ? "calc(35% + 22px)" : "35%", sm: urgent ? "calc(45% + 22px)" : "45%" } }}>
-          {urgent && <FlagIcon role="img" titleAccess={t(task.emergency === 1 ? "plan.urgencyHighest" : "plan.urgencyHigh")}
+          {urgent && <FlagIcon role="img" titleAccess={t("priority.label", { value: priorityName(t, task.emergency) })}
             sx={{ flexShrink: 0, fontSize: 18, color: task.emergency === 1 ? theme.palette.flag : theme.palette.urgency[2].line }}/>}
           {metadata && <Typography variant="body2" color="text.secondary" sx={{ textAlign: nested ? { sm: "right" } : "right" }}>{metadata}</Typography>}
         </Box>}

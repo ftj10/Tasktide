@@ -8,6 +8,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import {
   Alert,
   AppBar,
+  useMediaQuery,
   Avatar,
   BottomNavigation,
   BottomNavigationAction,
@@ -18,6 +19,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   TextField,
   IconButton,
   Paper,
@@ -179,6 +181,7 @@ export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const desktop = useMediaQuery("(min-width:900px)");
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
   useEffect(() => {
@@ -861,7 +864,7 @@ export default function App() {
         >
           <TaskAltRoundedIcon />
         </Avatar>
-        <Typography variant="h6" color="text.secondary">
+        <Typography component="div" variant="h6" color="text.secondary">
           {t("app.loading")}
         </Typography>
       </Box>
@@ -907,7 +910,7 @@ export default function App() {
         >
           <TaskAltRoundedIcon />
         </Avatar>
-        <Typography variant="h6" color="text.secondary">
+        <Typography component="div" variant="h6" color="text.secondary">
           {t("app.loading")}
         </Typography>
       </Box>
@@ -919,13 +922,31 @@ export default function App() {
     { to: "/" + (currentView ?? lastView), label: t("nav.calendar"), icon: <CalendarMonthOutlinedIcon />, id: "nav-calendar" },
     { to: "/reminders", label: t("nav.reminders"), icon: <NotificationsActiveOutlinedIcon />, id: "nav-reminders" },
     { to: "/stats", label: t("nav.stats"), icon: <BarChartRoundedIcon />, id: "nav-stats" },
-    { to: "/help", label: t("nav.help"), icon: <HelpOutlineIcon />, id: "nav-help", dataOnboarding: "help-center-button" },
     { to: "/settings", label: t("nav.settings"), icon: <SettingsRoundedIcon />, id: "nav-settings" },
   ];
 
-  const activePath = navigationItems.some((item) => item.to === location.pathname)
-    ? location.pathname
-    : "/";
+  const active = navigationItems.find(({ to }) =>
+    location.pathname === to || (to !== "/" && location.pathname.startsWith(to + "/"))
+  );
+  const activePath = active?.to;
+  const title = active?.label ?? (location.pathname === "/help" ? t("help.title")
+    : location.pathname === "/admin/email" ? t("adminEmail.title") : null);
+  const subtitle = activePath === "/reminders"
+    ? t("reminder.openCount", { count: reminders.filter(item => !item.done).length })
+    : activePath === "/stats" ? t("stats.subtitle") : null;
+  const heading = (
+    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+      <Typography component="h1" sx={{
+        "--page-heading-size": desktop ? "min(2.125rem, 3vw)" : "min(1.25rem, 5.5vw)",
+        fontSize: "var(--page-heading-size)",
+        overflowWrap: "normal",
+        wordBreak: "normal",
+      }} variant={desktop ? "h4" : "h6"} fontWeight={800}>
+        {title ?? "TaskTide"}
+      </Typography>
+      {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
+    </Box>
+  );
 
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
@@ -942,38 +963,47 @@ export default function App() {
           </Stack>
         )}
         <AppBar position="static" sx={{ ...(location.pathname === "/" && { boxShadow: "none", borderBottom: 0 }), display: { xs: "flex", md: "none" } }}>
-          <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
-            <Avatar
-              src={avatarUrl || undefined}
-              sx={{
-                width: 36,
-                height: 36,
-                bgcolor: "primary.main",
-                border: "1px solid",
-                borderColor: "divider",
-                color: "primary.contrastText",
-                fontWeight: 700,
-              }}
-            >
-              {avatarUrl ? null : userInitial}
-            </Avatar>
-            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-              <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
-                TaskTide
-              </Typography>
-              <Typography
-                variant="body2"
+          <Toolbar sx={{
+            minHeight: 64, px: 2, gap: 1,
+            ...(activePath !== "/" && { "@media (max-width:389px)": { px: 1, gap: 0.5 } }),
+          }}>
+            {activePath === "/" ? (<>
+              <Avatar
+                src={avatarUrl || undefined}
                 sx={{
-                  fontSize: "0.75rem",
-                  color: "text.secondary",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
+                  width: 36,
+                  height: 36,
+                  bgcolor: "primary.main",
+                  border: "1px solid",
+                  borderColor: "divider",
+                  color: "primary.contrastText",
+                  fontWeight: 700,
                 }}
               >
-                {t("nav.greeting", { name: username })}
-              </Typography>
-            </Box>
+                {avatarUrl ? null : userInitial}
+              </Avatar>
+              <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                <Typography component="div" variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
+                  TaskTide
+                </Typography>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontSize: "0.75rem",
+                    color: "text.secondary",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {t("nav.greeting", { name: username })}
+                </Typography>
+              </Box>
+            </>) : !desktop && heading}
+            <IconButton component={Link} to="/help" id="nav-help-mobile" aria-label={t("nav.help")}
+              data-onboarding="help-center-button" color="inherit">
+              <HelpOutlineIcon />
+            </IconButton>
             {username ? (
               <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
             ) : null}
@@ -1008,7 +1038,7 @@ export default function App() {
                   {avatarUrl ? null : <TaskAltRoundedIcon fontSize="small" />}
                 </Avatar>
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1.1 }}>
+                  <Typography component="div" variant="h6" fontWeight={800} sx={{ lineHeight: 1.1 }}>
                     TaskTide
                   </Typography>
                   <Typography
@@ -1034,7 +1064,6 @@ export default function App() {
                       key={item.id}
                       id={`${item.id}-desktop`}
                       aria-current={isActive ? "page" : undefined}
-                      data-onboarding={item.dataOnboarding}
                       component={Link}
                       to={item.to}
                       startIcon={item.icon}
@@ -1060,11 +1089,15 @@ export default function App() {
                 })}
               </Stack>
 
-              <Box sx={{ height: 1, bgcolor: "divider" }} />
+              <Divider />
 
               <Stack spacing={1}>
+                <Button component={Link} to="/help" id="nav-help-desktop" startIcon={<HelpOutlineIcon />}
+                  data-onboarding="help-center-button" sx={{ justifyContent: "flex-start", px: 1.5, color: "text.primary" }}>
+                  {t("nav.help")}
+                </Button>
                 {username ? (
-                  <ReleaseNotesCenter onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+                  <ReleaseNotesCenter desktopMenu onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
                 ) : null}
               </Stack>
             </Stack>
@@ -1075,27 +1108,37 @@ export default function App() {
           <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: location.pathname === "/" ? 0 : { xs: 2, md: 0 } }}>
-                {currentView && (
-                  <Stack
-                    component="nav"
-                    aria-label={t("nav.calendarViews")}
-                    direction="row"
-                    spacing={1}
-                    sx={{ maxWidth: "lg", mx: "auto", px: { xs: 2, md: 3 }, pb: { xs: 1, md: 0 }, pt: { md: 3 } }}
-                  >
-                    {calendarViews.map((view) => (
-                      <Button
-                        key={view}
-                        component={Link}
-                        to={"/" + view + location.search}
-                        aria-current={view === currentView ? "page" : undefined}
-                        variant={view === currentView ? "contained" : "outlined"}
-                        disableElevation
-                        sx={{ minHeight: 44, borderRadius: 2.5, flex: { xs: 1, md: "none" } }}
+                {(currentView || (desktop && activePath !== "/")) && (
+                  <Stack direction="row" alignItems="center" sx={{ px: { xs: 2, md: 3 }, pb: { xs: 1, md: 0 }, pt: { md: 3 } }}>
+                    {desktop && heading}
+                    {currentView && (
+                      <Stack
+                        component="nav"
+                        aria-label={t("nav.calendarViews")}
+                        direction="row"
+                        sx={{ width: { xs: "100%", md: "auto" } }}
                       >
-                        {t("nav." + view + "Short")}
-                      </Button>
-                    ))}
+                        {calendarViews.map((view) => (
+                          <Button
+                            key={view}
+                            component={Link}
+                            to={"/" + view + location.search}
+                            aria-current={view === currentView ? "page" : undefined}
+                            variant={view === currentView ? "contained" : "outlined"}
+                            disableElevation
+                            sx={{
+                              minHeight: 44, minWidth: 0, px: { xs: 0.5, md: 2 },
+                              borderRadius: "0px", flex: { xs: 1, md: "none" }, overflowWrap: "anywhere",
+                              "&:first-of-type": { borderRadius: "12px 0 0 12px" },
+                              "&:last-of-type": { borderRadius: "0 12px 12px 0" },
+                              "& + a": { ml: "-1px" }, "&:focus-visible": { zIndex: 1 },
+                            }}
+                          >
+                            {t("nav." + view + "Short")}
+                          </Button>
+                        ))}
+                      </Stack>
+                    )}
                   </Stack>
                 )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
@@ -1157,7 +1200,7 @@ export default function App() {
                     <Route path="/help" element={<HelpPage />} />
                     <Route path="/admin/email" element={<AdminEmailPage />} />
                     <Route
-                      path="/settings"
+                      path="/settings/*"
                       element={
                         <SettingsPage
                           saveRepeatTimes={saveRepeatTimes}
@@ -1228,7 +1271,6 @@ export default function App() {
               key={item.id}
               id={`${item.id}-mobile`}
               aria-current={activePath === item.to ? "page" : undefined}
-              data-onboarding={item.dataOnboarding}
               component={Link}
               to={item.to}
               value={item.to}
@@ -1242,11 +1284,6 @@ export default function App() {
                 "& .MuiSvgIcon-root": {
                   fontSize: 21,
                 },
-                "& .MuiBottomNavigationAction-label": {
-                  fontSize: "0.65rem",
-                  lineHeight: 1.1,
-                  whiteSpace: "nowrap",
-                },
                 "&.Mui-selected": {
                   "& .MuiBottomNavigationAction-label": { fontWeight: 700 },
                 },
@@ -1256,7 +1293,7 @@ export default function App() {
         </BottomNavigation>
       </Paper>
       <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal}
-        completeOnLastStep={location.pathname === "/settings"} />
+        completeOnLastStep={activePath === "/settings"} />
       {[toast, draftNotices[0]].map(notice => {
         if (!notice) return null;
         const { options } = notice;

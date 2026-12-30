@@ -170,6 +170,8 @@ describe("SyllabusImportDialog behavior", () => {
     await waitFor(() =>
       expect(screen.getByText(/2 tasks/i)).toBeInTheDocument()
     );
+    expect(screen.getByText("Priority: Urgent")).toBeVisible();
+    expect(screen.getByText("Priority: Low")).toBeVisible();
     expect(
       screen.getByRole("heading", { name: /tasks found/i })
     ).toBeInTheDocument();

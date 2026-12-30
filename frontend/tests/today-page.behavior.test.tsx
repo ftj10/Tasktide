@@ -488,7 +488,7 @@ it("reports a task that is gone when it is ticked, undone, moved or edited", () 
   day.undo();
   fireEvent.click(box("Task a"));
   fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(day.store.saves).toBe(saves);
   expect(day.toast.mock.calls.slice(-4).map(call => call[0])).toEqual(Array(4).fill("This task was deleted."));
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -544,7 +544,7 @@ it("moves only the schedule of the latest version and keeps its length and times
 
 it("keeps ticks that arrived while the editor was open", () => {
   const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   day.arrive([{ ...noteSeries, occurrenceOverrides: { "2026-04-29": { completedAt: "2026-04-29T10:00:00Z" } } }]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Study more" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -557,7 +557,7 @@ it("keeps ticks that arrived while the editor was open", () => {
 it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
   const day = renderDay([noteSeries]);
   const once = () => day.behind([{ ...noteSeries, type: "ONCE", date: noteDay, recurrence: undefined, completedAt: noteDay }]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   if (step !== "confirm") once();
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
   fireEvent.click(screen.getByRole("button", { name: step === "save" ? "Save" : "Delete" }));
@@ -592,6 +592,13 @@ it.each([["2026-4-22", "Wednesday, Apr 22"], ["abc", undefined], ["2026-13-45", 
   renderDay([], "/day?date=" + date);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" }).format(new Date());
   expect(screen.getByText(title ?? today)).toBeVisible();
+  const dateHeading = screen.getByText(title ?? today);
+  const dateBlock = dateHeading.parentElement!.parentElement!;
+  const actions = document.getElementById("today-add-task-button")!.parentElement!;
+  expect(dateBlock.parentElement).toBe(actions.parentElement);
+  expect(dateBlock.parentElement).toHaveStyle({ flexWrap: "wrap" });
+  expect(dateBlock).toHaveStyle({ width: "max-content", maxWidth: "100%" });
+  expect(actions).toHaveStyle({ width: "max-content", maxWidth: "100%", flexWrap: "wrap" });
 });
 
 it("has no Done button and no Mark All Done", () => {
@@ -628,7 +635,7 @@ it("moves a task from another day to the real today with its length and times", 
 it("deletes one day of the latest series, and reports a task that is already gone", () => {
   let day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
   const remove = () => {
-    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
     fireEvent.click(screen.getByRole("button", { name: "This day only" }));
   };
@@ -659,7 +666,7 @@ it("does not move a task that became a series or already has the new date", () =
 
 it("saves the setting for the series and the edited title for this day only", async () => {
   const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(box("I need to tick this off"));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest lecture" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -677,7 +684,7 @@ it("changes only the series setting when a single-day edit leaves the fields unt
   localStorage.setItem("defaultMapProvider", "apple");
   try {
     const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
-    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.click(box("I need to tick this off"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -704,7 +711,7 @@ it("edits a note on a ticked Schedule-Only day", () => {
 it.each([true, false])("keeps an incoming series setting when the dialog originally showed %s", original => {
   const series = { ...noteSeries, trackCompletion: original };
   const day = renderDay([series]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   day.arrive([{ ...series, trackCompletion: !original }]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -715,7 +722,7 @@ it.each([true, false])("keeps an incoming series setting when the dialog origina
 
 it("ignores dialog trimming when saving just the checkbox", () => {
   const day = renderDay([{ ...noteSeries, title: " Daily study ", description: " Base note ", location: " Room ", occurrenceOverrides: {} }]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(box("I need to tick this off"));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -769,7 +776,7 @@ it("retains yesterday's checkbox, focus and position across completion and reope
     expect(checkbox).toHaveAccessibleDescription("Done");
     expect(card).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
     expect(Array.from(document.querySelectorAll(".MuiCard-root"))).toEqual(originalCards);
-    expect(within(card).getByRole("button", { name: "Modify" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Edit" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Map" })).toBeVisible();
     expect(within(card).queryByRole("button", { name: /To Today|To Tomorrow/ })).toBeNull();
     expect(buildPlan(day.store.tasks, "2026-12-03").done.map(row => row.task.id)).toEqual(["a"]);
@@ -800,7 +807,7 @@ it("opens and saves a finished day's fields without changing the series or its t
   const series = { ...noteSeries, occurrenceOverrides: { [noteDay]: override } };
   const day = renderDay([series]);
   expect(box("Guest seminar")).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   for (const value of ["Guest seminar", "Bring ID", "11:00", "Library"]) expect(screen.getByDisplayValue(value)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -875,7 +882,7 @@ it.each(["finished", "scheduled"])("ignores a stale tick after the live task bec
 
 it("keeps one series after a double click on Entire series", () => {
   const day = renderDay([noteSeries]);
-  fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const series = screen.getByRole("button", { name: "Entire series" });
@@ -947,7 +954,7 @@ it("saves the travelled schedule that was open when the Day task changed", async
       timeZone: "America/Vancouver" };
     const task = dayTask("a", schedule);
     const day = renderDay([task], "/day?date=2026-12-02");
-    fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getByDisplayValue("01:00")).toBeVisible();
     day.arrive([{ ...task, startTime: "22:30" }]);
     expect(screen.getByDisplayValue("01:00")).toBeVisible();
@@ -992,7 +999,7 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
       single();
       expect(override()?.description).toBe(action === "note" ? "Changed" : "");
     } else {
-      fireEvent.click(screen.getAllByRole("button", { name: "Modify" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
       expect(screen.getByDisplayValue("22:00")).toBeVisible();
       if (action === "edit") {
         fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Changed" } });
@@ -1054,13 +1061,13 @@ it.each(["day", "night"] as const)("uses %s card grounds, outlines and priority 
   }
   const card = (id: string) => screen.getByText("Task " + id).closest(".MuiCard-root");
   expect(card("open")).toHaveStyle({ backgroundColor: palette.background.paper });
-  expect(screen.getByText("P2").closest(".MuiChip-root")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });
+  expect(screen.getByText("High").closest(".MuiChip-root")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });
   expect(card("missed")).toHaveStyle({ border: `2px solid ${palette.missed}` });
   expect.soft(within(card("open") as HTMLElement).getByText(i18n.t("today.taskTypes.once")).closest(".MuiChip-root"))
     .toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
   for (const id of ["done", "past"]) {
     expect(card(id)).toHaveStyle({ backgroundColor: palette.pastCard });
-    const chip = within(card(id) as HTMLElement).getByText("P5").closest(".MuiChip-root")!;
+    const chip = within(card(id) as HTMLElement).getByText("None").closest(".MuiChip-root")!;
     const { color, backgroundColor } = getComputedStyle(chip);
     expect.soft(backgroundColor).not.toBe(getComputedStyle(card(id)!).backgroundColor);
     expect.soft(getContrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);

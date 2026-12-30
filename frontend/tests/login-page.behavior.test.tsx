@@ -34,7 +34,9 @@ describe("LoginPage behavior", () => {
 
     renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
 
-    expect(screen.getByRole("heading", { name: "Welcome Back" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome Back" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(screen.getByRole("button", { name: "中文" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "中文" }));
@@ -65,7 +67,7 @@ describe("LoginPage behavior", () => {
     const success = vi.fn();
     renderWithProviders(<LoginPage onLoginSuccess={success} />);
     await user.type(screen.getByLabelText(/Username/i), "tom");
-    await user.type(screen.getByLabelText(/Password/i), "secret");
+    await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "secret");
     await user.click(screen.getByRole("button", { name: "Login" }));
     saveSwitchedProfile("sam");
     await act(async () => finish(Response.json({ username: "tom", role: "USER" })));
@@ -86,7 +88,7 @@ describe("LoginPage behavior", () => {
     renderWithProviders(<LoginPage onLoginSuccess={onLoginSuccess} />);
 
     await user.type(screen.getByLabelText(/Username/i), "tom");
-    await user.type(screen.getByLabelText(/Password/i), "secret");
+    await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "secret");
     await user.click(screen.getByRole("button", { name: "Login" }));
 
     await waitFor(() => {
@@ -112,7 +114,7 @@ describe("LoginPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Don't have an account? Register" }));
     await user.type(screen.getByLabelText(/Username/i), " FTJ ");
-    await user.type(screen.getByLabelText(/Password/i), "123");
+    await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "123");
     await user.click(screen.getByRole("button", { name: "Register" }));
 
     await waitFor(() => {

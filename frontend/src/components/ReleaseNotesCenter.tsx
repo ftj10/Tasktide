@@ -6,6 +6,7 @@ import { RELEASE_NOTES, LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "../app
 
 type Props = {
   username: string;
+  desktopMenu?: boolean;
   onVisibilityChange?: (open: boolean) => void;
   suppressAutoOpen?: boolean;
 };
@@ -103,7 +104,7 @@ export function ReleaseNotesCenter(props: Props) {
 
   return (
     <>
-      <Button color="inherit" onClick={() => setDrawerOpen(true)} sx={{ mr: 1 }}>
+      <Button color="inherit" onClick={() => setDrawerOpen(true)} sx={props.desktopMenu ? { justifyContent: "flex-start", pl: 4.5 } : { mr: 1 }}>
         {t("release.toolbar")}
       </Button>
 
@@ -114,7 +115,7 @@ export function ReleaseNotesCenter(props: Props) {
             <Stack spacing={2} sx={{ pt: 1 }}>
               <Box>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                  <Typography variant="h6">{latestRelease.title[currentLanguage]}</Typography>
+                  <Typography component="h3" variant="h6">{latestRelease.title[currentLanguage]}</Typography>
                   <Chip size="small" label={latestRelease.version} />
                 </Stack>
                 <Typography variant="body2" color="text.secondary">
@@ -127,7 +128,7 @@ export function ReleaseNotesCenter(props: Props) {
               <Stack spacing={1.5}>
                 {groupedLatestChanges.map((section) => (
                   <Stack key={section.key} spacing={0.75}>
-                    <Typography variant="subtitle2" fontWeight="bold">
+                    <Typography component="h4" variant="subtitle2" fontWeight="bold">
                       {sectionLabels[section.key]}
                     </Typography>
                     {section.items.map((item) => (
@@ -151,14 +152,14 @@ export function ReleaseNotesCenter(props: Props) {
         <Box sx={{ width: { xs: 320, sm: 420 }, p: 3 }}>
           <Stack spacing={3}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography variant="h6">{t("release.historyTitle")}</Typography>
+              <Typography component="h2" variant="h6">{t("release.historyTitle")}</Typography>
               <Button onClick={() => setDrawerOpen(false)}>{t("common.close")}</Button>
             </Stack>
 
             {RELEASE_NOTES.map((note, index) => (
               <Box key={note.id} sx={{ pb: 2, borderBottom: index === RELEASE_NOTES.length - 1 ? "none" : "1px solid", borderColor: "divider" }}>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                  <Typography variant="subtitle1" fontWeight="bold">{note.title[currentLanguage]}</Typography>
+                  <Typography component="h3" variant="subtitle1" fontWeight="bold">{note.title[currentLanguage]}</Typography>
                   <Chip size="small" label={note.version} />
                   {index === 0 ? <Chip size="small" color="primary" label={t("release.latestBadge")} /> : null}
                 </Stack>
@@ -169,7 +170,7 @@ export function ReleaseNotesCenter(props: Props) {
                 <Stack spacing={1.25}>
                   {groupReleaseChanges(note.changes[currentLanguage]).map((section) => (
                     <Stack key={`${note.id}-${section.key}`} spacing={0.75}>
-                      <Typography variant="subtitle2" fontWeight="bold">
+                      <Typography component="h4" variant="subtitle2" fontWeight="bold">
                         {sectionLabels[section.key]}
                       </Typography>
                       {section.items.map((item) => (

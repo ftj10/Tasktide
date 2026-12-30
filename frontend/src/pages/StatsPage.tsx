@@ -1,6 +1,7 @@
 // INPUT: full task collection
 // OUTPUT: 30-day analytics page with trend chart and behaviour insights
 // EFFECT: Surfaces user productivity patterns without modifying task data
+import { priorityName } from "../app/priorities";
 import dayjs from "dayjs";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -106,17 +107,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     return map[type] ?? type;
   }
 
-  function getPriorityLabel(p: string): string {
-    const map: Record<string, string> = {
-      "1": t("stats.priorityBreakdown.p1"),
-      "2": t("stats.priorityBreakdown.p2"),
-      "3": t("stats.priorityBreakdown.p3"),
-      "4": t("stats.priorityBreakdown.p4"),
-      "5": t("stats.priorityBreakdown.p5"),
-    };
-    return map[p] ?? `P${p}`;
-  }
-
   function formatTrendDate(dateYmd: string) {
     return new Intl.DateTimeFormat(isZh ? "zh" : "en", {
       month: "numeric",
@@ -147,7 +137,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
 
   const summaryCardSx = {
     p: { xs: 1.5, sm: 2 },
-    borderRadius: 2,
     border: "1px solid",
     borderColor: "divider",
     bgcolor: "background.paper",
@@ -162,7 +151,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -173,39 +162,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
         sx={{
           mb: 2.5,
           p: { xs: 2, sm: 2.5 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
         }}
       >
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <Box
-            sx={{
-              width: 44,
-              height: 44,
-              borderRadius: 3,
-              display: "grid",
-              placeItems: "center",
-              bgcolor: "inset",
-              color: "primary.main",
-              flexShrink: 0,
-            }}
-          >
-            <BarChartRoundedIcon />
-          </Box>
-          <Box>
-            <Typography variant="h6" fontWeight={800}>
-              {t("stats.title")}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {t("stats.subtitle")}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {t("stats.tickHint")}
-            </Typography>
-          </Box>
-        </Stack>
+        <Typography variant="body2" color="text.secondary">{t("stats.tickHint")}</Typography>
       </Paper>
 
       {!hasEnoughData && (
@@ -214,7 +176,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           sx={{
             textAlign: "center",
             py: 8,
-            borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
             bgcolor: "background.paper",
@@ -223,7 +184,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           <Box sx={{ color: "text.disabled", mb: 1.5, display: "flex", justifyContent: "center" }}>
             <BarChartRoundedIcon sx={{ fontSize: 48 }} />
           </Box>
-          <Typography variant="h6" color="text.secondary" fontWeight={600} sx={{ mb: 1 }}>
+          <Typography component="h2" variant="h6" color="text.secondary" fontWeight={600} sx={{ mb: 1 }}>
             {t("stats.emptyTitle")}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 340, mx: "auto" }}>
@@ -238,13 +199,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             elevation={0}
             sx={{
               p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
               borderColor: "divider",
               bgcolor: "background.paper",
             }}
           >
-            <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
+            <Typography component="h2" variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
               {t("stats.currentPeriod")}
             </Typography>
             <Stack
@@ -257,7 +217,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.completed")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "success.main", mt: 0.5, lineHeight: 1 }}>
+                <Typography component="div" variant="h4" fontWeight={800} sx={{ color: "success.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.completedCount}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -269,7 +229,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.created")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "primary.main", mt: 0.5, lineHeight: 1 }}>
+                <Typography component="div" variant="h4" fontWeight={800} sx={{ color: "primary.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.createdCount}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -281,7 +241,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.completionRate")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "info.main", mt: 0.5, lineHeight: 1 }}>
+                <Typography component="div" variant="h4" fontWeight={800} sx={{ color: "info.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.completionRate}%
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -294,7 +254,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                   {t("stats.overdue")}
                 </Typography>
                 <Typography
-                  variant="h4"
+                  component="div" variant="h4"
                   fontWeight={800}
                   sx={{ color: currentStats.overdueCount > 0 ? "error.main" : "success.main", mt: 0.5, lineHeight: 1 }}
                 >
@@ -311,14 +271,13 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             elevation={0}
             sx={{
               p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
               borderColor: "divider",
               bgcolor: "background.paper",
             }}
           >
             <Stack spacing={0.5} sx={{ mb: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={800}>
+              <Typography component="h2" variant="subtitle1" fontWeight={800}>
                 {t("stats.trendTitle")}
               </Typography>
               <Typography variant="caption" color="text.secondary">
@@ -417,7 +376,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               elevation={0}
               sx={{
                 p: { xs: 1.5, sm: 2 },
-                borderRadius: { xs: 0, sm: 2 },
                 border: "1px solid",
                 borderColor: "divider",
                 bgcolor: "background.paper",
@@ -425,7 +383,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             >
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
                 <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: "warning.main" }} />
-                <Typography variant="subtitle1" fontWeight={800}>
+                <Typography component="h2" variant="subtitle1" fontWeight={800}>
                   {t("stats.insightsTitle")}
                 </Typography>
               </Stack>
@@ -455,7 +413,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             elevation={0}
             sx={{
               p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
               borderColor: "divider",
               bgcolor: "background.paper",
@@ -463,7 +420,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
               <EmojiEventsRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
-              <Typography variant="subtitle1" fontWeight={800}>
+              <Typography component="h2" variant="subtitle1" fontWeight={800}>
                 {t("stats.detailsTitle")}
               </Typography>
             </Stack>
@@ -506,7 +463,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                   alignItems="center"
                   sx={{
                     p: 1,
-                    borderRadius: 2,
+                    borderRadius: 1,
                     "&:nth-of-type(odd)": { bgcolor: "inset" },
                   }}
                 >
@@ -533,7 +490,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             elevation={0}
             sx={{
               p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
               borderColor: "divider",
               bgcolor: "background.paper",
@@ -541,7 +497,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
               <CategoryRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
-              <Typography variant="subtitle1" fontWeight={800}>{t("stats.categoryBreakdown.title")}</Typography>
+              <Typography component="h2" variant="subtitle1" fontWeight={800}>{t("stats.categoryBreakdown.title")}</Typography>
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
               {t("stats.categoryBreakdown.subtitle")}
@@ -580,7 +536,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             elevation={0}
             sx={{
               p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
               borderColor: "divider",
               bgcolor: "background.paper",
@@ -588,7 +543,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
               <PriorityHighRoundedIcon sx={{ fontSize: 18, color: "error.main" }} />
-              <Typography variant="subtitle1" fontWeight={800}>{t("stats.priorityBreakdown.title")}</Typography>
+              <Typography component="h2" variant="subtitle1" fontWeight={800}>{t("stats.priorityBreakdown.title")}</Typography>
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
               {t("stats.priorityBreakdown.subtitle")}
@@ -602,7 +557,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                   return (
                     <Box key={item.label}>
                       <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.4 }}>
-                        <Typography variant="body2" fontWeight={700}>{getPriorityLabel(item.label)}</Typography>
+                        <Typography variant="body2" fontWeight={700}>{priorityName(t, Number(item.label))}</Typography>
                         <Typography variant="caption" color="text.secondary">
                           {item.completedCount}/{item.totalCount} · {item.completionRate}%
                         </Typography>
@@ -633,7 +588,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 start: periodDate.format(dayjs(todayYmd).subtract(CURRENT_WINDOW - 1, "day").toDate()),
                 end: periodDate.format(dayjs(todayYmd).toDate()),
               })}
-              sx={{ bgcolor: "panel", color: "success.main", fontWeight: 700, fontSize: "0.7rem" }}
+              sx={{ bgcolor: "panel", color: "success.main", fontWeight: 700, fontSize: "0.75rem" }}
             />
           </Stack>
         </Stack>
@@ -644,7 +599,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
         sx={{
           mt: 2.5,
           p: { xs: 1.5, sm: 2 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -652,7 +606,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
       >
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           <LocalFireDepartmentRoundedIcon sx={{ fontSize: 18, color: "urgency.2.text" }} />
-          <Typography variant="subtitle1" fontWeight={800}>{t("stats.streak.title")}</Typography>
+          <Typography component="h2" variant="subtitle1" fontWeight={800}>{t("stats.streak.title")}</Typography>
         </Stack>
         {streak.currentStreak === 0 && streak.longestStreak === 0 ? (
           <Typography variant="body2" color="text.secondary">{t("stats.streak.none")}</Typography>
@@ -662,12 +616,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               sx={{
                 flex: 1,
                 p: 1.5,
-                borderRadius: 2,
+                borderRadius: 1,
                 bgcolor: "inset",
                 textAlign: "center",
               }}
             >
-              <Typography variant="h3" fontWeight={800} sx={{ color: "urgency.2.text", lineHeight: 1 }}>
+              <Typography component="div" variant="h3" fontWeight={800} sx={{ color: "urgency.2.text", lineHeight: 1 }}>
                 {streak.currentStreak}
               </Typography>
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -681,12 +635,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               sx={{
                 flex: 1,
                 p: 1.5,
-                borderRadius: 2,
+                borderRadius: 1,
                 bgcolor: "inset",
                 textAlign: "center",
               }}
             >
-              <Typography variant="h3" fontWeight={800} sx={{ color: "text.primary", lineHeight: 1 }}>
+              <Typography component="div" variant="h3" fontWeight={800} sx={{ color: "text.primary", lineHeight: 1 }}>
                 {streak.longestStreak}
               </Typography>
               <Typography variant="caption" color="text.secondary" fontWeight={700}>

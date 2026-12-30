@@ -39,6 +39,11 @@ describe("TaskDialog behavior", () => {
       />
     );
 
+    const priority = screen.getByRole("combobox", { name: "Priority" });
+    expect(priority).toHaveTextContent("None");
+    await user.click(priority);
+    expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Urgent", "High", "Normal", "Low", "None"]);
+    await user.click(screen.getByRole("option", { name: "High" }));
     await user.type(screen.getByLabelText("Task name"), "Late task");
     await user.type(screen.getByLabelText("Start Time (Optional)"), "1800");
     await user.type(screen.getByLabelText("End Time (Optional)"), "1700");
@@ -46,6 +51,12 @@ describe("TaskDialog behavior", () => {
     expect(screen.getByText("End time must be equal to or later than start time.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
+
+    const endTime = screen.getByLabelText("End Time (Optional)");
+    await user.clear(endTime);
+    await user.type(endTime, "1900");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSave.mock.calls[0]?.[0]).toMatchObject({ emergency: 2 });
   });
 
   it("blocks saving when end date is earlier than begin date", async () => {

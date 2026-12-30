@@ -32,7 +32,7 @@ import { useTranslation } from "react-i18next";
 import type { Reminder } from "../types";
 import { ReminderDialog } from "../components/ReminderDialog";
 import { copyToClipboard, formatReminderForCopy } from "../app/clipboard";
-import { getPriorityAccent, getPriorityColors } from "../app/priorities";
+import { priorityName, getPriorityAccent, getPriorityColors } from "../app/priorities";
 
 function ReminderCopyButton({ reminder }: { reminder: Reminder }) {
   const { t } = useTranslation();
@@ -131,7 +131,7 @@ export function ReminderPage(props: {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -142,7 +142,6 @@ export function ReminderPage(props: {
         sx={{
           mb: 2.5,
           p: { xs: 2, sm: 2.5 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -155,34 +154,6 @@ export function ReminderPage(props: {
           flexWrap="wrap"
           gap={1.5}
         >
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: 2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: "inset",
-                color: "error.main",
-              }}
-            >
-              <NotificationsActiveOutlinedIcon />
-            </Box>
-            <Box>
-              <Typography
-                variant="h5"
-                fontWeight={800}
-                sx={{ fontSize: { xs: "1.15rem", sm: "1.5rem" }, lineHeight: 1.1 }}
-              >
-                {t("reminder.title")}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                {sortedReminders.length} · {t("nav.reminders")}
-              </Typography>
-            </Box>
-          </Stack>
           <Button
             variant="contained"
             startIcon={<AddRoundedIcon />}
@@ -204,7 +175,6 @@ export function ReminderPage(props: {
             mt: 4,
             py: 8,
             textAlign: "center",
-            borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
             bgcolor: "background.paper",
@@ -247,7 +217,6 @@ export function ReminderPage(props: {
                   position: "relative",
                   overflow: "hidden",
                   color: reminder.done ? "past" : "text.primary",
-                  borderRadius: 2,
                   transition: "transform 180ms ease, box-shadow 180ms ease",
                   "&:hover": {
                     transform: editor.edit?.id === reminder.id ? "none" : "translateY(-2px)",
@@ -274,7 +243,7 @@ export function ReminderPage(props: {
                     <Box sx={{ minWidth: 0, flexGrow: 1 }}>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                         <Typography
-                          variant="h6"
+                          component="h2" variant="h6"
                           fontWeight={700}
                           sx={{
                             textDecoration: reminder.done ? "line-through" : "none",
@@ -284,14 +253,14 @@ export function ReminderPage(props: {
                           <NoteMarkup source={reminder.title} mode="title" />
                         </Typography>
                         <Chip
-                          label={`P${reminder.emergency}`}
+                          label={priorityName(t, reminder.emergency)}
                           size="small"
                           sx={{
                             bgcolor: chip.bg,
                             color: chip.text,
                             fontWeight: 700,
                             height: 22,
-                            fontSize: "0.7rem",
+                            fontSize: "0.75rem",
                           }}
                         />
                       </Stack>
@@ -327,7 +296,7 @@ export function ReminderPage(props: {
                         }}
                         sx={{ borderRadius: 2 }}
                       >
-                        {t("reminder.modify")}
+                        {t("common.edit")}
                       </Button>
                       <Button size="small" sx={{ borderRadius: 2 }}
                         onClick={() => navigate("/", { state: { textChanges: formatReminderForCopy(reminder) } })}>

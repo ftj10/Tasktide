@@ -547,7 +547,7 @@ export function WeekPage(props: {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -558,7 +558,6 @@ export function WeekPage(props: {
         sx={{
           mb: 2,
           p: { xs: 2, sm: 2.5 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -568,9 +567,6 @@ export function WeekPage(props: {
         <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.5}>
           <Stack spacing={0.25}>
             <Stack direction="row" spacing={1} alignItems="center">
-              <Typography variant="h6" fontWeight={800} sx={{ fontSize: { xs: "1.05rem", sm: "1.4rem" } }}>
-                {t("week.title")}
-              </Typography>
               <Button
                 id="week-help-button"
                 variant="text"
@@ -612,14 +608,14 @@ export function WeekPage(props: {
               mb: 1.25,
               px: 1.5,
               py: 1,
-              borderRadius: 2,
+              borderRadius: 1,
               bgcolor: "background.paper",
               border: "1px solid",
               borderColor: "divider",
               boxShadow: 1,
             }}
           >
-            <Typography variant="subtitle2" fontWeight={800}>
+            <Typography component="h2" variant="subtitle2" fontWeight={800}>
               {mobilePages[1]?.label}
             </Typography>
             <Button
@@ -647,7 +643,7 @@ export function WeekPage(props: {
             sx={{
               mb: 1.25,
               bgcolor: "background.paper",
-              borderRadius: 2,
+              borderRadius: 1,
               p: 0.5,
               boxShadow: 1,
               "& .MuiToggleButton-root": {
@@ -728,7 +724,6 @@ export function WeekPage(props: {
                 <Paper
                   elevation={0}
                   sx={{
-                    borderRadius: 2,
                     bgcolor: "background.paper",
                     border: "1px solid",
                     borderColor: "calendarLine",
@@ -737,7 +732,7 @@ export function WeekPage(props: {
                   }}
                 >
                   <Typography
-                    variant="subtitle2"
+                    component="div" variant="subtitle2"
                     sx={{ mb: 1, textAlign: "center", fontWeight: 800 }}
                   >
                     {page.label}
@@ -770,7 +765,6 @@ export function WeekPage(props: {
           sx={{
             width: "100%",
             overflowX: "auto",
-            borderRadius: 2,
             bgcolor: "background.paper",
             border: "1px solid",
             borderColor: "calendarLine",
@@ -784,6 +778,7 @@ export function WeekPage(props: {
               "& .fc": { fontSize: "0.92rem" },
               "& .fc-toolbar-title": { fontSize: "1.15rem", fontWeight: 800 },
               "& .fc-button": {
+                minHeight: 44,
                 borderRadius: "10px !important",
                 textTransform: "none",
                 fontWeight: 600,

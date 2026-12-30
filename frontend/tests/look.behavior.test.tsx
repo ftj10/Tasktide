@@ -1,10 +1,12 @@
+import ts from "typescript";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { lookAt, readLookChoice, saveLookChoice } from "../src/app/look";
 import { runInNewContext } from "node:vm";
 import script from "../public/look.js?raw";
 import html from "../index.html?raw";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Alert, Box, Button, CssBaseline, InputBase, TextField, ThemeProvider } from "@mui/material";
+import { Alert, Box, Button, Card, Paper, Switch, CssBaseline, InputBase, TextField, ThemeProvider } from "@mui/material";
 import { darken, getContrastRatio, hexToRgb, lighten } from "@mui/material/styles";
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import { lookThemes } from "../src/app/theme";
@@ -358,4 +360,41 @@ it.each(["day", "night"] as const)("sets readable %s note colors and day ink in 
     for (const chip of container.children) expect(getComputedStyle(chip).getPropertyValue(key).trim()).toBe(day);
     for (const ground of [...palette.chart, palette.pastFill]) expect(getContrastRatio(day, ground)).toBeGreaterThanOrEqual(3);
   }
+});
+
+it("keeps the touch target on the switch without stretching its moving control", () => {
+  const { container } = render(<ThemeProvider theme={lookThemes.day}><CssBaseline /><Switch /><Button>Action</Button></ThemeProvider>);
+  expect(container.querySelector(".MuiSwitch-root")).toHaveStyle({ height: "44px" });
+  const base = container.querySelector(".MuiSwitch-switchBase")!;
+  expect(base).not.toHaveStyle({ minWidth: "44px" });
+  expect(base).not.toHaveStyle({ minHeight: "44px" });
+  const button = getComputedStyle(screen.getByRole("button"));
+  expect(parseFloat(button.minWidth)).toBeGreaterThanOrEqual(44);
+  expect(parseFloat(button.minHeight)).toBeGreaterThanOrEqual(44);
+});
+
+it("uses the theme corner radius for both cards and panels", () => {
+  const theme = lookThemes.day;
+  render(<ThemeProvider theme={theme}><Card>Card</Card><Paper>Panel</Paper></ThemeProvider>);
+  for (const label of ["Card", "Panel"]) {
+    expect(screen.getByText(label)).toHaveStyle({ borderRadius: theme.shape.borderRadius + "px" });
+  }
+});
+
+it("uses the shared corners on page cards, panels and alerts", () => {
+  const overrides: string[] = [];
+  for (const file of readdirSync("src/pages")) {
+    if (!file.endsWith(".tsx") || file === "MonthPage.tsx" || file.endsWith(".test.tsx")) continue;
+    const source = ts.createSourceFile(file, readFileSync("src/pages/" + file, "utf8"), ts.ScriptTarget.Latest, true);
+    function visit(node: ts.Node) {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          /^(Card|Paper|Alert)$/.test(node.tagName.getText(source)) &&
+          /\bborder(?:-?[A-Z][a-z]+)*-?[Rr]adius\b/.test(node.attributes.getText(source))) {
+        overrides.push(file + ":" + (source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  expect(overrides).toEqual([]);
 });

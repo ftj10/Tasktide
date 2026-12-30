@@ -9,7 +9,7 @@ export function AppearanceCard() {
   const { choice, choose } = useContext(LookContext);
   return <Card variant="outlined">
     <CardContent>
-      <Typography variant="h6" id="appearance-title">{t("settings.appearance.title")}</Typography>
+      <Typography component="h2" variant="h6" id="appearance-title">{t("settings.appearance.title")}</Typography>
       <Typography variant="body2">{t("settings.appearance.description")}</Typography>
       <RadioGroup aria-labelledby="appearance-title" value={choice} onChange={(_, value) => choose(value as LookChoice)}>
         {(["auto", "day", "night"] as const).map(value => <FormControlLabel key={value} value={value}

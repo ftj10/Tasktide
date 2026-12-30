@@ -1,6 +1,7 @@
 // INPUT: task editing state, default date, and task callbacks
 // OUTPUT: task editor dialog for create and edit flows
 // EFFECT: Builds or updates one-time and repeating task records, including recurrence setup and recurring edit scope choices
+import { priorityName } from "../app/priorities";
 import dayjs from "dayjs";
 import {
   Box,
@@ -374,7 +375,6 @@ export function TaskDialog(props: {
         PaperProps={{
           "data-task-dialog": "true",
           sx: {
-            borderRadius: { xs: 0, sm: 3 },
             mx: { xs: 0, sm: 2 },
           },
         }}
@@ -489,17 +489,15 @@ export function TaskDialog(props: {
             </TextField>}
 
             <FormControl>
-              <InputLabel>{t("common.emergency")}</InputLabel>
+              <InputLabel id="task-priority-label">{t("common.priority")}</InputLabel>
               <Select
-                label={t("common.emergency")}
-                value={emergency}
+                label={t("common.priority")}
+                labelId="task-priority-label" value={emergency}
                 onChange={(event) => setEmergency(Number(event.target.value))}
               >
-                <MenuItem value={1}>{t("dialog.highest", { value: 1 })}</MenuItem>
-                <MenuItem value={2}>2</MenuItem>
-                <MenuItem value={3}>3</MenuItem>
-                <MenuItem value={4}>4</MenuItem>
-                <MenuItem value={5}>{t("dialog.lowest", { value: 5 })}</MenuItem>
+                {[1, 2, 3, 4, 5].map(value => (
+                  <MenuItem key={value} value={value}>{priorityName(t, value)}</MenuItem>
+                ))}
               </Select>
             </FormControl>
 
@@ -603,7 +601,6 @@ export function TaskDialog(props: {
         maxWidth="sm"
         PaperProps={{
           sx: {
-            borderRadius: { xs: 0, sm: 3 },
             mx: { xs: 0, sm: 2 },
           },
         }}

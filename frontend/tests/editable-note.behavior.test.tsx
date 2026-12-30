@@ -103,7 +103,7 @@ it("opens an empty note and skips unchanged saves", () => {
 
 it("ignores controls and touch-only double taps", () => {
   setup();
-  for (const el of [screen.getByRole("button", { name: "Modify" }), screen.getByText("P2")]) {
+  for (const el of [screen.getByRole("button", { name: "Edit" }), screen.getByText("High")]) {
     fireEvent.doubleClick(el);
     expect(screen.queryByRole("textbox")).toBeNull();
   }

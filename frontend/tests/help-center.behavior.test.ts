@@ -121,8 +121,8 @@ it("uses every English Help text in the expected order and within the word limit
   expect(guides.map(step => step.id)).toEqual(["step1", "step2", "step3", "step4", "step5"]);
   expect(walkthroughs.map(item => item.id)).toEqual(walkthroughIds);
   expect(faq.map(item => item.id)).toEqual(faqIds);
-  const source = import.meta.glob("../src/pages/HelpPage.tsx", { query: "?raw", import: "default", eager: true });
-  for (const match of String(Object.values(source)[0]).matchAll(/"(help\.[\w.-]+)"/g)) used.add(match[1]);
+  const source = import.meta.glob(["../src/pages/HelpPage.tsx", "../src/App.tsx"], { query: "?raw", import: "default", eager: true });
+  for (const match of Object.values(source).join("\n").matchAll(/"(help\.[\w.-]+)"/g)) used.add(match[1]);
   const help = i18n.getResourceBundle("en", "translation").help;
   expect(keys(help).sort()).toEqual([...used].sort());
   const words = [...used].map(key => readText(key)).join(" ").trim().split(/\s+/);
@@ -203,7 +203,7 @@ it("uses the exact app labels in English Help", () => {
     ["help.walkthroughs.add-in-week.computer", ["today.addTask"]],
     ["help.walkthroughs.turn-on-notifications.computer", ["settings.notifications.device"]],
     ["help.walkthroughs.install-app.computer", ["settings.install.action"]],
-    ["help.walkthroughs.style-note.steps", ["today.modify", "common.edit"]],
+    ["help.walkthroughs.style-note.steps", ["common.edit"]],
   ];
   for (const [helpKey, labelKeys] of labels) {
     for (const labelKey of labelKeys) {

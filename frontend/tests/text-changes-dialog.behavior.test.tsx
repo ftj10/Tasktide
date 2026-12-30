@@ -733,6 +733,15 @@ it("keeps the checkbox and map provider shown by the series editor", async () =>
   expect(save.mock.calls[0][0][0]).toMatchObject({ trackCompletion: true, mapProvider: "apple" });
 });
 
+it("shows named priorities before and after a numeric edit", async () => {
+  mount([live("A", { emergency: 3 })]);
+  await toAnswer(true);
+  paste([{ action: "edit", task: "T1", set: { priority: 1 } }], code());
+  await screen.findByText("Priority: Normal → Urgent");
+  click("Apply 1 change");
+  await waitFor(() => expect(save.mock.calls[0][0][0].emergency).toBe(1));
+});
+
 it("starts a parent correction with the existing bigger task", async () => {
   mount([live("A", { parentId: goal.id, createdAt: "2000-01-01" }), goal]);
   await toAnswer(true);

@@ -1,6 +1,7 @@
 // INPUT: route-visible target selectors, onboarding step content, and force-advance signal
 // OUTPUT: one-time contextual coach mark overlay with mobile-responsive positioning
 // EFFECT: Guides first-time users through app basics, supports forced navigation steps, and stores completion per browser
+import { windowRadius } from "../app/theme";
 import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -181,7 +182,7 @@ export function OnboardingTooltip(props: {
           left: tooltipLeft,
           width: tooltipWidth,
           p: 2,
-          borderRadius: 3,
+          borderRadius: windowRadius,
           zIndex: 2102,
         }}
       >
@@ -189,7 +190,7 @@ export function OnboardingTooltip(props: {
           <Typography variant="overline" sx={{ color: "primary.main", fontWeight: 800, lineHeight: 1.2 }}>
             {t("onboarding.title")}
           </Typography>
-          <Typography variant="subtitle2" fontWeight={800} sx={{ lineHeight: 1.3 }}>
+          <Typography component="h2" variant="subtitle2" fontWeight={800} sx={{ lineHeight: 1.3 }}>
             {step.title}
           </Typography>
           <Typography variant="body2" color="text.secondary">

@@ -1,5 +1,19 @@
 # Development Log
 
+## Unreleased: Simpler pages
+Update Date: 2026-12-30
+
+Built in steps (issues 73 to 80).
+
+- **One name per page.** `App.tsx` renders the only `h1`: in the bar at the top below 900 px, above the page from 900 px on. The two are never in the document together. Plan keeps its own bar and heading; Login and the page for a new password stand outside the frame and have their own. Pages lose their titles, and the headings below follow without a gap.
+- **Five pages in the bottom bar.** Help is a "?" in the bar at the top on a phone, and stands with Updates below a line on a computer. The marked page follows the start of the address, so `/settings/...` marks Settings. Help and unknown addresses mark nothing; they used to mark Plan.
+- **Sizes that follow the width.** The names in the bottom bar have 13 px and, like the name of the page, stop growing when the text size of the device no longer fits the window.
+- **The rule for 44 px** in `theme.ts` applied to every `ButtonBase`, also to the knob inside a switch, which moved it out of the middle. It now leaves switches out, and the switch itself is 44 px high.
+- **Corners.** Cards and windows take their corner from the theme (`shape.borderRadius` and `windowRadius`). Pages no longer write their own.
+- **Priority instead of urgency.** `priorityName()` in `priorities.ts` gives Urgent, High, Normal, Low or None for 1 to 5; a missing value is None. The fields are still called `emergency`, in the database, in calendar files and in the AI format `priority`, with the same numbers. "Modify" is "Edit" everywhere.
+- **Small text.** `tests/font-sizes.behavior.test.ts` fails on sizes below 12 px in the code. Pages that are still being rebuilt are on its list, which may only get shorter.
+- **Changed tests:** tests that looked for a page title inside a page now look in the app, and tests that named "Modify", "Emergency" or "P1" use the new words.
+
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30
 

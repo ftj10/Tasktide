@@ -42,6 +42,14 @@
     "taskChangesRefused": "部分任务更改未能保存。",
     "offlinePageUnavailable": "此页面在离线状态下无法访问，请联网后重试。"
   },
+  "priority": {
+    "label": "优先级：{{value}}",
+    "urgent": "紧急",
+    "high": "高",
+    "normal": "一般",
+    "low": "低",
+    "none": "无"
+  },
   "common": {
     "confirm": "确认",
     "cancel": "取消",
@@ -60,7 +68,7 @@
     "endDate": "结束日期",
     "date": "日期",
     "weekday": "星期",
-    "emergency": "紧急程度",
+    "priority": "优先级",
     "startTimeOptional": "开始时间（可选）",
     "endTimeOptional": "结束时间（可选）",
     "descriptionOptional": "描述（可选）",
@@ -111,8 +119,6 @@
     "capture": "快速添加",
     "progress": "今天已完成 {{done}} / {{count}} 项",
     "allDone": "今天的任务都完成了！",
-    "urgencyHighest": "最紧急",
-    "urgencyHigh": "很紧急",
     "captureHint": "添加任务",
     "skippedToday": "今天已跳过。",
     "dates": "安排日期",
@@ -171,6 +177,8 @@
     }
   },
   "login": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
     "title": {
       "login": "欢迎回来",
       "register": "创建账号"
@@ -408,7 +416,6 @@
     "productivityLegendRemaining": "未完成",
     "taskMeta": "{{type}} • 优先级 {{priority}}",
     "locationLabel": "地点：{{location}}",
-    "modify": "修改",
     "toToday": "移到今天",
     "toTomorrow": "移到明天",
     "map": "地图",
@@ -462,16 +469,13 @@
     "notSaved": "无法保存“{{title}}”。请复制内容以免丢失。",
     "copy": "复制标题和备注",
     "copied": "已复制！",
-    "title": "进行中的提醒",
+    "openCount_other": "{{count}} 条未完成的提醒",
     "addReminder": "添加提醒",
     "empty": "目前没有进行中的提醒！",
-    "priority": "优先级：{{value}}",
-    "modify": "修改",
     "createTitle": "创建提醒",
     "editTitle": "编辑提醒",
     "reminderTitle": "标题",
-    "notesOptional": "备注（可选）",
-    "emergencyField": "紧急程度（1=最高，5=最低）"
+    "notesOptional": "备注（可选）"
   },
   "note": {
     "label": "备注",
@@ -580,7 +584,7 @@
       },
       "style-note": {
         "title": "设置备注样式",
-        "steps": "输入 **粗体**、*斜体*、~~删除线~~ 或 :red[彩色文字]；也可以用 orange、green、blue、purple 和 gray。\n行首输入 - 是列表，输入 - [ ] 是可以勾选的方框。\n在电脑上，双击备注可以直接编辑。\n在手机上，点卡片上的「修改」，或「计划」中的「编辑」。"
+        "steps": "输入 **粗体**、*斜体*、~~删除线~~ 或 :red[彩色文字]；也可以用 orange、green、blue、purple 和 gray。\n行首输入 - 是列表，输入 - [ ] 是可以勾选的方框。\n在电脑上，双击备注可以直接编辑。\n在手机上，点「编辑」。"
       },
       "own-key": {
         "title": "使用你自己的 Claude 密钥",
@@ -881,7 +885,6 @@
     "include": "添加「{{title}}」",
     "duplicate": "你可能已经有这个任务了。",
     "until": "到 {{date}} 为止",
-    "priority": "优先级 {{value}}",
     "notTicked": "仅显示，不用勾选",
     "listChanged": "任务在此期间有变化，请重新检查列表。",
     "accountChanged": "账号已切换，没有保存任何更改。",
@@ -1022,8 +1025,6 @@
       "monthly": "个月",
       "yearly": "年"
     },
-    "highest": "{{value}}（最高）",
-    "lowest": "{{value}}（最低）",
     "weekdays": {
       "monday": "星期一",
       "tuesday": "星期二",
@@ -1042,7 +1043,7 @@
   },
   "stats": {
     "title": "数据分析",
-    "subtitle": "过去 30 天的任务活动情况",
+    "subtitle": "最近 30 天",
     "tickHint": "不需要勾选的任务，只有勾选过才会计入。",
     "emptyTitle": "暂无足够数据",
     "emptySubtitle": "完成更多任务后，你的 30 天统计数据将显示在这里。",
@@ -1094,11 +1095,6 @@
     "priorityBreakdown": {
       "title": "优先级统计",
       "subtitle": "近 30 天 · 按优先级",
-      "p1": "P1 · 紧急",
-      "p2": "P2 · 高",
-      "p3": "P3 · 一般",
-      "p4": "P4 · 低",
-      "p5": "P5 · 无优先级",
       "noData": "完成任务后即可查看优先级统计。"
     },
     "weekdays": {

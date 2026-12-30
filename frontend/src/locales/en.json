@@ -49,6 +49,14 @@
     "taskChangesRefused": "Some task changes could not be saved.",
     "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
   },
+  "priority": {
+    "label": "Priority: {{value}}",
+    "urgent": "Urgent",
+    "high": "High",
+    "normal": "Normal",
+    "low": "Low",
+    "none": "None"
+  },
   "common": {
     "confirm": "Confirm",
     "cancel": "Cancel",
@@ -67,7 +75,7 @@
     "endDate": "End date",
     "date": "Date",
     "weekday": "Weekday",
-    "emergency": "Emergency",
+    "priority": "Priority",
     "startTimeOptional": "Start Time (Optional)",
     "endTimeOptional": "End Time (Optional)",
     "descriptionOptional": "Description (Optional)",
@@ -119,8 +127,6 @@
     "capture": "Quick capture",
     "progress": "{{done}} of {{count}} done today",
     "allDone": "All done for today!",
-    "urgencyHighest": "Highest urgency",
-    "urgencyHigh": "High urgency",
     "captureHint": "Add a task",
     "skippedToday": "Skipped for today.",
     "dates": "Schedule item",
@@ -181,6 +187,8 @@
     }
   },
   "login": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "title": {
       "login": "Welcome Back",
       "register": "Create an Account"
@@ -423,7 +431,6 @@
     "productivityLegendRemaining": "Remaining",
     "taskMeta": "{{type}} • Priority {{priority}}",
     "locationLabel": "Location: {{location}}",
-    "modify": "Modify",
     "toToday": "To Today",
     "toTomorrow": "To Tomorrow",
     "map": "Map",
@@ -477,16 +484,14 @@
     "notSaved": "“{{title}}” could not be saved. Copy it to keep it.",
     "copy": "Copy title and note",
     "copied": "Copied!",
-    "title": "Active Reminders",
+    "openCount_one": "{{count}} open reminder",
+    "openCount_other": "{{count}} open reminders",
     "addReminder": "Add Reminder",
     "empty": "You have no active reminders!",
-    "priority": "Priority: {{value}}",
-    "modify": "Modify",
     "createTitle": "Create Reminder",
     "editTitle": "Edit Reminder",
     "reminderTitle": "Title",
-    "notesOptional": "Notes (Optional)",
-    "emergencyField": "Emergency (1=Highest, 5=Lowest)"
+    "notesOptional": "Notes (Optional)"
   },
   "note": {
     "label": "Note",
@@ -595,7 +600,7 @@
       },
       "style-note": {
         "title": "Style a note",
-        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Modify on a card or Edit on Plan."
+        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
       },
       "own-key": {
         "title": "Use your own Claude key",
@@ -901,7 +906,6 @@
     "include": "Add {{title}}",
     "duplicate": "You may already have this task.",
     "until": "until {{date}}",
-    "priority": "Priority {{value}}",
     "notTicked": "Only shown, not ticked off",
     "listChanged": "Your tasks have changed in the meantime. Please check the list again.",
     "accountChanged": "The account changed, so nothing was saved.",
@@ -1046,8 +1050,6 @@
       "monthly": "month(s)",
       "yearly": "year(s)"
     },
-    "highest": "{{value}} (Highest)",
-    "lowest": "{{value}} (Lowest)",
     "weekdays": {
       "monday": "Monday",
       "tuesday": "Tuesday",
@@ -1066,7 +1068,7 @@
   },
   "stats": {
     "title": "Analytics",
-    "subtitle": "Your task activity over the past 30 days",
+    "subtitle": "The last 30 days",
     "tickHint": "Tasks that need no ticking count only if you ticked them.",
     "emptyTitle": "Not enough activity yet",
     "emptySubtitle": "Complete more tasks and your 30-day statistics will appear here.",
@@ -1119,11 +1121,6 @@
     "priorityBreakdown": {
       "title": "Priority Breakdown",
       "subtitle": "Last 30 days · by priority level",
-      "p1": "P1 · Urgent",
-      "p2": "P2 · High",
-      "p3": "P3 · Normal",
-      "p4": "P4 · Low",
-      "p5": "P5 · No priority",
       "noData": "Complete tasks to see priority data."
     },
     "weekdays": {

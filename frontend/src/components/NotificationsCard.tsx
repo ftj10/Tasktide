@@ -143,7 +143,7 @@ export function NotificationsCard({ owner }: { owner: string }) {
 
   return <Card variant="outlined" id="notifications">
     <CardContent>
-      <Typography variant="h6">{t("settings.notifications.title")}</Typography>
+      <Typography component="h2" variant="h6">{t("settings.notifications.title")}</Typography>
       <FormControlLabel sx={{ minHeight: 44 }} label={t("settings.notifications.device")}
         control={<Switch slotProps={{ input: { role: "switch" } }} checked={checked}
           disabled={state === "checking" || state === "denied" || state === "unsupported"}

@@ -145,7 +145,6 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
           p: { xs: 3, sm: 5 },
           width: "100%",
           maxWidth: 400,
-          borderRadius: 2,
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
@@ -174,7 +173,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
           </Stack>
 
           <Box>
-            <Typography variant="h4" fontWeight={800} sx={{ mb: 0.5 }}>
+            <Typography component="h1" variant="h4" fontWeight={800} sx={{ mb: 0.5 }}>
               {isRegistering ? t("login.title.register") : t("login.title.login")}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -183,7 +182,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
           </Box>
 
           {feedback && (
-            <Alert severity={feedback.severity} sx={{ borderRadius: 2 }}>
+            <Alert severity={feedback.severity}>
               {feedback.message}
             </Alert>
           )}
@@ -209,7 +208,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton onClick={() => setShowPassword(!showPassword)} edge="end">
+                      <IconButton aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")} onClick={() => setShowPassword(!showPassword)} edge="end">
                         {showPassword ? <VisibilityOff /> : <Visibility />}
                       </IconButton>
                     </InputAdornment>

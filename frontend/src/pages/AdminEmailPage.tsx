@@ -2,7 +2,7 @@
 // OUTPUT: admin-only email broadcast form
 // EFFECT: Sends opt-in email updates from a URL-only admin page
 import { type FormEvent, useEffect, useState } from "react";
-import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Paper, Stack, TextField } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
@@ -59,7 +59,6 @@ export function AdminEmailPage() {
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Box component="form" onSubmit={handleSubmit}>
           <Stack spacing={2}>
-            <Typography variant="h4" fontWeight={800}>{t("adminEmail.title")}</Typography>
             {result && <Alert severity="success">{result}</Alert>}
             {error && <Alert severity="error">{error}</Alert>}
             <TextField label={t("adminEmail.subject")} value={subject} onChange={(event) => setSubject(event.target.value)} required />

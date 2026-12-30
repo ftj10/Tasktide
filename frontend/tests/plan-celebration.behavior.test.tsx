@@ -160,7 +160,7 @@ it("bursts once at the clicked row, keeps its flag and locks everything but its 
   expect(bursts()).toHaveLength(1);
   expect(rowOf("A")).toContainElement(bursts()[0] as HTMLElement);
   expect(bursts()[0]).toHaveAttribute("aria-hidden", "true");
-  expect(screen.getByRole("img", { name: "Highest urgency" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Priority: Urgent" })).toBeVisible();
   expect(details("A").closest("[inert]")).not.toBeNull();
   expect(screen.getByText("A note").closest("[inert]")).not.toBeNull();
   expect(check("A").closest("[inert]")).toBeNull();

@@ -80,7 +80,7 @@ it("keeps an edited reminder in its place", async () => {
     createdAt: "2026-04-20", updatedAt: "2026-04-20" }));
   const setReminders = vi.fn();
   renderWithProviders(<ReminderPage reminders={rows} setReminders={setReminders} />);
-  await user.click(screen.getAllByRole("button", { name: "Modify" })[0]);
+  await user.click(screen.getAllByRole("button", { name: "Edit" })[0]);
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(setReminders.mock.calls[0][0].map((row: Reminder) => row.id)).toEqual(["First", "Second"]);
 });
@@ -90,10 +90,8 @@ it.each(["day", "night"] as const)("uses the %s reminder chip and keeps finished
   const reminder = { id: "open", title: "Open", content: "", done: false, emergency: 2, createdAt: "2026-12-01", updatedAt: "2026-12-01" };
   renderWithProviders(<ThemeProvider theme={theme}><ReminderPage reminders={[reminder, { ...reminder, id: "old", title: "Old", done: true }]} setReminders={vi.fn()} /></ThemeProvider>);
   expect(screen.queryByText("Old")).toBeNull();
-  expect(screen.getByTestId("NotificationsActiveOutlinedIcon").parentElement).toHaveStyle({
-    backgroundColor: look === "day" ? "#e6f5f7" : "#34407f",
-  });
-  expect(screen.getByText("P2").closest(".MuiChip-root")).toHaveStyle({
+  expect(screen.queryByTestId("NotificationsActiveOutlinedIcon")).toBeNull();
+  expect(screen.getByText("High").closest(".MuiChip-root")).toHaveStyle({
     backgroundColor: theme.palette.urgency[2].fill, color: theme.palette.urgencyText,
   });
 });

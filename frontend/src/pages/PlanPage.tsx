@@ -522,7 +522,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
           </>}
         </Box>
         <Stack spacing={2} sx={{ minWidth: 0 }}>
-          {(["horizon","direction"] as const).map(group => <Box component="section" key={group} sx={{ bgcolor: "panel", borderRadius: "22px", p: "10px 14px 16px 18px",
+          {(["horizon","direction"] as const).map(group => <Box component="section" key={group} sx={{ bgcolor: "panel", borderRadius: 1, p: "10px 14px 16px 18px",
             "& .MuiPaper-root[id^='row-']": { borderBottom: 0 } }}>{sectionHeading(group, groups[group].length)}{folds[group] && renderRows(group)}</Box>)}
         </Stack>
       </Box>

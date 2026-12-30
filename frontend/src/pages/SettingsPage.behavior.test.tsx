@@ -84,7 +84,7 @@ describe("SettingsPage", () => {
 
   it("gives Settings 24px of space on desktop and keeps the phone padding", async () => {
     renderSettingsPage();
-    const page = (await screen.findByRole("heading", { name: "Settings" })).parentElement!.parentElement!;
+    const page = (await screen.findByRole("heading", { name: "Account", level: 2 })).closest(".MuiCard-root")!.parentElement!.parentElement!;
     const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
     const mediaStyles = (query: string) => rules
       .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === query)

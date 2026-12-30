@@ -105,6 +105,48 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each([
+    [899, "/settings/notifications", "Settings", "settings"],
+    [900, "/help", "Help Center", null],
+    [390, "/stats", "Stats", "stats"],
+    [320, "/day", "Calendar", "calendar"],
+    [390, "/week", "Calendar", "calendar"],
+    [390, "/month", "Calendar", "calendar"],
+    [390, "/help", "Help Center", null],
+    [390, "/reminders", "Reminders", "reminders"],
+    [1024, "/reminders", "Reminders", "reminders"],
+    [1024, "/admin/email", "Admin Email Broadcast", null],
+    [390, "/unknown", "TaskTide", null],
+  ] as const)("marks the right page and shows one heading at %i on %s", async (width, path, title, active) => {
+    setScreenWidth(width);
+    renderWithProviders(<App />, path);
+    await waitFor(() => expect(document.querySelector("main")).toBeInTheDocument());
+    for (const device of ["desktop", "mobile"]) {
+      expect(Array.from(document.querySelectorAll(`[id^="nav-"][id$="-${device}"][aria-current="page"]`), el => el.id))
+        .toEqual(active ? [`nav-${active}-${device}`] : []);
+      expect(document.getElementById(`nav-help-${device}`)).toHaveAttribute("data-onboarding", "help-center-button");
+    }
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(document.querySelector(width < 900 ? "header h1" : "main h1")).toHaveTextContent(title);
+    expect(document.querySelectorAll(".mobile-bottom-navigation a")).toHaveLength(5);
+    if (width <= 390 && path !== "/unknown") {
+      await waitFor(() => expect(document.querySelector("main .MuiPaper-root")).toBeInTheDocument());
+      const page = document.querySelector("main .MuiPaper-root")!.parentElement!;
+      const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+        .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "(min-width:0px)")
+        .flatMap(rule => [...rule.cssRules] as CSSStyleRule[]);
+      expect(rules.some(rule => page.matches(rule.selectorText) && rule.style.paddingLeft === "16px" && rule.style.paddingRight === "16px")).toBe(true);
+    }
+    if (active === "stats") expect(screen.getByText("The last 30 days")).toBeVisible();
+    if (active === "reminders") expect(screen.getByText("0 open reminders")).toBeVisible();
+  });
+
+  it("shows one main heading outside the frame on reset", async () => {
+    renderWithProviders(<App />, "/reset-password");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Reset Password");
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
   it.each(["day", "night"] as const)("keeps the %s desktop menu at the window edge and centers the page", async look => {
     const theme = lookThemes[look];
     renderWithProviders(<ThemeProvider theme={theme}><App /></ThemeProvider>, "/reminders");
@@ -723,7 +765,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "22:00", timeZone: "America/Vancouver" }]);
     try {
       await act(async () => { renderWithProviders(<App />, "/day"); });
-      fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Draft" } });
       spy.mockReturnValue({ ...options, timeZone: "America/Toronto" });
       await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
@@ -849,7 +891,7 @@ describe("App behavior", () => {
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     expect(screen.queryByText("Private to A")).toBeNull();
     fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
-    await screen.findByRole("heading", { name: "Active Reminders" });
+    await screen.findByRole("heading", { name: "Reminders", level: 1 });
     expect(screen.queryByText("Private reminder")).toBeNull();
   });
 
@@ -904,12 +946,13 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const cached = { id: "r", title: "Cached", content: "", emergency: 1, done: false,
       createdAt: "2025-01-01", updatedAt: "2025-01-01" };
-    storageMocks.loadCachedReminders.mockReturnValue([cached]);
+    storageMocks.loadCachedReminders.mockReturnValue([cached, { ...cached, id: "old", done: true }]);
     storageMocks.loadTasks.mockReturnValue(new Promise(() => {}));
     let finish!: () => void;
     storageMocks.loadReminders.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve([cached]); }));
     renderWithProviders(<App />, "/reminders");
     expect(await screen.findByText("Cached")).toBeVisible();
+    expect(screen.getByText("1 open reminder")).toBeVisible();
     fireEvent(window, new Event("focus"));
     fireEvent(window, new Event("focus"));
     expect(storageMocks.loadReminders).toHaveBeenCalledTimes(1);
@@ -1160,14 +1203,48 @@ describe("App behavior", () => {
     afterEach(() => vi.restoreAllMocks());
 
     it.each([
-      ["en", ["Plan", "Calendar", "Reminders", "Stats", "Help", "Settings"]],
-      ["zh", ["计划", "日历", "提醒", "统计", "帮助", "设置"]],
-    ])("shows six entries in order in %s", async (language, names) => {
+      ["en", ["Plan", "Calendar", "Reminders", "Stats", "Settings"], "Help"],
+      ["zh", ["计划", "日历", "提醒", "统计", "设置"], "帮助"],
+    ] as const)("shows five entries and separate Help in %s", async (language, names, help) => {
       await i18n.changeLanguage(language);
       renderWithProviders(<App />);
       await screen.findByRole("heading", { level: 1 });
       expect([...document.querySelectorAll(".mobile-bottom-navigation a")].map(link => link.textContent)).toEqual(names);
-      expect([...document.querySelectorAll("a[id$=-desktop]")].map(link => link.textContent)).toEqual(names);
+      expect([...document.querySelectorAll("a[id$=-desktop]")].map(link => link.textContent)).toEqual([...names, help]);
+      expect(document.querySelector("header #nav-help-mobile")).toHaveAccessibleName(String(help));
+      expect(document.querySelector("aside hr + * #nav-help-desktop")).toHaveAccessibleName(String(help));
+      for (const label of document.querySelectorAll(".mobile-bottom-navigation .MuiBottomNavigationAction-label")) {
+        const style = getComputedStyle(label);
+        expect(style.fontSize).toBe("var(--nav-label-size)");
+        expect(style.getPropertyValue("--nav-label-size").replaceAll(" ", "")).toBe("clamp(13px,0.8125rem,4.0625vw)");
+      }
+    });
+
+    it.each([[320, "en"], [900, "zh"]] as const)("caps the Calendar heading at %i in %s", async (width, language) => {
+      setScreenWidth(width);
+      await i18n.changeLanguage(language);
+      renderWithProviders(<App />, "/day");
+      const heading = await screen.findByRole("heading", { level: 1, name: i18n.t("nav.calendar") });
+      const style = getComputedStyle(heading);
+      expect(style.overflowWrap).toBe("normal");
+      expect(style.fontSize).toBe("var(--page-heading-size)");
+      expect(style.getPropertyValue("--page-heading-size").replaceAll(" ", ""))
+        .toBe(width === 320 ? "min(1.25rem,5.5vw)" : "min(2.125rem,3vw)");
+    });
+
+    it("aligns the desktop Updates label with Help and keeps the phone button centered", async () => {
+      renderWithProviders(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      const help = document.getElementById("nav-help-desktop");
+      const desktop = within(document.querySelector("aside")!).getByRole("button", { name: "Updates" });
+      const mobile = within(document.querySelector("header")!).getByRole("button", { name: "Updates" });
+      const helpIcon = help!.querySelector(".MuiButton-startIcon")!;
+      const helpTextInset = parseFloat(getComputedStyle(help!).paddingLeft)
+        + parseFloat(getComputedStyle(helpIcon.firstElementChild!).fontSize)
+        + parseFloat(getComputedStyle(helpIcon).marginRight)
+        + parseFloat(getComputedStyle(helpIcon).marginLeft);
+      expect(desktop).toHaveStyle({ justifyContent: "flex-start", paddingLeft: helpTextInset + "px" });
+      expect(mobile).toHaveStyle({ justifyContent: "center" });
     });
 
     it.each([["/", "Plan"], ["/day", "Calendar"], ["/week", "Calendar"], ["/month", "Calendar"], ["/reminders", "Reminders"]])("marks the entry for %s", async (route, name) => {
@@ -1188,6 +1265,10 @@ describe("App behavior", () => {
       renderWithProviders(<App />, "/day?date=2026-02-10");
       await screen.findByText("Tuesday, Feb 10");
       expect(calendar()).toHaveAttribute("href", "/day");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Calendar");
+      expect(within(views()).getAllByRole("link").map(link => link.getAttribute("href")))
+        .toEqual(["/day?date=2026-02-10", "/week?date=2026-02-10", "/month?date=2026-02-10"]);
+      expect(within(views()).getByRole("link", { name: "Week" })).toHaveStyle({ borderRadius: "0" });
       fireEvent.click(within(views()).getByRole("link", { name: "Month" }));
       expect(await screen.findByText(/February 2026/)).toBeVisible();
       expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
@@ -1219,10 +1300,10 @@ describe("App behavior", () => {
     await i18n.changeLanguage(language);
     setScreenWidth(width);
     localStorage.setItem("tasktide_calendar_view_v1", view);
-    const phone = width < 768;
+    const phone = width < 900;
     const device = phone ? "mobile" : "desktop";
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      return this.closest(phone ? "[id$=-desktop]" : ".mobile-bottom-navigation") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
+      return this.closest(phone ? "[id$=-desktop]" : "[id$=-mobile]") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
     });
     const seen: string[] = [];
     const original = Element.prototype.scrollIntoView;

@@ -73,6 +73,6 @@ export function InlineNoteEditor({ value, offset, onChange, onSave, onCancel, pa
         }
       }}
       value={value} onChange={event => onChange(event.target.value)} />
-    <small style={{ color: palette.text.secondary }}>{t("note.hint")}</small>
+    <small style={{ fontSize: "0.75rem", color: palette.text.secondary }}>{t("note.hint")}</small>
   </>;
 }
