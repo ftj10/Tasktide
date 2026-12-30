@@ -1,7 +1,7 @@
 // INPUT: authenticated help-question access plus translated help content
-// OUTPUT: help center page with guides, FAQ entries, and role-scoped questions
+// OUTPUT: searchable walkthroughs and FAQ, guide, and role-scoped questions
 // EFFECT: Delivers onboarding content and the help board for signed-in users and admins
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -13,10 +13,6 @@ import {
   Card,
   CardContent,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Paper,
   Stack,
   TextField,
@@ -31,28 +27,38 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import type { HelpQuestion } from "../types";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { HelpWalkthroughModal } from "../components/HelpWalkthroughModal";
-import { getHelpCenterData, type HelpAudience } from "../app/helpCenter";
+import { getHelpCenterData } from "../app/helpCenter";
 import { createHelpQuestion, deleteHelpQuestion, isAdminUser, loadHelpQuestions } from "../app/storage";
-import {
-  disablePushNotifications,
-  enablePushNotifications,
-  supportsPushNotifications,
-  syncPushSubscription,
-} from "../app/pushNotifications";
+
+function normalizeSearch(text: string) {
+  return text.toLowerCase().replace(/[‘’]/g, "'");
+}
 
 export function HelpPage() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [search, setSearch] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   const [questions, setQuestions] = useState<HelpQuestion[]>([]);
   const [draftQuestion, setDraftQuestion] = useState("");
+  const questionField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (searchParams.get("ask") !== "restore") return;
+    setDraftQuestion(current => current || t("restore.question"));
+    questionField.current?.scrollIntoView?.({ block: "center" });
+    questionField.current?.focus();
+    const next = new URLSearchParams(searchParams);
+    next.delete("ask");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, t]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -61,83 +67,27 @@ export function HelpPage() {
   const [boardMessage, setBoardMessage] = useState("");
   const [boardSeverity, setBoardSeverity] = useState<"success" | "error">("success");
   const [deleteTarget, setDeleteTarget] = useState<HelpQuestion | undefined>();
-  const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
-  const [notificationMessage, setNotificationMessage] = useState("");
-  const [notificationSeverity, setNotificationSeverity] = useState<"success" | "info" | "error">("info");
-  const [isNotificationActionRunning, setIsNotificationActionRunning] = useState(false);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const isAdmin = isAdminUser();
-  const deviceAudience: HelpAudience = isMobile ? "mobile" : "desktop";
-  const helpCenterData = useMemo(
-    () => getHelpCenterData(t).filter((item) => item.audience === "all" || item.audience === deviceAudience),
-    [deviceAudience, t]
+  const { guides, walkthroughs, faq } = useMemo(() => getHelpCenterData(t, isMobile, i18n.language), [t, isMobile, i18n.language]);
+  const selectedWalkthrough = walkthroughs.find(item => item.id === searchParams.get("topic")) ?? null;
+  const words = normalizeSearch(search.trim()).split(/\s+/).filter(Boolean);
+  function matches(text: string) {
+    const normalized = normalizeSearch(text);
+    return words.every(word => normalized.includes(word));
+  }
+  const results = walkthroughs.filter(item =>
+    matches([item.title, ...item.sections.flatMap(({ heading, steps }) => [heading, ...steps])].join(" "))
   );
-  const [selectedWalkthroughId, setSelectedWalkthroughId] = useState<string | null>(
-    searchParams.get("topic")
-  );
-  const selectedWalkthrough = helpCenterData.find((item) => item.id === selectedWalkthroughId) ?? null;
+  const faqItems = faq.filter(item => matches(item.question + " " + item.answer));
+  const noMatches = !results.length && !faqItems.length;
 
-  const guideSteps = useMemo(
-    () => [
-      t("help.guides.step0"),
-      t("help.guides.step1"),
-      t("help.guides.step2"),
-      t("help.guides.step3"),
-      t("help.guides.step4"),
-      t(isMobile ? "help.guides.step5Mobile" : "help.guides.step5Desktop"),
-      t(isMobile ? "help.guides.step6Mobile" : "help.guides.step6Desktop"),
-      t(isMobile ? "help.guides.step7Mobile" : "help.guides.step7Desktop"),
-    ],
-    [isMobile, t]
-  );
-
-  const faqItems = useMemo(
-    () => [
-      { question: t("help.faq.q1.question"), answer: t("help.faq.q1.answer"), audience: "all" },
-      { question: t("help.faq.q2.question"), answer: t("help.faq.q2.answer"), audience: "all" },
-      { question: t("help.faq.noteStyles.question"), answer: t("help.faq.noteStyles.answer"), audience: "all" },
-      { question: t("help.faq.noteBoldColor.question"), answer: t("help.faq.noteBoldColor.answer"), audience: "all" },
-      { question: t("help.faq.notePhone.question"), answer: t("help.faq.notePhone.answer"), audience: "all" },
-      { question: t("help.faq.noteRemoved.question"), answer: t("help.faq.noteRemoved.answer"), audience: "all" },
-      { question: t("help.faq.copyReminder.question"), answer: t("help.faq.copyReminder.answer"), audience: "all" },
-      { question: t("help.faq.q3.question"), answer: t("help.faq.q3.answer"), audience: "all" },
-      { question: t("help.faq.q4.question"), answer: t("help.faq.q4.answer"), audience: "all" },
-      { question: t("help.faq.q5.question"), answer: t("help.faq.q5.answer"), audience: "all" },
-      { question: t("help.faq.q6.question"), answer: t("help.faq.q6.answer"), audience: "mobile" },
-      { question: t("help.faq.q7.question"), answer: t("help.faq.q7.answer"), audience: "all" },
-      { question: t("help.faq.q8.question"), answer: t("help.faq.q8.answer"), audience: "all" },
-      { question: t("help.faq.q9.question"), answer: t("help.faq.q9.answer"), audience: "all" },
-      { question: t("help.faq.q10.question"), answer: t("help.faq.q10.answer"), audience: "desktop" },
-      { question: t("help.faq.q11.question"), answer: t("help.faq.q11.answer"), audience: "all" },
-      { question: t("help.faq.q12.question"), answer: t("help.faq.q12.answer"), audience: "all" },
-      { question: t("help.faq.q13.question"), answer: t("help.faq.q13.answer"), audience: "mobile" },
-      { question: t("help.faq.q14.question"), answer: t("help.faq.q14.answer"), audience: "mobile" },
-      { question: t("help.faq.q16.question"), answer: t("help.faq.q16.answer"), audience: "all" },
-      { question: t("help.faq.q17.question"), answer: t("help.faq.q17.answer"), audience: "all" },
-      { question: t("help.faq.q18.question"), answer: t("help.faq.q18.answer"), audience: "all" },
-      { question: t("help.faq.q19.question"), answer: t("help.faq.q19.answer"), audience: "all" },
-      { question: t("help.faq.q20.question"), answer: t("help.faq.q20.answer"), audience: "all" },
-      { question: t("help.faq.q21.question"), answer: t("help.faq.q21.answer"), audience: "all" },
-      { question: t("help.faq.q22.question"), answer: t("help.faq.q22.answer"), audience: "all" },
-      { question: t("help.faq.q23.question"), answer: t("help.faq.q23.answer"), audience: "all" },
-      { question: t("help.faq.q24.question"), answer: t("help.faq.q24.answer"), audience: "all" },
-      { question: t("help.faq.q25.question"), answer: t("help.faq.q25.answer"), audience: "all" },
-      { question: t("help.faq.q26.question"), answer: t("help.faq.q26.answer"), audience: "all" },
-      { question: t("help.faq.q27.question"), answer: t("help.faq.q27.answer"), audience: "all" },
-    ],
-    [t]
-  ).filter((item) => item.audience === "all" || item.audience === deviceAudience);
-
-  useEffect(() => {
-    const topic = searchParams.get("topic");
-    if (!topic) {
-      setSelectedWalkthroughId(null);
-      return;
-    }
-    if (helpCenterData.some((item) => item.id === topic)) {
-      setSelectedWalkthroughId(topic);
-    }
-  }, [helpCenterData, searchParams]);
+  function setTopic(id: string | null) {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set("topic", id);
+    else next.delete("topic");
+    setSearchParams(next);
+  }
 
   useEffect(() => {
     async function fetchQuestions() {
@@ -184,79 +134,6 @@ export function HelpPage() {
       setBoardMessage(t("help.community.deleteError"));
     } finally {
       setIsDeleting(false);
-    }
-  }
-
-  function showNotificationMessage(severity: "success" | "info" | "error", message: string) {
-    setNotificationSeverity(severity);
-    setNotificationMessage(message);
-  }
-
-  function handleOpenNotificationDialog() {
-    setNotificationMessage("");
-
-    if (!supportsPushNotifications()) {
-      showNotificationMessage("error", t("help.taskNotifications.unsupported"));
-      return;
-    }
-
-    if (Notification.permission === "denied") {
-      showNotificationMessage("error", t("help.taskNotifications.denied"));
-      return;
-    }
-
-    setNotificationDialogOpen(true);
-  }
-
-  async function handleEnableTaskNotifications() {
-    setIsNotificationActionRunning(true);
-    setNotificationMessage("");
-
-    try {
-      if (!supportsPushNotifications()) {
-        showNotificationMessage("error", t("help.taskNotifications.unsupported"));
-        return;
-      }
-
-      if (Notification.permission === "denied") {
-        showNotificationMessage("error", t("help.taskNotifications.denied"));
-        return;
-      }
-
-      if (Notification.permission === "granted") {
-        await syncPushSubscription(currentLanguage);
-        showNotificationMessage("success", t("help.taskNotifications.enabled"));
-        setNotificationDialogOpen(false);
-        return;
-      }
-
-      const enabled = await enablePushNotifications(currentLanguage);
-      if (enabled) {
-        showNotificationMessage("success", t("help.taskNotifications.enabled"));
-        setNotificationDialogOpen(false);
-        return;
-      }
-
-      showNotificationMessage("error", t("help.taskNotifications.denied"));
-      setNotificationDialogOpen(false);
-    } catch {
-      showNotificationMessage("error", t("help.taskNotifications.enableError"));
-    } finally {
-      setIsNotificationActionRunning(false);
-    }
-  }
-
-  async function handleDisableTaskNotifications() {
-    setIsNotificationActionRunning(true);
-    setNotificationMessage("");
-
-    try {
-      await disablePushNotifications();
-      showNotificationMessage("success", t("help.taskNotifications.disabled"));
-    } catch {
-      showNotificationMessage("error", t("help.taskNotifications.disableError"));
-    } finally {
-      setIsNotificationActionRunning(false);
     }
   }
 
@@ -337,140 +214,153 @@ export function HelpPage() {
       </Paper>
 
       <Stack spacing={{ xs: 2, sm: 2.5 }}>
-        <Card>
-          <CardContent>
-            {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), "#4f46e5")}
-            <Stack spacing={1.25}>
-              {guideSteps.map((step, index) => (
-                <Stack key={step} direction="row" spacing={1.5} alignItems="flex-start">
-                  <Box
+        <Box sx={{ px: isMobile ? 2 : 0 }}>
+          <TextField
+            fullWidth
+            type="search"
+            label={t("help.search.field")}
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            slotProps={{ input: { sx: { bgcolor: "common.white" } } }}
+          />
+          <Typography role="status" sx={{ mt: noMatches ? 2 : 0 }}>
+            {noMatches && t("help.search.none")}
+          </Typography>
+          {noMatches && (
+            <Button sx={{ px: 0 }} onClick={() => {
+              flushSync(() => {
+                setDraftQuestion(current => current || search.trim());
+                setSearch("");
+              });
+              questionField.current?.scrollIntoView?.({ block: "center" });
+              questionField.current?.focus();
+            }}>
+              {t("help.search.ask")}
+            </Button>
+          )}
+        </Box>
+
+        {!words.length && (
+          <Card>
+            <CardContent>
+              {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), "#4f46e5")}
+              <Stack spacing={1.25}>
+                {guides.map((step, index) => (
+                  <Stack key={step.id} direction="row" spacing={1.5} alignItems="flex-start">
+                    <Box
+                      sx={{
+                        flexShrink: 0,
+                        width: 26,
+                        height: 26,
+                        borderRadius: "50%",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+                        color: "#fff",
+                        fontSize: "0.8rem",
+                        fontWeight: 800,
+                      }}
+                    >
+                      {index + 1}
+                    </Box>
+                    <Typography variant="body1" sx={{ pt: 0.25, fontSize: { xs: "1rem", sm: "1rem" } }}>
+                      <Box component="strong" sx={{ display: "block" }}>{step.title}</Box>
+                      {step.text}
+                    </Typography>
+                  </Stack>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
+
+        {results.length > 0 && (
+          <Card>
+            <CardContent>
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), "#2563eb")}
+              <Stack spacing={1}>
+                {results.map((item) => (
+                  <Button
+                    key={item.id}
+                    variant="outlined"
+                    onClick={() => setTopic(item.id)}
                     sx={{
-                      flexShrink: 0,
-                      width: 26,
-                      height: 26,
-                      borderRadius: "50%",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                      color: "#fff",
-                      fontSize: "0.8rem",
-                      fontWeight: 800,
+                      justifyContent: "space-between",
+                      borderRadius: 2.5,
+                      px: 2,
+                      py: 1.5,
+                      textTransform: "none",
+                      gap: 1,
                     }}
                   >
-                    {index + 1}
-                  </Box>
-                  <Typography variant="body1" sx={{ pt: 0.25, fontSize: { xs: "1rem", sm: "1rem" } }}>
-                    {step}
-                  </Typography>
-                </Stack>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
+                    <Typography fontWeight={700} textAlign="left">
+                      {item.title}
+                    </Typography>
+                    <Typography variant="caption" color="primary.main" fontWeight={800}>
+                      {t("help.walkthroughs.open")}
+                    </Typography>
+                  </Button>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
 
-        <Card>
-          <CardContent>
-            {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), "#2563eb")}
-            <Stack spacing={1}>
-              {helpCenterData.map((item) => (
-                <Button
-                  key={item.id}
-                  variant="outlined"
-                  onClick={() => {
-                    setSelectedWalkthroughId(item.id);
-                    setSearchParams({ topic: item.id });
-                  }}
-                  sx={{
-                    justifyContent: "space-between",
-                    borderRadius: 2.5,
-                    px: 2,
-                    py: 1.5,
-                    textTransform: "none",
-                    gap: 1,
-                  }}
-                >
-                  <Typography fontWeight={700} textAlign="left">
-                    {item.question}
-                  </Typography>
-                  <Typography variant="caption" color="primary.main" fontWeight={800}>
-                    {t("help.walkthroughs.open")}
-                  </Typography>
-                </Button>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent>
-            {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), "#7c3aed")}
-            <Stack spacing={2}>
-              <Typography color="text.secondary">
-                {t("help.taskNotifications.body")}
-              </Typography>
-              {notificationMessage ? (
-                <Alert severity={notificationSeverity} sx={{ borderRadius: 2 }}>
-                  {notificationMessage}
-                </Alert>
-              ) : null}
-              <Stack data-onboarding="notification-toggle-button" direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <Button
-                  variant="contained"
-                  onClick={handleOpenNotificationDialog}
-                  disabled={isNotificationActionRunning}
-                  sx={{ borderRadius: 2.5 }}
-                >
-                  {t("help.taskNotifications.enable")}
-                </Button>
-                <Button
-                  variant="outlined"
-                  onClick={() => void handleDisableTaskNotifications()}
-                  disabled={isNotificationActionRunning}
-                  sx={{ borderRadius: 2.5 }}
-                >
-                  {t("help.taskNotifications.disable")}
+        {!words.length && (
+          <Card>
+            <CardContent>
+              {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), "#7c3aed")}
+              <Stack spacing={2}>
+                <Typography color="text.secondary">
+                  {t("help.taskNotifications.body")}
+                </Typography>
+                <Button component={Link} to="/settings#notifications" data-onboarding="notification-toggle-button"
+                  variant="contained" sx={{ borderRadius: 2.5, minHeight: 44 }}>
+                  {t("help.taskNotifications.open")}
                 </Button>
               </Stack>
-            </Stack>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
-        <Card>
-          <CardContent>
-            {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), "#0ea5e9")}
-            <Stack spacing={0.75}>
-              {faqItems.map((item) => (
-                <Accordion
-                  key={item.question}
-                  disableGutters
-                  elevation={0}
-                  sx={{
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderRadius: "12px !important",
-                    "&:before": { display: "none" },
-                    overflow: "hidden",
-                  }}
-                >
-                  <AccordionSummary
-                    expandIcon={<ExpandMoreIcon />}
+        {faqItems.length > 0 && (
+          <Card>
+            <CardContent>
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), "#0ea5e9")}
+              <Stack spacing={0.75}>
+                {faqItems.map((item) => (
+                  <Accordion
+                    key={item.id}
+                    disableGutters
+                    elevation={0}
                     sx={{
-                      "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: "12px !important",
+                      "&:before": { display: "none" },
+                      overflow: "hidden",
                     }}
                   >
-                    <Typography fontWeight={700}>{item.question}</Typography>
-                  </AccordionSummary>
-                  <AccordionDetails sx={{ bgcolor: alpha("#0f172a", 0.02) }}>
-                    <Typography color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
-                      {item.answer}
-                    </Typography>
-                  </AccordionDetails>
-                </Accordion>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
+                    <AccordionSummary
+                      expandIcon={<ExpandMoreIcon />}
+                      sx={{
+                        "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                      }}
+                    >
+                      <Typography fontWeight={700}>{item.question}</Typography>
+                    </AccordionSummary>
+                    <AccordionDetails sx={{ bgcolor: alpha("#0f172a", 0.02) }}>
+                      <Typography color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
+                        {item.answer}
+                      </Typography>
+                    </AccordionDetails>
+                  </Accordion>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardContent>
@@ -482,6 +372,7 @@ export function HelpPage() {
                 </Alert>
               ) : null}
               <TextField
+                inputRef={questionField}
                 label={t("help.ask.field")}
                 multiline
                 minRows={3}
@@ -579,38 +470,8 @@ export function HelpPage() {
       <HelpWalkthroughModal
         item={selectedWalkthrough}
         open={!!selectedWalkthrough}
-        onClose={() => {
-          setSelectedWalkthroughId(null);
-          setSearchParams({});
-        }}
+        onClose={() => setTopic(null)}
       />
-      <Dialog
-        open={notificationDialogOpen}
-        onClose={() => setNotificationDialogOpen(false)}
-        fullScreen={isMobile}
-        fullWidth
-        maxWidth="sm"
-      >
-        <DialogTitle>{t("help.taskNotifications.dialogTitle")}</DialogTitle>
-        <DialogContent>
-          <Typography color="text.secondary">
-            {t("help.taskNotifications.explanation")}
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 2 } }}>
-          <Button fullWidth={isMobile} onClick={() => setNotificationDialogOpen(false)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="contained"
-            fullWidth={isMobile}
-            onClick={() => void handleEnableTaskNotifications()}
-            disabled={isNotificationActionRunning}
-          >
-            {t("help.taskNotifications.confirmEnable")}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

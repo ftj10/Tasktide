@@ -1,5 +1,515 @@
 # Development Log
 
+## Version 2.16.0: Release
+Update Date: 2026-12-29
+
+- The version is 2.16.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. The 30 points for users sum up the longer draft in the [to-do](docs/superpowers/plans/2026-12-22-plan-page-redesign-todo.md).
+- `ReleaseNotesCenter.tsx`: the update window sorted points by English words only, so in Chinese everything stood under "Improvements". It now knows 新增 and 修复 too, and a test compares both languages.
+- The Help videos `add-in-week` and `add-with-ai` were recorded again, because Week and the text for an AI had changed.
+
+**When moving to this version:** set `AI_KEY_SECRET` on the server, use Node.js 22.24 or a later 22.x, and update the server before the app. With the old server, the new app would erase the email address when someone switches only the email messages on or off.
+
+## Version 2.16.0: Five small fixes before the release
+Update Date: 2026-12-29
+
+- **Dates in Week.** FullCalendar got no `locale`, so Chinese users saw English dates and "all-day". `WeekPage.tsx` passes `zh-cn` in Chinese. That file calls the arrows "last month" and "next month", so `buttonHints` names them. The labels of the phone pages and the range in Stats use `Intl.DateTimeFormat`.
+- **Tasks over several days in Week.** With a start time but no end time, a task was one hour long on its first day. It now reaches 23:59 on its last day. The time printed in the bars is the drawn time, so the last day shows an end the user never entered.
+- **Notes while leaving a page.** A note was saved on blur only, and React sees none when the page is taken away. `useNoteEditor.ts` now also saves when the page unmounts, when Day changes its date, and on `pagehide`. The save function is chosen when the editor opens, so the text goes to the day it was written for.
+  - Nobody can answer "This day only or Entire series" while leaving. The note is saved for that day only, because that changes the least, and a message says so.
+  - The latest edit wins, as everywhere. A first version refused to save when anything in the task had changed since the editor opened. An ordinary sync would then have rejected the note, so this was dropped. The warning with "Copy my text" stays for tasks that were finished or deleted meanwhile.
+  - Reminders now get `showSessionToast` like the other pages. Otherwise a draft left open at sign-out could be offered to the next account.
+- **Stats.** The comparison with the 30 days before is removed, with its insights and texts. Finished tasks are erased after 30 days, so the earlier period always looked empty. It can only come back with numbers that are stored for longer.
+- **What the AI sees.** The note under "Let the AI see my open tasks" now names deadlines and the choices for notifications and ticking.
+
+## Version 2.16.0: Syllabus import saves to the configured server
+Update Date: 2026-12-29
+
+- `callBatchImport` in `SyllabusImportDialog.tsx` always posted to `/api/tasks/batch` on the address of the website, without the login cookie. Where the frontend and backend have different addresses, no syllabus import could be saved since the feature was added in May. Sites that use `/api` for both were never affected. It now uses `VITE_API_URL` and `credentials: "include"` like all other requests.
+- Nothing had noticed it, because during development and in the tests both share one address. A test now sets another address.
+
+## Version 2.16.0: Documents cleanup
+Update Date: 2026-12-29
+
+- Every document has one purpose now. The table in `AGENTS.md` says which file to update for which change.
+- `README.md` is short, with screenshots made from invented tasks. Its long feature list and the notes for running the app moved to `docs/FEATURES.md`, sorted by page. The README named the wrong version and settings of the old mail server (`EMAIL_HOST` and others), but emails have used Resend since May.
+- `AGENTS.md` holds all shared rules once, and `CLAUDE.md` loads it with `@AGENTS.md`. Only the permissions for Claude stay there. `AGENTS.md` had described a reminder as a notification of a task, which `backend/CONTEXT.md` rules out. The words of the project are now only in the two context files.
+- The numbers 2.12.1 to 2.15.0 were used twice, first on 2026-05-09 and again later. The four entries of that day are now part of 2.12.0 in `RELEASENOTES.md` and `releaseNotes.ts`, and carry their old number in this file. People who read the Updates window see every text once.
+- A test checks that the README, the app, the packages and the release notes name the same version, and that no version appears twice. The `package.json` in the main folder is left out, because it is never released.
+- Designs and plans of releases before 2.16.0 are in `docs/archive/`. The planning notes from September and the README of the Vite template are gone.
+
+## Version 2.16.0: Help videos recorded by a script
+Update Date: 2026-12-29
+
+- Last step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): eight walkthroughs have a video in English and Chinese, 16 files, 8 to 24 seconds and 0.3 to 1.1 MB each. All together they are 11 MB instead of the 1 MB estimated from the sample, which had only 10 pictures and jerked. Every new recording adds that much to the repository, so record single ones where possible.
+- `frontend/scripts/record-help.mjs` builds the app into a temporary folder and clicks through it in an invisible Chrome, with real touches. `record-help-server.mjs` answers the app's requests from memory with invented tasks. A request it does not know, a missing or covered button, or a wrong result at the end stops the recording, and the old videos stay.
+- The recording can only reach its own server: every other address is blocked in Chrome, and the build always uses `/api`, whatever an `.env` file of the frontend says. Clock and time zone are fixed. The script controls Chrome through a pipe, not an open port, and the server refuses requests from other pages.
+- Chrome counts pixels differently for a moment while it takes a picture, and a touch in that moment lands somewhere else. So pictures and touches take turns.
+- Buttons are found by their text keys. A renamed button needs a new recording, but no change to the script.
+- `HelpWalkthroughModal.tsx` shows the video beside the steps, on a phone above them. It is loaded when the walkthrough is opened, and only the steps are shown when it can't be loaded. With reduced motion it waits for the play button.
+- `push-sw.js` leaves `/help-walkthroughs/` to the browser: a kept video would never be replaced, and Safari asks for videos in parts. The new cache name removes the old GIFs from people's devices.
+- Fixed in Week, found by the recording: on a phone, the editor opens when the finger is lifted after press and hold, and the same touch then clicked on what had just appeared under it, for example "No date", which removed the chosen day and time. `WeekPage.tsx` now stops that click.
+- Known limits: playing on an iPhone has not been tried yet; it is on the release list. The file names stay the same after a new recording, so the host has to let browsers ask for a new version. The videos use the computer's own font, because the web font is blocked while recording.
+- The question about repeating tasks now gives a weekly call as its example instead of a class.
+- Codex built it; Claude recorded, and corrected the touches, the pace and Week.
+
+## Version 2.16.0: A shorter Help Center with search
+Update Date: 2026-12-29
+
+- Second step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md): 5 guide steps, 13 walkthroughs and 22 questions instead of 8, 29 and 65. In English about 2,300 words instead of 7,200.
+- `helpCenter.ts` only lists ids, and the texts follow from them. A walkthrough has one text, or one for each kind of device with the device in use first. The device comes from the user agent. Only "Add a task in Week" follows the width of the window, because Week does too: on a wide tablet, press and hold does nothing. Nothing is hidden by device any more.
+- The search is a plain comparison in the page: every word must occur in the title or the text. Without a result the words move into the question field, unless something is already written there.
+- `HelpWalkthroughModal.tsx` shows all steps at once. The eight GIFs (26 MB) and the placeholders are gone; the recordings follow in the next step.
+- Tests check the limits, the names of buttons and 16 facts that people can read nowhere else. Chinese is only checked where the translation is up to date, so an English change alone keeps the tests green.
+- Shortening made twelve sentences wrong, such as "TaskTide sends nothing" without a key, although training examples are stored. Reviewers compared every sentence with the code. A shorter text needs the same check again.
+- While a syllabus is read, its window can only be left with the browser's own back button; "Cancel" stops the request. Help and the release notes no longer promise more.
+- Three lines moved from Help into the app: under Location and under the note in the task editor, and under the headline of Stats.
+- The top bar jumped away when a menu opened on a scrolled page. `html` and `body` both clipped sideways, so the scroll lock of MUI made `body` the scrolling box. Now only `#root` clips. Measured on every page at 320, 390 and 1280 pixels: no sideways scrolling.
+- Old addresses such as `/help?topic=add-task-week-mobile` open Help without a walkthrough.
+
+## Version 2.16.0: One text file per language
+Update Date: 2026-12-29
+
+- First step of the [design](docs/superpowers/specs/2026-12-29-shorter-help-and-translation-design.md) for a shorter Help Center. Nothing visible changes: all texts were compared before and after in both languages.
+- `frontend/src/locales/en.json` and `zh.json` hold the texts; `i18n.ts` only loads them. New texts are written in English. A text without a translation shows in English until it is translated.
+- `npm run texts` in `frontend` lists missing, outdated and leftover translations, other names than the word list, and lost or added placeholders. `npm run texts -- --save <file>` checks a JSON object of key to Chinese text and stores it. One wrong text refuses the whole file.
+- `zh.made-from.json` holds a fingerprint of the English text behind every translation. `names.json` lists text keys, not words: the button text itself is the word list, so renaming a button changes the list.
+- Every test run refuses wrong names, wrong placeholders and leftovers, but not missing or outdated texts, otherwise nothing could be built in English only. An outdated text is therefore only listed as outdated, and its names and placeholders are not checked until it is translated again.
+- 21 Chinese plural texts got the ending `_other`, and four `_one` forms that Chinese never uses are gone. "Re-add" in Settings had no Chinese text.
+- A name inside a longer one does not count (计划 in 近期计划), a key on the word list that is no text is reported, and a new Chinese name is refused until every text that uses it is changed in the same file.
+- Codex built it; Claude closed the gaps found while checking and in review.
+
+## Version 2.16.0: Syllabus import with your own key
+Update Date: 2026-12-29
+
+- Last step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): the automatic syllabus import sends its texts through `askClaude` with the user's own key. The server's shared key is gone: `syllabusAnalysis.js`, its four routes and its three test files are removed, and nothing reads `ANTHROPIC_API_KEY`. An app that is still open in the old version gets 404 and shows its message that the analysis failed.
+- `syllabusPrompt.ts` builds three texts from one set of rules: the one to copy, the one for the questions and the one for the tasks. All of them now ask for days without class and for preparation items. The question about the section is asked by the app itself.
+- `syllabusJson.ts` is the one check for pasted and asked answers. Text around the list is ignored, fields that are null count as left out, and items that do not fit are named above the review. A repeating item without weekdays does not fit; it used to become one on every day. Dates without class are read like all other dates, because one with a dot made the whole import fail. A range such as `2026-10-12 to 2026-10-16` does not fit either, because only its first day would be used.
+- The step before sending shows the exact text of both requests, the key that pays, and that there can be two requests. The second text contains the questions together with the answers; before, the server got the answers alone.
+- Nothing is charged twice for the same text: the questions and the found tasks are remembered while the window is open. A review that was paid for also survives closing the window and is offered for 24 hours. Until now closing deleted it, which is still so for pasted answers. If an import of another text then fails, the paid review stays and the other text is not stored.
+- `useAiKey.ts` and `jsonEnd.ts` hold what both windows share.
+- The window uses `QuestionDialog`, so the second click of a double click can neither skip the step before sending nor cancel the request.
+- Codex built it and fixed three of the eight points the reviews found; Claude took over the other five when Codex reached its limit, and fixed five smaller ones from a third review. Tested with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: corrections made in the review are lost when it is resumed after closing. A list inside another object, such as `{"tasks": [...]}`, is refused.
+
+## Version 2.16.0: Ask Claude with your own key
+Update Date: 2026-12-29
+
+- Third step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): "Add or change with AI" sends its text with the user's own key and opens the same review as a pasted answer. The syllabus import follows in the last step.
+- `POST /ai/ask` is left out of the general body parser: sign-in and account are checked first, then up to 2 MB are read, then the place, the `revision` of the key, the session and the limits (20 an hour, 100 a day per account, in memory). At most 400,000 characters go out and 32,000 tokens come back. The answer has two minutes, and a browser that goes away stops the request.
+- The place of the account is taken only after the text has arrived. In a first version it was taken before, and an upload that never ended kept it.
+- `TextChangesDialog.tsx` asks the server for the key state each time it opens. "Ask Claude" stands left of "Copy instead", which keeps the place of "Next": the state arrives a moment later, and a tap meant for "Next" must not send a paid request. While waiting only "Cancel" works.
+- TaskTide never asks twice by itself. "Try again" is a button.
+- `changePrompt.ts` keeps `answer` and `source` in the draft, so the review opens again after a reload on the same day without a new request. This holds for pasted answers too. Changing the words or the choice about the tasks drops the answer.
+- A training example gets the source `claude` by itself.
+- Codex built it; Claude tested it with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: ticks and corrections in the review are not kept over a reload. An unreadable answer is not kept, so trying again costs again. The limits start over when the server restarts.
+
+## Version 2.16.0: Your own API key in Settings
+Update Date: 2026-12-29
+
+- Second step of the [design](docs/superpowers/specs/2026-12-28-own-api-key-design.md): store, test, replace and delete one Claude API key per account. Asking Claude with it follows in the next steps. The decision is in [ADR 0010](docs/adr/0010-stored-api-keys.md).
+- `backend/aiKeys.js` encrypts and opens (AES-256-GCM, `AI_KEY_SECRET`, user id and company bound in). `backend/models/AiKey.js` is the collection. `backend/claude.js` is the only file that talks to Anthropic; it returns a text or a short reason, never an error. `server.js` has `GET`, `PUT`, `DELETE /user/ai-key` and `POST /user/ai-key/test`.
+- Every request names the account of its window in `x-tasktide-account` and the `revision` of the key that the user saw. If either is different by now, the answer is 409 and nothing happens. Saving and deleting run one after the other per user, and a new password during a save stops it.
+- A check sends "Reply with OK." with the model and settings of real requests, and at most 16 tokens may come back. It ends after 30 seconds. A key without credit is stored, and the card says so.
+- Limits in memory: 10 checks an hour per account and per network address, one request at a time per account, 20 at once on the server.
+- `@anthropic-ai/sdk` went from 0.92.0 to 1.25.0. The SDK reads address, credentials, log level, tracing and extra headers from the environment. All of them are set explicitly, and `ANTHROPIC_CUSTOM_HEADERS` is removed, because nothing overrides it.
+- Anthropic has no error codes for an empty balance, an own spending limit, a key for several workspaces and missing data retention, so `claude.js` compares the beginning of the message. If Anthropic changes these texts, the app says "Could not check it" instead.
+- A request body that cannot be read is now answered with the status alone on every route, because the error repeats a part of the body.
+- A training example that contains something like a key is not stored. Backups leave the keys out, and restoring one deletes keys without a user.
+- `server.js` finds its settings file by its own folder, so the server can be started from anywhere.
+- `components/AiKeyCard.tsx` and `app/aiKey.ts`: the card appears only when the server offers keys. Nothing about the key is kept in the browser.
+- Codex built it; Claude tested it with a stand-in for Anthropic, a real database and the browser. No real key was used.
+- Known limits: the card shows the result of a check only until Settings is closed. A password manager may offer to save the key, because the field hides its text like a password.
+
+## Version 2.16.0: Safer signing in
+Update Date: 2026-12-28
+
+- New account field `sessionKey`, a random value that every sign-in and every switch token carries. `checkToken` in `server.js` compares it with the account on every request and takes the role from the database, not from the token. Accounts without the field and older sign-ins stay valid, so the update signs nobody out.
+- A new password, from Settings or from a reset link, writes a new `sessionKey` in one conditional write (`replacePassword`). That ends every other sign-in, unlinks the linked accounts and removes the other devices from notifications. The device that made the change gets a new cookie and stays signed in.
+- `PUT /user/email` needs `currentPassword` when the address changes or is removed. Switching only the messages does not, and the app then leaves the address out.
+- When the database cannot be reached, the server answers 503 instead of 403, so nobody is signed out by a short outage.
+- App: a refused session no longer empties the screen. A bar at the top says that the changes are kept on this device and offers "Sign in again". Waiting tasks, reminders and drafts stay under their owner (`getRecoveryUsername`) and are sent once that account signs in again. Another account neither sees nor sends them. All open tabs follow.
+- A refused request that arrives while the own password change is running waits for its result and is then sent again.
+- A password change and an account switch share one lock in `storage.ts`, also when Settings is closed in between. "Logout" waits too, because the late answer would set a new cookie. After a successful switch the page sends nothing more and reloads.
+- A 403 because a role was taken away does not count as a refused session.
+- Codex built it and fixed the findings of two reviews; Claude tested it with a real database and with two browsers and two tabs.
+- Known limits: a device that has already switched into a linked account stays signed in there until that account's password changes too. The lock has no time limit, so on a stalled connection "Logout" waits until the browser gives up or the page is reloaded.
+
+## Version 2.16.0: Reminders without a connection
+Update Date: 2026-12-28
+
+- A reminder that was added, changed or finished offline used to be lost without a word. `storage.ts` now keeps two entries per account: the last known list and the waiting changes. `saveReminder` stores first and then sends; `loadReminders` sends what waits, reads the list and puts waiting changes on top.
+- For each reminder only the last whole state waits, and it is always sent with `POST`. So a finished reminder that the server has already cleaned up comes back when an offline edit arrives. `createReminder`, `updateReminder` and `deleteReminder` are gone from the app; the page never deleted.
+- Server: `saveReminder` in `server.js` serves `POST` and `PUT`. The later `updatedAt` wins, and the comparison is in the filter of the write. An older edit gets `stored: false`; the app does not need to read it, because it keeps the later of the sent and the known version until the next read. Edit times in the future or unreadable count as now. Only known fields are stored, and an invalid reminder is answered with 400 instead of 500. `PUT` stays for tabs that still run the old app.
+- The app raises the edit time to the one of the version that was changed, so an edit on a device with a slow clock is not lost.
+- One run at a time sends for an account. A lost answer is harmless, because the same state is sent again. A 500 for one reminder does not hold up the others. If a reminder changes while the list is being read, here or in another tab, the list is read again.
+- A refresh that is asked for during a running one follows after it. The running one can hang on a request from the old connection and fail; the next one sends what was left.
+- If the device cannot store a change, it is kept in memory for one attempt. Lost and refused reminders (400, 413) are named once, with Copy. A known list that cannot be stored stays in memory, so a full device does not go back to an older one. Otherwise the stored one counts, because another tab may have saved something newer.
+- `ReminderPage` is imported directly, like Plan and Day, and does not wait for the tasks. An edited reminder keeps its place in the list.
+- Codex built it; Claude fixed the findings of the review. Two one-time tests, each with 1,500 random sequences of edits, lost connections, lost answers and a second device, one of them with two tabs, always ended with the latest edit everywhere. No tab ever showed something older than the last edit on the device.
+- Known limits: on a completely full device the language library cannot read its setting, so the app uses the language of the browser. An offline edit made on a device with a slow clock, without having seen the newer version, can lose.
+
+## Version 2.16.0: Morning and evening messages
+Update Date: 2026-12-28
+
+- The fixed texts at 10:00 and 21:00 are gone. `backend/dailyNotices.js` collects one day (`collectDay`) and writes the message (`writeDay`); `frontend/src/app/dailyNotices.ts` does the same with the groups of Plan (`layOut`). Both read `backend/tests/fixtures/daily-notices.json`, whose expected texts are written by hand. A one-time comparison of about 10,000 random days in 8 time zones found no difference.
+- Morning: open tasks of today, deadlines ahead, all-day things, and the number overdue. Overdue tasks alone bring no message. Evening: open tasks of today. A repeating task without a checkbox is not counted; one without a time is named as an all-day thing, unless it comes every day.
+- New task field `deadlineNotice`: 3, 7 or -1 (never). Missing or null means 1 day before, and choosing 1 stores null. It exists only on one-time tasks with a deadline. "Add or change with AI" can set it.
+- New account fields `morningTime` and `eveningTime`: `HH:mm` or `off`, 08:00 and 17:00 when missing or damaged. `GET` and `PUT /user/notifications` carry them. One wrong value in a `PUT` saves nothing.
+- The id for "already sent" and the `tag` are `daily:<date>:<kind>`, without the time. Moving the time after the message brings no second one that day. The open page adds the account to its ids and counts only from the moment it was opened, so opening TaskTide at noon does not show the morning message.
+- `backend/taskDates.js` holds the date and repeat rules that were in `notificationScheduler.js`. It also reads loosely written old dates such as `2026-6-10`, as the app does.
+- A day is read only when a message is due, once per time zone: 60 to 80 ms for 5,000 mixed tasks. The latest repetition decides whether a series is overdue, so the search goes backwards and stops early. The scheduler prepares one device at a time and lets other requests in between.
+- A name in a message has at most 60 characters and 120 code units, so a message stays below the size push services accept.
+- `App.tsx` shows a changed notification choice at once and saves one change after the other (`chooseSettings`), also when Settings is closed in between. The controls stay usable while saving; locking them lost the click that left the time field. A failed save concerns only its own setting, and only if no newer choice replaced it.
+- The deadline reminder was built by Codex until its usage limit; Claude corrected it and built the rest.
+- Known limits: a daily message that is due in the minute of the deployment can come twice. Old dates in other styles, such as `5/1/26`, are only read by the app until the task is saved again.
+
+## Version 2.16.0: Every task chooses its notification
+Update Date: 2026-12-28
+
+- New field `notifyBefore` in a task, in a changed day and in the account: whole minutes from 0 to 1440, or -1 for no message. Missing or null follows the next level: day, series, account, 15. Nothing is migrated. The field exists only with a start time; every way that removes the time removes it, on the server too.
+- `GET` and `PUT /user/notifications` read and save the account's choice. It has its own small request, because the app reads it at the start, on focus and on reconnect, and `/user/me` carries the avatar. `App.tsx` caches it per user in `tasktide_notify:<user>`. A late answer never replaces a newer one, a failed save reads the value again, and an expired login keeps the last one. Until the choice is known, the page holds its messages back and then checks that time again.
+- The scheduler and the page (`startNotices.ts`, without React) work with moments for all tasks and look one day ahead. A start at 00:05 now gets its message at 23:50 the evening before; it had none until now. A start more than two minutes ago is left out, so a computer that wakes up does not announce it.
+- The id for "already sent" and the `tag` of the message contain day, start and lead. A new choice brings a new message, and two tasks with the same title no longer replace each other's. "Starts tomorrow" is used only if the start is exactly one calendar day later where the device is.
+- App and server read the same examples, `backend/tests/fixtures/notify-before.json`.
+- In the editor, a day of a series can follow the series. "As in Settings" for one day of a series that has its own choice stores the number the account has now, because an empty value already means "same as the other days".
+- "Add or change with AI" has the field `notify` for new tasks, edits and single days. Importing a calendar again keeps the choice of a saved task.
+- Built by Codex. The first build also let users edit single-day changes in the AI review. Nobody had asked for it and all five findings of one review were in it, so it was removed.
+- Known limit: the ids of messages are new, so a message that is due in the minute of the deployment can come twice.
+
+## Version 2.16.0: Calendar files and AI changes know time zones
+Update Date: 2026-12-27
+
+- `ics.ts` reads `TZID`, with the names of the browser, the names Outlook uses (`windowsZones.ts`, 142 entries) and paths such as `/x/America/Vancouver`. An unknown name, or one written as an offset, is read as the clock time here; the message after the import counts such events and is a warning. Offsets count as unknown because the server does not store them.
+- The task gets the zone of its event. UTC becomes the zone of here. Without a zone, a one-time event keeps its clock time and a repeating one is "As in Settings". A repeating event from another zone follows. Rules, excluded and changed days and the last day of a UTC series are all moved by the same amount as its first day. Converting each one by itself would miss its repetition once the clocks have changed.
+- A monthly UTC event stays in UTC and follows if its days here would fall into another month, or into days that some months do not have, because no day number can say "the last day of the month before". A one-time UTC event in the hour that comes twice in autumn stays in UTC too, because a clock time there has two meanings.
+- Importing again keeps the user's choice. An event without a zone, or an unchanged UTC event, keeps the zone it was saved with, so importing after a flight moves nothing. `useCalendarImport` therefore reads the file a second time with the tasks of that moment.
+- `UNTIL` with a time before the start leaves out that day, also without a zone, as other calendars do. The year 9999 counts as no end. A changed day no longer takes the end of the series when the file has none.
+- Export writes following one-time tasks in UTC and following repeating ones with `TZID`. A series whose zone this browser does not know is written without one instead of stopping the whole export.
+- Syllabus import: one-time items get "Keep the same clock time", also without a time, because exams often get their time later. Repeating ones are "As in Settings".
+- "Add or change with AI": the new field `travel` sets "When I travel". Days in the list and in an answer are the days shown here; `parseAnswer` turns them into original days at once. The copied text names a time zone only if a repeating task follows another one. If an answer changes a day or a time, everything counts as shown here; only a task whose zone was in the list keeps that zone. The review names the zone and the time here. Zone names are removed from training examples. When a row is corrected in the review and its day and times were not touched, the change keeps its own; otherwise the row remembers the zone that the editor showed (`zone` in `Edit`, never part of an answer).
+- Also fixed after a second review of the step before: the cleanup waits two days for changed and skipped days too, the message about a failed setting goes away after a successful read, and a new task in Week starts on the clicked day.
+- Known limits: exported files have no `VTIMEZONE` block. A changed day that was moved to another date stays on its old day, `DURATION` is ignored, and a repeating event that ends after midnight has no end time. A task over several days without an end time comes back from a file with one. "Keep the same clock time" on an event that is stored in UTC shows the UTC clock. If one answer removes the time of a series and gives one of its days a time, the result depends on the order of the two changes. Corrections made in the review of an unfinished syllabus import are lost when it is resumed, as before.
+
+## Version 2.16.0: Repeating tasks can follow the time zone
+Update Date: 2026-12-27
+
+- A repeating task keeps its clock time unless it is told to follow, by its own `timeMode` or by the account's `repeatTimes`. Its zone is its own `timeZone`, else the account's `repeatTimeZone`, the zone in which following was first turned on. That zone never changes afterwards, so turning the setting off and on gives the same times. `GET` and `PUT /user/time-zone` read and save it; the first zone is set in one database step, so two devices cannot both be first.
+- The setting lives beside `here` in `timeZones.ts`, cached per user in `tasktide_repeat:<user>`. It is loaded at the start and on focus. An answer for an earlier account or an older request is ignored. When the login expires, the last choice stays, because otherwise times would jump and a correction would be stored in the wrong zone.
+- `shownRepetitions` in `tasks.ts` gives the repetitions shown on a day or in a range, each with `originalDay` and `shownDay`. The rule is always worked out in the task's own zone, with two more days on each side of the range. Ticks, changes and skips stay on the original day; every text names the shown day. Statistics count by the original day. `storedTask` removes the two helper fields.
+- The editor shows the times of a repeating task in its own zone, with one line below for the time here. A changed time stays in that zone while the task follows; otherwise it gets the zone of here. The first time of a task that had none always counts here.
+- Week draws a repetition past midnight until its real end in the time grid, and once in the list view.
+- The scheduler and the page messages treat following repetitions by moment, with the own zone in the mark for "already sent". Both now look back 24 hours at most: after a long sleep, one following daily task would have sent a message for every missed day.
+- The notice about another time zone waits for the setting to be read, so a choice made on another device counts.
+- A changed day that no longer matches the repeat rule, such as a finished one, is compared with its own values when it is edited, so a change back to the value of the series is kept.
+- Codex reached its usage limit shortly before the end. Claude finished the work and fixed what four reviews found.
+
+## Version 2.16.0: One-time tasks follow the time zone
+Update Date: 2026-12-27
+
+- A task has two new optional fields: `timeZone` (where its times were written) and `timeMode` (`follow`, `keep` or null for the normal choice). Nothing is migrated: a task without `timeZone` keeps its clock time, as before.
+- The list in `App.tsx`, the cache, the offline queue and the server hold only stored values. `timeZones.ts` converts when something is shown: `shownTask` gives the same moment in the zone of the device. The result carries that zone, so a shown task that is saved by mistake is still the right moment. A change of the time zone alone never sends anything.
+- `storedTask` decides what is saved. If the schedule is the one that was shown, the stored one stays. If it has changed, it is stored with the zone of the device. The editor, moving, quick add and "Add or change with AI" all use it.
+- A deadline is only checked when the stored day or the deadline changes, because a conversion alone can move the shown day past it.
+- The app looks for a new time zone when it gets the focus, when it becomes visible, and every minute. Open editors keep what was typed. It says once that times have changed, if at least one has.
+- The scheduler sends the message of a following task by its moment, not by the clock of the device. The mark for "already sent" now contains the stored start and whose clock it means. A new time or a change of "When I travel" brings a new message; a flight does not bring a second one.
+- App and server convert with `Intl` and read the same examples, `backend/tests/fixtures/time-zones.json`.
+- The rules for clocks come from the browser and from Node. British Columbia and Alberta stopped changing their clocks in 2026. Node versions before 22.24 do not know this and send messages there an hour late in winter, for all tasks. `engines` in `backend/package.json` therefore asks for a current Node 22. The browser check found this, not the tests.
+- The server stores zone names in one spelling, because every spelling would get its own formatter in memory. It stores an unknown name as null: refusing it would have made the app drop the task.
+- The cleanup of old one-time events waits one more day, because two zones can be two calendar days apart. The time grid in Week starts earlier than 6:00 when a task is earlier, and at 0:00 when one runs past midnight.
+- Known limits: a window that still has the old version shows times unconverted until it is reloaded. After a flight, the text of a message can show the old time until TaskTide is opened once.
+
+## Version 2.16.0: Turning notifications off lasts
+Update Date: 2026-12-26
+
+- Cause: `App.tsx` subscribed at every start as long as the browser allowed notifications, so "off" ended with the next reload. The device now remembers "off" in `tasktide_notifications_off`, for all accounts. Only the switch sets or clears it.
+- `pushNotifications.ts` runs all operations of a tab one after another. After every wait, a registration checks that the device is still not off and the same account is signed in. Turning off cancels a registration that is waiting for the server.
+- Turning off ends the browser's push subscription first and never waits for the server. The endpoint stays in `tasktide_notification_removal` until the server has confirmed the removal, and is sent again at the next start. The service worker registration is not touched, because it also keeps the app working offline.
+- Logging out sends the removal before the logout request, while the session is still valid. If the browser cannot end the subscription, the server is asked anyway. While notifications are not off, a start never tries to end the subscription; it registers it for the signed-in account.
+- One device belongs to one account: `POST /notifications/subscriptions` removes the endpoint from all other accounts, and `DELETE` from every account.
+- The server and the scheduler change single entries with `$push`, `$pull` and the positional `$`. Before, both wrote back the whole list they had read, so a scan could bring back a removed device or lose a new one.
+- The time zone is sent again when the window gets the focus and it has changed.
+- `NotificationsCard.tsx` replaces the buttons and the window in the Help Center. It shows "on" only after the server has confirmed it, and checks again when the page comes back to the front. The last tour step points to the link in the Help Center, and following it finishes the tour.
+- Browsers without background push show page messages only while someone is signed in and the device is not off.
+- Known limits: a device that was turned off before this update is added once more at its next start. The order of requests for one endpoint is kept within one server process. If a device is turned off, on and off again while one removal is still open, the first endpoint is forgotten; the server removes it when a message to it fails. If a browser refuses to end the subscription every time, Settings keeps offering only "off"; the server has stopped the messages by then. Ending a subscription without a connection still has to be tried on a real phone before the release.
+
+## Version 2.16.0: Section question and training examples
+Update Date: 2026-12-26
+
+- Syllabus import: two optional fields at the top of the preferences step, for the section and the weekly classes. `syllabusPrefs.ts` puts them first in the preferences, for both ways of importing. With one of them filled in, neither the copied prompt, `detect-ambiguities` (new optional `ownClasses`) nor the fixed server question asks about the section again. Left blank, both prompts are exactly as before.
+- Training examples: when a review from "Add or change with AI" is confirmed, `training.ts` sends the words, the shared list, the pasted answer and the confirmed changes to `POST /training-examples`. The changes use the format of the prompt with its short names, never internal ids. Only `TrainingExample.js` stores them, as text, so keys of an answer never become database keys. No route reads them.
+- On by default. A missing `shareTraining` means on, and the model has no default, because Mongoose would write it on any `save()` and could undo an opt-out made at the same moment. The server reads the setting when an example arrives, not from the login token.
+- Nothing is sent unless the line above the buttons was visible at the moment of confirming: not while the setting is loading, not offline, not after "Turn off", not in another account. Sending starts after the tasks are saved, is never waited for and never retried, and a failure shows nothing.
+- Notes, places and times are not in the copied list, so they must not reach an example by another way. When the user corrects an existing task in the review, its note and place are included only if they are what the AI proposed. If the user typed something else there, no example is stored, because the text can hold parts of the old one. Guessing which part was typed leaked twice in review, so there is no guessing. There is also no example when a confirmed link or change cannot be written in the answer format.
+- "Delete stored examples" in `TrainingCard.tsx` waits up to 10 seconds for an example that is still on its way, then cancels it.
+- Limits: 256 KB per example (only on this path), 50 in 24 hours per account, 100 changes. The count is safe against simultaneous requests within one server process.
+- `backup.js` includes `trainingExamples`. Older backups still restore, with an empty collection. Restoring a newer backup also brings back examples that were deleted since, and the setting of that time.
+- Before training a model with answers of other companies' AIs, check their terms. The optional choice "Which AI answered?" is stored for this.
+- Help Center: every text was compared with the app and about 20 were corrected, among them the map button, email messages, removing a saved account and task notifications, which were partly English in Chinese. Three texts that no page showed are gone. Walkthroughs show their question as the title instead of a file name.
+- Known limits: the copied list shows a title without its styling. If the user corrects a title that contains a link, the example holds the address of the link too. Reminders made without a connection are not kept yet; this is planned for the next phase. No migration is required; the new index is built when the server starts.
+
+## Version 2.16.0: Changing and deleting tasks by text
+Update Date: 2026-12-25
+
+- `taskEdits.ts` holds the six changes to existing tasks: `edit`, `editDay`, `skipDay`, `finish`, `reopen` and `delete`. It turns one change into the resulting task and the list of differences. The saving helpers in `tasks.ts` still do the work, so the result is the same as a change made by hand.
+- `checkRows` applies the ticked rows in the order of the answer, each on the result of the ones before, and the same result is saved. When two rows change the same field, the first ticked one counts. Links are checked against the final result. A change of a single day is checked once, in its place in the answer, but against the series as it will be after all ticked changes of the whole series, so the review shows the times that are really saved.
+- Every row remembers the edit time from the copied list. A task that has changed since then starts unticked, shows the current values, and can be ticked on purpose. Another change unticks it again. Confirm checks everything once more on the live list, also after the question about deletions.
+- When the code of the list does not match, only additions are read. A wrong short name can therefore never hit another task. `delete` with a `day` is refused, because the AI may have meant `skipDay`.
+- The prompt lists open tasks and what was finished in the last seven days. Notes, locations and times are never in it.
+- An answer cannot give a task without a checkbox a last day more than 30 days ago, because `taskRetention.js` would remove it for good. The editor still allows it.
+- Invisible and direction characters are removed from titles and places of an answer, so a title cannot look like another one.
+- All changes of one Confirm go through one `setTasks` call and share one deletion id. "Undo deleting" brings back only the deleted tasks.
+- Known limits: rows for a single day, finish, reopen and delete can be unticked but not edited in the review. Only deletions can be undone after confirming. When a whole series gets new times, a day with its own start or end keeps it, even if it then ends before it starts, as in the normal editor. The AI does not see times, so "an hour later" does not work. No migration is required.
+
+## Version 2.16.0: Adding tasks by text
+Update Date: 2026-12-25
+
+- `textChanges.ts` reads a pasted answer, checks it and applies it, without any UI. The reader takes the last complete JSON object with a `changes` array and ignores text and code fences around it. Only the action `add` is known so far. Unknown fields and values are reported, never guessed, and never reach the task.
+- `checkRows` runs when the answer is read, after every change in the review, and again on the live list at Confirm. If a ticked row can no longer be added, nothing is saved and the review shows why. All rows are added with one `setTasks` call.
+- A step counts only while its bigger task exists or is ticked too. `listParents` stays the only rule for what can be a bigger task; two new tasks that support each other are refused. A row that looks like an open task starts unticked, but can be ticked.
+- `taskRules.ts` holds the rules of the task editor, which `TaskDialog` now uses too. Two checks are stricter for text only (time format, and a repetition that ends before it starts), so that older tasks stay editable. `TaskDialog` has `unsaved` for tasks that are not in the list yet: it does not ask "This day only / Entire series".
+- `changePrompt.ts` writes the prompt and keeps words, step and copied list for seven days per account in local storage. The list holds ids and edit times, and its random code stays the same while the list does. Notes and places are never in the prompt. The open tasks are offered only when `ensureTasksLoaded` says that all are there.
+- `TextChangesDialog.tsx` and `TextChangesReview.tsx` are the window. It remembers the account it was opened for and saves nothing into another one. The pasted answer and the review are not kept after closing. Going back and checking the same answer again keeps corrections. Clicks are ignored for half a second after each step (`QuestionDialog` with `step`), so a double tap on "Check the answer" cannot press "Add".
+- Limits against freezing and lost saves: an answer has at most 200,000 characters and 1,000 possible starts, a title or place 500 characters, a note 10,000. TaskTide's own prompt pasted by mistake is recognized by the title of its example.
+- `App.tsx` removes old words at every start. `handleSetTasks` writes the saved list first, so a full browser storage stops the change before anything on the page has moved, and the window can say so.
+- Plan has the button with a menu for the syllabus import and for anything else. The syllabus import is loaded when it is chosen, stays on Plan afterwards (`stayOnPage`), and says so when it cannot be loaded offline. `Add to Plan` on a reminder passes title and text in the navigation state; the reminder stays unchanged.
+- `repeatText.ts` is the description of a repetition, taken out of `RoutineReviewDialog`.
+- Known limits: editing, finishing and deleting by text follow in the next step. Edits made in the review are lost when the window closes. The walkthrough GIF is pending. No migration is required.
+
+## Version 2.16.0: Recently deleted and restoring by an admin
+Update Date: 2026-12-25
+
+- `server.js`: `GET /tasks/deleted` and `POST /tasks/restore` for the user's own tasks (60 minutes), `POST /admin/deleted-tasks` and `POST /admin/restore` for admins (30 days, at most 200 ids in one request, the newest 1000 tasks in the list). The limits are part of the update filter. The username travels in the body, so it does not end up in access logs.
+- The admin routes use `requireCurrentAdmin`, which loads the account by id and applies `resolveUserRole`. The older admin routes still use the role from the login token.
+- `authenticateToken` and `optionalAuthenticateToken` refuse tokens of type `switch`. Only `/account-switch` accepts them.
+- `RecentlyDeletedCard.tsx` and `AdminRestore.tsx` share `DeletedTaskGroups.tsx`. The time left is counted from the server's clock, not the device's. The list reloads after a restore, when the window comes back, and when an entry runs out.
+- `deletedTaskRequest` in `storage.ts` sends waiting changes first, so a task deleted offline is listed and restoring cannot overtake an older change. Changes the server refuses are reported as usual.
+- `authorizedRequest` ignores a 401 or 403 that belongs to an earlier login, so a late answer cannot sign out the next user. `SettingsPage` follows a change of account made in another window.
+- A restore that got no clear answer reloads the tasks, because it may have worked.
+- "Ask the admin" opens `/help?ask=restore`, which writes the question but does not send it. TaskTide does not notify the admin.
+- Known limits: restoring needs a connection. A task deleted offline gets its hour when the deletion reaches the server. An account that registered while its name was in `ADMIN_USERNAMES` keeps the stored `ADMIN` role after the name is removed; README says how to take the rights away. No migration is required.
+
+## Version 2.16.0: Undo after deleting
+Update Date: 2026-12-25
+
+- `useTaskDeletion.ts` is the one place that removes tasks for Plan, Day and Week: a task, a series, one day of a series, a whole syllabus and "Clear all". Each shows a message with Undo for five seconds. Week showed no message before. "This day only" now uses the same Undo and message as "Skip this one".
+- Undo puts the copies from just before the deletion back with a new edit time, through the normal saving path. It works offline and after going to another page. Tasks that are in the list again are left alone.
+- `storage.ts`: a waiting deletion keeps the change it replaced and sends it first, so the deleted copy on the server has the last edits. A version the server refuses, or answers with 500, does not stop the deletion. A task created and deleted offline is now sent too, so that it can be restored later.
+- Every deletion has a shared id. A save of a task that was deleted on this page names those deletions, so Undo does not depend on the clock of the device. The names stay with the waiting save when later edits are merged into it.
+- Deleting a syllabus sends waiting changes first and stops when one of its tasks cannot be sent. Its tasks are also taken off the screen and out of the saved list when the reload right afterwards fails. When the reply is lost, the reload shows whether the syllabus is gone, and then Undo is offered as usual.
+- `server.js`: `saveNewTask` serves both create routes. It writes to a task that is not deleted or inserts one; a duplicate key means that a deleted copy exists, which is replaced only by a newer or named version. Fields the new version does not have are removed, except when a task was restored, so an event that is imported again does not get old skipped days back. This also fixes the event that was deleted, imported again, and gone after a reload.
+- Deleting twice changes neither the time nor the id. `deletedAt`, `deletionId`, `restoredAt` and `restoredBy` in a task payload are ignored, and none of them is sent to the app.
+- `getExpiredTaskFilter` is the one cleanup rule for the scheduler and for each request. The one per request now also removes tasks without a checkbox and tasks deleted more than 30 days ago. The scheduler now also removes old records with `done: true` and no `completedAt`.
+- The calendar import in Settings names the deletions made on this page as well, and says when an event was left out because it was deleted later.
+- When a waiting edit is refused while a syllabus is deleted, the same message says so. A separate message would be replaced at once.
+- Day and Week close the editor after deleting a syllabus only if the question is still the same one. A question that was cancelled no longer closes the editor opened after it.
+- `App.handleSetTasks` ignores calls from an earlier session, and Plan and Week use the session's message function, so a slow deletion cannot show its Undo to the next account.
+- Known limits: only the last message is shown, so deleting two tasks quickly leaves Undo for the second one only. The first one can be brought back under Recently deleted in Settings. The server has to be updated before the app: with an old server, Undo leaves the task deleted. If the clock of a device is slow and the page was reloaded after deleting, importing the same event again can look older than its deletion. It is then not saved: Settings says so, Day shows it until the next reload. If the reply to deleting a syllabus is lost and the reload fails too, the app says that it could not confirm the deletion. Deleting again offers Undo; without that, the tasks may be gone at the next load. No migration is required; the new index is built when the server starts.
+
+## Version 2.16.0: Syllabus window starts fresh
+Update Date: 2026-12-25
+
+- `SyllabusImportDialog` is now a thin shell that mounts `SyllabusWizard` with a new key for every opening. All state starts empty, so the long list of resets in `handleClose` is gone and late file text can only reach the closed window.
+- The window cannot be closed while tasks are being saved, and Edit and Remove are off during that time. If the user leaves the page anyway, the result is shown as a message, and the app does not jump to Week.
+- Leaving the page no longer stops an analysis. Its result is kept as the unfinished import if the same account is still signed in; after signing out, no further request is sent. If the AI has questions, or the analysis fails, the text is kept and offered in the first step, unless the window already has a review of the same import. Closing the window still stops the analysis and discards the import.
+- Only one analysis runs at a time. Starting a new one, or pasting an answer by hand, stops one that was left behind.
+- `syllabusUnfinished.ts` stores one unfinished import per account. Copies older than 24 hours are deleted for every account when the app starts and when the window opens. The old copy without an account is deleted too, because nobody can tell whose it is. An import that is being saved is not offered again until the save has failed, because resuming it would create every task a second time. A result that arrives while an untouched window is open is offered there; a window in use is not interrupted, and closing it keeps a result it never showed.
+- Resuming puts the whole text back into the first step, also when it came from files.
+- Known limits: study preferences are not restored, and closing or reloading the browser during an analysis still loses it. After a failed save, Resume starts from the original list, so earlier edits and removals in the review are gone. "Being saved" is only known to the open page: after a reload during a save the import is offered again, and adding it then can create the tasks twice if the first save did succeed.
+
+## Version 2.16.0: Grouped imports
+Update Date: 2026-12-25
+
+- `importParent.ts` links the one-time items of an import to one parent: none, an existing item, or a new one. The new parent is undated in On the Horizon and is saved first in the same request or save. An imported item that is the chosen parent, or that the parent is linked below, keeps its own link, so an import cannot close a circle.
+- `useCalendarImport.tsx` holds the calendar import for Day and Settings, which had two copies before. It reads the file, asks only when there are one-time events, and merges with the live list when Import is pressed. `ImportParentChoice.tsx` is the question itself and is shared with the review step of the syllabus wizard.
+- One calendar file is handled at a time. The button is off from reading to saving, and a file that still arrives is refused with a message that names it, instead of replacing the first one. If the user leaves the page before the question can open, the same message is shown.
+- Closing the syllabus wizard aborts its running analysis. A late answer used to be able to reach the next wizard.
+- The merge runs before the parent is applied. An event left alone because of its deadline therefore keeps its old parent as well, and "No" keeps the parents of events imported before.
+- The account is checked right before saving, without a wait in between, on Day, Settings and in the syllabus wizard. Only the calendar import in Settings did this before.
+- The ids of the parent, the items and the syllabus batch are fixed when the question opens. If saving fails, the question stays open and trying again completes the same import. The choice is not written to the saved wizard draft, because that draft is not tied to an account.
+- A new parent from a syllabus carries the `syllabusImportBatchId`, so deleting the whole syllabus removes it. An existing parent is never stamped or written. "No" sends `parentId: null` for syllabus items, because the server keeps the stored value of a missing field.
+- `server.js`: the batch limit is 201, for 200 items and their parent. `/tasks/batch` accepts 1 MB, because 200 real calendar events with a parent are larger than the 100 kB default. The other routes keep the default.
+- Help Center in both languages: workflow text, the walkthroughs "Add a step to a bigger goal" and "Group imported assignments" (GIFs pending), and five questions about steps and deadlines. The glossary gains "Step".
+- Known limits: if a syllabus import is saved only in part and the user then switches from a new parent to something else, the first parent stays until the whole syllabus is deleted. Items are created again when the user goes back a step and generates them anew after a failed save, but they share one batch, so one delete removes all of them. After a reload the review starts a new batch. No migration is required.
+
+## Version 2.16.0: Parent items and next steps
+Update Date: 2026-12-25
+
+- `plan.ts`: `buildPlan` first places every open task, then `linkRows` resolves the `parentId` links and fills in each row's `parent`, `steps` and `next`. A step is left out of its own section only when its parent is in On the Horizon or Long-Term Direction and the step is in the same or a farther section. Section counts are therefore the rows shown directly.
+- A link counts when the parent is in the list, open, one-time and needs ticking. Links that are part of a circle are ignored for every member, so two devices linking two items to each other offline can never hide them. Links that do not count stay stored: reopening a ticked parent brings its steps back, and saving a step's title does not erase them.
+- The nearest step is searched through the whole chain below an item, by planned day or deadline, then start time, then creation. Undated steps are used only when no step has a day. The time is shown with `Intl.RelativeTimeFormat`.
+- `listParents` offers the parents a task may be given. It follows the stored links, also through finished items, so that reopening one cannot close a circle.
+- `PlanPage` tracks the open row by its path (parent, step, and so on), because the same step can be listed under a parent and in its own section. Focus and note editing use the path; every action finds the task by id.
+- `PlanCapture` is reused for "Add a step". Its text and date are kept by the page per parent, so they survive a refresh and closing the row, and they are offered on its own when the parent disappears. Unfinished text holds back the repeating-tasks screen.
+- `TaskDialog` shows "Supports" when it is given `getTasks` (Plan, Day, Week), for one-time tasks that are not finished, and not in the syllabus review. The chosen parent is checked again when saving; if it is gone, the editor stays open. An untouched field saves the latest stored parent, so a link made on another device while the editor was open is kept.
+- After a delete, focus moves on only once the confirmation has closed, because the closing dialog pulls focus back.
+- Known limits: the server stores links without checking them against the other tasks, because offline changes can arrive in any order. Ignoring bad links while drawing is what keeps the page safe.
+
+## Version 2.16.0: Deadlines
+Update Date: 2026-12-25
+
+- `Task.js` and `types.ts` gain `deadline` and `parentId`, both optional and only for one-time tasks. `parentId` is stored and checked here; its interface is described above. `normalizeTask` returns null for both on a repeating task, so the change reaches the server.
+- `server.js`: `findTaskError` refuses a malformed deadline, a deadline before the last planned day of the same request, and a `parentId` that is empty, not text or the task's own id (for PUT the id in the address). `buildTaskUpdate` removes both fields when a task repeats. A request without the fields leaves the stored values, so an older open app does not erase them.
+- `plan.ts` places an undated task by its deadline. `date` stays null, so Day, Week, Month, Stats, notifications and the exported calendar file are unchanged. The stored `horizon` is kept and applies again once the deadline is removed.
+- `isAfterDeadline` in `tasks.ts` is shared by the editor, Plan, Day and the calendar import. Moving a task past its deadline is refused with a message that opens the editor. Undo of a move is refused if a deadline set meanwhile lies before the old day. "Move to" replaces the three undated choices with "No planned day" for a task with a deadline, because the deadline would put it back at once.
+- `ics.ts`: importing a calendar file again keeps the deadline and the parent. An event that would now end after the deadline is left exactly as saved, the rest is imported, and the message names it. The alternative, moving the deadline, would change a value the user typed; saving it anyway would make the server refuse the whole file.
+- `PlanRow.tsx` shows the deadline next to the planned day, and only once when both are the same day.
+- Known limits: the server compares the deadline only with the days in the same request, because the app always sends the whole task. An app left open from before the update can therefore still save a day after the deadline. `findTaskWriteError` then accepts ticks and notes on that task as long as its days and deadline stay the same. The server must be deployed before or together with the app, otherwise it drops the new fields. No migration is required.
+
+## Version 2.16.0: Choose which repeating tasks need ticking
+Update Date: 2026-12-24
+
+- Plan and Settings share `RoutineReviewDialog.tsx`. Each opening snapshots the rows and choices. Rows use plain titles, localized recurrence details (including month-day labels and Chinese list punctuation) and start times. The opening click guard cancels native checkbox activation as well as event propagation. Actions sit below the scrolling content, and the page keeps the phone navigation hidden through the exit transition.
+- `tasks.ts` selects undecided repeating tasks through 30 days after their end, inclusive. Settings includes ended and decided tasks. Confirmation reads the live collection, changes only the setting and timestamp, and leaves concurrent decisions alone unless the user touched that switch in Settings. An unchanged collection bypasses the save path. Offline confirmations use the existing per-account task queue.
+- `App.tsx` checks the loaded session, cache completeness, tour completion, release acknowledgement and both release centers. Automatic review requires an online server read for the current session. Cached fallback reads and disconnects clear review eligibility until the next successful read. If a reconnect happens during a read, App accepts a successful server response and retries a cached fallback immediately. Settings and an already-open review can still save offline. `PlanPage.tsx` waits for local editing, capture, menus and questions to finish. Dismissal uses the normalized task-cache account suffix and a memory fallback. Leaving Plan unmounts the review without acknowledging it. Settings does not acknowledge the automatic review.
+- `OnboardingTooltip.tsx` reports completion on all exit paths and when it mounts with a completed tour, including after another tab finishes onboarding before login. The release announcement can now appear immediately after the tour. English and Chinese Help Center workflows, the review walkthrough, retention answers, README, glossary and release draft cover all four runs. The walkthrough GIF is pending. No migration is required.
+
+## Version 2.16.0: Double clicks in the editors and "This day only" on Plan
+Update Date: 2026-12-24
+
+- `TaskDialog.tsx` stays on screen while it fades out, so the second click of a double click on Save, Add, Delete or a scope button ran again after the page had forgotten which task was edited, and the page saved a second copy. `save`, `saveWithScope`, `remove` and `removeWithScope` now do nothing once `open` is false.
+- `ReminderDialog.tsx` had the same problem and saved a second reminder; `handleSave` has the same guard.
+- `QuestionDialog.tsx` is a new wrapper around the MUI dialog that ignores pointer clicks, also on the backdrop, for 500 ms after it opens. The delete confirmation and both "This day only / Entire series" questions use it. At phone width their buttons lie exactly on those of the window before, so the second click of a double click on Save changed the whole series, and one on "Entire series" confirmed a deletion, without the question being read. On a desktop the second click hit the backdrop and closed the question. Keyboard activation (`event.detail` 0) is accepted at once. Tests that click such a window like a mouse call `readQuestion` first.
+- `PlanPage.tsx` keeps the editor mounted while it fades out, as Week and Day do. Before, it vanished at once and the second tap on Save hit the phone navigation, which opened Reminders.
+- `SyllabusImportDialog.tsx` keeps its item editor mounted during the fade for the same reason: at phone width the second tap on Save hit "Add N to Planner" and imported the whole list.
+- Known limits: a second click later than the fade of a closing editor (about 195 ms) still reaches the page below. The question "Delete N old unfinished items?" and the repeat window are plain dialogs, so a double click opens and closes them.
+- `PlanPage.tsx`: when a series became a one-time task on another device while its editor was open, "This day only" turned it back into a series without its tick, or deleted it. Saving, deleting and confirming now look at the live task first, change nothing and show the changed-elsewhere message, as Week and Day do.
+
+## Version 2.16.0: Past tasks in Day, Week and Month
+Update Date: 2026-12-24
+
+- `taskLogic.ts` classifies calendar occurrences by their last scheduled day and the local day of rendering. Day and Month share the same daily list. Week carries each look on the FullCalendar event. The reminder timer still uses the active occurrence filter.
+- `TodayPage.tsx` keeps past cards in section order across ticking and reopening. Finished cards retain focus, show read-only Note Markup and keep Modify and Map. Active counts open, missed and older unfinished cards.
+- `MonthPage.tsx` ranks the past looks before taking three previews and connects each date button to its task list. `WeekPage.tsx` draws the missed outline inside the event bounds and uses normal priority colors for upcoming Schedule-Only events with old ticks. `priorities.ts` supplies the higher-contrast gray palette and `i18n.ts` supplies English and Chinese status text.
+- Fixed an older data loss in `WeekPage.tsx`: saving and deleting used the task captured when the dialog opened, so a tick, a skip or a single-day note that arrived meanwhile was erased. Both now look the task up in the live collection first, as Day does. If the task stopped repeating meanwhile, "This day only" changes nothing in Week and Day and shows the changed-elsewhere message. Fields in the dialog itself still replace the live values (latest edit wins).
+- The Day and Week editors resolve the selected occurrence from the normalized live series. `App.tsx` supplies Week with the current collection. Week resolves the source again on save and deletion so a pending dialog preserves incoming completion ticks and occurrence overrides. `tasks.ts` preserves the source record, including its timestamp, for unchanged single-day edits. No migration is required.
+
+## Version 2.16.0: Missed repeating tasks and scheduled items on Plan
+Update Date: 2026-12-24
+
+- `app/plan.ts`: `recurringRow` gives a repeating task that needs ticking at most one row. It takes the latest scheduled day up to today first and only then looks at its tick or skip, so an older miss never comes back. Today's occurrence goes to Today, a missed one within 30 days to Overdue, and otherwise the next open one within 6 days to Later this week. A task that repeats every single day, including a weekly one on all seven days, never shows its next occurrence.
+- A new group `scheduled` holds Schedule-Only tasks that run today, also when they carry an old tick. They are in no other group, so a coming appointment shows only in the calendar until its day. An undated task always counts as one that needs ticking.
+- `PlanPage.tsx` shows the group as one line at the top of Today. The next start is the earliest one later than now among tasks that start today, so the second day of a trip never announces its start time again. `useMinute` replaces `useToday` and refreshes the line each minute.
+- `readFolds` keeps every valid saved choice. Before, one missing key reset them all, which the new `scheduled` key would have caused for everyone.
+- `PlanRow.tsx` and `TodayPage.tsx` draw no checkbox for these tasks. On Plan they offer Skip this one or Delete, but not Move to.
+- Known limit until the review screen of Run 4: a class saved before this release still counts as needing ticking and can show once in Overdue.
+
+## Version 2.16.0: Tasks that need ticking, saving and Stats
+Update Date: 2026-12-24
+
+- `Task.js` stores the optional Boolean `trackCompletion`. The three task write routes validate it before writing. Omission preserves a saved value on PUT, and null clears a decision. No migration is needed. Deploy the backend before or alongside the frontend.
+- `taskRetention.js` expires open Schedule-Only one-time tasks by their last scheduled day. An empty or missing end falls back to the start. Override pruning and scheduled-day expiry use a 31-day UTC boundary to protect the last local day. Timestamp-based completion and soft-delete retention keep their existing cutoff.
+- `tasks.ts` normalizes the setting, compares it for sync, saves it on the series for either editor scope, and preserves it on note edits. `TaskDialog.tsx` and `i18n.ts` provide the bilingual checkbox and retention text. Repetition selects the initial setting for a new task. A manual choice lasts for the dialog session.
+- `ics.ts` merges a file with the live task collection in Day and Settings. Reimporting replaces calendar content and keeps decisions and ticks for the same task kind. `syllabusSchema.ts` sets the same creation defaults. Recurring imports start Schedule-Only.
+- `taskLogic.ts` shares daily counts across Stats and Day. Old ticks count once, open Schedule-Only tasks do not count, and multi-day tasks count on their completion day or final scheduled day. The browser and `notificationScheduler.js` still notify for ticked Schedule-Only occurrences and respect skipped days.
+- Old ticks do not lock notes on Schedule-Only cards: `useTaskNotes.ts` and `TodayPage.tsx` refuse a note only for a tick on a task that needs ticking. "Item removed" is shown only after the note was saved.
+- "This day only" writes the setting to the series only when the checkbox was changed in that dialog, so an open dialog cannot undo a newer setting. Text that differs only by leading or trailing whitespace writes no day override.
+- `moveTask` turns the setting on when the date is removed, and Undo on Plan restores it. The checkbox appears for a finished one-time task once a repeat is chosen.
+- `App.tsx` remembers whether a task list has loaded in this session. Before a calendar import, `ensureTasksLoaded` reads the tasks again, so ticks from another device are kept, and stops with a message when no list has loaded or the account changed meanwhile. Merging with an empty or partial list would erase ticks and settings. Offline, the saved copy is used, also when it is empty.
+- A saved copy written before any list loaded is marked in `tasktide_tasks_cache_partial_v1:<account>`. It is still shown offline, but an import does not trust it. The next successful read removes the mark.
+- An import belongs to the login it started in. `ensureTasksLoaded` refuses it after a logout and `reloadChangedTasks` then loads nothing, and `importTasksFromIcs` calls `canSend` right before sending, so nothing goes out once an account switch has started. Day and Settings get a `showToast` that drops messages from an earlier login.
+- `SyllabusImportDialog.tsx` keeps the setting of a draft edited with "This day only". A finished one-time task keeps its setting when a repeat is chosen and removed again.
+- `TaskDialog.tsx` shows the stored map provider of an existing task, or Google when none is stored. Before, it showed the last one used on the device, and saving wrote it to the task. New tasks still start with the last one used.
+- Backend test scripts preload `tests/helpers/no-env.js` to isolate test credentials and prevent dotenv from reading configuration files.
+
+## Version 2.16.0: Plan as home page, Calendar, Day checkbox
+Update Date: 2026-12-23
+
+- `App.tsx`: `/` shows Plan and `/day` shows `TodayPage`. `/plan` and `/?date=` redirect and replace the history entry, so old links and bookmarks still work. Plan and Day are loaded with the app and open offline.
+- Navigation has six entries. Calendar opens the last of Day, Week and Month used on the device (`tasktide_calendar_view_v1`), Week when nothing valid is stored or storage is blocked. The view switch is rendered outside `ChunkErrorBoundary`, so Day stays reachable when Week was never downloaded. It passes the current query string on, so Month opens on the month of the day shown.
+- `TodayPage.tsx`: a checkbox on each card replaces Done, its question and Mark All Done (`ConfirmDoneDialog`, `ConfirmAllDoneDialog` removed). It ticks the day shown and keeps that day for Undo. Ticking, moving, editing, deleting and importing read the live task collection. Moving reuses `moveTask` from `app/plan.ts` and changes only the schedule.
+- `useTaskNotes.ts` returns `noteEvents`, the note handling that Plan had, for both pages: a press on a control keeps the note focused, and the note is saved on mouseup before the click.
+- `formatTaskTime` in `app/date.ts` shows a time that cannot be read as written, on Day and Plan. Before, such a time stopped Day from opening. Week shows such a task as an all-day task on each of its days, and uses one hour when only the end cannot be read. The editor compares start and end only when both can be read, so such a task can be saved.
+- `MonthPage.tsx` uses the date in the address only as its first month. Before, every month change was reset to it, which the new switch would have made common.
+- The tour points at Plan's capture field and the Up Next heading, which exist without tasks, and then at Calendar. The storage key is unchanged, so existing users do not see it again. If another page is opened first, the tour waits for Plan. `OnboardingTooltip.tsx` keeps looking for a target that loads slowly; before, it gave up after about half a second and the tour could not be finished. Its highlight stays inside the screen.
+- The Help Center is rewritten around Plan in both languages, with three new walkthroughs and three new questions. Week's help button pointed at a topic that did not exist; it now opens the desktop or phone walkthrough.
+- Known limit: the three new walkthroughs have no GIF yet.
+
+## Version 2.16.0: Plan page, adding and moving
+Update Date: 2026-12-23
+
+- `PlanCapture.tsx` resolves date choices on submission and ignores IME acceptance and repeated Enter events. `PlanPage.tsx` retains section drafts through reloads. After pointer blur, a zero-delay timer on mouseup closes an empty field once the click has run, unless focus returned inside it. A release outside the window that never reaches the page can leave the field open. Multiline paste updates the tracked input value and caret so deleting the draft survives a redraw.
+- `TaskDialog.tsx` normalizes its initial day before calling the one-time task factory shared with Plan. Plan uses compact date pills with 8 px above and between rows, vertically centered section add icons and matching capture and date fields. Its Move menu sits above the snackbar. Move notices share the row date formatter in `app/date.ts`, and Skip names today only when the occurrence is still on the current day.
+- `app/plan.ts` moves tasks by calendar days, preserving times and duration. `PlanPage.tsx` and `PlanRow.tsx` provide section capture, a keyboard-accessible move menu and a date picker. The English and Chinese strings live in `i18n.ts`.
+- Move Undo restores only changed schedule fields. Skip uses single-occurrence deletion and Undo restores only the selected day’s previous override. Both use the current task collection. Clear all snapshots the listed old tasks and rechecks their dates and completion before deletion.
+- All actions go through App’s existing task diff and offline queue. Clear all produces individual soft deletes. No migration. The reconnect test exercises POST, PUT and DELETE with an in-memory server and checks that restoring an occurrence with no previous override sends an empty override map.
+
+## Version 2.16.0: Plan page, reading and ticking
+Update Date: 2026-12-23
+
+- `app/plan.ts` groups tasks by calendar day and stored horizon. Multi-day items age from their last day. Done today reads local completion timestamps across every saved occurrence, including days outside the current repeat rule.
+- `App.tsx` eagerly loads `PlanPage.tsx` at `/plan`. The page refreshes its local date on focus, visibility changes and a minute timer. Section and group folds are stored on the device under `tasktide_plan_open_v1`.
+- `PlanRow.tsx` displays the occurrence's title, note, location and actions. Completion, Undo, editing and deletion use the live task collection and retain the selected occurrence date. A repeating item has no direct Delete, because the question would not say which days it means; Edit asks. Finished items show their note read-only. A multi-day item shows its first and last day, an overdue one its last day, and a start time that cannot be read is shown as written. Ordinary deletes use the existing queue. Syllabus batch deletion requires the server.
+- `TodayPage.tsx` and Plan share `useTaskNotes.ts` for inline editing, checkbox lines and repeat scope. Plan offers the draft for copying when its details disappear.
+- `TaskDialog.tsx` supports undated one-time tasks and retains the dialog's date and time inputs while switching modes. Undated tasks converted to a repeat start on the current local day. English and Chinese labels are in `i18n.ts`. No migration. A repeat that is tried and set back to none returns the task to its undated section. A one-time task that becomes repeating loses its completion time (`applySeriesEdit`); before, notes could not be saved on it until a reload.
+- The second click of a double-click is ignored on a row's checkbox, because the next row has already moved under the pointer. While a note is being edited, pressing any control on the page keeps the focus in the note (`holdNoteFocus`). The note is saved when the button comes up (`saveHeldNote`), before the click arrives, so the rows do not move away under the first click. Saving during the click itself does not work: the redraw resets the checkbox and React drops its change event. A repeating item asks which days first and the click is dropped.
+- Logging out removes open notices, including Undo and unsaved note text (`App.tsx`).
+- Known limit: leaving the page with the browser's Back button while typing a note loses that text, on Day and on Plan.
+
+## Version 2.16.0: Notification scheduler isolation and task write checks
+Update Date: 2026-12-23
+
+- Notification scans process users and their devices concurrently, preserve device order, and save each successful reminder in history. An ordinary delivery error is logged and the next reminder proceeds. A ten-second deadline ends delivery for that device for the scan. Counts reflect successful sends and saved endpoint removals.
+- Web Push generates the request details. The HTTPS sender uses the response status, closes the response immediately, and closes the request at the scheduler deadline. HTTP 404 and 410 continue to remove expired subscriptions.
+- The scheduler normalizes tasks once per user and shares occurrences by local date across devices. Reminders accept one- or two-digit hours and inherit the task title on changed days with an empty title. Titles use up to 500 characters and retain the English and Chinese defaults. Calendar date parsing uses the first ten characters. Legacy weekday and creation-date fallbacks remain in the scheduler and planner.
+- Retention reads recurring tasks one at a time through a lean cursor that projects the task ID and changed days. The existing cutoff and cleanup rules apply.
+- Task creation, batch import, and partial updates check field names and accept up to 1,000 changed days per task. A changed-day title may be text, null, or omitted. Subscription registration stores the resolved time zone name and defaults to UTC.
+
+## Version 2.16.0: Tasks without a date, data only
+Update Date: 2026-12-23
+
+The editor cannot create an undated task yet, and no screen shows one until the Plan page exists. A syllabus import can create one.
+
+- `Task.js` has an optional `horizon` (`NEXT`, `HORIZON`, `DIRECTION`). `date` may be `null`. No migration.
+- `backend/server.js`: `findTaskError` checks every task of a POST, PUT or batch before anything is written or cleaned up. It answers 400 for an unknown `horizon`, a `date`, `endDate` or `beginDate` that is not a real `YYYY-MM-DD` day, and a `RECURRING` task without a start. An empty date counts as `null`. Older `PERMANENT` and `TEMPORARY` tasks may still have no start. A cleared date wins over a leftover `beginDate`. A recurring task that has its start only in `date` keeps it as `beginDate`.
+- `normalizeTask`: a one-time task is undated when `date` is `null` or empty, or when it has no start at all. It then has `date: null`, no begin or end date, and empty times. The scheduler and the cleanup needed no change; tests cover `date: null`.
+- `normalizeTask` drops the old `done` flag once it is turned into `completedAt`. Before, a reopened old task completed itself again on the next load.
+- `completedTasksForDate` counts an undated completed task on the local day of `completedAt`, so Stats and streaks include it. Undated tasks never appear in Day, Week, Month, the overdue list or the calendar export.
+- The server used to accept any text as a date, and syllabus imports did not check it. dayjs reads `2026-5-1` or `2026-05-01T23:59`, so such tasks were shown normally. With the new check, ticking one would be refused, and one odd date would refuse a whole import. `toYmd` therefore turns a readable date into `YYYY-MM-DD`: `normalizeTasks` for saved tasks, the cache and the offline queue, `transformDraft` for syllabus items, and `parseIcsDate` for calendar files.
+- A date that cannot be read: a one-time task or syllabus item becomes undated (before, a one-time task dated `TBD` was shown on every day), a repeating syllabus item starts today, an unreadable end is dropped, and a calendar event without a readable start, or a changed day of a series without a readable `RECURRENCE-ID`, is skipped and counted. `toYmd` matches a fixed list of formats instead of letting dayjs guess: year first, month first (`5/1/26`), eight digits, and month names. Text without a day, such as `Fall 2026`, or with other words, such as `Week 5, May 2026`, is unreadable. A date with a time keeps the written day, without converting the time zone. The syllabus review does not point out a dropped date.
+- `TaskDialog` does not save a date the server would refuse, such as a five-digit year. It no longer checks the hidden end date of a repeating task, so its start can be moved to a later day. The end time is always compared with the start time for a repeating task.
+- Known limit: an old app version that is still open cannot save a task with a loosely written date until it is reloaded.
+- Known limit: other values the database cannot store, such as an unreadable `completedAt`, still answer 500, and the change then stays in the queue.
+
+## Version 2.16.0: Offline saving
+Update Date: 2026-12-23
+
+**Which edit is the latest**
+- `backend/server.js` stores the time the user made the edit in `updatedAt` for POST, PUT and batch writes (`keepEditTime`, `timestamps: { updatedAt: false }`). Before, Mongoose replaced it with the time the server received the write, so a device's own earlier save could look newer than its next edit. A missing, invalid or future time falls back to the server time. No migration.
+- A queued edit is skipped only if the saved task has a later `updatedAt`. Known limit: a device clock that is wrong can still change the order.
+- `backend/taskRetention.js` compares plain values and writes with `timestamps: false`. Before, every recurring task with saved days got a new `updatedAt` on each cleanup.
+
+**Saving (`frontend/src/app/storage.ts`)**
+- Every task change is written to the account's stored queue first and sent from there, one at a time. A change therefore survives logout, an account switch, an expired login or closing the page. A change made online is sent at once without reading the task list. After a failure or a restart, the list is read once per flush for the comparison.
+- Entries stay in the queue until the server answers. An API 400, a 413 (task over the 100 kB request limit), or the API's 404 "Task not found" on an update, removes the entry and is reported once. A delete answered with that 404 is done. After a 500 the entry stays queued and the entries behind it are still sent, so one bad task cannot block the rest. Any other failure stops the flush and keeps everything queued.
+- A task has at most one waiting entry besides the one being sent. A newer change always replaces the waiting one, also after the send failed or was refused. A corrected version of a refused new task is sent as a new task.
+- Only a change that can be sent at once skips the comparison with the server. An edit made after the login expired is compared.
+- Deleting a task whose creation is still queued sends a delete, because the creation may have reached the server. A delete made while the creation is being sent follows it directly, without the comparison, so the task does not come back.
+- Trade-off: a request that hangs holds back later changes until it fails.
+
+**Accounts**
+- The cache and queue are stored per account (`<key>:<username>`). Each window remembers the account it loaded (`activeAccount`). If the saved username no longer matches, nothing is sent and changes stay queued for the window's own account. The other window reloads.
+- `pauseTaskSync` stops all requests while an account switch is running. After the switch, `saveSwitchedProfile` changes only the saved profile, so an edit made before the page reloads still goes to the old account's queue. `loadSession` asks again if another window changed the saved profile while it waited.
+- Known limit: the server does not check which account a request was meant for. If it switched but the reply was lost or has not arrived yet, a page can still send as the old account.
+- Data from older versions is stored without an owner. At the first start, its task list is copied for the saved profile, so an offline start still shows tasks. Before anything is sent, `claimLegacyChanges` compares the old list with the server's list. If they share a task, the old unsent changes to tasks in that list, and old deletions, join the account's queue. Anything else stays stored and unused. Imported events (`ics-…`) can have the same id in two accounts, so they also need the same creation time.
+- Known limits for this old data: An old deletion names only an id, so in a browser shared by two accounts it can be sent for the wrong one. It then has no effect, except when both accounts imported the same calendar event and the old list does not contain it: that event is deleted. Changes of an account that has no saved task yet cannot be proven. New tasks that the old version could not send and had already dropped from its list are not recovered. If the update arrives during an account switch and the first load fails, the previous account's list can be shown until the next load, as before.
+- `loadTasks` answers with the account's cached list when the login has expired, also on the first load.
+- Waiting reminder changes are dropped at logout. Reminders have no queue.
+
+**App and pages**
+- `frontend/src/App.tsx` loads tasks and reminders independently. Focus, visibility and reconnect share one reload that waits for pending saves. A write, an import, a batch delete or a logout during a read makes it read again or discards the result.
+- `saveTaskCollection` returns the same list when the edited task is gone. Today and Week then show `toast.taskAlreadyDeleted`. PUT matches only active tasks, and `deletedAt` in a task write body is ignored.
+- `frontend/public/push-sw.js` also caches the scripts and styles named in `index.html` on install, so one online visit is enough to start offline.
+
+## Version 2.16.0: Task cleanup and scheduling fixes
+Update Date: 2026-12-22
+
+- `backend/taskRetention.js` deletes only documents with expired completion or deletion timestamps. Occurrence override pruning still runs every six hours. `backend/notificationScheduler.js` adds `deletedAt: null` to the per-user task query, including older documents without that field.
+- `backend/server.js` builds disjoint `$set` and `$unset` updates for PUT, POST and batch saves. PUT no longer relies on the ignored overwrite option and still returns 404 for an unknown ID. Stripped schedule fields and legacy `done` are cleared on write. One-time tasks retain an end date later than their start. `backend/migrations/strip-legacy-task-fields.js` preserves one-time end dates. No migration is required. Previously purged tasks and previously lost end dates cannot be reconstructed by this patch.
+- `frontend/src/app/tasks.ts` compares the last scheduled day with today. `HelpPage.tsx` exposes the overdue and retention FAQs on mobile and desktop. `i18n.ts` explains both rules in English and Chinese.
+- `collectDueNotificationsForSubscription` checks a one-time task’s start date before sending its timed push. `periodStatsForWindow` counts an unfinished one-time task on its normalized end date once that date is past. Recurring tasks still send a push and contribute to the overdue count per eligible occurrence. The scheduler and Stats behavior tests cover three-day tasks and recurring controls, including reporting windows that exclude the last day.
+- Behavior tests in `task-retention.behavior.test.js` and `notification-scheduler.behavior.test.js` evaluate the actual queries with sift. `server.behavior.test.js` checks write operators and existing-ID saves. `tasks.behavior.test.ts` covers overdue boundaries and `help-page.behavior.test.tsx` opens the retention FAQ in both languages.
+
 ## Maintenance (no version change)
 Update Date: 2026-12-22
 
@@ -91,7 +601,7 @@ HAR comparison (debug har/) showed both devices had identical server data (147 t
 ### Note on "message channel closed" error
 The "a listener indicated an asynchronous response by returning true, but the msg channel closed before a response was received" error in the HAR device's console is from a browser extension (Chrome Extension runtime messaging API), not TaskTide. `push-sw.js` has no `message` event listener. No code change required.
 
-## Version 2.15.0
+## Version 2.12.0, later part (called 2.15.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -118,7 +628,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.14.0
+## Version 2.12.0, later part (called 2.14.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -147,7 +657,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.13.0
+## Version 2.12.0, later part (called 2.13.0 at the time)
 Update Date: 2026-05-09
 
 ### Changes
@@ -164,7 +674,7 @@ Update Date: 2026-05-09
 
 ---
 
-## Version 2.12.1
+## Version 2.12.0, later part (called 2.12.1 at the time)
 Update Date: 2026-05-09
 
 ### Changes

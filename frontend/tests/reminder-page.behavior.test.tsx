@@ -38,14 +38,14 @@ describe("ReminderPage behavior", () => {
     const showToast = vi.fn();
 
     renderWithProviders(
-      <ReminderPage reminders={reminders} setReminders={setReminders} showToast={showToast} />
+      <ReminderPage getReminders={() => [{ ...reminders[0], content: "Latest" }]} reminders={reminders} setReminders={setReminders} showToast={showToast} />
     );
 
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     expect(setReminders).toHaveBeenCalledTimes(1);
     const nextReminders = setReminders.mock.calls[0][0] as Reminder[];
-    expect(nextReminders[0].done).toBe(true);
+    expect(nextReminders[0]).toMatchObject({ done: true, content: "Latest" });
     expect(showToast).toHaveBeenCalledWith("Reminder completed");
     expect(showToast).not.toHaveBeenCalledWith("Reminder created");
   });
@@ -71,4 +71,15 @@ it("renders the title and note on a reminder card", () => {
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
   expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
   expect(screen.getByText("pencils").closest("em")).toBeInTheDocument();
+});
+
+it("keeps an edited reminder in its place", async () => {
+  const user = userEvent.setup();
+  const rows = ["First", "Second"].map(title => ({ id: title, title, content: "", emergency: 5, done: false,
+    createdAt: "2026-04-20", updatedAt: "2026-04-20" }));
+  const setReminders = vi.fn();
+  renderWithProviders(<ReminderPage reminders={rows} setReminders={setReminders} />);
+  await user.click(screen.getAllByRole("button", { name: "Modify" })[0]);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(setReminders.mock.calls[0][0].map((row: Reminder) => row.id)).toEqual(["First", "Second"]);
 });

@@ -26,11 +26,11 @@ const steps: OnboardingTooltipStep[] = [
   },
 ];
 
-function renderTooltip(storageKey = "tasktide:test:onboarding") {
+function renderTooltip(storageKey = "tasktide:test:onboarding", onComplete?: () => void) {
   return renderWithProviders(
     <>
       <button id="onboarding-target" type="button">Target</button>
-      <OnboardingTooltip steps={steps} storageKey={storageKey} />
+      <OnboardingTooltip steps={steps} storageKey={storageKey} onComplete={onComplete} />
     </>
   );
 }
@@ -68,10 +68,11 @@ describe("OnboardingTooltip behavior", () => {
     localStorage.clear();
   });
 
-  it("renders nothing when localStorage has done for the storage key", () => {
+  it("reports an already completed tour without showing it", () => {
     localStorage.setItem("tasktide:test:onboarding", "done");
-
-    renderTooltip();
+    const onComplete = vi.fn();
+    renderTooltip("tasktide:test:onboarding", onComplete);
+    expect(onComplete).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByRole("dialog", { name: "Quick tour" })).not.toBeInTheDocument();
   });
@@ -119,4 +120,24 @@ describe("OnboardingTooltip behavior", () => {
 
     expect(await screen.findByText("1 / 2")).toBeInTheDocument();
   });
+});
+
+it("shows the step when its target appears after a slow page load", async () => {
+  localStorage.clear();
+  renderWithProviders(<OnboardingTooltip storageKey="slow-tour" steps={[{ id: "slow", targets: ["#slow-target"], title: "Slow", text: "Loaded late" }]} />);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  expect(screen.queryByText("Slow")).toBeNull();
+  const target = document.createElement("div");
+  target.id = "slow-target";
+  document.body.append(target);
+  expect(await screen.findByText("Slow", {}, { timeout: 2000 })).toBeVisible();
+  target.remove();
+});
+
+it("reports completion when the final forced action arrives", async () => {
+  const complete = vi.fn();
+  renderWithProviders(<OnboardingTooltip storageKey="forced-tour" onComplete={complete}
+    steps={[{ ...steps[0], forceAction: true, expectedAction: "finished" }]} forceAdvanceSignal="finished"/>);
+  await waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+  expect(localStorage.getItem("forced-tour")).toBe("done");
 });

@@ -1,21 +1,24 @@
 {
   "name": "tasktide-backend",
-  "version": "2.15.0",
+  "version": "2.16.0",
   "main": "index.js",
+  "engines": {
+    "node": ">=22.24.0 <23"
+  },
   "scripts": {
     "backup:dataset": "node backup-cli.js once",
     "backup:dataset:auto": "node backup-cli.js auto",
     "restore:dataset": "node backup-cli.js restore",
-    "test": "node --test tests/**/*.test.js",
-    "test:smoke": "node --test tests/**/*.smoke.test.js",
-    "test:behavior": "node --test tests/**/*.behavior.test.js"
+    "test": "node --require ./tests/helpers/no-env.js --test tests/**/*.test.js",
+    "test:smoke": "node --require ./tests/helpers/no-env.js --test tests/**/*.smoke.test.js",
+    "test:behavior": "node --require ./tests/helpers/no-env.js --test tests/**/*.behavior.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.92.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.1",

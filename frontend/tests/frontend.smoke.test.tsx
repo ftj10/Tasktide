@@ -35,9 +35,9 @@ vi.mock("../src/app/storage", async () => {
     createTask: vi.fn(),
     updateTask: vi.fn(),
     deleteTask: vi.fn(),
-    createReminder: vi.fn(),
-    updateReminder: vi.fn(),
-    deleteReminder: vi.fn(),
+    loadCachedReminders: vi.fn().mockReturnValue([]),
+    saveReminder: vi.fn(),
+    takeLostReminders: vi.fn().mockReturnValue([]),
     loadHelpQuestions: vi.fn().mockResolvedValue([
       {
         id: "q1",

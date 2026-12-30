@@ -28,9 +28,16 @@ const pushSubscriptionSchema = new mongoose.Schema({
 
 const userSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true },
+  sessionKey: String,
   password: { type: String, required: true },
   role: { type: String, enum: ['USER', 'ADMIN'], default: 'USER', required: true },
   email: { type: String, default: null },
+  notifyBefore: Number,
+  morningTime: String,
+  eveningTime: String,
+  repeatTimes: { type: String, enum: ['keep', 'follow'] },
+  repeatTimeZone: String,
+  shareTraining: { type: Boolean },
   emailNotifications: { type: Boolean, default: false },
   passwordResetToken: { type: String, default: null },
   passwordResetExpiry: { type: Date, default: null },

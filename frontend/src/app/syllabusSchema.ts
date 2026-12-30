@@ -1,6 +1,9 @@
+import dayjs from "dayjs";
 import { z } from "zod";
 
 import type { Task, TaskRecurrence } from "../types";
+import { toYmd, ymd } from "./date";
+import { here } from "./timeZones";
 
 export const SourceTypeSchema = z.enum([
   "final",
@@ -30,10 +33,10 @@ export const SyllabusTaskDraftSchema = z.object({
   endTime: z.string().optional(),
   location: z.string().optional(),
   description: z.string().optional(),
-  excludedDates: z.array(z.string()).optional(),
+  excludedDates: z.array(z.string().transform(value => toYmd(value, true)).pipe(z.string())).optional(),
   confidence: z.enum(["high", "medium", "low"]),
   sourceText: z.string(),
-});
+}).refine(item => item.type !== "recurring" || !!item.weekdays?.length);
 
 export type SyllabusTaskDraft = z.infer<typeof SyllabusTaskDraftSchema>;
 export type SyllabusImportDraftResult = SyllabusTaskDraft[];
@@ -67,15 +70,19 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
       : undefined;
 
   if (draft.type === "once") {
+    const date = toYmd(draft.date);
     return {
       id,
       title: draft.title,
       type: "ONCE",
-      date: draft.date,
-      beginDate: draft.date,
+      timeZone: date && draft.startTime ? here : null,
+      timeMode: "keep",
+      trackCompletion: true,
+      date,
+      beginDate: date ?? undefined,
       emergency,
-      startTime: draft.startTime,
-      endTime: draft.endTime,
+      startTime: date ? draft.startTime : undefined,
+      endTime: date ? draft.endTime : undefined,
       location: draft.location,
       description: draft.description,
       occurrenceOverrides,
@@ -85,19 +92,22 @@ export function transformDraft(draft: SyllabusTaskDraft): Task {
     };
   }
 
+  const termEnd = toYmd(draft.termEnd) ?? undefined;
   const recurrence: TaskRecurrence = {
     frequency: draft.weekdays?.length ? "WEEKLY" : "DAILY",
     interval: draft.interval ?? 1,
     weekdays: draft.weekdays,
-    until: draft.termEnd ?? null,
+    until: termEnd ?? null,
   };
 
   return {
     id,
     title: draft.title,
     type: "RECURRING",
-    beginDate: draft.termStart,
-    endDate: draft.termEnd,
+    timeZone: draft.startTime ? here : null,
+    trackCompletion: false,
+    beginDate: toYmd(draft.termStart) ?? ymd(dayjs()),
+    endDate: termEnd,
     recurrence,
     emergency,
     startTime: draft.startTime,

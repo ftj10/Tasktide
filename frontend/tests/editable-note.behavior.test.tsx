@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import type { Task } from "../src/types";
 import userEvent from "@testing-library/user-event";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import i18n from "../src/i18n";
 import { TodayPage } from "../src/pages/TodayPage";
@@ -50,6 +51,7 @@ it.each(["blur", "Ctrl+Enter", "Cmd+Enter"])("saves a changed reminder once with
   if (action !== "blur") fireEvent.keyDown(field, { key: "Enter", ctrlKey: action === "Ctrl+Enter", metaKey: action === "Cmd+Enter" });
   if (action === "blur") act(() => field.blur());
   else fireEvent.blur(field);
+  fireEvent(window, new Event("pagehide"));
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][0][0]).toMatchObject({ content: "new text" });
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -60,6 +62,7 @@ it("discards a draft on Escape even when blur follows", () => {
   const field = openFromTitle();
   fireEvent.change(field, { target: { value: "discard" } });
   fireEvent.keyDown(field, { key: "Escape" });
+  fireEvent(window, new Event("pagehide"));
   fireEvent.blur(field);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(save).not.toHaveBeenCalled();
@@ -90,6 +93,8 @@ it("opens an empty note and skips unchanged saves", () => {
   const field = openFromTitle();
   expect(field).toHaveValue("");
   expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "  " } });
+  fireEvent(window, new Event("pagehide"));
   act(() => field.blur());
   expect(save).not.toHaveBeenCalled();
 });
@@ -135,7 +140,7 @@ it("applies reminder Undo to the latest list after another reminder changes", ()
   const save = vi.fn();
   const toast = vi.fn();
   const page = (reminders: typeof reminder[]) =>
-    <ReminderPage reminders={reminders} setReminders={save} showToast={toast} />;
+    <MemoryRouter><ReminderPage reminders={reminders} setReminders={save} showToast={toast} /></MemoryRouter>;
   const { rerender } = render(page([item, other]));
   fireEvent.click(screen.getByRole("checkbox"));
   const undo = toast.mock.lastCall![2].onAction;
@@ -147,7 +152,7 @@ it("applies reminder Undo to the latest list after another reminder changes", ()
 it.each(["deleted", "done"])("offers to copy the unsaved text when the edited reminder is %s", async reason => {
   const showToast = vi.fn(), save = vi.fn(), writeText = vi.fn().mockResolvedValue(undefined);
   const page = (items: typeof reminder[]) =>
-    <ReminderPage reminders={items} setReminders={save} showToast={showToast} />;
+    <MemoryRouter><ReminderPage reminders={items} setReminders={save} showToast={showToast} /></MemoryRouter>;
   const { rerender } = render(page([reminder]));
   const field = openFromTitle();
   fireEvent.change(field, { target: { value: "我的草稿" } });
@@ -287,11 +292,12 @@ it.each(["Today", "Reminders"])("removes one checkbox per double-click and accep
   expect(second).toBe(first);
   fireEvent.click(second, { detail: 2 });
   fireEvent.doubleClick(second, { detail: 2 });
-  expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  const inNote = () => screen.getAllByRole("checkbox").filter(box => box.closest("[data-note-source]"));
+  expect(inNote()).toHaveLength(2);
   expect(screen.queryByRole("textbox")).toBeNull();
   second.focus();
   await userEvent.setup().keyboard("[Space]");
-  expect(screen.getAllByRole("checkbox")).toEqual([screen.getByRole("checkbox", { name: "end" })]);
+  expect(inNote()).toEqual([screen.getByRole("checkbox", { name: "end" })]);
 });
 
 it("keeps the draft when switching windows and saves once on the next in-page click", async () => {
@@ -306,4 +312,50 @@ it("keeps the draft when switching windows and saves once on the next in-page cl
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.lastCall![0][0].content).toBe("still editing");
+});
+
+it.each(["pagehide", "unmount"])("saves a reminder once on %s in StrictMode", event => {
+  const save = vi.fn();
+  let live = [reminder];
+  const view = renderWithProviders(<StrictMode>
+    <ReminderPage reminders={live} getReminders={() => live} setReminders={save} />
+  </StrictMode>);
+  const field = openFromTitle();
+  fireEvent.change(field, { target: { value: " \n " } });
+  expect(field).toHaveFocus();
+  expect(save).not.toHaveBeenCalled();
+  live = [reminder, { ...reminder, id: "another" }];
+  if (event === "pagehide") {
+    fireEvent(window, new Event("pagehide"));
+    fireEvent.blur(field);
+    fireEvent(window, new Event("pagehide"));
+  }
+  view.unmount();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.lastCall![0]).toEqual([expect.objectContaining({ content: "" }), live[1]]);
+});
+
+it.each(["done", "deleted"])("offers a copy if a reminder is %s just before leaving", reason => {
+  const save = vi.fn(), toast = vi.fn();
+  let live = [reminder];
+  const view = renderWithProviders(<ReminderPage reminders={live} getReminders={() => live} setReminders={save} showToast={toast} />);
+  fireEvent.change(openFromTitle(), { target: { value: "draft" } });
+  live = reason === "deleted" ? [] : [{ ...reminder, done: reason === "done", content: "remote" }];
+  view.unmount();
+  expect(save).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledWith(expect.any(String), "warning", expect.objectContaining({ actionLabel: "Copy my text", copyFallbackText: "draft" }));
+});
+
+it.each(["blur", "unmount"])("keeps a title changed on another device when the note is saved on %s", event => {
+  const save = vi.fn(), toast = vi.fn();
+  let live = [reminder];
+  const view = renderWithProviders(<ReminderPage reminders={live} getReminders={() => live} setReminders={save} showToast={toast} />);
+  const field = openFromTitle();
+  fireEvent.change(field, { target: { value: "draft" } });
+  live = [{ ...reminder, title: "New title", updatedAt: "2026-12-03T00:00:00.000Z" }];
+  if (event === "blur") act(() => field.blur());
+  view.unmount();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.lastCall![0]).toEqual([expect.objectContaining({ title: "New title", content: "draft" })]);
+  expect(toast).not.toHaveBeenCalledWith(expect.any(String), "warning", expect.anything());
 });

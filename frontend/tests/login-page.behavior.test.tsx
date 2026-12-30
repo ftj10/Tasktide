@@ -1,10 +1,11 @@
 // INPUT: login page UI with i18n state
 // OUTPUT: behavior coverage for pre-login localization
 // EFFECT: Verifies users can switch the authentication screen between English and Chinese before signing in
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { saveSwitchedProfile } from "../src/app/storage";
 import i18n from "../src/i18n";
 import { LoginPage } from "../src/pages/LoginPage";
 import { renderWithProviders } from "./test-utils";
@@ -55,6 +56,21 @@ describe("LoginPage behavior", () => {
     expect(screen.getByRole("heading", { name: "创建账号" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "注册" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "已有账号？去登录" })).toBeInTheDocument();
+  });
+
+  it("ignores a login response that arrives after a switch", async () => {
+    const user = userEvent.setup();
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
+    const success = vi.fn();
+    renderWithProviders(<LoginPage onLoginSuccess={success} />);
+    await user.type(screen.getByLabelText(/Username/i), "tom");
+    await user.type(screen.getByLabelText(/Password/i), "secret");
+    await user.click(screen.getByRole("button", { name: "Login" }));
+    saveSwitchedProfile("sam");
+    await act(async () => finish(Response.json({ username: "tom", role: "USER" })));
+    expect(storageMocks.setAuth).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
   });
 
   it("stores the returned role when login succeeds", async () => {

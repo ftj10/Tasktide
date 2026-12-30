@@ -21,3 +21,10 @@ export function renderWithProviders(ui: ReactElement, route = "/") {
     </ThemeProvider>
   );
 }
+
+// INPUT: none
+// OUTPUT: a promise that resolves after half a second
+// EFFECT: Waits as a person reading a new delete question does, because it ignores clicks that quick
+export function readQuestion() {
+  return new Promise(resolve => setTimeout(resolve, 500));
+}

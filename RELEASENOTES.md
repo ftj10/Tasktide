@@ -1,5 +1,43 @@
 # Release Notes
 
+## Version 2.16.0 – Update Released (2026-12-29)
+
+### What's New
+- Added: Plan is the new home page. It sorts your tasks into Up Next, On the Horizon and Long-Term Direction, so today and your long-term goals are in one place.
+- Added: Type a task on Plan and press Enter to add it. A task no longer needs a date, and you can move it to another day or section at any time.
+- Added: Break a big goal into steps and give tasks a deadline. Plan shows the next step and how long you have.
+- Added: Say everything on your mind once and turn it into tasks with any AI you already use, or let it change your plan. Choose Add or change with AI on Plan. You check everything before it is saved.
+- Added: Store your own Claude API key in Settings, and TaskTide asks Claude for you, without copying and pasting. Only the last four characters of the key are ever shown again.
+- Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
+- Added: Deleted something by mistake? Choose Undo in the message, or bring it back from Recently deleted in Settings within an hour. After that, the admin can bring it back for 30 days.
+- Added: Choose for every task when it notifies you: at the start, minutes, hours or a day before, or not at all. Set the usual time for all other tasks in Settings.
+- Added: A morning message names today's tasks and the deadlines ahead, and an evening message names what is still open. Nothing to say means no message. Choose the times in Settings or switch them off.
+- Added: Tasks understand time zones. A one-time task shows the right local time when you travel, and a repeating task keeps its clock time. You can choose the other way for each task.
+- Added: Keep appointments and routines on your calendar without a checkbox. New repeating tasks start this way, and you can change it in Settings.
+- Added: Reminders work without a connection. Add, change or finish them offline, and they are saved when you are online again.
+
+### Improvements
+- Improved: Finish a task with one click and undo it for five seconds. The confirmation question and Mark All Done are gone.
+- Improved: Day, Week and Month are now together under Calendar, which opens the view you used last. The old Today page is now Day.
+- Improved: Past calendar days show missed work outlined in red and finished tasks in gray with a check.
+- Improved: Import a course syllabus from Plan, enter your section and weekly classes, and put all its tasks under one bigger task. If you stop halfway, you can continue within 24 hours.
+- Improved: Importing the same calendar again keeps your ticks and deadlines, and events keep their time zones.
+- Improved: The Help Center is much shorter, has a search field, and shows eight things in short videos.
+- Improved: Stats counts a task that lasts several days once and leaves out tasks without a checkbox. The comparison with the 30 days before was wrong and is gone.
+- Improved: Appointments without a checkbox are removed 30 days after their last day.
+- Improved: Changing your password signs out your other devices and unlinks linked accounts. Changing your email address asks for your current password.
+
+### Fixes
+- Fixed: Unfinished tasks that need ticking stay in your planner, even after 30 days. Old unfinished on Plan lists them, and you can clear them one by one or all together.
+- Fixed: Changes you make offline are kept and saved when you reconnect, even if you sign out first. If you change the same task on two devices, the latest change is kept, and a deleted task stays deleted.
+- Fixed: Your saved tasks still show when you open the app offline.
+- Fixed: A deleted task no longer notifies you, a task moved to a later time notifies you again, and notifications you turned off stay off.
+- Fixed: A device only gets messages for the account that is signed in.
+- Fixed: Week shows a task that lasts several days until its last day, uses Chinese dates in Chinese, and on a phone keeps the day and time you press.
+- Fixed: A note you are typing is saved when you leave the page. For a repeating task it is saved for that day only.
+- Fixed: Double-clicking Save or Add saves a task or reminder only once.
+- Fixed: A repeating task that you change to a one-time task stays one-time after you reload.
+
 ## Version 2.15.0 – Update Released (2026-12-02)
 
 ### What’s New
@@ -35,62 +73,20 @@
 ### Fixes
 - Fixed: Tasks and reminders now always load the latest data from the server, even when a background sync had a conflict with a change made on another device.
 
-Title: Version 2.15.0 – Update Released (2026-05-09)
+## Version 2.12.0 – Update Released (2026-05-08)
 
-What’s New
-
-- Added: Import Syllabus (AI) is now available from the main Today task view.
-
-Improvements
-
-- Improved: Course planning is easier to start because syllabus import now lives beside daily task actions.
-
-Fixes
-
-Title: Version 2.14.0 – Update Released (2026-05-09)
-
-What’s New
-
-- Added: Syllabus Import now asks clear optional questions for exam study timing, assignment prep timing, skipped course items, and extra AI notes.
-
-Improvements
-
-- Improved: Analyze with Claude now includes the same preference step before review and consent, so automatic imports can better match how you study.
-
-Fixes
-
-Title: Version 2.13.0 – Update Released (2026-05-09)
-
-What’s New
-
-- Added: Syllabus Import now has bilingual wording ready for study timing, prep timing, skipped item, and extra instruction preferences.
-
-Improvements
-
-Fixes
-
-Title: Version 2.12.1 – Update Released (2026-05-09)
-
-What’s New
-
-Improvements
-
-- Improved: Syllabus preferences are now prepared for clearer study timing, prep timing, skipped item, and extra instruction choices in the import flow.
-
-Fixes
-
-Title: Version 2.12.0 – Update Released (2026-05-08)
-
-What’s New
-
+### What's New
 - Added: Saved accounts now connect both ways automatically when you add another account.
 - Added: If an account already has saved account connections, those connected accounts can now appear for you too.
+- Added: Import Syllabus (AI) is now available from the main Today task view.
+- Added: Syllabus Import now asks clear optional questions for exam study timing, assignment prep timing, skipped course items, and extra AI notes.
+- Added: Syllabus Import now has bilingual wording ready for study timing, prep timing, skipped item, and extra instruction preferences.
 
-Improvements
-
+### Improvements
 - Improved: Switching between related accounts is easier because account connections sync after you add an account.
-
-Fixes
+- Improved: Course planning is easier to start because syllabus import now lives beside daily task actions.
+- Improved: Analyze with Claude now includes the same preference step before review and consent, so automatic imports can better match how you study.
+- Improved: Syllabus preferences are now prepared for clearer study timing, prep timing, skipped item, and extra instruction choices in the import flow.
 
 ## Version 2.11.1 – Update Released (2026-05-08)
 
@@ -107,22 +103,22 @@ Fixes
 - Improved: Saved account slots increased from 5 to 10.
 - Improved: The Switch Account dialog now shows all saved accounts as one-click chips — no intermediate selection step.
 
-Title: Version 2.10.1 – Update Released (2026-05-07)
+## Version 2.10.1 – Update Released (2026-05-07)
 
-What’s New
+### What’s New
 
 - Added: Settings now shows whether your account is an Admin or User beside your username.
 - Added: Admins can now send an email broadcast to subscribed users directly from Settings.
 
-Improvements
+### Improvements
 
 - Improved: Admin account tools are easier to find because they now live inside the account settings area.
 
-Fixes
+### Fixes
 
-Title: Version 2.10.0 – Update Released (2026-05-06)
+## Version 2.10.0 – Update Released (2026-05-06)
 
-What’s New
+### What’s New
 
 - Added: Settings now gives you one place to manage account actions, language, app installation, task imports, and calendar exports.
 - Added: Task import and export tools are now available from Settings, making them easier to find on desktop and mobile.
@@ -131,14 +127,14 @@ What’s New
 - Added: You can add an email address in Settings and opt in to occasional task-related email notifications.
 - Added: Forgot password now supports emailed reset links when email is configured for the server.
 
-Improvements
+### Improvements
 
 - Improved: The main toolbar and sidebar are cleaner, with daily navigation separated from account and setup tools.
 - Improved: Mobile users can now find install and language options in Settings instead of crowded top-bar icons.
 - Improved: Account switching now asks for the selected account password each time, keeping saved account shortcuts safer.
 - Improved: Help now explains where to find language, install, account, email, import, export, and password reset workflows.
 
-Fixes
+### Fixes
 
 ## Version 2.9.2 – Update Released (2026-05-06)
 
@@ -152,57 +148,57 @@ Fixes
 
 ---
 
-Title: Version 2.9.1 – Update Released (2026-05-06)
+## Version 2.9.1 – Update Released (2026-05-06)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 
 - Improved: Syllabus delete confirmation checks now better match the button text users see on screen.
 
-Fixes
+### Fixes
 
 - Fixed: The syllabus batch delete confirmation test now uses the translated action label, keeping release validation reliable.
 
-Title: Version 2.9.0 – Update Released (2026-05-06)
+## Version 2.9.0 – Update Released (2026-05-06)
 
-What’s New
+### What’s New
 
 - Added: TaskTide now has a refreshed flat visual design with cleaner cards, clearer buttons, and easier-to-read mobile screens.
 - Added: Mobile help now includes a walkthrough for using the bottom navigation.
 
-Improvements
+### Improvements
 
 - Improved: The mobile bottom navigation now fits across the screen, keeps every tab visible, and stays above the phone safe area.
 - Improved: Pages and dialogs now feel better on phones, with full-screen forms, larger touch targets, and safer spacing near the bottom navigation.
 
-Fixes
+### Fixes
 
 - Fixed: Bottom navigation tabs are no longer cut off on small mobile screens.
 
-Title: Version 2.8.1 – Update Released (2026-05-06)
+## Version 2.8.1 – Update Released (2026-05-06)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 
-Fixes
+### Fixes
 
 - Fixed: Automatic syllabus import now asks which course section applies when a syllabus includes multiple sections with different schedules.
 
-Title: Version 2.8.0 – Update Released (2026-05-06)
+## Version 2.8.0 – Update Released (2026-05-06)
 
-What’s New
+### What’s New
 
 - Added: Automatic syllabus import can now ask up to five clarification questions before creating tasks, helping you resolve unclear dates, sections, or repeating patterns.
 - Added: The Analyze with Claude option now shows a High Quality label so the recommended automatic path is easier to recognize.
 
-Improvements
+### Improvements
 
 - Improved: Syllabus task generation now uses a shorter, more focused request so large imports can finish with less unnecessary AI output.
 - Improved: The manual AI prompt now guides students through a clarify-first workflow before extracting tasks.
 
-Fixes
+### Fixes
 
 ## Version 2.7.3 – Update Released (2026-05-05)
 
@@ -213,33 +209,33 @@ Fixes
 ### Fixes
 - Fixed: Automatic syllabus analysis now reliably extracts all your course events, even for large syllabi with many assignments, lectures, and recurring obligations.
 
-Title: Version 2.7.2 – Update Released (2026-05-05)
+## Version 2.7.2 – Update Released (2026-05-05)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 - Improved: Automatic syllabus import now looks for a wider range of academic planning items, including assignments, readings, prep work, and recurring course obligations.
 
-Fixes
+### Fixes
 - Fixed: Analyze with Claude now uses the stronger draft-generation flow, making empty imports less likely when the syllabus contains usable coursework details.
 
-Title: Version 2.7.1 – Update Released (2026-05-05)
+## Version 2.7.1 – Update Released (2026-05-05)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 
-Fixes
+### Fixes
 - Fixed: Automatic syllabus analysis now connects to Claude correctly when an API key is configured, so task generation no longer fails from an invalid AI request.
 
-Title: Version 2.7.0 – Update Released (2026-05-05)
+## Version 2.7.0 – Update Released (2026-05-05)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 - Improved: Syllabus Import now asks AI tools to include a short useful description for every generated task, making imported tasks easier to understand after they are added to your planner.
 
-Fixes
+### Fixes
 
 ## Version 2.6.0 – Update Released (2026-05-05)
 
@@ -250,11 +246,11 @@ Fixes
 
 ## Version 2.5.2 – Update Released (2026-05-05)
 
-What’s New
+### What’s New
 
-Improvements
+### Improvements
 
-Fixes
+### Fixes
 - Fixed: Completing a reminder no longer shows a mistaken "Reminder created" message.
 
 ## Version 2.5.1 – Update Released (2026-05-05)
@@ -373,11 +369,7 @@ Fixes
 ### Fixes
 - Fixed: Tour no longer skips the notification step when the Help Center page loads after a delay.
 
-## Version 1.21.0
-Version: 1.21.0
-Update Date: 2026-05-02
-
-Title: Version 1.21.0 – Update Released (2026-05-02)
+## Version 1.21.0 – Update Released (2026-05-02)
 
 ### What’s New
 - Added: A visible Help Center action lets users turn Task Notifications on for the current browser or device.
@@ -391,11 +383,7 @@ Title: Version 1.21.0 – Update Released (2026-05-02)
 - Fixed: TaskTide no longer asks for notification permission during login, page load, app startup, or session restore.
 - Fixed: Disabling Task Notifications keeps other signed-in devices connected.
 
-## Version 1.20.0
-Version: 1.20.0
-Update Date: 2026-05-02
-
-Title: Version 1.20.0 – Update Released (2026-05-02)
+## Version 1.20.0 – Update Released (2026-05-02)
 
 ### What’s New
 - Added: Faster first app loading by opening heavier planner areas only when users visit them.
@@ -408,11 +396,7 @@ Title: Version 1.20.0 – Update Released (2026-05-02)
 ### Fixes
 - Fixed: The production build no longer reports an oversized main app bundle.
 
-## Version 1.19.4
-Version: 1.19.4
-Update Date: 2026-05-02
-
-Title: Version 1.19.4 – Update Released (2026-05-02)
+## Version 1.19.4 – Update Released (2026-05-02)
 
 ### What’s New
 - Added: Smarter offline task syncing for users who edit tasks while disconnected.
@@ -425,11 +409,7 @@ Title: Version 1.19.4 – Update Released (2026-05-02)
 ### Fixes
 - Fixed: Older offline task changes are less likely to overwrite newer task updates from another device.
 
-## Version 1.19.3
-Version: 1.19.3
-Update Date: 2026-05-02
-
-Title: Version 1.19.3 – Update Released (2026-05-02)
+## Version 1.19.3 – Update Released (2026-05-02)
 
 ### What’s New
 - Added: Clearer account setup guidance when username or password input needs attention.
@@ -442,11 +422,7 @@ Title: Version 1.19.3 – Update Released (2026-05-02)
 ### Fixes
 - Fixed: Very short passwords and blank account fields are now blocked before an account is created.
 
-## Version 1.19.2
-Version: 1.19.2
-Update Date: 2026-05-02
-
-Title: Version 1.19.2 – Update Released (2026-05-02)
+## Version 1.19.2 – Update Released (2026-05-02)
 
 ### What’s New
 - Added: A cleaner update-readiness check so TaskTide can be verified more confidently before new planner improvements are released.
@@ -458,11 +434,7 @@ Title: Version 1.19.2 – Update Released (2026-05-02)
 ### Fixes
 - Fixed: Frontend lint warnings and errors that could make future quality issues harder to spot.
 
-## Version 1.19.1
-Version: 1.19.1
-Update Date: 2026-05-01
-
-Title: Version 1.19.1 – Update Released (2026-05-01)
+## Version 1.19.1 – Update Released (2026-05-01)
 
 ### What’s New
 - Added: A clearer Install app entry point so users can find the web-app download guidance from the main planner.
@@ -491,11 +463,7 @@ Update Date: 2026-04-30
 ### Bug Fixes
 - Fixed failed task API saves so offline task edits are no longer immediately discarded from the planner view.
 
-## Version 1.18.4
-Version: 1.18.4
-Update Date: 2026-04-30
-
-Title: Version 1.18.4 – Update Released (2026-04-30)
+## Version 1.18.4 – Update Released (2026-04-30)
 
 ### What’s New
 - Added: A first-time coach mark that points users to the Install app guide.
@@ -507,11 +475,7 @@ Title: Version 1.18.4 – Update Released (2026-04-30)
 ### Fixes
 - Fixed: New users are less likely to miss the installed web-app option during setup.
 
-## Version 1.18.3
-Version: 1.18.3
-Update Date: 2026-04-30
-
-Title: Version 1.18.3 – Update Released (2026-04-30)
+## Version 1.18.3 – Update Released (2026-04-30)
 
 ### What’s New
 - Added: A first-time coach mark that points users to Help Center.

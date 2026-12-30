@@ -1,6 +1,6 @@
-// INPUT: open/close state, import-success callback, toast notifier
-// OUTPUT: multi-step wizard — upload → method select → manual path (preferences → prompt → paste JSON) or auto path (consent → analyze) → review → batch import
-// EFFECT: manual path generates a local AI prompt with no data leaving the browser; auto path calls POST /api/syllabus/generate-drafts; review calls POST /api/tasks/batch; wizard state persisted to localStorage with 24h TTL
+// INPUT: open state, current tasks, navigation choice, close, import and toast callbacks
+// OUTPUT: syllabus import by copied prompt or Claude with the account's own key, followed by review
+// EFFECT: Sends approved prompts through askClaude, keeps unfinished imports per account for 24 hours and saves confirmed tasks in one batch
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -11,7 +11,6 @@ import {
   CardContent,
   Chip,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -31,14 +30,23 @@ import { useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 
 import { copyToClipboard } from "../app/clipboard";
+import { normalizeTask } from "../app/tasks";
 import type { Task } from "../types";
 import type { SyllabusTaskDraft } from "../app/syllabusSchema";
 import { transformDraft } from "../app/syllabusSchema";
 import { extract } from "../app/syllabusExtraction";
-import { validatePastedJson } from "../app/syllabusJson";
-import { buildSyllabusPrompt } from "../app/syllabusPrompt";
-import { serializePreferences } from "../app/syllabusPrefs";
+import { askClaude } from "../app/aiKey";
+import { useAiKey } from "../app/useAiKey";
+import { readArray, validatePastedJson } from "../app/syllabusJson";
+import { buildQuestionsPrompt, buildSyllabusPrompt, buildTasksPrompt, hasMultipleSections } from "../app/syllabusPrompt";
+import { serializeOwnClasses, serializePreferences } from "../app/syllabusPrefs";
 import type { StructuredPrefs } from "../app/syllabusPrefs";
+import { applyImportParent, hasParentChoice, type ParentChoice } from "../app/importParent";
+import { newOneTimeTask } from "../app/tasks";
+import { canSend, getAuthGeneration, getRecoveryUsername, getUsername } from "../app/storage";
+import { clearUnfinished, loadUnfinished, onUnfinishedSaved, saveUnfinished, whileSaving, type UnfinishedImport } from "../app/syllabusUnfinished";
+import { ImportParentChoice } from "../components/ImportParentChoice";
+import { QuestionDialog } from "../components/QuestionDialog";
 import { TaskDialog } from "../components/TaskDialog";
 
 export type WizardStep =
@@ -57,72 +65,14 @@ type ReviewItem = {
   deleted: boolean;
 };
 
-type SavedDraft = {
-  wizardStep: WizardStep;
-  pasteText: string;
-  extractedText: string;
-  studyPreferences: string;
-  drafts: SyllabusTaskDraft[];
-  savedAt: number;
-};
-
-const STORAGE_KEY = "syllabus_wizard_draft";
-const TTL_MS = 24 * 60 * 60 * 1000;
-
-function loadDraft(): SavedDraft | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedDraft;
-    if (Date.now() - parsed.savedAt > TTL_MS) {
-      localStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function saveDraft(draft: SavedDraft) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
-}
-
-function clearDraft() {
-  localStorage.removeItem(STORAGE_KEY);
-}
-
-async function callGenerateDrafts(
-  extractedText: string,
-  studyPreferences: string
-): Promise<SyllabusTaskDraft[]> {
-  const res = await fetch("/api/syllabus/generate-drafts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ extractedText, studyPreferences }),
-  });
-  if (!res.ok) throw new Error("analyze failed");
-  return res.json() as Promise<SyllabusTaskDraft[]>;
-}
-
-async function callDetectAmbiguities(extractedText: string): Promise<string[]> {
-  const res = await fetch("/api/syllabus/detect-ambiguities", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ extractedText }),
-  });
-  if (!res.ok) throw new Error("clarify failed");
-  const data = (await res.json()) as { questions?: unknown };
-  return Array.isArray(data.questions)
-    ? data.questions.filter((question): question is string => typeof question === "string")
-    : [];
-}
+let runningAnalysis: AbortController | null = null;
 
 async function callBatchImport(tasks: Task[]): Promise<void> {
-  const res = await fetch("/api/tasks/batch", {
+  const res = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/tasks/batch`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tasks }),
+    body: JSON.stringify({ tasks: tasks.map(normalizeTask) }),
   });
   if (!res.ok) throw new Error("batch import failed");
 }
@@ -160,15 +110,27 @@ const STEP_TITLE_KEY: Record<WizardStep, string> = {
   review: "syllabus.step2Title",
 };
 
-export function SyllabusImportDialog(props: {
+type SyllabusImportDialogProps = {
   open: boolean;
   onClose: () => void;
+  getTasks: () => Task[];
   onImportSuccess: () => void;
+  stayOnPage?: boolean;
   showToast: (
     message: string,
     severity: "success" | "error" | "info" | "warning"
   ) => void;
-}) {
+};
+
+export function SyllabusImportDialog(props: SyllabusImportDialogProps) {
+  const [opening, setOpening] = useState({ open: false, count: 0 });
+  if (opening.open !== props.open) {
+    setOpening({ open: props.open, count: opening.count + (props.open ? 1 : 0) });
+  }
+  return opening.count > 0 && <SyllabusWizard key={opening.count} {...props} />;
+}
+
+function SyllabusWizard(props: SyllabusImportDialogProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -181,40 +143,115 @@ export function SyllabusImportDialog(props: {
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [extracting, setExtracting] = useState(false);
   const [studyPreferences, setStudyPreferences] = useState("");
+  const [section, setSection] = useState("");
+  const [weeklyClasses, setWeeklyClasses] = useState("");
+  const ownClasses = serializeOwnClasses({ section, weeklyClasses });
   const [examPrepDays, setExamPrepDays] = useState("");
   const [assignmentPrepDays, setAssignmentPrepDays] = useState("");
   const [skipTypes, setSkipTypes] = useState<string[]>([]);
   const [prefsFreeText, setPrefsFreeText] = useState("");
-  const [generatedPrompt, setGeneratedPrompt] = useState("");
   const [promptCopied, setPromptCopied] = useState(false);
   const [pastedJson, setPastedJson] = useState("");
-  const [jsonErrors, setJsonErrors] = useState<string[]>([]);
+  const [pasteMessage, setPasteMessage] = useState<"pasteJsonError" | "noDraftsFound">();
   const [fileError, setFileError] = useState<string | null>(null);
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [ambiguityQuestions, setAmbiguityQuestions] = useState<string[]>([]);
   const [clarificationAnswer, setClarificationAnswer] = useState("");
+  const analysis = useRef<AbortController | null>(null);
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => { onPage.current = false; };
+  }, []);
   const [loading, setLoading] = useState(false);
-  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ questions: boolean; message: string }>();
+  const [cancelled, setCancelled] = useState(false);
+  const [showSent, setShowSent] = useState(false);
+  const [asked, setAsked] = useState<string>();
+  const [paidPrompt, setPaidPrompt] = useState<string>();
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [pendingResume, setPendingResume] = useState<SavedDraft | null>(null);
+  const [owner] = useState(() => getRecoveryUsername() ?? "");
+  const [generation] = useState(getAuthGeneration);
+  const { stored, refresh } = useAiKey(owner, generation, props.open);
+  const offered = stored?.usable && navigator.onLine && isStillOwner() && generation === getAuthGeneration();
+  const askSection = !ownClasses && hasMultipleSections(extractedText);
+  const first = buildQuestionsPrompt(extractedText, studyPreferences, !!ownClasses || askSection);
+  const answers = clarificationAnswer.trim();
+  const preferences = answers
+    ? `${studyPreferences}\n\n${ambiguityQuestions.join("\n")}\n${answers}`
+    : studyPreferences;
+  const second = buildTasksPrompt(extractedText, preferences);
+  const generatedPrompt = wizardStep === "prompt" ? buildSyllabusPrompt(extractedText, preferences, !!ownClasses || !!(askSection && answers)) : "";
+  const found = paidPrompt === second;
+  const [pendingResume, setPendingResume] = useState(() => loadUnfinished(owner));
+  const known = useRef(pendingResume?.savedAt);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [review, setReview] = useState<{ batchId: string; parent: Task }>();
+  const [choice, setChoice] = useState<ParentChoice>({ kind: "none" });
   const today = dayjs().format("YYYY-MM-DD");
 
+  const untouched = props.open && wizardStep === "upload" && !pasteText && !uploadedFiles.length;
   useEffect(() => {
-    if (props.open) {
-      const saved = loadDraft();
-      if (saved) setPendingResume(saved);
-    }
-  }, [props.open]);
+    if (!untouched) return;
+    return onUnfinishedSaved(() => {
+      const saved = loadUnfinished(owner);
+      known.current = saved?.savedAt;
+      setPendingResume(saved);
+    });
+  }, [untouched, owner]);
 
-  function applyResume(saved: SavedDraft) {
-    setPasteText(saved.pasteText);
-    setExtractedText(saved.extractedText ?? saved.pasteText);
+  function keepUnfinished(step: UnfinishedImport["wizardStep"], drafts: SyllabusTaskDraft[], details?: Pick<UnfinishedImport, "leftOut" | "paid" | "studyPreferences">) {
+    if (!owner || getRecoveryUsername() !== owner) return;
+    const savedAt = Date.now();
+    known.current = savedAt;
+    saveUnfinished(owner, { wizardStep: step, pasteText, extractedText, studyPreferences, drafts, savedAt, ...details });
+  }
+
+  function isStillOwner() {
+    return canSend() && getUsername() === owner;
+  }
+
+  function keepText() {
+    const saved = loadUnfinished(owner);
+    const hasReview = loadUnfinished(owner, true)?.paid || (saved?.savedAt === known.current && saved?.extractedText === extractedText && saved.drafts.length);
+    if (!hasReview) keepUnfinished("upload", []);
+  }
+
+  useEffect(() => {
+    if (!props.open || wizardStep === "review" || (!pasteText && !extractedText)) return;
+    function saveOnExpiry() {
+      if (!getUsername()) keepText();
+    }
+    saveOnExpiry();
+    window.addEventListener("tasktide-profile-cleared", saveOnExpiry);
+    return () => window.removeEventListener("tasktide-profile-cleared", saveOnExpiry);
+  });
+
+  function forgetUnfinished() {
+    if (known.current && loadUnfinished(owner)?.savedAt === known.current) clearUnfinished(owner);
+  }
+
+  function startReview() {
+    if (!review) setReview({ batchId: crypto.randomUUID(), parent: newOneTimeTask(null) });
+    setConfirmError(null);
+    setWizardStep("review");
+  }
+
+  function applyResume(saved: UnfinishedImport) {
+    setPasteText(saved.extractedText || saved.pasteText);
+    setExtractedText(saved.extractedText || saved.pasteText);
     setStudyPreferences(saved.studyPreferences ?? "");
+    setPrefsFreeText(saved.studyPreferences ?? "");
     if (saved.wizardStep === "review" && saved.drafts.length > 0) {
+      setLeftOut(saved.leftOut ?? []);
+      if (saved.paid) {
+        setPaidPrompt(buildTasksPrompt(saved.extractedText, saved.studyPreferences));
+        setAsked(buildQuestionsPrompt(saved.extractedText, saved.studyPreferences, hasMultipleSections(saved.extractedText)));
+      }
       setReviewItems(
         saved.drafts.map((draft) => ({
           draft,
@@ -222,39 +259,24 @@ export function SyllabusImportDialog(props: {
           deleted: false,
         }))
       );
-      setWizardStep("review");
+      startReview();
     }
     setPendingResume(null);
   }
 
   function dismissResume() {
-    clearDraft();
+    forgetUnfinished();
     setPendingResume(null);
   }
 
+  const saving = wizardStep === "review" && loading;
+
   function handleClose() {
-    clearDraft();
-    setWizardStep("upload");
-    setPasteText("");
-    setExtractedText("");
-    setUploadedFiles([]);
-    setExtracting(false);
-    setStudyPreferences("");
-    setExamPrepDays("");
-    setAssignmentPrepDays("");
-    setSkipTypes([]);
-    setPrefsFreeText("");
-    setGeneratedPrompt("");
-    setPromptCopied(false);
-    setPastedJson("");
-    setJsonErrors([]);
-    setFileError(null);
-    setReviewItems([]);
-    setAmbiguityQuestions([]);
-    setClarificationAnswer("");
-    setAnalyzeError(null);
-    setConfirmError(null);
-    setPendingResume(null);
+    if (!saving && !analysis.current) close();
+  }
+
+  function close() {
+    if (getUsername() === owner && !loadUnfinished(owner)?.paid) forgetUnfinished();
     props.onClose();
   }
 
@@ -309,11 +331,15 @@ export function SyllabusImportDialog(props: {
   }
 
   function handleContinuePreferences() {
-    const prefs: StructuredPrefs = { examPrepDays, assignmentPrepDays, skipTypes, prefsFreeText };
+    const prefs: StructuredPrefs = { section, weeklyClasses, examPrepDays, assignmentPrepDays, skipTypes, prefsFreeText };
     const serialized = serializePreferences(prefs);
     setStudyPreferences(serialized);
-    const prompt = buildSyllabusPrompt(extractedText, serialized);
-    setGeneratedPrompt(prompt);
+    if (asked !== buildQuestionsPrompt(extractedText, serialized, !!ownClasses || askSection)) {
+      setAsked(undefined);
+      setAmbiguityQuestions([]);
+      setClarificationAnswer("");
+      setPaidPrompt(undefined);
+    }
     setPromptCopied(false);
     setWizardStep(wizardMode === "auto" ? "consent" : "prompt");
   }
@@ -331,112 +357,106 @@ export function SyllabusImportDialog(props: {
 
   function handleContinueFromPrompt() {
     setPastedJson("");
-    setJsonErrors([]);
+    setPasteMessage(undefined);
     setWizardStep("paste");
   }
 
   function handlePasteImport() {
-    if (!pastedJson.trim()) {
-      setJsonErrors([t("syllabus.pasteJsonError")]);
+    if (!props.open) return;
+    const result = validatePastedJson(pastedJson);
+    if (result.error || !result.drafts.length) {
+      setPasteMessage(result.error ? "pasteJsonError" : "noDraftsFound");
       return;
     }
-    const { drafts, errors } = validatePastedJson(pastedJson);
-    if (errors.length > 0) {
-      setJsonErrors(errors);
-      return;
-    }
-    if (drafts.length === 0) {
-      setJsonErrors([t("syllabus.noDraftsFound")]);
-      return;
-    }
-    setJsonErrors([]);
-    const items = drafts.map((draft) => ({
-      draft,
-      task: transformDraft(draft),
-      deleted: false,
-    }));
-    setReviewItems(items);
-    saveDraft({
-      wizardStep: "review",
-      pasteText,
-      extractedText,
-      studyPreferences,
-      drafts,
-      savedAt: Date.now(),
-    });
-    setWizardStep("review");
+    setPasteMessage(undefined);
+    runningAnalysis?.abort();
+    reviewResult(result, false);
   }
 
-  async function handleConsentConfirm() {
+  function reviewResult({ drafts, leftOut }: ReturnType<typeof validatePastedJson>, paid: boolean) {
+    setReviewItems(drafts.map(draft => ({ draft, task: transformDraft(draft), deleted: false })));
+    setLeftOut(leftOut);
+    setPaidPrompt(paid && drafts.length ? second : undefined);
+    if (drafts.length) keepUnfinished("review", drafts, { studyPreferences: preferences, leftOut, paid });
+    else keepText();
+    startReview();
+  }
+
+  function cancelRequest() {
+    analysis.current?.abort();
+    analysis.current = null;
+    setLoading(false);
+    setCancelled(true);
+  }
+
+  async function handleAnalyze(tasksOnly = false) {
+    if (!props.open || analysis.current || !offered || !stored || !isStillOwner() || generation !== getAuthGeneration()) return;
+    setCancelled(false);
+    setFailure(undefined);
+    if (!tasksOnly && asked === first && ambiguityQuestions.length) {
+      setWizardStep("clarify");
+      return;
+    }
+    runningAnalysis?.abort();
+    const controller = new AbortController();
+    runningAnalysis = controller;
+    analysis.current = controller;
+    const { signal } = controller;
+    const { revision } = stored;
     setLoading(true);
-    setAnalyzeError(null);
+    async function request(prompt: string, questions: boolean) {
+      const result = prompt.length > 400000 ? { reason: "too_long" }
+        : await askClaude(owner, revision, prompt, signal);
+      if (signal.aborted) return;
+      const sameOwner = getRecoveryUsername() === owner;
+      if (sameOwner && "text" in result) return result.text;
+      const reason = sameOwner && "reason" in result ? result.reason : "changed";
+      if (reason === "changed") refresh();
+      setFailure({ questions, message: t(reason === "too_long" ? "syllabus.tooLong" : "textChanges.askError." + reason) });
+      keepText();
+    }
     try {
-      try {
-        const questions = await callDetectAmbiguities(extractedText);
-        if (questions.length > 0) {
-          setAmbiguityQuestions(questions);
+      if (asked !== first && tasksOnly) setAsked(first);
+      if (asked !== first && !tasksOnly) {
+        const text = await request(first, true);
+        if (!text || signal.aborted) return;
+        const list = (readArray(text) ?? []).filter((value): value is string => typeof value === "string").map(value => value.trim()).filter(Boolean);
+        if (askSection) list.unshift(t("syllabus.sectionQuestion"));
+        const questions = [...new Set(list)].slice(0, 5);
+        setAmbiguityQuestions(questions);
+        setAsked(first);
+        if (questions.length) {
           setWizardStep("clarify");
+          keepText();
           return;
         }
-      } catch {
-        setAmbiguityQuestions([]);
       }
-      const drafts = await callGenerateDrafts(extractedText, studyPreferences);
-      setReviewItems(
-        drafts.map((draft) => ({
-          draft,
-          task: transformDraft(draft),
-          deleted: false,
-        }))
-      );
-      saveDraft({
-        wizardStep: "review",
-        pasteText,
-        extractedText,
-        studyPreferences,
-        drafts,
-        savedAt: Date.now(),
-      });
-      setWizardStep("review");
-    } catch {
-      setAnalyzeError(t("syllabus.analyzeError"));
+      if (!isStillOwner() || generation !== getAuthGeneration() || !navigator.onLine) {
+        setFailure({ questions: false, message: t("textChanges.askError.changed") });
+        keepText();
+        return;
+      }
+      const text = await request(second, false);
+      if (!text || signal.aborted) return;
+      const result = validatePastedJson(text);
+      if (result.error) {
+        setFailure({ questions: false, message: t("syllabus.pasteJsonError") });
+        keepText();
+        return;
+      }
+      reviewResult(result, true);
     } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleClarifyConfirm() {
-    setLoading(true);
-    setAnalyzeError(null);
-    try {
-      const nextPreferences = clarificationAnswer.trim()
-        ? `${studyPreferences}\n\nClarifications: ${clarificationAnswer.trim()}`
-        : studyPreferences;
-      const drafts = await callGenerateDrafts(extractedText, nextPreferences);
-      setReviewItems(
-        drafts.map((draft) => ({
-          draft,
-          task: transformDraft(draft),
-          deleted: false,
-        }))
-      );
-      saveDraft({
-        wizardStep: "review",
-        pasteText,
-        extractedText,
-        studyPreferences: nextPreferences,
-        drafts,
-        savedAt: Date.now(),
-      });
-      setWizardStep("review");
-    } catch {
-      setAnalyzeError(t("syllabus.analyzeError"));
-    } finally {
-      setLoading(false);
+      if (!signal.aborted) {
+        analysis.current = null;
+        setLoading(false);
+      }
     }
   }
 
   function goBack() {
+    setFailure(undefined);
+    setCancelled(false);
+    setShowSent(false);
     switch (wizardStep) {
       case "method":
         setWizardStep("upload");
@@ -481,29 +501,51 @@ export function SyllabusImportDialog(props: {
     const raw = reviewItems
       .filter((item) => !item.deleted)
       .map((item) => item.task);
-    if (raw.length === 0) return;
-    const batchId = crypto.randomUUID();
-    const tasksToImport = stampBatchId(raw, batchId);
+    if (!props.open || !review || loading || raw.length === 0) return;
+    const answer: ParentChoice = oneTimeCount ? choice : { kind: "none" };
+    const linked = applyImportParent(raw, props.getTasks(), answer, dayjs().format("YYYY-MM-DD"));
+    if (!isStillOwner()) {
+      setConfirmError(t("importParent.accountChanged"));
+      return;
+    }
+    if (!linked) {
+      setConfirmError(t("plan.parentGone"));
+      return;
+    }
+    const tasksToImport = stampBatchId(linked.map(task =>
+      answer.kind === "none" && task.type === "ONCE" ? { ...task, parentId: null } : task
+    ), review.batchId);
     setLoading(true);
     setConfirmError(null);
     try {
-      await callBatchImport(tasksToImport);
-      clearDraft();
+      await whileSaving(known.current, () => callBatchImport(tasksToImport));
+      forgetUnfinished();
       props.showToast(
-        t("syllabus.importSuccess", { count: tasksToImport.length }),
+        t("syllabus.importSuccess", { count: raw.length }),
         "success"
       );
       props.onImportSuccess();
-      handleClose();
-      navigate("/week");
+      if (!onPage.current) return;
+      close();
+      if (!props.stayOnPage) navigate("/week");
     } catch {
       setConfirmError(t("syllabus.confirmError"));
-    } finally {
+      if (!onPage.current) {
+        props.showToast(t("syllabus.confirmError"), "error");
+        const saved = loadUnfinished(owner);
+        if (saved && saved.savedAt === known.current) saveUnfinished(owner, saved);
+      }
       setLoading(false);
     }
   }
 
+  const waiting = loading && !saving;
+  const preview = (text: string) => (
+    <Box component="pre" tabIndex={0} sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1, fontSize: "0.75rem",
+      whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto" }}>{text}</Box>
+  );
   const activeCount = reviewItems.filter((item) => !item.deleted).length;
+  const oneTimeCount = reviewItems.filter(item => !item.deleted && item.task.type === "ONCE").length;
   const editingItem = editingIdx !== null ? reviewItems[editingIdx] : null;
   const skipOptions = [
     t("syllabus.preferencesSkipLectures"),
@@ -515,10 +557,12 @@ export function SyllabusImportDialog(props: {
 
   return (
     <>
-      <Dialog open={props.open} onClose={handleClose} fullScreen={isMobile} fullWidth maxWidth="sm">
+      <QuestionDialog step={waiting ? "waiting" : pendingResume ? "resume" : wizardStep} open={props.open} onClose={handleClose} fullScreen={isMobile} fullWidth maxWidth="sm">
         <DialogTitle>{t(STEP_TITLE_KEY[wizardStep])}</DialogTitle>
         <DialogContent>
-          {pendingResume ? (
+          {waiting ? (
+            <Typography role="status">{t("syllabus.waiting")}</Typography>
+          ) : pendingResume ? (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
               <Alert
                 severity="info"
@@ -552,7 +596,7 @@ export function SyllabusImportDialog(props: {
                 minRows={6}
                 fullWidth
                 value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
+                onChange={(e) => { setPasteText(e.target.value); setExtractedText(""); }}
               />
               <Button
                 variant="outlined"
@@ -607,6 +651,7 @@ export function SyllabusImportDialog(props: {
               <Button
                 variant="outlined"
                 fullWidth
+                disabled={!offered}
                 onClick={handleChooseAuto}
                 sx={{ justifyContent: "flex-start", textAlign: "left", p: 2 }}
               >
@@ -615,20 +660,30 @@ export function SyllabusImportDialog(props: {
                     <Typography variant="subtitle2">
                       {t("syllabus.methodAuto")}
                     </Typography>
-                    <Chip
+                    {offered && <Chip
                       label={t("syllabus.methodAutoQuality")}
                       color="success"
                       size="small"
-                    />
+                    />}
                   </Stack>
                   <Typography variant="caption" color="text.secondary">
-                    {t("syllabus.methodAutoDesc")}
+                    {t(offered ? "syllabus.methodAutoDesc" : stored === undefined ? "syllabus.unavailable" : "syllabus.needKey")}
                   </Typography>
                 </Stack>
               </Button>
             </Stack>
           ) : wizardStep === "preferences" ? (
             <Stack spacing={3} sx={{ pt: 0.5 }}>
+              <Stack spacing={0.75}>
+                <Typography component="label" htmlFor="syllabus-section" variant="subtitle2">{t("syllabus.section")}</Typography>
+                <TextField id="syllabus-section" fullWidth value={section} placeholder={t("syllabus.sectionHint")}
+                  slotProps={{ htmlInput: { maxLength: 100 } }} onChange={event => setSection(event.target.value.slice(0, 100))}/>
+              </Stack>
+              <Stack spacing={0.75}>
+                <Typography component="label" htmlFor="syllabus-weekly" variant="subtitle2">{t("syllabus.weekly")}</Typography>
+                <TextField id="syllabus-weekly" fullWidth multiline minRows={2} value={weeklyClasses} placeholder={t("syllabus.weeklyHint")}
+                  slotProps={{ htmlInput: { maxLength: 1000 } }} onChange={event => setWeeklyClasses(event.target.value.slice(0, 1000))}/>
+              </Stack>
               <Stack spacing={0.75}>
                 <Typography variant="subtitle2">
                   {t("syllabus.preferencesExamDaysLabel")}
@@ -723,21 +778,7 @@ export function SyllabusImportDialog(props: {
                   ? t("syllabus.promptCopied")
                   : t("syllabus.promptCopy")}
               </Button>
-              <Box
-                component="pre"
-                sx={{
-                  p: 1.5,
-                  bgcolor: "action.hover",
-                  borderRadius: 1,
-                  fontSize: "0.72rem",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                  maxHeight: 280,
-                  overflow: "auto",
-                }}
-              >
-                {generatedPrompt}
-              </Box>
+              {preview(generatedPrompt)}
             </Stack>
           ) : wizardStep === "paste" ? (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
@@ -749,45 +790,21 @@ export function SyllabusImportDialog(props: {
                 value={pastedJson}
                 onChange={(e) => {
                   setPastedJson(e.target.value);
-                  if (jsonErrors.length > 0) setJsonErrors([]);
+                  setPasteMessage(undefined);
                 }}
-                error={jsonErrors.length > 0}
+                error={pasteMessage === "pasteJsonError"}
+                helperText={pasteMessage && t("syllabus." + pasteMessage)}
               />
-              {jsonErrors.length > 0 && (
-                <Stack spacing={0.5}>
-                  {jsonErrors.map((err, i) => (
-                    <Typography key={i} variant="caption" color="error">
-                      {err}
-                    </Typography>
-                  ))}
-                </Stack>
-              )}
             </Stack>
           ) : wizardStep === "consent" ? (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
-                {t("syllabus.consentBody")}
+              <Typography variant="body2">
+                {offered ? t("syllabus.consentBody", { last4: stored.last4 }) : t("syllabus.unavailable")}
               </Typography>
-              <Box
-                component="pre"
-                sx={{
-                  p: 1.5,
-                  bgcolor: "action.hover",
-                  borderRadius: 1,
-                  fontSize: "0.75rem",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                  maxHeight: 240,
-                  overflow: "auto",
-                }}
-              >
-                {extractedText}
-              </Box>
-              {analyzeError && (
-                <Typography variant="caption" color="error">
-                  {analyzeError}
-                </Typography>
-              )}
+              <Typography variant="subtitle2">{t("syllabus.first")}</Typography>
+              {preview(first)}
+              <Typography variant="subtitle2">{t("syllabus.second")}</Typography>
+              {preview(second)}
             </Stack>
           ) : wizardStep === "clarify" ? (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
@@ -812,11 +829,9 @@ export function SyllabusImportDialog(props: {
               <Typography variant="caption" color="text.secondary">
                 {t("syllabus.clarifySkipHint")}
               </Typography>
-              {analyzeError && (
-                <Typography variant="caption" color="error">
-                  {analyzeError}
-                </Typography>
-              )}
+              {offered && <Typography variant="body2">{t("syllabus.charge", { last4: stored.last4 })}</Typography>}
+              <Button sx={{ minHeight: 44, alignSelf: "flex-start", px: 0 }} onClick={() => setShowSent(!showSent)}>{t(showSent ? "textChanges.hideSent" : "textChanges.showSent")}</Button>
+              {showSent && preview(second)}
             </Stack>
           ) : reviewItems.length === 0 ? (
             <Box sx={{ pt: 0.5 }}>
@@ -829,6 +844,9 @@ export function SyllabusImportDialog(props: {
               <Typography variant="body2" color="text.secondary">
                 {t("syllabus.reviewHeader", { count: reviewItems.length })}
               </Typography>
+              {!!leftOut.length && <Alert severity="warning">{t("syllabus.leftOut", { names: leftOut.join(", ") })}</Alert>}
+              {review && oneTimeCount > 0 && <ImportParentChoice count={oneTimeCount} mixed={oneTimeCount < activeCount}
+                current={props.getTasks()} today={today} parent={review.parent} choice={choice} onChange={answer => { setChoice(answer); setConfirmError(null); }} disabled={loading} />}
               {reviewItems.map((item, idx) => (
                 <Card
                   key={`${item.draft.sourceText}-${idx}`}
@@ -894,6 +912,7 @@ export function SyllabusImportDialog(props: {
                           <Button
                             size="small"
                             startIcon={<EditRoundedIcon fontSize="small" />}
+                            disabled={loading}
                             onClick={() => openEdit(idx)}
                           >
                             {t("syllabus.editItem")}
@@ -901,6 +920,7 @@ export function SyllabusImportDialog(props: {
                         )}
                         <Button
                           size="small"
+                          disabled={loading}
                           color={item.deleted ? "primary" : "error"}
                           startIcon={
                             item.deleted ? (
@@ -920,14 +940,14 @@ export function SyllabusImportDialog(props: {
                   </CardContent>
                 </Card>
               ))}
-              {confirmError && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
-                  {confirmError}
-                </Alert>
-              )}
             </Stack>
           )}
         </DialogContent>
+        {failure && <Alert severity="error" sx={{ mx: 3, borderRadius: 2 }}>{failure.message}</Alert>}
+        {cancelled && <Alert severity="info" sx={{ mx: 3, borderRadius: 2 }}>{t("syllabus.cancelled")}</Alert>}
+        {wizardStep === "review" && confirmError && (
+          <Alert severity="error" sx={{ mx: 3, borderRadius: 2 }}>{confirmError}</Alert>
+        )}
         <DialogActions
           sx={{
             flexDirection: { xs: "column", sm: "row" },
@@ -939,7 +959,9 @@ export function SyllabusImportDialog(props: {
             },
           }}
         >
-          {pendingResume ? (
+          {waiting ? (
+            <Button onClick={cancelRequest}>{t("common.cancel")}</Button>
+          ) : pendingResume ? (
             <Button onClick={handleClose}>{t("common.cancel")}</Button>
           ) : wizardStep === "upload" ? (
             <>
@@ -980,47 +1002,36 @@ export function SyllabusImportDialog(props: {
                 {t("syllabus.pasteJsonNext")}
               </Button>
             </>
-          ) : wizardStep === "consent" ? (
+          ) : wizardStep === "consent" || wizardStep === "clarify" ? (
             <>
-              <Button onClick={goBack} disabled={loading}>
-                {t("syllabus.back")}
-              </Button>
-              <Button
-                variant="contained"
-                onClick={() => void handleConsentConfirm()}
-                disabled={loading}
-                startIcon={loading ? <CircularProgress size={16} /> : undefined}
-              >
-                {loading
-                  ? t("syllabus.analyzing")
-                  : t("syllabus.consentConfirm")}
-              </Button>
-            </>
-          ) : wizardStep === "clarify" ? (
-            <>
-              <Button onClick={goBack} disabled={loading}>
-                {t("syllabus.back")}
-              </Button>
-              <Button
-                variant="contained"
-                onClick={() => void handleClarifyConfirm()}
-                disabled={loading}
-                startIcon={loading ? <CircularProgress size={16} /> : undefined}
-              >
-                {loading
-                  ? t("syllabus.analyzing")
-                  : t("syllabus.clarifyAnalyze")}
+              <Button onClick={goBack}>{t("syllabus.back")}</Button>
+              {(failure || !offered) && <Button onClick={() => {
+                setWizardMode("manual");
+                setFailure(undefined);
+                setCancelled(false);
+                setWizardStep("prompt");
+              }}>{t("textChanges.copyInstead")}</Button>}
+              {found && <Button variant="contained" onClick={() => {
+                setFailure(undefined);
+                setCancelled(false);
+                startReview();
+              }}>{t("syllabus.showFound")}</Button>}
+              <Button variant={found ? "outlined" : "contained"} disabled={!offered}
+                onClick={() => void handleAnalyze(!!failure || found || wizardStep === "clarify")}>
+                {t(failure ? (failure.questions ? "syllabus.skipQuestions" : "textChanges.tryAgain")
+                  : found ? "syllabus.askAgain" : wizardStep === "clarify" ? "syllabus.clarifyAnalyze" : "syllabus.consentConfirm")}
               </Button>
             </>
           ) : (
             <>
+              {paidPrompt && <Button onClick={handleClose} disabled={loading}>{t("common.close")}</Button>}
               <Button onClick={goBack} disabled={loading}>
                 {t("syllabus.back")}
               </Button>
               <Button
                 variant="contained"
                 onClick={() => void handleConfirm()}
-                disabled={loading || activeCount === 0}
+                disabled={loading || activeCount === 0 || (oneTimeCount > 0 && !hasParentChoice(choice))}
                 startIcon={loading ? <CircularProgress size={16} /> : undefined}
               >
                 {loading
@@ -1030,7 +1041,7 @@ export function SyllabusImportDialog(props: {
             </>
           )}
         </DialogActions>
-      </Dialog>
+      </QuestionDialog>
       {editingItem && (
         <TaskDialog
           open={taskDialogOpen}
@@ -1039,17 +1050,17 @@ export function SyllabusImportDialog(props: {
           defaultDateYmd={editingItem.task.beginDate ?? today}
           onClose={() => {
             setTaskDialogOpen(false);
-            setEditingIdx(null);
           }}
           onSave={(updatedTask) => {
             if (editingIdx === null) return;
             setReviewItems((prev) =>
               prev.map((item, i) =>
-                i === editingIdx ? { ...item, task: updatedTask } : item
+                i === editingIdx
+                  ? { ...item, task: { ...updatedTask, trackCompletion: updatedTask.trackCompletion ?? item.task.trackCompletion } }
+                  : item
               )
             );
             setTaskDialogOpen(false);
-            setEditingIdx(null);
           }}
         />
       )}

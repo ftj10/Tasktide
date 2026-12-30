@@ -24,18 +24,30 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { NotifySelect } from "./NotifySelect";
+import { NotificationSettingsContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
+import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
-import type { RepeatFrequency, Task, TaskRecurrence } from "../types";
+import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
 import { weekdayISO } from "../app/date";
-import { getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
+import { toPlainText } from "../app/noteMarkup";
+import { findPlace, listParents } from "../app/plan";
+import { here, nextRepeatStart, repeatSettings, repeatZone, timeHere, zoneName, sameSchedule, shownTask, storedTask } from "../app/timeZones";
+import { isTime, listTaskProblems } from "../app/taskRules";
+import { shownRepetition, isScheduleOnly, MAX_REPEAT_INTERVAL, newOneTimeTask, getRepeatFrequency, getRepeatLabelKey, normalizeTask, type TaskSaveScope } from "../app/tasks";
 
 type Mode = "create" | "edit";
 
-const INTERVAL_OPTIONS = Array.from({ length: 10 }, (_, index) => index + 1);
+const INTERVAL_OPTIONS = Array.from({ length: MAX_REPEAT_INTERVAL }, (_, index) => index + 1);
 const MONTH_DAY_OPTIONS = Array.from({ length: 31 }, (_, index) => index + 1);
+
+function findParents(tasks: Task[], id: string) {
+  const today = dayjs().format("YYYY-MM-DD");
+  return { current: findPlace(tasks, today, id)?.link, options: listParents(tasks, today, id) };
+}
 
 export function TaskDialog(props: {
   open: boolean;
@@ -45,13 +57,15 @@ export function TaskDialog(props: {
   defaultStartTime?: string;
   defaultEndTime?: string;
   task?: Task;
+  unsaved?: boolean;
+  getTasks?: () => Task[];
   occurrenceDateYmd?: string;
   onClose: () => void;
   onSave: (task: Task, scope?: TaskSaveScope) => void;
   onDelete?: (id: string, scope?: TaskSaveScope) => void;
   onMoveOccurrenceToToday?: (task: Task, fromDateYmd: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const base = useMemo(() => {
@@ -60,34 +74,41 @@ export function TaskDialog(props: {
       return {
         ...normalized,
         emergency: normalized.emergency ?? 5,
+        ...(props.unsaved && { deadlineNotice: props.task.deadlineNotice, notifyBefore: props.task.notifyBefore, startTime: props.task.startTime, endTime: props.task.endTime,
+          timeZone: props.task.timeZone, timeMode: props.task.timeMode }),
       };
     }
 
-    const d = props.defaultDateYmd ? dayjs(props.defaultDateYmd) : dayjs();
-    return {
-      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-      title: "",
-      type: "ONCE" as const,
-      beginDate: d.format("YYYY-MM-DD"),
-      endDate: props.defaultEndDateYmd || d.format("YYYY-MM-DD"),
-      date: d.format("YYYY-MM-DD"),
-      completedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      emergency: 5,
-      startTime: props.defaultStartTime || undefined,
-      endTime: props.defaultEndTime || undefined,
-      recurrence: {
-        frequency: "NONE" as const,
-        interval: 1,
-        until: null,
-      },
-      occurrenceOverrides: {},
-    } satisfies Task;
-  }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task]);
+    const task = newOneTimeTask(dayjs(props.defaultDateYmd || undefined).format("YYYY-MM-DD"));
+    return { ...task, endDate: props.defaultEndDateYmd || task.endDate,
+      startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
+  }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task, props.unsaved]);
 
+  const account = useContext(NotificationSettingsContext).notifyBefore;
+  const [notification, setNotification] = useState<NotifyChoice>();
+  const day = props.occurrenceDateYmd && base.type === "RECURRING" ? props.occurrenceDateYmd : undefined;
+  const series = day ? (props.getTasks?.().find(item => item.id === base.id) ?? base).notifyBefore : undefined;
+  const initial = day ? base.occurrenceOverrides?.[day]?.notifyBefore : base.notifyBefore;
+  const selected = notification ?? (initial != null ? notifyChoice(initial) : series != null ? "series" : "settings");
+  const lead = selected === "series" ? series : minutesOf(selected);
+  const [choice, setChoice] = useState<Task["timeMode"]>();
+  const [scheduleTouched, setScheduleTouched] = useState(false);
+  const creating = props.mode === "create" || props.unsaved;
+  const zone = here;
+  const [undated, setUndated] = useState(base.date === null);
+  const [trackCompletion, setTrackCompletion] = useState(base.trackCompletion);
+  const scheduleOnly = isScheduleOnly({ trackCompletion });
+  const [trackingTouched, setTrackingTouched] = useState(false);
+  const [undatedBeforeRepeat, setUndatedBeforeRepeat] = useState(false);
+  const [horizon, setHorizon] = useState<TaskHorizon>("NEXT");
+  const [chosenParent, setChosenParent] = useState<Task | null>();
+  const [parentGone, setParentGone] = useState(false);
+  const parentFieldId = useId();
   const [title, setTitle] = useState(base.title);
   const [beginDate, setBeginDate] = useState(base.beginDate ?? props.defaultDateYmd);
+  const deadlineId = useId();
+  const [deadlineNotice, setDeadlineNotice] = useState(base.deadlineNotice);
+  const [deadline, setDeadline] = useState(base.deadline || "");
   const [endDate, setEndDate] = useState(base.endDate ?? base.beginDate ?? props.defaultDateYmd);
   const [emergency, setEmergency] = useState<number>(base.emergency ?? 5);
   const [location, setLocation] = useState(base.location || "");
@@ -99,19 +120,21 @@ export function TaskDialog(props: {
   const [scopeDialogOpen, setScopeDialogOpen] = useState(false);
   const [deleteScopeDialogOpen, setDeleteScopeDialogOpen] = useState(false);
   const [repeatFrequency, setRepeatFrequency] = useState<RepeatFrequency>(getRepeatFrequency(base));
+  const finishedOnce = base.type === "ONCE" && !!base.completedAt && repeatFrequency === "NONE";
+  const showsParent = !!props.getTasks && repeatFrequency === "NONE" && !finishedOnce;
+  const allTasks = props.open && showsParent ? props.getTasks?.() : undefined;
+  const parents = useMemo(() => findParents(allTasks ?? [], base.id), [allTasks, base.id]);
+  const selectedParent = chosenParent === undefined ? parents.current : chosenParent;
+  const parentOptions = [...new Map([parents.current, selectedParent, ...parents.options].flatMap(task => task ? [[task.id, task]] : [])).values()];
   const [repeatInterval, setRepeatInterval] = useState<number>(base.recurrence?.interval ?? 1);
-  const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>(base.recurrence?.weekdays ?? [weekdayISO(dayjs(base.beginDate))]);
-  const [repeatMonthDays, setRepeatMonthDays] = useState<number[]>(base.recurrence?.monthDays ?? [dayjs(base.beginDate).date()]);
+  const [chosenWeekdays, setRepeatWeekdays] = useState(base.recurrence?.weekdays);
+  const [chosenMonthDays, setRepeatMonthDays] = useState(base.recurrence?.monthDays);
+  const repeatStart = dayjs(beginDate || undefined);
+  const repeatWeekdays = chosenWeekdays?.length ? chosenWeekdays : [weekdayISO(repeatStart)];
+  const repeatMonthDays = chosenMonthDays?.length ? chosenMonthDays : [repeatStart.date()];
   const [repeatUntilMode, setRepeatUntilMode] = useState<"forever" | "until">(base.recurrence?.until ? "until" : "forever");
   const [repeatUntilDate, setRepeatUntilDate] = useState<string>(base.recurrence?.until ?? "");
-  const hasInvalidDateRange = Boolean(endDate && beginDate && dayjs(endDate).isBefore(dayjs(beginDate), "day"));
-  const hasInvalidEndTime = Boolean(
-    startTime &&
-    endTime &&
-    endDate === beginDate &&
-    endTime < startTime
-  );
-  const isRecurringEdit = props.mode === "edit" && repeatFrequency !== "NONE";
+  const isRecurringEdit = props.mode === "edit" && !props.unsaved && getRepeatFrequency(base) !== "NONE" && repeatFrequency !== "NONE";
 
   const weekdayItems = [
     { v: 1, label: t("dialog.weekdays.monday") },
@@ -128,24 +151,33 @@ export function TaskDialog(props: {
   // EFFECT: Rehydrates the task editor whenever the dialog starts a new create or edit flow
   useEffect(() => {
     if (!props.open) return;
+    setChoice(undefined);
+    setNotification(undefined);
+    setScheduleTouched(false);
     const normalized = normalizeTask(base);
+    setTrackCompletion(normalized.trackCompletion);
+    setTrackingTouched(false);
+    setUndated(normalized.date === null);
+    setUndatedBeforeRepeat(false);
+    setDeadlineNotice(base.deadlineNotice);
+    setDeadline(normalized.deadline || "");
+    setHorizon(normalized.horizon ?? "NEXT");
+    setChosenParent(undefined);
+    setParentGone(false);
+    const fallbackDate = normalized.date === null ? dayjs().format("YYYY-MM-DD") : props.defaultDateYmd;
     setTitle(normalized.title);
-    setBeginDate(normalized.beginDate ?? props.defaultDateYmd);
-    setEndDate(normalized.endDate ?? normalized.beginDate ?? props.defaultDateYmd);
+    setBeginDate(normalized.beginDate ?? fallbackDate);
+    setEndDate(normalized.endDate ?? normalized.beginDate ?? fallbackDate);
     setEmergency(normalized.emergency ?? 5);
     setLocation(normalized.location || "");
     setDescription(normalized.description || "");
-    setStartTime(normalized.startTime || "");
-    setEndTime(normalized.endTime || "");
-    setMapProvider(
-      normalized.mapProvider ||
-      localStorage.getItem("defaultMapProvider") ||
-      "google"
-    );
+    setStartTime(base.startTime || "");
+    setEndTime(base.endTime || "");
+    setMapProvider(normalized.mapProvider || "google");
     setRepeatFrequency(getRepeatFrequency(normalized));
     setRepeatInterval(normalized.recurrence?.interval ?? 1);
-    setRepeatWeekdays(normalized.recurrence?.weekdays ?? [weekdayISO(dayjs(normalized.beginDate))]);
-    setRepeatMonthDays(normalized.recurrence?.monthDays ?? [dayjs(normalized.beginDate).date()]);
+    setRepeatWeekdays(normalized.recurrence?.weekdays);
+    setRepeatMonthDays(normalized.recurrence?.monthDays);
     setRepeatUntilMode(normalized.recurrence?.until ? "until" : "forever");
     setRepeatUntilDate(normalized.recurrence?.until ?? "");
     setRepeatDialogOpen(false);
@@ -153,22 +185,37 @@ export function TaskDialog(props: {
     setDeleteScopeDialogOpen(false);
   }, [base, props.defaultDateYmd, props.open]);
 
+  const preview = buildPreviewTask();
+  const repeating = repeatFrequency !== "NONE";
+  const travel = repeating ? preview.timeMode ?? "" : preview.timeMode ?? (creating || base.timeZone || !sameSchedule(preview, base) ? "follow" : "keep");
+  const shownDay = props.occurrenceDateYmd && base.type === "RECURRING"
+    ? shownRepetition(base, props.occurrenceDateYmd).shownDay : props.occurrenceDateYmd;
   useEffect(() => {
-    if (repeatFrequency === "WEEKLY" && repeatWeekdays.length === 0) {
-      setRepeatWeekdays([weekdayISO(dayjs(beginDate))]);
-    }
-    if (repeatFrequency === "MONTHLY" && repeatMonthDays.length === 0) {
-      setRepeatMonthDays([dayjs(beginDate).date()]);
-    }
-  }, [beginDate, repeatFrequency, repeatMonthDays.length, repeatWeekdays.length]);
+    if (!props.open || repeating || props.unsaved || scheduleTouched || !base.timeZone || base.type !== "ONCE" || !base.date) return;
+    const shown = shownTask({ ...base, timeMode: travel || null }, zone);
+    setBeginDate(shown.date!);
+    setEndDate(shown.endDate || shown.date!);
+    setStartTime(shown.startTime || "");
+    setEndTime(shown.endTime || "");
+  }, [base, props.open, props.unsaved, repeating, scheduleTouched, travel, zone]);
 
-  const canSave =
-    title.trim().length > 0 &&
-    Boolean(beginDate) &&
-    Boolean(endDate) &&
-    !hasInvalidDateRange &&
-    !hasInvalidEndTime;
-  const repeatSummary = t(getRepeatLabelKey(buildPreviewTask()));
+  const saved = props.unsaved ? preview : storedTask(preview, creating ? undefined : base);
+  const ownZone = repeating ? repeatZone(saved) : base.type === "RECURRING" && travel === "follow" ? saved.timeZone : null;
+  let hint = "";
+  if (!props.unsaved && zone && ownZone && zone !== ownZone && isTime(startTime)) {
+    const candidate = !repeating ? saved : props.occurrenceDateYmd
+      ? { ...saved, type: "ONCE" as const, date: props.occurrenceDateYmd, timeZone: ownZone, timeMode: "follow" as const }
+      : nextRepeatStart(saved);
+    const shown = timeHere(candidate);
+    if (shown) hint = t("dialog.hereTime", { zone: zoneName(ownZone, i18n.language), time: shown.time, shift: shown.shift ? t("dialog." + shown.shift) : "" });
+  }
+  const problems = listTaskProblems(saved, false, creating ? undefined : base);
+  const afterDeadline = problems.includes("afterDeadline");
+  const badDeadline = problems.includes("deadline");
+  const hasInvalidDateRange = problems.includes("endBeforeBegin");
+  const hasInvalidEndTime = problems.includes("endBeforeStart");
+  const canSave = !problems.length && (undated || !startTime || !Number.isNaN(lead));
+  const repeatSummary = t(getRepeatLabelKey(preview));
   const canMoveTempToToday = false;
   const canMovePermanentOccurrenceToToday = false;
 
@@ -201,12 +248,20 @@ export function TaskDialog(props: {
     const isRecurring = recurrence.frequency !== "NONE";
     return {
       ...base,
+      timeMode: isRecurring ? (choice === undefined ? base.timeMode : choice)
+        : choice === "follow" ? null : choice === undefined ? base.timeMode : choice,
+      timeZone: !isRecurring && !props.unsaved && ((scheduleTouched && base.timeZone) || (choice === "follow" && !base.timeZone)) ? zone : base.timeZone,
+      trackCompletion: undated ? true : finishedOnce ? base.trackCompletion : trackCompletion,
       title: title.trim(),
       type: isRecurring ? "RECURRING" : "ONCE",
-      beginDate,
-      endDate: isRecurring ? undefined : endDate,
+      beginDate: undated ? undefined : beginDate,
+      horizon: undated ? horizon : null,
+      deadlineNotice: !isRecurring && deadline ? deadlineNotice ?? null : null,
+      deadline: isRecurring ? null : deadline || null,
+      parentId: isRecurring ? null : chosenParent !== undefined ? chosenParent?.id ?? null : (allTasks?.find(task => task.id === base.id) ?? base).parentId ?? null,
+      endDate: undated || isRecurring ? undefined : endDate,
       recurrence,
-      date: isRecurring ? undefined : beginDate,
+      date: undated ? null : isRecurring ? undefined : beginDate,
       weekday:
         recurrence.frequency === "WEEKLY" && recurrence.weekdays?.length === 1
           ? recurrence.weekdays[0]
@@ -215,8 +270,9 @@ export function TaskDialog(props: {
       completedAt: isRecurring ? null : (base.completedAt ?? null),
       location: location.trim(),
       description: description.trim(),
-      startTime,
-      endTime,
+      notifyBefore: undated || !startTime ? null : lead,
+      startTime: undated ? "" : startTime,
+      endTime: undated ? "" : endTime,
       mapProvider,
     };
   }
@@ -226,7 +282,7 @@ export function TaskDialog(props: {
   // EFFECT: Produces the saved task record for task creation and editing flows
   function buildTask(): Task {
     return {
-      ...buildPreviewTask(),
+      ...saved,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -235,6 +291,11 @@ export function TaskDialog(props: {
   // OUTPUT: saved task plus persisted map-provider preference
   // EFFECT: Completes the task editor flow and opens recurring scope selection when needed
   function save() {
+    if (!props.open) return;
+    if (showsParent && chosenParent && props.getTasks) {
+      const { current, options } = findParents(props.getTasks(), base.id);
+      if (current?.id !== chosenParent.id && !options.some(task => task.id === chosenParent.id)) return setParentGone(true);
+    }
     localStorage.setItem("defaultMapProvider", mapProvider);
     if (isRecurringEdit) {
       setScopeDialogOpen(true);
@@ -245,13 +306,22 @@ export function TaskDialog(props: {
   }
 
   function saveWithScope(scope: TaskSaveScope) {
-    props.onSave(buildTask(), scope);
+    if (!props.open) return;
+    const task = buildTask();
+    if (day && task.startTime) {
+      if (scope === "series" && notification === undefined) task.notifyBefore = series ?? null;
+      if (scope === "single") task.notifyBefore = notification === undefined ? undefined
+        : selected === "settings" && series != null ? account : minutesOf(selected);
+    }
+    const settingChanged = trackingTouched && trackCompletion !== base.trackCompletion;
+    props.onSave(scope === "single" ? { ...task, trackCompletion: settingChanged ? trackCompletion : undefined,
+      timeMode: choice === undefined ? undefined : task.timeMode } : task, scope);
     setScopeDialogOpen(false);
     props.onClose();
   }
 
   function remove() {
-    if (!props.onDelete) return;
+    if (!props.open || !props.onDelete) return;
     if (isRecurringEdit) {
       setDeleteScopeDialogOpen(true);
       return;
@@ -261,6 +331,7 @@ export function TaskDialog(props: {
   }
 
   function removeWithScope(scope: TaskSaveScope) {
+    if (!props.open) return;
     props.onDelete?.(base.id, scope);
     setDeleteScopeDialogOpen(false);
     props.onClose();
@@ -308,7 +379,8 @@ export function TaskDialog(props: {
           },
         }}
       >
-        <DialogTitle>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}</DialogTitle>
+        <DialogTitle>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}
+          {shownDay && shownDay !== props.occurrenceDateYmd && " · " + shownDay}</DialogTitle>
 
         <Box
           component="form"
@@ -338,12 +410,38 @@ export function TaskDialog(props: {
               </Button>
             </Stack>
 
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {!undated && !finishedOnce && <Box>
+              <FormControlLabel sx={{ minHeight: 44 }} label={t("dialog.trackCompletion")}
+                control={<Checkbox checked={!scheduleOnly} onChange={event => {
+                  setTrackingTouched(true);
+                  setTrackCompletion(event.target.checked);
+                }} />} />
+              {scheduleOnly && <Typography variant="body2" color="text.secondary">
+                {t("dialog.scheduleOnly")} {repeatFrequency === "NONE" && t("dialog.scheduleRetention")}
+              </Typography>}
+            </Box>}
+            {repeatFrequency === "NONE" && <FormControlLabel label={t("plan.noDate")}
+              control={<Checkbox checked={undated} onChange={event => {
+                setScheduleTouched(true);
+                setUndated(event.target.checked);
+                if (!event.target.checked && !beginDate) {
+                  const today = dayjs().format("YYYY-MM-DD");
+                  setBeginDate(today);
+                  if (!endDate) setEndDate(today);
+                }
+              }} />} />}
+            {undated && deadline && <Typography variant="body2">{t("plan.deadlinePlacement")}</Typography>}
+            {undated && !deadline && <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
+              <ToggleButton value="NEXT">{t("plan.anytime")}</ToggleButton>
+              <ToggleButton value="HORIZON">{t("plan.horizon")}</ToggleButton>
+              <ToggleButton value="DIRECTION">{t("plan.direction")}</ToggleButton>
+            </ToggleButtonGroup>}
+            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 label={t("common.beginDate")}
                 type="date"
                 value={beginDate}
-                onChange={(event) => setBeginDate(event.target.value)}
+                onChange={(event) => { setScheduleTouched(true); setBeginDate(event.target.value); }}
                 InputLabelProps={{ shrink: true }}
                 fullWidth
               />
@@ -352,14 +450,43 @@ export function TaskDialog(props: {
                   label={t("common.endDate")}
                   type="date"
                   value={endDate}
-                  onChange={(event) => setEndDate(event.target.value)}
+                  onChange={(event) => { setScheduleTouched(true); setEndDate(event.target.value); }}
                   InputLabelProps={{ shrink: true }}
                   error={hasInvalidDateRange}
                   helperText={hasInvalidDateRange ? t("dialog.endDateError") : " "}
                   fullWidth
                 />
               ) : null}
-            </Stack>
+            </Stack>}
+
+            {repeatFrequency === "NONE" && <Stack direction="row" alignItems="center" spacing={1}>
+              <TextField type="date" fullWidth label={t("plan.deadline")} value={deadline}
+                onChange={event => setDeadline(event.target.value)} InputLabelProps={{ shrink: true }}
+                error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
+              {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => { setDeadline(""); setDeadlineNotice(null); }}>{t("plan.clearDeadline")}</Button>}
+            </Stack>}
+
+            {repeatFrequency === "NONE" && deadline && <TextField select id={deadlineId} fullWidth
+              label={t("textChanges.field.deadlineNotice")} helperText={t("notifications.deadlineHint")}
+              SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}
+              sx={{ "& select": { height: 44, boxSizing: "border-box", py: 1 } }}
+              value={deadlineNotice ?? 1} onChange={event => {
+                const days = Number(event.target.value);
+                setDeadlineNotice(days === 3 || days === 7 || days === -1 ? days : null);
+              }}>
+              {[1, 3, 7, -1].map(days => <option key={days} value={days}>{t("notifications.deadlineChoice." + days)}</option>)}
+            </TextField>}
+
+            {showsParent && <TextField select id={parentFieldId} label={t("plan.parent")} value={selectedParent?.id ?? ""} error={parentGone}
+              helperText={t(parentGone ? "plan.parentGone" : "plan.parentHint")} InputLabelProps={{ shrink: true }}
+              SelectProps={{ displayEmpty: true, renderValue: () => selectedParent ? toPlainText(selectedParent.title) : t("plan.noParent") }}
+              onChange={event => {
+                setChosenParent(parentOptions.find(task => task.id === event.target.value) ?? null);
+                setParentGone(false);
+              }}>
+              <MenuItem value="" sx={{ minHeight: 44 }}>{t("plan.noParent")}</MenuItem>
+              {parentOptions.map(task => <MenuItem key={task.id} value={task.id} sx={{ minHeight: 44, whiteSpace: "normal", overflowWrap: "anywhere" }}>{toPlainText(task.title)}</MenuItem>)}
+            </TextField>}
 
             <FormControl>
               <InputLabel>{t("common.emergency")}</InputLabel>
@@ -376,12 +503,12 @@ export function TaskDialog(props: {
               </Select>
             </FormControl>
 
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 label={t("common.startTimeOptional")}
                 type="time"
                 value={startTime}
-                onChange={(event) => setStartTime(event.target.value)}
+                onChange={(event) => { setScheduleTouched(true); setStartTime(event.target.value); }}
                 InputLabelProps={{ shrink: true }}
                 fullWidth
               />
@@ -389,16 +516,35 @@ export function TaskDialog(props: {
                 label={t("common.endTimeOptional")}
                 type="time"
                 value={endTime}
-                onChange={(event) => setEndTime(event.target.value)}
+                onChange={(event) => { setScheduleTouched(true); setEndTime(event.target.value); }}
                 InputLabelProps={{ shrink: true }}
                 error={hasInvalidEndTime}
                 helperText={hasInvalidEndTime ? t("dialog.endTimeError") : " "}
                 fullWidth
               />
-            </Stack>
+            </Stack>}
+
+            {!undated && startTime && <Stack spacing={2}>
+              <NotifySelect value={!repeating && selected === "series" && series != null ? notifyChoice(series) : selected}
+                onChange={setNotification} series={repeating ? series : undefined}/>
+              {!props.unsaved && <FormControl fullWidth>
+                <InputLabel shrink htmlFor={parentFieldId + "-travel"}>{t("dialog.travel")}</InputLabel>
+                <Select native notched label={t("dialog.travel")} value={travel}
+                  inputProps={{ id: parentFieldId + "-travel" }}
+                  sx={{ minHeight: 44, "& select": { minHeight: 44, boxSizing: "border-box", py: 1 } }}
+                  onChange={event => setChoice(event.target.value === "keep" ? "keep" : event.target.value === "follow" ? "follow" : null)}>
+                  {repeating ? <option value="">{t(repeatSettings.repeatTimes === "follow" ? "dialog.repeatFollow" : "dialog.repeatKeep")}</option>
+                    : <option value="follow">{t("dialog.followZone")}</option>}
+                  <option value="keep">{t("dialog.keepTime")}</option>
+                  {repeating && <option value="follow">{t("dialog.followZone")}</option>}
+                </Select>
+                {hint && <Typography role="status" variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>{hint}</Typography>}
+              </FormControl>}
+            </Stack>}
 
             <TextField
               label={t("common.locationOptional")}
+              helperText={t("dialog.locationHint")}
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -425,6 +571,7 @@ export function TaskDialog(props: {
               minRows={3}
               InputLabelProps={{ shrink: true }}
             />
+            <small style={{ color: "#595959" }}>{t("note.hint")}</small>
           </DialogContent>
 
           <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } }}>
@@ -468,7 +615,23 @@ export function TaskDialog(props: {
             <Select
               label={t("common.repeat")}
               value={repeatFrequency}
-              onChange={(event) => setRepeatFrequency(event.target.value as RepeatFrequency)}
+              onChange={(event) => {
+                if (undated && event.target.value !== "NONE") {
+                  const today = dayjs();
+                  setUndated(false);
+                  setUndatedBeforeRepeat(true);
+                  setBeginDate(today.format("YYYY-MM-DD"));
+                  setEndDate(today.format("YYYY-MM-DD"));
+                }
+                if (undatedBeforeRepeat && event.target.value === "NONE") {
+                  setUndated(true);
+                  setUndatedBeforeRepeat(false);
+                }
+                if (!trackingTouched && (repeatFrequency === "NONE") !== (event.target.value === "NONE")) {
+                  setTrackCompletion(event.target.value === "NONE");
+                }
+                setRepeatFrequency(event.target.value as RepeatFrequency);
+              }}
             >
               <MenuItem value="NONE">{t("dialog.repeatOptions.none")}</MenuItem>
               <MenuItem value="DAILY">{t("dialog.repeatOptions.daily")}</MenuItem>
@@ -572,10 +735,10 @@ export function TaskDialog(props: {
         open={scopeDialogOpen}
         onChoose={saveWithScope}
         onCancel={() => setScopeDialogOpen(false)}
-        occurrenceDateYmd={props.occurrenceDateYmd}
+        occurrenceDateYmd={shownDay}
       />
 
-      <Dialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
+      <QuestionDialog open={deleteScopeDialogOpen} onClose={() => setDeleteScopeDialogOpen(false)} fullScreen={isMobile} fullWidth maxWidth="sm">
         <DialogTitle>{t("dialog.deleteSeriesTitle")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -585,7 +748,7 @@ export function TaskDialog(props: {
             </Typography>
             <FormControlLabel
               control={<Checkbox checked disabled />}
-              label={props.occurrenceDateYmd ? t("dialog.editingOccurrence", { date: props.occurrenceDateYmd }) : t("dialog.editEntireSeries")}
+              label={props.occurrenceDateYmd ? t("dialog.editingOccurrence", { date: shownDay }) : t("dialog.editEntireSeries")}
             />
           </Stack>
         </DialogContent>
@@ -594,7 +757,7 @@ export function TaskDialog(props: {
           <Button fullWidth={isMobile} color="error" onClick={() => removeWithScope("single")}>{t("dialog.thisDayOnly")}</Button>
           <Button fullWidth={isMobile} color="error" variant="contained" onClick={() => removeWithScope("series")}>{t("dialog.entireSeries")}</Button>
         </DialogActions>
-      </Dialog>
+      </QuestionDialog>
     </>
   );
 }

@@ -7,6 +7,7 @@ import { useNoteEditor } from "../components/useNoteEditor";
 import { EditableNote } from "../components/EditableNote";
 import { NoteMarkup } from "../components/NoteMarkup";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
@@ -80,6 +81,7 @@ export function ReminderPage(props: {
 }) {
   const { t } = useTranslation();
   const { showToast } = props;
+  const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | undefined>();
 
@@ -92,7 +94,9 @@ export function ReminderPage(props: {
     .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
 
   function upsert(reminder: Reminder, isEditing = !!editing) {
-    props.setReminders([...getReminders().filter((r) => r.id !== reminder.id), reminder]);
+    const current = getReminders();
+    props.setReminders(current.some(r => r.id === reminder.id)
+      ? current.map(r => r.id === reminder.id ? reminder : r) : [...current, reminder]);
     setDialogOpen(false);
     showToast?.(isEditing ? t("toast.reminderUpdated") : t("toast.reminderCreated"));
   }
@@ -110,7 +114,7 @@ export function ReminderPage(props: {
 
   function doMarkDone(reminder: Reminder) {
     props.setReminders(
-      props.reminders.map((currentReminder) =>
+      getReminders().map((currentReminder) =>
         currentReminder.id === reminder.id
           ? { ...currentReminder, done: true, updatedAt: new Date().toISOString() }
           : currentReminder
@@ -230,7 +234,12 @@ export function ReminderPage(props: {
             return (
               <Card
                 key={reminder.id}
-                onDoubleClick={event => editor.open(event, reminder.id, reminder.content)}
+                onDoubleClick={event => editor.open(event, reminder.id, reminder.content, content => {
+                  const current = getReminders().find(item => item.id === reminder.id && !item.done);
+                  if (!current) return editor.lost();
+                  editor.setEdit(undefined);
+                  upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
+                })}
                 sx={{
                   mb: 1.5,
                   position: "relative",
@@ -299,18 +308,12 @@ export function ReminderPage(props: {
                             source={reminder.content}
                             editor={editor}
                             onToggleCheckbox={offset => toggleCheckbox(reminder, offset)}
-                            onSave={content => {
-                              const current = getReminders().find(item => item.id === reminder.id && !item.done);
-                              if (!current) return;
-                              editor.setEdit(undefined);
-                              upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
-                            }}
                           />
                         </Typography>
                       )}
                     </Box>
 
-                    <Stack direction="row" spacing={1} alignItems="flex-start" flexShrink={0}>
+                    <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} alignItems="flex-start" flexShrink={0}>
                       <ReminderCopyButton reminder={reminder} />
                       <Button
                         size="small"
@@ -323,6 +326,10 @@ export function ReminderPage(props: {
                         sx={{ borderRadius: 2 }}
                       >
                         {t("reminder.modify")}
+                      </Button>
+                      <Button size="small" sx={{ borderRadius: 2 }}
+                        onClick={() => navigate("/", { state: { textChanges: formatReminderForCopy(reminder) } })}>
+                        {t("textChanges.addToPlan")}
                       </Button>
                       {!reminder.done && (
                         <Button

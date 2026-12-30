@@ -10,16 +10,21 @@ import type { OnboardingTooltipStep } from "../app/helpCenter";
 export function OnboardingTooltip(props: {
   steps: OnboardingTooltipStep[];
   storageKey: string;
+  onComplete?: () => void;
   forceAdvanceSignal?: string | null;
+  completeOnLastStep?: boolean;
 }) {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
+  const { onComplete } = props;
   useEffect(() => {
-    setEnabled(localStorage.getItem(props.storageKey) !== "done");
-  }, [props.storageKey]);
+    const done = localStorage.getItem(props.storageKey) === "done";
+    setEnabled(!done);
+    if (done) onComplete?.();
+  }, [props.storageKey, onComplete]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -61,6 +66,8 @@ export function OnboardingTooltip(props: {
       retries++;
       if (retries < 30) {
         rafId = requestAnimationFrame(tryScrollAndSync);
+      } else {
+        timeoutId = setTimeout(tryScrollAndSync, 250);
       }
     }
 
@@ -79,21 +86,25 @@ export function OnboardingTooltip(props: {
   }, [currentIndex, enabled, props.steps]);
 
   useEffect(() => {
-    if (!enabled || !props.forceAdvanceSignal) return;
+    if (!enabled) return;
     const step = props.steps[currentIndex];
-    if (!step?.forceAction || step.expectedAction !== props.forceAdvanceSignal) return;
     const nextIndex = currentIndex + 1;
+    const completeFromNavigation = props.completeOnLastStep && nextIndex === props.steps.length;
+    const completedAction = props.forceAdvanceSignal && step?.forceAction && step.expectedAction === props.forceAdvanceSignal;
+    if (!completeFromNavigation && !completedAction) return;
     if (nextIndex >= props.steps.length) {
       localStorage.setItem(props.storageKey, "done");
       setEnabled(false);
+      onComplete?.();
     } else {
       setCurrentIndex(nextIndex);
     }
-  }, [props.forceAdvanceSignal, enabled, currentIndex, props.steps, props.storageKey]);
+  }, [props.completeOnLastStep, props.forceAdvanceSignal, enabled, currentIndex, props.steps, props.storageKey, onComplete]);
 
   function completeOnboarding() {
     localStorage.setItem(props.storageKey, "done");
     setEnabled(false);
+    onComplete?.();
   }
 
   function advance() {
@@ -130,6 +141,8 @@ export function OnboardingTooltip(props: {
     tooltipTop = Math.max(PADDING, Math.min(targetRect.bottom + 16, vh - TOOLTIP_H_APPROX - PADDING));
   }
 
+  const ringTop = Math.max(targetRect.top - 8, 4);
+  const ringLeft = Math.max(targetRect.left - 8, 4);
   const targetCenterX = targetRect.left + targetRect.width / 2;
   let tooltipLeft = targetCenterX - tooltipWidth / 2;
   tooltipLeft = Math.max(PADDING, Math.min(tooltipLeft, vw - tooltipWidth - PADDING));
@@ -148,10 +161,10 @@ export function OnboardingTooltip(props: {
       <Box
         sx={{
           position: "fixed",
-          top: Math.max(targetRect.top - 8, 8),
-          left: Math.max(targetRect.left - 8, 8),
-          width: Math.min(targetRect.width + 16, vw - 16),
-          height: Math.min(targetRect.height + 16, vh - 16),
+          top: ringTop,
+          left: ringLeft,
+          width: Math.min(targetRect.right + 8, vw - 4) - ringLeft,
+          height: Math.min(targetRect.bottom + 8, vh - 4) - ringTop,
           borderRadius: 3,
           boxShadow: "0 0 0 3px rgba(255,255,255,0.92)",
           zIndex: 2101,

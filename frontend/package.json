@@ -1,13 +1,15 @@
 {
   "name": "tasktide",
   "private": true,
-  "version": "2.15.0",
+  "version": "2.16.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest",
+    "texts": "node scripts/texts.mjs",
+    "record-help": "node scripts/record-help.mjs",
     "test:smoke": "vitest run smoke.test",
     "test:behavior": "vitest run behavior.test",
     "test:run": "vitest run",

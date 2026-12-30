@@ -6,6 +6,7 @@ import { RELEASE_NOTES, LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "../app
 
 type Props = {
   username: string;
+  onVisibilityChange?: (open: boolean) => void;
   suppressAutoOpen?: boolean;
 };
 
@@ -14,11 +15,11 @@ type ReleaseSectionKey = "features" | "improvements" | "fixes";
 const RELEASE_SECTION_ORDER: ReleaseSectionKey[] = ["features", "improvements", "fixes"];
 
 function classifyReleaseChange(item: string): ReleaseSectionKey {
-  if (/^(Added|Expanded)\b/.test(item)) {
+  if (/^((Added|Expanded)\b|新增)/.test(item)) {
     return "features";
   }
 
-  if (/^(Fixed|Prevented)\b/.test(item)) {
+  if (/^((Fixed|Prevented)\b|修复)/.test(item)) {
     return "fixes";
   }
 
@@ -43,6 +44,11 @@ export function ReleaseNotesCenter(props: Props) {
   const { t, i18n } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { onVisibilityChange } = props;
+  useEffect(() => {
+    onVisibilityChange?.(dialogOpen || drawerOpen);
+    return () => onVisibilityChange?.(false);
+  }, [dialogOpen, drawerOpen, onVisibilityChange]);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const latestRelease = RELEASE_NOTES[0];
   const seenKey = useMemo(() => getReleaseNotesSeenKey(props.username), [props.username]);

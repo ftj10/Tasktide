@@ -1,0 +1,1221 @@
+{
+  "restore": {
+    "recent": "最近删除",
+    "admin": "为用户恢复任务",
+    "username": "用户名",
+    "search": "查看已删除任务",
+    "signIn": "请重新登录。",
+    "failed": "出了点问题，请重试。",
+    "loading": "正在加载...",
+    "deleted": "删除于 {{time}}",
+    "group": "全部 {{count}} 个任务",
+    "connection": "此操作需要联网。",
+    "retry": "重试",
+    "less": "剩余不到一分钟",
+    "minutes_other": "剩余 {{count}} 分钟",
+    "restored_other": "已恢复 {{count}} 个任务。",
+    "expired_other": "另有 {{count}} 个任务已删除超过一小时，未能恢复。",
+    "late": "此任务已删除超过一小时。",
+    "already": "此任务已恢复。",
+    "single": "恢复",
+    "named": "恢复 {{title}}",
+    "show": "显示全部 {{count}} 个",
+    "all": "恢复全部 {{count}} 个",
+    "chosen_other": "恢复 {{count}} 个任务",
+    "groupAction": "{{action}}（{{title}}）",
+    "empty": "最近一小时内没有删除任务。",
+    "older_other": "还有 {{count}} 个更早删除的任务。",
+    "adminHint_other": "请在「为用户恢复任务」中恢复。",
+    "userHint_other": "请在删除后 30 天内联系管理员恢复。",
+    "ask": "询问管理员",
+    "question": "请帮我恢复已删除的任务。任务名称和删除时间：",
+    "partial": "其余任务未能恢复。",
+    "forbidden": "您已没有管理员权限。",
+    "unknown": "找不到这个用户。",
+    "emptyAdmin": "最近 30 天内没有删除任务。",
+    "limit": "仅显示最新的 1000 个任务。"
+  },
+  "app": {
+    "signedOut": "你已退出登录。你的改动保存在这台设备上。",
+    "signInAgain": "重新登录",
+    "loading": "正在加载数据...",
+    "taskChangesRefused": "部分任务更改未能保存。",
+    "offlinePageUnavailable": "此页面在离线状态下无法访问，请联网后重试。"
+  },
+  "common": {
+    "confirm": "确认",
+    "cancel": "取消",
+    "close": "关闭",
+    "delete": "删除",
+    "done": "完成",
+    "next": "下一步",
+    "undo": "撤销",
+    "save": "保存",
+    "add": "添加",
+    "edit": "编辑",
+    "moveToToday": "移到今天",
+    "moveOccurrenceToToday": "将本次移到今天",
+    "repeat": "重复",
+    "beginDate": "开始日期",
+    "endDate": "结束日期",
+    "date": "日期",
+    "weekday": "星期",
+    "emergency": "紧急程度",
+    "startTimeOptional": "开始时间（可选）",
+    "endTimeOptional": "结束时间（可选）",
+    "descriptionOptional": "描述（可选）",
+    "locationOptional": "地点（可选）",
+    "mapProvider": "地图提供商",
+    "reAdd": "重新添加"
+  },
+  "importParent": {
+    "question_other": "把这 {{count}} 个任务放到一个大任务下吗？",
+    "none": "不用",
+    "existing": "选一个已有的",
+    "new": "新建一个",
+    "parent": "大任务",
+    "title": "新任务的名称",
+    "hint": "例如：CPSC 340 作业",
+    "repeats": "上课等重复任务不包括在内。",
+    "import": "导入",
+    "accountChanged": "账号已切换，没有导入任何任务。"
+  },
+  "plan": {
+    "due": "{{date}}截止",
+    "dueToday": "今天截止",
+    "moveRefused": "此任务于{{date}}截止，请先修改截止日期。",
+    "noPlannedDay": "不安排日期",
+    "deadline": "截止日期（可选）",
+    "clearDeadline": "清除截止日期",
+    "afterDeadline": "计划日期晚于截止日期。",
+    "badDeadline": "请输入有效日期，年份为四位数。",
+    "deadlinePlacement": "它在「计划」中的位置由截止日期决定。",
+    "keptNames": "以下任务保持不变，因为新日期晚于截止日期：{{names}}。",
+    "keptCount": "{{count}} 个任务保持不变，因为新日期晚于截止日期。",
+    "supports": "属于「{{title}}」",
+    "parent": "属于哪个大任务（可选）",
+    "noParent": "无",
+    "parentHint": "从「近期计划」或「长期方向」中选择它所属的大任务。",
+    "parentGone": "该任务已不能选择，请重新选择。",
+    "nextStep": "下一步：{{title}}",
+    "noNextStep": "还没有下一步",
+    "stepOverdue": "已逾期",
+    "stepToday": "今天",
+    "steps": "步骤（{{count}}）",
+    "addStep": "为「{{title}}」添加步骤",
+    "addStepHint": "添加步骤",
+    "under": "{{section}} · 在「{{title}}」下",
+    "stepRefused": "「{{title}}」已不能添加步骤。你输入的文字还在。",
+    "stepAlone": "「{{title}}」已不能添加步骤。你可以把它单独添加：",
+    "title": "计划",
+    "capture": "快速添加",
+    "captureHint": "添加任务",
+    "skippedToday": "今天已跳过。",
+    "dates": "安排日期",
+    "tomorrow": "明天",
+    "nextWeek": "下周",
+    "pick": "选择日期",
+    "sectionAdd": "添加到{{section}}",
+    "added": "已添加到{{section}}。",
+    "moveTo": "移到",
+    "move": "移动",
+    "moved": "已移到{{destination}}。",
+    "skip": "跳过这一次",
+    "skipped": "已跳过这一次。",
+    "clear": "全部清除",
+    "confirmClear_other": "删除 {{count}} 项很久前未完成的任务？",
+    "cleared_other": "已删除 {{count}} 项任务。",
+    "next": "接下来",
+    "horizon": "近期计划",
+    "direction": "长期方向",
+    "today": "今天",
+    "scheduled": "今天有 {{count}} 项日程",
+    "scheduledNext": "下一项 {{time}} {{title}}",
+    "overdue": "已逾期",
+    "anytime": "不限日期",
+    "later": "未来几天",
+    "old": "很久前未完成",
+    "done": "今天已完成",
+    "achieve": "标记为已实现",
+    "noDate": "没有日期",
+    "placement": "在计划中的位置",
+    "empty": "接下来没有待办事项。",
+    "details": "{{title}}的详情"
+  },
+  "nav": {
+    "calendar": "日历",
+    "calendarViews": "日历视图",
+    "dayShort": "日",
+    "weekShort": "周",
+    "monthShort": "月",
+    "reminders": "提醒",
+    "today": "今天",
+    "week": "周视图",
+    "month": "月视图",
+    "stats": "统计",
+    "help": "帮助",
+    "settings": "设置",
+    "mobileNavigation": "移动端导航",
+    "logout": "退出登录",
+    "switchLanguage": "切换语言",
+    "installApp": "安装应用",
+    "greeting": "你好，{{name}}！",
+    "installFallback": {
+      "title": "安装 TaskTide",
+      "ios": "将 TaskTide 添加到主屏幕：\n1. 在 Safari 中点击屏幕底部的「分享」按钮（带向上箭头的方框）。\n2. 向下滑动，点击「添加到主屏幕」。\n3. 点击「添加」确认。\n\n之后从主屏幕打开 TaskTide 即可。",
+      "other": "您的浏览器不支持自动安装，或者 TaskTide 已安装。\n\n如需手动安装：\n1. 打开浏览器菜单（右上角的 ⋮ 或 ≡）。\n2. 找到「安装 TaskTide」或「添加到主屏幕」。\n3. 确认安装。\n\n如果该选项未出现，TaskTide 可能已安装在此设备上。"
+    }
+  },
+  "login": {
+    "title": {
+      "login": "欢迎回来",
+      "register": "创建账号"
+    },
+    "fields": {
+      "username": "用户名",
+      "password": "密码"
+    },
+    "actions": {
+      "login": "登录",
+      "register": "注册",
+      "waiting": "请稍候...",
+      "switchToLogin": "已有账号？去登录",
+      "switchToRegister": "还没有账号？去注册"
+    },
+    "status": {
+      "registrationSuccess": "注册成功，请登录。"
+    },
+    "errors": {
+      "usernameTaken": "用户名已被使用",
+      "invalidCredentials": "用户名或密码错误",
+      "requiredFields": "请输入用户名和密码",
+      "usernameTooShort": "用户名至少需要 3 个字符",
+      "passwordTooShort": "密码至少需要 8 个字符",
+      "failedToRegister": "注册失败",
+      "failedToLogin": "登录失败",
+      "generic": "发生了一些问题"
+    },
+    "forgot": {
+      "link": "忘记密码？",
+      "email": "邮箱",
+      "send": "发送重置链接",
+      "sent": "如果该邮箱已注册，重置链接已发送。",
+      "emailNotConfigured": "此服务器未配置邮件。"
+    }
+  },
+  "resetPassword": {
+    "title": "重置密码",
+    "newPassword": "新密码",
+    "confirmPassword": "确认新密码",
+    "submit": "提交",
+    "success": "密码已重置！现在可以登录。",
+    "loginLink": "登录",
+    "mismatch": "两次输入的新密码不一致。",
+    "failed": "密码重置失败"
+  },
+  "adminEmail": {
+    "title": "管理员邮件广播",
+    "accessDenied": "拒绝访问",
+    "subject": "主题",
+    "html": "HTML 正文",
+    "send": "发送",
+    "sent": "已发送给 {{count}} 位订阅用户",
+    "failed": "邮件广播失败"
+  },
+  "settings": {
+    "title": "设置",
+    "notifications": {
+      "title": "通知",
+      "device": "在这台设备上",
+      "morningTime": "早上的消息",
+      "morningTimeHint": "今天的任务和临近的截止日期。关闭后，不会提前提醒截止日期。",
+      "eveningTime": "傍晚的消息",
+      "eveningTimeHint": "今天还没完成的任务。都做完了就不发送。",
+      "timeOf": "{{name}}：时间",
+      "turnOff": "关闭通知",
+      "checking": "正在检查通知设置…",
+      "on": "这台设备会收到通知。",
+      "off": "这台设备不会收到通知。",
+      "denied": "浏览器已阻止 TaskTide 发送通知。请在浏览器或手机设置中允许通知，然后重试。",
+      "unsupported": "这个浏览器无法接收通知。在 iPhone 或 iPad 上，请先将 TaskTide 添加到主屏幕。",
+      "unconfirmed": "无法连接到 TaskTide。请联网后重试。",
+      "enableError": "未能开启通知。请检查浏览器设置，然后重试。",
+      "disableError": "未能关闭通知。请重试。"
+    },
+    "account": {
+      "title": "账号",
+      "username": "用户名：{{username}}",
+      "unknownUser": "当前用户",
+      "switchAccount": "切换账号",
+      "changePassword": "修改密码",
+      "currentPassword": "当前密码",
+      "newPassword": "新密码",
+      "confirmPassword": "确认新密码",
+      "updatePassword": "更新密码",
+      "passwordMismatch": "两次输入的新密码不一致。",
+      "passwordUpdated": "密码已更新。其他设备需要重新登录，与其他账号的关联已解除。",
+      "passwordUpdatedLegacy": "密码已更新",
+      "passwordUpdateFailed": "密码更新失败",
+      "noSavedAccounts": "没有已保存账号。在下方「添加其他账号」中添加一个。",
+      "addAccount": "添加账号",
+      "passwordFor": "{{username}} 的密码",
+      "switchToSelected": "切换到 {{username}}",
+      "switchFailed": "切换账号失败",
+      "sessionExpired": "{{username}} 的会话已过期，请重新添加此账号",
+      "addAnotherAccount": "添加其他账号",
+      "addAndStay": "添加并留在当前账号",
+      "addFailed": "添加账号失败",
+      "addUsernameLabel": "用户名",
+      "avatar": {
+        "upload": "上传头像",
+        "remove": "移除头像",
+        "uploading": "上传中…",
+        "updated": "头像已更新",
+        "removed": "头像已移除",
+        "tooLarge": "图片过大，最大约 200KB。",
+        "invalidFormat": "请上传 JPG、PNG 或 WebP 图片。"
+      },
+      "role": {
+        "admin": "管理员",
+        "user": "普通用户"
+      }
+    },
+    "admin": {
+      "emailBroadcast": {
+        "title": "邮件群发",
+        "subject": "主题",
+        "body": "内容（HTML）",
+        "bodyPlaceholder": "<p>在此输入内容</p>",
+        "send": "发送给所有订阅用户",
+        "sending": "发送中…",
+        "sent": "群发成功",
+        "error": "群发失败"
+      }
+    },
+    "language": {
+      "title": "语言",
+      "current": "当前语言：{{language}}"
+    },
+    "email": {
+      "title": "邮件通知",
+      "description": "管理员会偶尔发来消息。保存邮箱后，忘记密码时也可以用它重置。",
+      "address": "邮箱地址",
+      "receive": "接收邮件通知",
+      "saved": "邮件偏好已保存",
+      "passwordRequired": "更改邮箱地址需要输入当前密码。",
+      "passwordInvalid": "当前密码不正确。",
+      "saveFailed": "无法保存邮件偏好"
+    },
+    "install": {
+      "title": "安装应用",
+      "action": "安装 TaskTide"
+    },
+    "import": {
+      "title": "导入任务"
+    },
+    "export": {
+      "title": "导出任务"
+    }
+  },
+  "notifications": {
+    "daily": {
+      "morning_other": "今天有 {{count}} 项任务",
+      "evening_other": "今天还有 {{count}} 项任务未完成",
+      "due": "{{title}}（今天截止）",
+      "tomorrow": "明天截止：{{names}}",
+      "ahead": "{{count}} 天后截止：{{names}}",
+      "allDay": "全天：{{names}}",
+      "overdue": "{{count}} 项已逾期",
+      "more": "，还有 {{count}} 项",
+      "comma": "、",
+      "separator": "；",
+      "untitled": "未命名任务"
+    },
+    "zoneTitle": "时区",
+    "zoneNow": "现在:{{zone}}",
+    "repeatTravel": "旅行时的重复任务",
+    "onceTravel": "一次性任务会跟随你,除非在任务中另有选择。",
+    "olderTravel": "以前的重复任务按 {{zone}} 计算。",
+    "zoneOffline": "请联网后再更改此设置。",
+    "zoneUnknown": "无法获取设备时区。",
+    "zoneFailed": "保存失败，仍使用之前的选择。",
+    "zoneChanged": "你现在在另一个时区:{{zone}}。跟随你的任务会显示这里的时间。",
+    "taskStartingSoonTitle": "任务即将开始：{{title}}",
+    "deadlineHint": "会在早上的消息中提到。",
+    "deadlineChoice": {
+      "1": "提前 1 天",
+      "3": "提前 3 天",
+      "7": "提前 1 周",
+      "-1": "不提醒"
+    },
+    "notify": "通知我",
+    "settings": "按设置（{{value}}）",
+    "series": "与其他日子相同（{{value}}）",
+    "defaultLead": "任务开始前（适用于没有单独设置的任务）",
+    "none": "不通知",
+    "atStart": "开始时",
+    "other": "其他",
+    "before": "提前几分钟",
+    "minutes_other": "提前 {{count}} 分钟",
+    "hours_other": "提前 {{count}} 小时",
+    "day": "提前 1 天",
+    "invalid": "请输入 0 到 1440 之间的整数。",
+    "taskTomorrow": "明天 {{time}} 开始",
+    "taskStartingSoonBody": "开始时间：{{time}}"
+  },
+  "today": {
+    "missed": "未完成",
+    "done": "已完成",
+    "allDay": "全天任务",
+    "scheduled": "日程安排",
+    "overdue": "已逾期",
+    "noTasks": "当日没有安排任务。",
+    "addTask": "添加任务",
+    "goToToday": "回到今天",
+    "importIcs": "导入 ICS",
+    "importIcsInput": "导入 ICS 文件",
+    "importSuccess": "已从 {{name}} 导入 {{count}} 个任务。",
+    "importSuccessWithSkipped": "已从 {{name}} 导入 {{count}} 个任务，并跳过 {{skipped}} 个暂不支持的条目。",
+    "importUnknownZones_other": "有 {{count}} 个事件的时区 TaskTide 不认识，请检查它们的时间。",
+    "importEmpty": "{{name}} 中没有可导入的事件。",
+    "importError": "无法导入 {{name}}。",
+    "importPartly": "{{name}} 中的部分事件刚刚被删除，因此没有导入。再次选择该文件即可恢复。",
+    "importNotLoaded": "无法加载你的任务，因此没有导入任何内容。请重试。",
+    "activeCount": "进行中 {{count}}",
+    "completedCount": "已完成 {{count}}",
+    "productivityTitle": "效率统计",
+    "productivityPitch": "先快速看一下最近的完成节奏。最近 7 天完成 {{completed}} / {{total}}（{{percent}}%）。",
+    "productivityToday": "所选日期",
+    "productivityLast7Days": "最近 7 天",
+    "productivityLast30Days": "最近 30 天",
+    "viewProductivityDetails": "查看统计与图表",
+    "hideProductivityDetails": "收起统计与图表",
+    "statsValue": "完成 {{completed}} / {{total}}（{{percent}}%）",
+    "productivityTrendTitle": "近 7 天完成趋势",
+    "productivityTrendHint": "柱形高度表示当天任务量，绿色表示已完成，灰色表示仍未完成。",
+    "productivityLegendCompleted": "已完成",
+    "productivityLegendRemaining": "未完成",
+    "taskMeta": "{{type}} • 优先级 {{priority}}",
+    "locationLabel": "地点：{{location}}",
+    "modify": "修改",
+    "toToday": "移到今天",
+    "toTomorrow": "移到明天",
+    "map": "地图",
+    "previousDay": "前一天",
+    "nextDay": "后一天",
+    "exportIcs": "导出 ICS",
+    "exportDialogTitle": "导出到日历",
+    "exportFilterLabel": "包含",
+    "exportAll": "所有任务",
+    "exportIncomplete": "仅未完成任务",
+    "exportDateRange": "指定日期范围内的任务",
+    "exportStartDate": "开始日期",
+    "exportEndDate": "结束日期",
+    "exportDownload": "下载 .ics",
+    "exportDateRangeError": "开始日期不能晚于结束日期。",
+    "taskTypes": {
+      "once": "一次",
+      "daily": "每天",
+      "weekly": "每周",
+      "monthly": "每月",
+      "yearly": "每年"
+    }
+  },
+  "week": {
+    "title": "周视图",
+    "listView": "列表视图",
+    "timeGridView": "时间网格",
+    "previousWeek": "上一周",
+    "nextWeek": "下一周",
+    "todayButton": "今天",
+    "mobileCreateHint": "在手机上可直接在时间网格中长按一段时间范围，在该时段创建任务，也支持跨到下一天的范围。"
+  },
+  "month": {
+    "jumpToCurrentMonth": "跳到当前月份",
+    "moreTasks": "+{{count}} 个更多",
+    "mobileSwipeHint": "上下滑动切换月份",
+    "mobileGestureDescription": "向上滑到上个月，向下滑到下个月。",
+    "desktopHint": "桌面端使用箭头切换",
+    "scanHint": "按天查看任务密度",
+    "weekdays": {
+      "sun": "日",
+      "mon": "一",
+      "tue": "二",
+      "wed": "三",
+      "thu": "四",
+      "fri": "五",
+      "sat": "六"
+    }
+  },
+  "reminder": {
+    "notSaved": "无法保存“{{title}}”。请复制内容以免丢失。",
+    "copy": "复制标题和备注",
+    "copied": "已复制！",
+    "title": "进行中的提醒",
+    "addReminder": "添加提醒",
+    "empty": "目前没有进行中的提醒！",
+    "priority": "优先级：{{value}}",
+    "modify": "修改",
+    "createTitle": "创建提醒",
+    "editTitle": "编辑提醒",
+    "reminderTitle": "标题",
+    "notesOptional": "备注（可选）",
+    "emergencyField": "紧急程度（1=最高，5=最低）"
+  },
+  "note": {
+    "label": "备注",
+    "changedElsewhere": "此项目已在其他设备上更改，你的编辑未保存。",
+    "copyDraft": "复制我的文字",
+    "copyFailed": "复制失败。请选择下方文字并手动复制。",
+    "unsaved": "未保存的备注",
+    "itemRemoved": "已移除",
+    "undo": "撤销",
+    "hint": "**粗体**  *斜体*  ~~删除线~~  :red[颜色]  - 列表  - [ ] 复选框 · red、orange、green、blue、purple、gray"
+  },
+  "toast": {
+    "taskCreated": "任务已创建",
+    "taskAlreadyDeleted": "这项任务已被删除。",
+    "taskUpdated": "任务已更新",
+    "noteSavedForDay": "备注已保存，仅限这一天",
+    "taskDeleted": "任务已删除",
+    "taskDone": "任务已完成",
+    "reminderCreated": "提醒已创建",
+    "reminderUpdated": "提醒已更新",
+    "reminderDone": "提醒已完成",
+    "syllabusDeleted": "所有课程任务已删除。",
+    "syllabusDeleteFailed": "无法确认课程任务是否已删除。请检查网络后重试。"
+  },
+  "release": {
+    "toolbar": "更新",
+    "dialogTitle": "最新更新",
+    "historyTitle": "更新历史",
+    "viewHistory": "查看历史",
+    "latestBadge": "最新",
+    "releasedOn": "发布时间 {{date}}",
+    "sections": {
+      "features": "新功能",
+      "improvements": "改进",
+      "fixes": "问题修复"
+    }
+  },
+  "help": {
+    "title": "帮助中心",
+    "subtitleUser": "了解如何使用这个计划工具、查看常见问答，并把问题提交到管理员审核列表。",
+    "subtitleAdmin": "了解如何使用这个计划工具、查看常见问答，并查看所有用户提交的问题。",
+    "submitSuccess": "你的问题已保存。",
+    "submitError": "问题发布失败，草稿会保留在输入框中。",
+    "search": {
+      "field": "搜索帮助",
+      "none": "没有找到",
+      "ask": "提问"
+    },
+    "devices": {
+      "iphone": "iPhone 或 iPad",
+      "android": "Android",
+      "phone": "在手机上",
+      "computer": "在电脑上"
+    },
+    "walkthroughs": {
+      "title": "快捷演示",
+      "open": "打开",
+      "tick-undo": {
+        "title": "完成任务和撤销",
+        "steps": "点任务旁的方框。\n想恢复时，五秒内点提示中的「撤销」。\n当天稍后，也可以在「计划」的「今天已完成」中取消勾选。"
+      },
+      "move-item": {
+        "title": "把任务移到另一天",
+        "steps": "在「计划」中，点任务右侧的箭头。\n点「移到」。\n选择日期；不需要日期时，选择一个部分。\n重复任务显示的是「跳过这一次」，只会去掉那一天。"
+      },
+      "add-step": {
+        "title": "给大目标添加步骤",
+        "steps": "在「计划」中展开「近期计划」或「长期方向」。\n点目标右侧的箭头。\n在「添加步骤」中输入步骤，按回车。\n要关联已有的任务，点它的「编辑」，在「属于哪个大任务」中选择。"
+      },
+      "add-in-week": {
+        "title": "在周视图添加任务",
+        "phone": "打开「日历」，选择「周」，再选「时间网格」。\n长按想要的时间。\n输入名称，点「添加」。",
+        "computer": "打开「日历」，选择「周」。\n点击那一天下方的空白处。\n点「添加任务」，输入名称，再点「添加」。"
+      },
+      "add-with-ai": {
+        "title": "用你的 AI 添加或修改任务",
+        "steps": "在「计划」中点「用 AI 添加或修改」，选「其他内容」，写下你的想法；如果要修改已有的任务，请勾选「让 AI 看到我未完成的任务」。\n点「下一步」（已保存密钥时点「改用复制」），再点「复制」，然后把文字粘贴到你常用的 AI 中。\n复制它的完整回答，点「我有回答了」并粘贴。\n检查列表，取消勾选不需要的，再确认；确认之前不会有任何改动。"
+      },
+      "notify-me": {
+        "title": "选择通知时间",
+        "steps": "只改一个任务：点「编辑」，在「通知我」中选择时间；任务要有开始时间。\n截止日期：在「截止日期提醒」中选择提前 1 天、3 天或 1 周。\n其他所有任务：在「设置」的「通知」中修改「任务开始前」。\n早上和傍晚的消息也在那里选择时间或关闭。"
+      },
+      "choose-routines": {
+        "title": "选择哪些重复任务需要勾选",
+        "steps": "打开「设置」，找到「需要勾选的任务」。\n点「查看重复任务」。\n打开必须完成的事，例如交房租，其他保持关闭。\n点「确认」。"
+      },
+      "restore-deleted": {
+        "title": "恢复删除的任务",
+        "steps": "刚删除时，点提示中的「撤销」。\n一小时内，打开「设置」中的「最近删除」。\n点任务旁的「恢复」；一起删除的任务可以点「恢复全部」。\n超过一小时后，点那里的「询问管理员」，写上任务名称。"
+      },
+      "turn-on-notifications": {
+        "title": "开启通知",
+        "iphone": "用 Safari 打开 TaskTide，点「分享」，再点「添加到主屏幕」。\n从主屏幕打开它。\n在「设置」的「通知」中打开「在这台设备上」。\n如果收不到，请在 iPhone 自己的设置中允许 TaskTide 发送通知。",
+        "android": "在「设置」的「通知」中打开「在这台设备上」。\n浏览器询问时，点「允许」。\n如果收不到，请在手机自己的设置中允许浏览器发送通知。",
+        "computer": "在「设置」的「通知」中打开「在这台设备上」。\n浏览器询问时，点「允许」。\n如果通知被阻止，点网址左侧的图标，允许通知后再试一次。"
+      },
+      "install-app": {
+        "title": "安装 TaskTide",
+        "iphone": "用 Safari 打开 TaskTide。\n点「分享」，再点「添加到主屏幕」。",
+        "android": "用 Chrome 或 Edge 打开 TaskTide。\n打开浏览器菜单，点「安装应用」或「添加到主屏幕」。",
+        "computer": "用 Chrome 或 Edge 打开 TaskTide，进入「设置」。\n在「安装应用」中点「安装 TaskTide」并确认。"
+      },
+      "import": {
+        "title": "导入日历或课程大纲",
+        "steps": "在日视图或「设置」中，点「导入 ICS」导入日历文件，或点「导入课程大纲」。\n课程大纲可以把提示词复制给任意 AI，也可以用你自己的密钥让 TaskTide 问 Claude。\n如果询问是否放到一个大任务下，请给它起个名字，这样不重复的内容会在「计划」中放在一起。\n课程大纲的列表请先检查再添加；重新导入日历文件会更新已有内容。"
+      },
+      "style-note": {
+        "title": "设置备注样式",
+        "steps": "输入 **粗体**、*斜体*、~~删除线~~ 或 :red[彩色文字]；也可以用 orange、green、blue、purple 和 gray。\n行首输入 - 是列表，输入 - [ ] 是可以勾选的方框。\n在电脑上，双击备注可以直接编辑。\n在手机上，点卡片上的「修改」，或「计划」中的「编辑」。"
+      },
+      "own-key": {
+        "title": "使用你自己的 Claude 密钥",
+        "steps": "在「设置」中找到「你的 AI 密钥」，点链接到 Anthropic 创建密钥。\n在那里设置消费上限，因为每次使用都由 Anthropic 向你收费。\n粘贴密钥，点「保存」。\n之后在「用 AI 添加或修改」中会出现「问 Claude」，不用再复制。"
+      }
+    },
+    "taskNotifications": {
+      "title": "任务通知",
+      "body": "即使 TaskTide 已关闭，也能提醒你有哪些任务。",
+      "open": "打开通知设置"
+    },
+    "guides": {
+      "title": "网站使用说明",
+      "step1": {
+        "title": "添加",
+        "text": "在「计划」中输入任务，按回车，不一定要有日期。如果想到的事情很多，点「用 AI 添加或修改」，一次说完。"
+      },
+      "step2": {
+        "title": "让「计划」来整理",
+        "text": "「接下来」显示今天和未来几天，「近期计划」显示未来三个月，「长期方向」显示更远的事。有日期的任务会随着时间自动靠近。"
+      },
+      "step3": {
+        "title": "完成",
+        "text": "做完后勾选即可，点错了可以点「撤销」。点任务上的箭头，可以看到备注和所有操作。"
+      },
+      "step4": {
+        "title": "查看时间安排",
+        "text": "「日历」按日、周或月显示任务。「提醒」中的内容会一直显示，直到你完成。"
+      },
+      "step5": {
+        "title": "按你的习惯设置",
+        "text": "在「设置」中可以开启通知、安装 TaskTide 和选择语言。没有网络时，任务和提醒可以照常使用，联网后会自动保存。"
+      }
+    },
+    "faq": {
+      "title": "常见问答",
+      "whereDay": {
+        "question": "「今天」页面去哪了？",
+        "answer": "首页现在是「计划」，「接下来」最先显示今天的任务。原来的今天页面现在叫日视图：打开「日历」，选择「日」。"
+      },
+      "whyMove": {
+        "question": "任务为什么自己移动了？",
+        "answer": "有日期或截止日期的任务会随着时间靠近。离日期还有六天时，会移到「接下来」。两者都没有的任务会留在你放的位置。"
+      },
+      "oldTasks": {
+        "question": "逾期的任务和很久以前的任务在哪里？",
+        "answer": "需要勾选的任务，过了最后一天就会逾期，显示在「计划」的「已逾期」中。超过 30 天后，一次性任务会移到「很久前未完成」，位于「接下来」靠下的位置。重复任务只显示最近错过的一天。"
+      },
+      "autoDelete": {
+        "question": "TaskTide 会自动删除哪些任务？",
+        "answer": "已完成的任务会在完成 30 天后移除。没有方框的一次性任务，例如预约，会在最后一天过后 30 天移除。需要勾选但还没完成的任务永远不会自动移除。重复任务也会保留，但各天的勾选、跳过和修改记录会在 30 天后清除。"
+      },
+      "getBack": {
+        "question": "不小心删除了，怎么找回？",
+        "answer": "点提示中的「撤销」，或在一小时内打开「设置」中的「最近删除」。之后只有管理员能恢复，最长 30 天：点那里的「询问管理员」。重复任务的某一天不会列在那里，只能用「撤销」恢复。没有网络时删除的，联网后才开始计算这一小时。"
+      },
+      "undoAi": {
+        "question": "用 AI 确认的更改可以撤销吗？",
+        "answer": "只有删除的任务可以：点提示中的「撤销删除」，或在一小时内到「设置」中恢复。其他更改不能一起撤销，所以确认前请先看清新旧内容。"
+      },
+      "noCheckbox": {
+        "question": "我的重复任务为什么没有方框？",
+        "answer": "新建的重复任务只显示在日历上，因为大多数都不需要勾选，例如每周的电话或生日。可以在任务中打开「我需要勾选完成」，也可以在「设置」的「需要勾选的任务」中一次修改多个。"
+      },
+      "dateDeadline": {
+        "question": "日期和截止日期有什么区别？",
+        "answer": "日期是你打算做的那一天，截止日期是最晚要完成的那一天。只有截止日期的任务会显示在「计划」中，不会显示在「日历」里。TaskTide 不会自动更改截止日期，所以想把任务移到它之后，要先修改它。"
+      },
+      "reminders": {
+        "question": "提醒和任务有什么区别？",
+        "answer": "任务可以有日期、时间和重复，会显示在「计划」和「日历」中。提醒是简单的记录，会一直显示，直到你标记完成。「添加到计划」可以把提醒变成任务。"
+      },
+      "colors": {
+        "question": "红框和灰色的任务是什么意思？",
+        "answer": "红框是最近 30 天错过的任务。灰色带勾表示已经完成。灰色不带勾表示不用勾选，或者超过 30 天没有完成。"
+      },
+      "timeZone": {
+        "question": "旅行时哪些时间会变？",
+        "answer": "有开始时间的一次性任务会显示你所在地的时间，除非任务中另有选择。重复任务保持原来的钟点，除非任务或「设置」中选择了「跟随我的时区」。坐飞机到达后，请打开一次 TaskTide，这样通知会显示新的时间。"
+      },
+      "noNotice": {
+        "question": "为什么没有收到通知？",
+        "answer": "这台设备要开启通知，而且只有当前登录的账号会收到：退出登录后，这台设备不会再收到你的通知。任务要有开始时间，而且不能选「不通知」。没有内容时，不会发送早上和傍晚的消息。"
+      },
+      "offline": {
+        "question": "没有网络时可以使用 TaskTide 吗？",
+        "answer": "可以，只要在这台设备上登录并联网打开过一次。你可以查看和修改任务与提醒，联网后会自动保存。导入、设置和从未打开过的页面需要网络。"
+      },
+      "twoDevices": {
+        "question": "在两台设备上改了同一项，会保留哪一个？",
+        "answer": "保留较晚的那一次，整个任务或提醒都以它为准。没有网络时的修改，按你修改的时间计算，而不是发送的时间。已经删除的任务会保持删除，但可以在「设置」的「最近删除」中恢复。"
+      },
+      "aiSees": {
+        "question": "AI 能看到我的哪些任务？",
+        "answer": "没有自己的密钥时，TaskTide 不会向 AI 发送任何内容，文字由你自己复制和粘贴。有密钥时，只有在你点「问 Claude」或「发送给 Claude」之后，文字才会发送给 Anthropic，发送前可以先看。只有勾选「让 AI 看到我未完成的任务」才会包含你的任务，而且不会包含备注、地点和具体时间。"
+      },
+      "keySafe": {
+        "question": "我的 API 密钥安全吗？要花多少钱？",
+        "answer": "TaskTide 会加密保存密钥，只显示最后四位。登录你的账号或关联账号的人可以使用它，但看不到它，所以请在 Anthropic 设置消费上限。Claude 套餐不是 API 密钥：每次使用都由 Anthropic 收费，一次请求通常几美分。保存或测试密钥时，只会发送一条很短的检查消息，不包含你的任务。"
+      },
+      "aiLine": {
+        "question": "AI 回答中的某一行为什么不能勾选？",
+        "answer": "原因写在这一行下面，例如有时间却没有日期。点开这一行，选择「编辑」就可以改正；如果没有「编辑」，就不要添加这一行。如果只是任务在复制文字后有过改动，仍然可以勾选；如果回答来自更早的列表，请重新复制文字。"
+      },
+      "training": {
+        "question": "哪些内容会用来训练 TaskTide 自己的 AI？",
+        "answer": "确认「用 AI 添加或修改」的更改时，TaskTide 会保存你写的内容、你提供的任务列表、AI 的回答和这些更改。其他用户看不到。你可以在同一个窗口或「设置」中关闭，也可以删除已保存的全部内容。"
+      },
+      "importedTasks": {
+        "question": "我导入的任务在哪里？",
+        "answer": "有日期的都在「日历」中，放到大任务下的，可以在「计划」里展开大任务查看。删除大任务后，它们会保留；删除整个课程大纲时，为它新建的大任务也会删除。Claude 从课程大纲中找到的任务会在这个浏览器中保留 24 小时，你可以重新打开导入窗口并点「继续」。在此期间，另一次导入的文字不会保留。"
+      },
+      "signedOut": {
+        "question": "为什么我被退出登录了？",
+        "answer": "可能是你在另一台设备上修改或重置了密码，也可能是登录已过期。还没有发送的改动会保留在这台设备上。请用同一个账号重新登录来发送它们；其他账号看不到。"
+      },
+      "linkedAccounts": {
+        "question": "关联账号有什么作用？怎样取消？",
+        "answer": "关联的账号不用密码就能互相打开，也能使用彼此的 API 密钥。关联是双向的，已经关联的其他账号也会一起加入。从这台设备移除账号并不会取消关联，它可能会再次出现；修改密码才会取消。如果可能有人知道你的密码，请先修改所有关联账号的密码，之后再重新关联。"
+      },
+      "email": {
+        "question": "我的邮箱地址有什么用？",
+        "answer": "忘记密码时需要用它重置：登录时点「忘记密码？」。如果你打开了邮件通知，TaskTide 的管理员也可以给你发送消息。不会有关于单个任务的邮件。"
+      }
+    },
+    "ask": {
+      "title": "提交问题",
+      "field": "你的问题",
+      "submit": "发送问题"
+    },
+    "community": {
+      "titleUser": "我的问题",
+      "titleAdmin": "所有用户问题",
+      "scopeUser": "这个列表中的问题只有你和管理员账号可以看到。",
+      "scopeAdmin": "管理员视图：你可以查看所有已登录用户提交的问题。",
+      "deleteSuccess": "该问题已删除。",
+      "deleteError": "无法删除该问题。",
+      "empty": "还没有问题。",
+      "meta": "{{username}} 提问于 {{createdAt}}"
+    }
+  },
+  "aiKey": {
+    "title": "你的 AI 密钥",
+    "intro": "有了你自己的 Claude API 密钥，TaskTide 可以替你问 AI。没有密钥时，复制和粘贴照常可用。",
+    "hint": "Claude 套餐不等于 API 密钥。每次使用由 Anthropic 向你收费。最好为 TaskTide 单独创建一个密钥，只用于一个工作区，并设置消费上限。",
+    "create": "去 Anthropic 创建密钥",
+    "linked": "你关联的账号可以打开这个账号，所以它们也能使用这个密钥。",
+    "field": "Claude API 密钥",
+    "checking": "正在检查…",
+    "stored": "Claude · 密钥末四位 {{last4}} · 保存于 {{date}}",
+    "test": "测试",
+    "replace": "更换",
+    "saved": "密钥已保存。",
+    "works": "可以使用。",
+    "deleted": "密钥已删除。",
+    "ask": "从 TaskTide 删除你的密钥？",
+    "askDetails": "密钥在 Anthropic 那边仍然存在。如果不再需要，也请到那里删除。",
+    "open": "打开 Anthropic 的密钥页面",
+    "keep": "保留",
+    "no_credit": "密钥正确，但你的 Anthropic 账号余额不足或已达到上限。",
+    "wrong_key": "Claude 不接受这个密钥。",
+    "workspace": "这个密钥用于多个工作区。请创建一个只用于单个工作区的密钥。",
+    "no_model": "这个密钥不能使用 TaskTide 需要的模型。",
+    "format": "这看起来不像 Claude API 密钥。它以 sk-ant- 开头。",
+    "admin": "这个密钥用于管理整个公司账号。请创建普通的 API 密钥。",
+    "enter_again": "已保存的密钥无法再打开。请重新输入。",
+    "often": "检查次数太多了。请一小时后再试。",
+    "running": "另一个请求还在进行中。",
+    "changed": "你的密钥或账号已改变。请检查后再试。",
+    "failed": "无法检查。请再试一次。",
+    "deleteError": "无法删除。请再试一次。"
+  },
+  "training": {
+    "title": "帮助训练 TaskTide 自己的 AI",
+    "loadError": "无法加载训练设置。",
+    "saveError": "无法保存训练设置。",
+    "remove": "删除已保存的示例",
+    "ask": "也要删除之前保存的示例吗？",
+    "keep": "保留",
+    "deleted": "已删除保存的示例。",
+    "deleteError": "无法删除已保存的示例。",
+    "details": "你写的内容、分享的任务列表、AI 的回答和你确认的更改只会保存用于训练 TaskTide 自己的 AI，应用中的其他人无法查看。",
+    "notice": "你写的内容、AI 的回答和这些更改会用来训练 TaskTide 自己的 AI。",
+    "noticeList": "你写的内容、你提供的任务列表、AI 的回答和这些更改会用来训练 TaskTide 自己的 AI。",
+    "off": "不参与训练",
+    "source": "哪个 AI 回答了你？",
+    "chatgpt": "ChatGPT",
+    "claude": "Claude",
+    "gemini": "Gemini",
+    "copilot": "Copilot",
+    "deepseek": "DeepSeek",
+    "other": "其他",
+    "disabled": "本次确认的内容不会保存为训练示例。你可以在设置中删除以前的示例。",
+    "failed": "本次确认的内容不会保存为训练示例。未能为下次保存此设置。"
+  },
+  "textChanges": {
+    "open": "用 AI 添加或修改",
+    "syllabus": "课程大纲",
+    "anything": "其他内容",
+    "title": {
+      "write": "说出你的想法",
+      "prompt": "复制给你的 AI",
+      "paste": "粘贴回答",
+      "review": "检查更改"
+    },
+    "words": "你想添加或修改什么？",
+    "wordsHint": "用自己的话写或说出来，例如：添加每周一晚上 6 点健身，把给银行打电话改到明天。",
+    "withTasks": "让 AI 看到我未完成的任务",
+    "withTasksHint": "AI 可以建议修改任务。它会看到标题、日期、截止日期、重复方式、关联、你对通知和勾选的选择，以及最近 7 天内完成的任务。如果某个重复任务使用其他时区，它还会看到那个时区和你的时区。它看不到备注、地点或具体时间。",
+    "listLoading": "正在加载任务…",
+    "listMissing": "任务没有完整加载，AI 暂时看不到它们。",
+    "ask": "问 Claude",
+    "copyInstead": "改用复制",
+    "tryAgain": "再试一次",
+    "sends": "你写的内容会用你的密钥（末四位 {{last4}}）发送给 Anthropic，由 Anthropic 向你收费。",
+    "sendsTasks": "你写的内容、未完成的任务和最近 7 天完成的任务会用你的密钥（末四位 {{last4}}）发送给 Anthropic。备注不会发送。由 Anthropic 向你收费。",
+    "showSent": "查看发送的内容",
+    "hideSent": "收起发送的内容",
+    "waiting": "Claude 正在处理，最多可能需要两分钟。",
+    "cancelled": "已取消。你写的内容还在。Claude 已经完成的部分，Anthropic 可能仍会收费。",
+    "ownKey": "有了自己的 API 密钥，TaskTide 可以替你问 Claude。",
+    "toSettings": "打开设置",
+    "askError": {
+      "wrong_key": "Claude 不再接受你的密钥。",
+      "enter_again": "已保存的密钥无法再打开。请重新输入。",
+      "workspace": "你的密钥用于多个工作区。请使用只用于单个工作区的密钥。",
+      "no_credit": "你的 Anthropic 账号余额不足或已达到上限。",
+      "busy": "Claude 现在很忙。请一分钟后再试。",
+      "often": "你今天问得太多了。仍然可以使用复制。",
+      "running": "另一个请求还在进行中。",
+      "no_model": "你的密钥不能使用 TaskTide 需要的模型。",
+      "declined": "Claude 不愿意回答这个内容。",
+      "too_long": "一次的内容太多了。请不要附上任务，或减少要改动的内容。",
+      "changed": "你的密钥或账号已改变。请检查后再问一次。",
+      "no_answer": "没有收到回答。你写的内容还在。"
+    },
+    "privacy": "现在不会发送任何内容，文字由你自己粘贴给 AI。",
+    "promptHint": "把它粘贴到任意 AI 助手，例如 ChatGPT 或 Claude。然后复制完整的回答，回到这里。你写的内容会在此设备上保留七天。",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败。请选中下面的文字，手动复制。",
+    "havePrompt": "我有回答了",
+    "answer": "AI 的回答",
+    "check": "检查回答",
+    "back": "返回",
+    "startOver": "重新开始",
+    "askStartOver": "删除你写的内容并重新开始？",
+    "askReplace": "替换之前写的内容？",
+    "askReplaceHint": "你之前写了：{{words}}",
+    "replace": "替换",
+    "keep": "保留之前的内容",
+    "error": {
+      "notJson": "TaskTide 无法读取这个回答。请复制完整的回答，或让 AI 只重新发送 JSON。",
+      "cutOff": "这个回答不完整。请让 AI 回答得短一些，或一次少写几个任务。",
+      "empty": "这个回答中没有更改。",
+      "tooLong": "这个回答太长。请让 AI 一次少写几个任务。",
+      "ownPrompt": "这是给 AI 的文字，不是它的回答。请先粘贴给 AI，再复制它的回答。",
+      "tooMany": "这个回答超过 {{count}} 项更改。请让 AI 一次少写一些。"
+    },
+    "noList": "AI 看不到你的任务，只能添加新任务。",
+    "change": "修改 {{count}} 项",
+    "delete": "删除 {{count}} 项",
+    "changes": "修改（{{count}}）",
+    "deletions": "删除（{{count}}）",
+    "action": {
+      "edit": "修改",
+      "editDay": "仅限{{day}}",
+      "skipDay": "跳过{{day}}",
+      "finish": "完成",
+      "reopen": "重新打开",
+      "delete": "删除"
+    },
+    "series": "重复任务",
+    "none": "无",
+    "yes": "是",
+    "no": "否",
+    "append": "追加备注：{{text}}",
+    "difference": "{{field}}：{{before}} → {{after}}",
+    "zoneTime": "{{times}}，{{zone}}（这里是{{shift}}{{here}}）",
+    "stale": "你复制列表后，这个任务有了变化。",
+    "apply_other": "应用 {{count}} 项更改",
+    "askDelete_other": "删除这 {{count}} 个任务吗？",
+    "restore": "1 小时内可以恢复。",
+    "also_other": "另外 {{count}} 项更改也会一起应用。",
+    "deleteApply": "删除并应用",
+    "undoDelete": "撤销删除",
+    "savedAdd": "已添加 {{count}} 项",
+    "savedChange": "已修改 {{count}} 项",
+    "savedDelete": "已删除 {{count}} 项",
+    "otherList": "这个回答与你最近复制的任务列表不符。只能添加新任务，已忽略对已有任务的修改和关联。",
+    "add_other": "添加 {{count}} 项",
+    "nothing": "没有勾选任何内容。",
+    "lostDays_other": "{{count}} 天的单日修改和勾选记录会丢失。",
+    "attention": "请检查（{{count}}）",
+    "ready": "新任务（{{count}}）",
+    "showAll": "显示全部 {{count}} 项",
+    "untitled": "没有标题",
+    "include": "添加「{{title}}」",
+    "duplicate": "你可能已经有这个任务了。",
+    "until": "到 {{date}} 为止",
+    "priority": "优先级 {{value}}",
+    "notTicked": "仅显示，不用勾选",
+    "listChanged": "任务在此期间有变化，请重新检查列表。",
+    "accountChanged": "账号已切换，没有保存任何更改。",
+    "saveFailed": "任务没有保存，浏览器的存储空间可能已满。请重试。",
+    "confirm_other": "添加 {{count}} 个任务",
+    "added_other": "已添加 {{count}} 个任务。",
+    "addToPlan": "添加到计划",
+    "syllabusUnavailable": "无法打开课程大纲导入。请检查网络后重试。",
+    "field": {
+      "time": "时间",
+      "mapProvider": "地图提供商",
+      "title": "标题",
+      "date": "日期",
+      "endDate": "结束日期",
+      "startTime": "开始时间",
+      "endTime": "结束时间",
+      "location": "地点",
+      "note": "备注",
+      "deadlineNotice": "截止日期提醒",
+      "priority": "优先级",
+      "deadline": "截止日期",
+      "needsTicking": "是否需要勾选",
+      "repeat": "重复",
+      "parent": "所属的大任务",
+      "section": "所在位置",
+      "notify": "通知我",
+      "travel": "旅行时",
+      "interval": "重复间隔",
+      "weekdays": "星期",
+      "monthDays": "每月日期",
+      "until": "重复截止日期"
+    },
+    "problem": {
+      "gone": "这个任务已不存在。",
+      "notLoaded": "这个任务目前还没加载。",
+      "unknownTask": "复制的列表里没有这个任务。",
+      "badSet": "请在 set 中列出要修改的内容。",
+      "unchanged": "这项操作没有改变任何内容。",
+      "invalidDay": "请选择任务实际安排的日期。只有重复任务才能单独修改或跳过一天。",
+      "noCheckbox": "这个任务没有复选框。",
+      "finished": "这个任务已经完成。",
+      "open": "这个任务还没完成。",
+      "finishedCheckbox": "请先重新打开这个任务，再修改复选框。",
+      "expiredEvent": "TaskTide 会在活动结束 30 天后移除活动，因此这个活动会消失。",
+      "finishedRepeat": "请先重新打开这个任务，再设置重复。",
+      "endSeries": "停止重复时请同时指定日期。",
+      "deleting": "请先取消勾选删除操作。",
+      "conflict": "与前一项更改冲突。请先取消勾选前一项。",
+      "title": "缺少标题。",
+      "beginDate": "日期缺失或无效。",
+      "endDate": "结束日期缺失或无效。",
+      "time": "时间无效。",
+      "timeWithoutDay": "设置时间前需要有日期。",
+      "until": "重复需要有结束日期，而且不能早于开始日期。",
+      "value": "「{{field}}」不能是“{{value}}”。",
+      "tooLong": "「{{field}}」太长。",
+      "unknownField": "TaskTide 不认识“{{value}}”。",
+      "needsDeadline": "「{{field}}」需要截止日期。",
+      "unknownAction": "TaskTide 不能执行此操作：{{value}}",
+      "needsDay": "「{{field}}」需要有日期。",
+      "needsTime": "「{{field}}」需要有开始时间。",
+      "notWithRepeat": "重复任务不能设置「{{field}}」。",
+      "sectionWithDay": "有日期或截止日期的任务不能再指定位置。",
+      "parentNotLoaded": "所属的大任务目前还没加载。",
+      "parentMissing": "找不到所属的大任务。",
+      "parentOtherList": "所属的大任务来自另一个列表，请重新选择。",
+      "parentNotIncluded": "所属的大任务「{{value}}」没有被添加。",
+      "parentCannot": "「{{value}}」不能添加步骤。请从「近期计划」或「长期方向」中选择未完成的任务。",
+      "circle": "这些任务互相从属。"
+    }
+  },
+  "routineReview": {
+    "card": "需要勾选的任务",
+    "description": "选择哪些重复任务需要在完成后勾选。",
+    "listSeparator": "、",
+    "monthDay": "{{day}} 日",
+    "monthDays_other": "{{days}}",
+    "empty": "没有可显示的重复任务。",
+    "review": "查看重复任务",
+    "title": "哪些重复任务需要您勾选完成？",
+    "instructions": "像每周例行通话这样到时间就会发生的事，请保持关闭。像交房租这样必须由你完成的事，请打开开关；错过后会显示在「已逾期」中。",
+    "later": "以后可以在「设置」中更改。",
+    "calendar": "只显示在日历上",
+    "undecided": "尚未选择",
+    "notNow": "以后再说",
+    "saved": "您的选择已保存。"
+  },
+  "dialog": {
+    "deleteMessage": "删除“{{title}}”？",
+    "deleteSteps_other": "只删除它时，它的 {{count}} 个步骤会保留。",
+    "deleteSyllabusHint": "此任务由课程大纲批量导入。",
+    "deleteSyllabusAction": "删除全部 {{count}} 个课程任务",
+    "addTaskTitle": "添加任务",
+    "editTaskTitle": "编辑任务",
+    "taskName": "任务名称",
+    "endDateError": "结束日期必须等于或晚于开始日期。",
+    "travel": "旅行时",
+    "repeatKeep": "按设置(保持原来的钟点)",
+    "repeatFollow": "按设置(跟随我的时区)",
+    "hereTime": "{{zone}}。这里是 {{shift}}{{time}}。",
+    "nextDayShift": "第二天",
+    "previousDayShift": "前一天",
+    "followZone": "跟随我的时区",
+    "keepTime": "保持原来的钟点",
+    "endTimeError": "结束时间必须等于或晚于开始时间。",
+    "repeatTitle": "重复设置",
+    "trackCompletion": "我需要勾选完成",
+    "scheduleOnly": "只显示在日历中，不会逾期。",
+    "scheduleRetention": "最后一天过后 30 天自动删除。",
+    "editRepeat": "编辑",
+    "repeatEvery": "重复间隔",
+    "repeatIntervalValue": "每 {{value}} {{unit}}",
+    "onDays": "在这些星期",
+    "onMonthDays": "在每月这些日期",
+    "until": "结束方式",
+    "forever": "一直重复",
+    "endDate": "结束日期",
+    "editSeriesTitle": "更新重复任务",
+    "editSeriesMessage": "请选择这些修改是只影响这一天，还是影响整个重复系列。",
+    "editSeriesHint": "重复方式和开始日期的修改会在你选择整个系列时生效。",
+    "deleteSeriesTitle": "删除重复任务",
+    "deleteSeriesMessage": "请选择只删除这一天，还是删除整个重复系列。",
+    "deleteSeriesHint": "如果只删除这一天，系统会隐藏这一次出现，其他重复日期会保留。",
+    "editingOccurrence": "正在编辑 {{date}} 这一天",
+    "editEntireSeries": "正在编辑重复任务",
+    "thisDayOnly": "只改这一天",
+    "entireSeries": "整个系列",
+    "repeatOptions": {
+      "none": "不重复（一次）",
+      "daily": "每天",
+      "weekly": "每周",
+      "monthly": "每月",
+      "yearly": "每年"
+    },
+    "repeatUnits": {
+      "daily": "天",
+      "weekly": "周",
+      "monthly": "个月",
+      "yearly": "年"
+    },
+    "highest": "{{value}}（最高）",
+    "lowest": "{{value}}（最低）",
+    "weekdays": {
+      "monday": "星期一",
+      "tuesday": "星期二",
+      "wednesday": "星期三",
+      "thursday": "星期四",
+      "friday": "星期五",
+      "saturday": "星期六",
+      "sunday": "星期日"
+    },
+    "mapProviders": {
+      "google": "谷歌地图",
+      "apple": "苹果地图",
+      "baidu": "百度地图"
+    },
+    "locationHint": "会显示一个打开地图的按钮。"
+  },
+  "stats": {
+    "title": "数据分析",
+    "subtitle": "过去 30 天的任务活动情况",
+    "tickHint": "不需要勾选的任务，只有勾选过才会计入。",
+    "emptyTitle": "暂无足够数据",
+    "emptySubtitle": "完成更多任务后，你的 30 天统计数据将显示在这里。",
+    "completed": "已完成",
+    "created": "已创建",
+    "completionRate": "完成率",
+    "overdue": "逾期",
+    "outOf": "共 {{total}} 个任务",
+    "tasksAdded": "个任务已添加",
+    "ofScheduledTasks": "已安排任务",
+    "incompletePastDays": "过去天数未完成",
+    "currentPeriod": "最近 30 天",
+    "trendTitle": "30 天完成趋势",
+    "trendSubtitle": "每条柱表示当天已完成（绿色）与未完成（灰色）任务",
+    "legendCompleted": "已完成",
+    "legendRemaining": "未完成",
+    "insightsTitle": "行为洞察",
+    "insightBacklogGrowing": "你创建的任务多于完成的任务，任务积压可能在增加。",
+    "insightBacklogShrinking": "你完成的任务多于创建的任务，积压在减少，保持下去！",
+    "insightMostProductiveDay": "你效率最高的一天是{{day}}。",
+    "insightLeastProductiveDay": "你效率最低的一天是{{day}}。",
+    "detailsTitle": "详情",
+    "bestDay": "效率最高的一天",
+    "worstDay": "效率最低的一天",
+    "avgDaily": "日均完成任务数",
+    "tasksPerDay": "个/天",
+    "backlogChange": "积压变化",
+    "backlogGrowing": "+{{count}}（在增加）",
+    "backlogShrinking": "−{{count}}（在减少）",
+    "backlogNeutral": "基本持平",
+    "currentPeriodRange": "当前：{{start}} – {{end}}",
+    "streak": {
+      "title": "连续打卡",
+      "current": "当前连续天数",
+      "longest": "最长连续天数",
+      "days_other": "{{count}} 天",
+      "none": "还没有连续记录，今天完成一个任务开始打卡吧！"
+    },
+    "categoryBreakdown": {
+      "title": "分类统计",
+      "subtitle": "近 30 天 · 按任务类型",
+      "typeONCE": "一次性",
+      "typeRECURRING": "重复任务",
+      "typePERMANENT": "习惯",
+      "typeTEMPORARY": "临时",
+      "tasks": "{{count}} 个任务",
+      "noData": "完成任务后即可查看分类统计。"
+    },
+    "priorityBreakdown": {
+      "title": "优先级统计",
+      "subtitle": "近 30 天 · 按优先级",
+      "p1": "P1 · 紧急",
+      "p2": "P2 · 高",
+      "p3": "P3 · 一般",
+      "p4": "P4 · 低",
+      "p5": "P5 · 无优先级",
+      "noData": "完成任务后即可查看优先级统计。"
+    },
+    "weekdays": {
+      "0": "周日",
+      "1": "周一",
+      "2": "周二",
+      "3": "周三",
+      "4": "周四",
+      "5": "周五",
+      "6": "周六"
+    }
+  },
+  "syllabus": {
+    "importButton": "导入课程大纲",
+    "step1Title": "上传或粘贴课程大纲",
+    "step2Title": "找到的任务",
+    "pasteLabel": "粘贴课程大纲文本",
+    "uploadLabel": "上传 PDF、CSV 或 DOCX",
+    "analyze": "分析",
+    "item": "第 {{number}} 项",
+    "waiting": "Claude 正在处理…",
+    "cancelled": "已取消",
+    "tooLong": "内容太多了。请去掉一个文件或删掉部分文字。",
+    "leftOut": "无法读取：{{names}}",
+    "sectionQuestion": "你在哪个班？",
+    "needKey": "需要你自己的 Claude API 密钥。你可以在设置里添加。",
+    "unavailable": "暂时无法使用。你仍然可以复制提示词。",
+    "first": "第一次请求 · 问题",
+    "second": "第二次请求 · 任务",
+    "charge": "Anthropic 会通过你尾号为 {{last4}} 的密钥收取这次请求的费用。",
+    "skipQuestions": "跳过问题继续",
+    "showFound": "查看找到的任务",
+    "askAgain": "再问一次",
+    "reviewHeader": "找到 {{count}} 个任务 — 核对后确认。",
+    "noDraftsFound": "未能从该大纲中提取到任何任务。",
+    "confidenceLow": "置信度低",
+    "editItem": "编辑",
+    "deleteItem": "删除",
+    "restoreItem": "恢复",
+    "back": "返回",
+    "confirmImport_other": "加入计划 ({{count}})",
+    "importing": "正在导入…",
+    "importSuccess_other": "已导入 {{count}} 个任务",
+    "confirmError": "导入失败，请重试。",
+    "resumePrompt": "您有一个未完成的导入任务。",
+    "resume": "继续",
+    "startFresh": "重新开始",
+    "consentTitle": "发送前请确认内容",
+    "consentBody": "Anthropic 会通过你尾号为 {{last4}} 的 Claude 密钥收费。最多发送两次请求，一次用来提问，一次用来生成任务。Anthropic 只会收到下方的文字，其中包括你的上课安排、偏好和你填写的回答。TaskTide 不保存文件。",
+    "consentConfirm": "发送给 Claude",
+    "consentCancel": "取消",
+    "clarifyTitle": "澄清模糊信息",
+    "clarifyQuestionsHeader": "关于你课程大纲的问题",
+    "clarifyAnswerLabel": "您的回答（可选）",
+    "clarifySkipHint": "回答上述问题可提高准确性，也可跳过。",
+    "clarifyAnalyze": "分析",
+    "next": "下一步",
+    "fileTypeError": "不支持该文件格式。如需导入 Excel 文件，请先导出为 CSV。",
+    "methodTitle": "请选择导入方式",
+    "methodManual": "复制提示词到我的 AI",
+    "methodManualDesc": "生成一段提示词，粘贴到任意 AI。数据不会离开您的浏览器。",
+    "methodAuto": "用你自己的 Claude 密钥分析",
+    "methodAutoDesc": "课程大纲文本将发送给 Claude 进行分析。",
+    "methodAutoQuality": "高质量",
+    "preferencesTitle": "学习偏好",
+    "section": "你的班号",
+    "sectionHint": "101 或 L03",
+    "weekly": "你每周的讲课、实验课和辅导课",
+    "weeklyHint": "周二和周四 9:30 讲课，周三 14:00 实验课",
+    "preferencesLabel": "对 AI 有什么特别说明？（选填）",
+    "preferencesPlaceholder": "例如：考试前 3 天提醒我",
+    "preferencesHint": "这些说明会附加到 AI 提示词中。",
+    "preferencesExamDaysLabel": "每次考试或期末考前几天添加「备考」任务？",
+    "preferencesExamDaysHint": "例如：输入 3 → AI 在考试前 3 天添加「备考 期中考」",
+    "preferencesAssignDaysLabel": "每次作业或小测前几天添加「准备」任务？",
+    "preferencesAssignDaysHint": "例如：输入 1 → AI 在截止日前 1 天添加「完成作业」",
+    "preferencesSkipLabel": "不导入这些类型（可多选）",
+    "preferencesSkipHint": "不选 = 全部导入",
+    "preferencesSkipLectures": "讲座",
+    "preferencesSkipOfficeHours": "答疑时间",
+    "preferencesSkipReadings": "阅读材料",
+    "preferencesSkipLabs": "实验课",
+    "preferencesSkipTutorials": "辅导课",
+    "preferencesFreeTextLabel": "还有什么想让 AI 知道的？（选填）",
+    "preferencesDaysPlaceholder": "天数",
+    "promptTitle": "您的 AI 提示词",
+    "promptPrivacy": "数据不会发送到任何地方——请将此提示词粘贴到您选择的任意 AI 中。",
+    "promptCopy": "复制提示词",
+    "promptCopied": "已复制！",
+    "promptNext": "已粘贴 — 下一步",
+    "pasteJsonTitle": "粘贴 AI 回复",
+    "pasteJsonLabel": "将 AI 返回的 JSON 数组粘贴到此处",
+    "pasteJsonNext": "导入任务",
+    "pasteJsonError": "无法读取任务列表。请检查回答中是否包含任务的 JSON 数组。"
+  },
+  "onboarding": {
+    "title": "快速引导",
+    "skip": "跳过",
+    "done": "完成",
+    "steps": {
+      "addTask": {
+        "title": "添加任务",
+        "text": "在这里输入任务，按回车即可添加，不一定要有日期。"
+      },
+      "taskList": {
+        "title": "你的任务",
+        "text": "「接下来」最先显示今天的任务，然后是后面几天。完成后勾选即可。"
+      },
+      "languageSwitch": {
+        "title": "切换语言",
+        "text": "在这里切换英文和中文。"
+      },
+      "downloadApp": {
+        "title": "下载应用",
+        "text": "将 TaskTide 安装到主屏幕，访问更便捷。"
+      },
+      "openCalendar": {
+        "title": "打开日历",
+        "text": "点「日历」，按日、周或月查看任务。"
+      },
+      "openHelp": {
+        "title": "打开帮助中心",
+        "text": "点击「帮助」查看演示、向导和常见问题。"
+      },
+      "notificationToggle": {
+        "title": "任务通知",
+        "text": "打开设置，为这台设备开启通知。"
+      }
+    }
+  }
+}

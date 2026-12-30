@@ -3,9 +3,15 @@
 // EFFECT: Lets backend tests exercise API routes without starting a network server
 const { PassThrough, Readable, Writable } = require('node:stream');
 
+require('node:test').beforeEach(t => {
+  t.mock.method(require('../../models/User'), 'findById', async id => ({
+    _id: id, username: 'tom', role: 'USER',
+  }));
+});
+
 async function invokeApp(app, path, options = {}) {
   const method = options.method || 'GET';
-  const bodyString = options.body ? JSON.stringify(options.body) : '';
+  const bodyString = options.rawBody ?? (options.body ? JSON.stringify(options.body) : '');
   const headers = Object.fromEntries(
     Object.entries({
       ...(options.headers || {}),
@@ -14,8 +20,9 @@ async function invokeApp(app, path, options = {}) {
     }).map(([key, value]) => [key.toLowerCase(), value])
   );
 
-  const req = new Readable({
+  const req = options.stream ?? new Readable({
     read() {
+      options.onRead?.();
       if (bodyString) this.push(bodyString);
       this.push(null);
     },
@@ -101,9 +108,17 @@ async function invokeApp(app, path, options = {}) {
     });
   };
 
+  options.onResponse?.(res);
   app.handle(req, res);
 
   return done;
 }
 
-module.exports = { invokeApp };
+function applyLink(owner, update) {
+  const [concat, limit] = update[0].$set.savedAccounts.$slice;
+  const [literal, others] = concat.$concatArrays;
+  const name = others.$filter.cond.$ne[1].$literal;
+  owner.savedAccounts = [...literal.$literal, ...owner.savedAccounts.filter(a => a.username.toLowerCase() !== name)].slice(0, limit);
+}
+
+module.exports = { invokeApp, applyLink };

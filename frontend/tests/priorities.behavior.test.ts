@@ -19,7 +19,7 @@ describe("priority color behavior", () => {
     expect(getPriorityColors({ emergency: 1, completedAt: "2026-05-05T10:00:00.000Z" })).toEqual({
       bg: "#e5e7eb",
       border: "#cbd5e1",
-      text: "#6b7280",
+      text: "#374151",
     });
   });
 

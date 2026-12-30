@@ -22,9 +22,14 @@ export function getPriorityAccent(emergency = 5) {
   }
 }
 
+export const pastTaskColors = { bg: "#e5e7eb", border: "#cbd5e1", text: "#374151" };
+export const missedTaskOutline = {
+  outline: "2px solid #881337", outlineOffset: "-2px", boxShadow: "inset 0 0 0 3px #fff",
+};
+
 export function getPriorityColors(item?: PriorityItem) {
   if (item?.completedAt) {
-    return { bg: "#e5e7eb", border: "#cbd5e1", text: "#6b7280" };
+    return pastTaskColors;
   }
 
   const accent = getPriorityAccent(item?.emergency ?? 5);
