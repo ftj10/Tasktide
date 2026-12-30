@@ -1,5 +1,43 @@
 # Release Notes
 
+## Version 2.16.0 – Update Released (2026-12-29)
+
+### What's New
+- Added: Plan is the new home page. It sorts your tasks into Up Next, On the Horizon and Long-Term Direction, so today and your long-term goals are in one place.
+- Added: Type a task on Plan and press Enter to add it. A task no longer needs a date, and you can move it to another day or section at any time.
+- Added: Break a big goal into steps and give tasks a deadline. Plan shows the next step and how long you have.
+- Added: Say everything on your mind once and turn it into tasks with any AI you already use, or let it change your plan. Choose Add or change with AI on Plan. You check everything before it is saved.
+- Added: Store your own Claude API key in Settings, and TaskTide asks Claude for you, without copying and pasting. Only the last four characters of the key are ever shown again.
+- Added: Help train TaskTide's own AI. What you write to change your plan with AI, the task list you share, the AI's answer and the changes you confirm are saved for it. The window tells you before you confirm, and you can turn it off there or in Settings and delete what is stored.
+- Added: Deleted something by mistake? Choose Undo in the message, or bring it back from Recently deleted in Settings within an hour. After that, the admin can bring it back for 30 days.
+- Added: Choose for every task when it notifies you: at the start, minutes, hours or a day before, or not at all. Set the usual time for all other tasks in Settings.
+- Added: A morning message names today's tasks and the deadlines ahead, and an evening message names what is still open. Nothing to say means no message. Choose the times in Settings or switch them off.
+- Added: Tasks understand time zones. A one-time task shows the right local time when you travel, and a repeating task keeps its clock time. You can choose the other way for each task.
+- Added: Keep appointments and routines on your calendar without a checkbox. New repeating tasks start this way, and you can change it in Settings.
+- Added: Reminders work without a connection. Add, change or finish them offline, and they are saved when you are online again.
+
+### Improvements
+- Improved: Finish a task with one click and undo it for five seconds. The confirmation question and Mark All Done are gone.
+- Improved: Day, Week and Month are now together under Calendar, which opens the view you used last. The old Today page is now Day.
+- Improved: Past calendar days show missed work outlined in red and finished tasks in gray with a check.
+- Improved: Import a course syllabus from Plan, enter your section and weekly classes, and put all its tasks under one bigger task. If you stop halfway, you can continue within 24 hours.
+- Improved: Importing the same calendar again keeps your ticks and deadlines, and events keep their time zones.
+- Improved: The Help Center is much shorter, has a search field, and shows eight things in short videos.
+- Improved: Stats counts a task that lasts several days once and leaves out tasks without a checkbox. The comparison with the 30 days before was wrong and is gone.
+- Improved: Appointments without a checkbox are removed 30 days after their last day.
+- Improved: Changing your password signs out your other devices and unlinks linked accounts. Changing your email address asks for your current password.
+
+### Fixes
+- Fixed: Unfinished tasks that need ticking stay in your planner, even after 30 days. Old unfinished on Plan lists them, and you can clear them one by one or all together.
+- Fixed: Changes you make offline are kept and saved when you reconnect, even if you sign out first. If you change the same task on two devices, the latest change is kept, and a deleted task stays deleted.
+- Fixed: Your saved tasks still show when you open the app offline.
+- Fixed: A deleted task no longer notifies you, a task moved to a later time notifies you again, and notifications you turned off stay off.
+- Fixed: A device only gets messages for the account that is signed in.
+- Fixed: Week shows a task that lasts several days until its last day, uses Chinese dates in Chinese, and on a phone keeps the day and time you press.
+- Fixed: A note you are typing is saved when you leave the page. For a repeating task it is saved for that day only.
+- Fixed: Double-clicking Save or Add saves a task or reminder only once.
+- Fixed: A repeating task that you change to a one-time task stays one-time after you reload.
+
 ## Version 2.15.0 – Update Released (2026-12-02)
 
 ### What’s New

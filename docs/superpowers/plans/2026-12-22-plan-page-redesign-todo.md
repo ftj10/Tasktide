@@ -190,10 +190,10 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 
 ## At the release of 2.16.0
 
-- [ ] Before the merge into `main`: show Tommy the tokens that Codex and Claude used for the whole version (`node .planning/usage-total.mjs`)
-- [ ] `npm run texts` in `frontend` must end with "All texts are translated."
+- [x] Before the merge into `main`: show Tommy the tokens that Codex and Claude used for the whole version (`node .planning/usage-total.mjs`)
+- [x] `npm run texts` in `frontend` must end with "All texts are translated."
 - [ ] Tommy opens one Help video on an iPhone, for example "Move a task to another day", also with the installed app. Then check that the server sends no long `max-age` for `/help-walkthroughs/`, or a new recording is not shown
-- [ ] Record the Help videos again if a page in them has changed (`npm run record-help` in `frontend`)
+- [x] Record the Help videos again if a page in them has changed (`npm run record-help` in `frontend`)
 - [ ] Add `AI_KEY_SECRET` to the server settings on Render (`openssl rand -base64 32`) and keep a copy in a safe place. If it is lost, everybody has to enter their key again
 - [ ] On Render, with a real key that Tommy enters: ask Claude once, cancel one request, and try an answer that takes long. The network there could cut a connection that stays silent for up to two minutes
 - [ ] After the release, delete `ANTHROPIC_API_KEY` on Render. Nothing uses it any more

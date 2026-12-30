@@ -15,11 +15,11 @@ type ReleaseSectionKey = "features" | "improvements" | "fixes";
 const RELEASE_SECTION_ORDER: ReleaseSectionKey[] = ["features", "improvements", "fixes"];
 
 function classifyReleaseChange(item: string): ReleaseSectionKey {
-  if (/^(Added|Expanded)\b/.test(item)) {
+  if (/^((Added|Expanded)\b|新增)/.test(item)) {
     return "features";
   }
 
-  if (/^(Fixed|Prevented)\b/.test(item)) {
+  if (/^((Fixed|Prevented)\b|修复)/.test(item)) {
     return "fixes";
   }
 
