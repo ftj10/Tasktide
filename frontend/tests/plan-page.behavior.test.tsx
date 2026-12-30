@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Task } from "../src/types";
 import { PlanPage } from "../src/pages/PlanPage";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import * as storage from "../src/app/storage";
 import { setScreenWidth } from "./setup";
@@ -12,6 +13,10 @@ import type { ShowToast } from "../src/app/toast";
 
 const date = "2026-05-04";
 const task = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: id, date, type: "ONCE", createdAt: date, updatedAt: date, ...fields });
+function mountClosed(initial: Task[], reviewDue = false) {
+  localStorage.setItem("tasktide_plan_open_v2", '{"horizon":false,"direction":false}');
+  return mount(initial, reviewDue);
+}
 function mount(initial: Task[], reviewDue = false) {
   const toast = vi.fn<ShowToast>();
   const visibility = vi.fn();
@@ -73,7 +78,7 @@ it("keeps rapid ticks, moves focus, and undoes against the latest collection", (
 });
 
 it("regroups on focus after midnight", () => {
-  mount([task("Coming", { date: "2026-05-11" })]);
+  mountClosed([task("Coming", { date: "2026-05-11" })]);
   expect(screen.queryByText("Coming")).toBeNull();
   vi.setSystemTime(new Date("2026-05-05T00:01"));
   fireEvent(window, new Event("focus"));
@@ -81,7 +86,7 @@ it("regroups on focus after midnight", () => {
 });
 
 it("edits an undated direction and offers achievement with Undo", async () => {
-  const view = mount([task("Learn", { date: null, horizon: "DIRECTION" })]);
+  const view = mountClosed([task("Learn", { date: null, horizon: "DIRECTION" })]);
   fireEvent.click(screen.getByRole("button", { name: "Long-Term Direction (1)" }));
   expect(screen.queryByRole("checkbox")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Details for Learn" }));
@@ -216,7 +221,7 @@ it.each([["en","Details for Read","Edit","Cancel","Save"],["zh","Read的详情",
 });
 
 it("shows how many items the closed sections hold", () => {
-  mount([task("A", { date: null, horizon: "HORIZON" }), task("B", { date: "2026-06-01" }), task("C", { date: "2027-06-01" })]);
+  mountClosed([task("A", { date: null, horizon: "HORIZON" }), task("B", { date: "2026-06-01" }), task("C", { date: "2027-06-01" })]);
   expect(screen.getByRole("button", { name: "On the Horizon (2)" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByRole("button", { name: "Long-Term Direction (1)" })).toHaveAttribute("aria-expanded", "false");
 });
@@ -284,7 +289,7 @@ it("keeps a change that arrived just before the tick", () => {
 it("regroups within a minute while the page stays open", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(date + "T23:59:30"));
-  mount([task("Coming", { date: "2026-05-11" })]);
+  mountClosed([task("Coming", { date: "2026-05-11" })]);
   expect(screen.queryByText("Coming")).toBeNull();
   act(() => { vi.advanceTimersByTime(60000); });
   expect(screen.getByText("Coming")).toBeVisible();
@@ -302,7 +307,7 @@ it("edits only the shown day of a repeating task", () => {
 });
 
 it("gives a dated long-term item a checkbox and opens its location safely", () => {
-  mount([task("Graduate", { date: "2027-06-01", location: "Hall A&B #2" })]);
+  mountClosed([task("Graduate", { date: "2027-06-01", location: "Hall A&B #2" })]);
   fireEvent.click(screen.getByRole("button", { name: "Long-Term Direction (1)" }));
   expect(screen.getByRole("checkbox", { name: "Graduate" })).toBeEnabled();
   expect(screen.getByText("Jun 1, 2027")).toBeVisible();
@@ -520,12 +525,12 @@ it("validates the picked date, flattens pasted lines and reports hidden destinat
   await user.paste("  Buy\r\n milk tomorrow  ");
   expect(field).toHaveValue("  Buy  milk tomorrow  ");
   clickButton("Pick a date");
-  clickButton("Add");
+  clickButton("Add a task");
   const picker = screen.getByLabelText("Pick a date", { selector: "input" });
   expect(picker).toHaveFocus();
   expect(view.current()).toEqual([]);
   fireEvent.change(picker, { target: { value: "2027-01-01" } });
-  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.click(screen.getByRole("button", { name: "Add a task" }));
   expect(view.current()[0]).toMatchObject({ title: "Buy  milk tomorrow", date: "2027-01-01", emergency: 5, recurrence: { frequency: "NONE" } });
   expect(field).toHaveFocus();
   expect(view.toast).toHaveBeenLastCalledWith("Added to Long-Term Direction.", "info");
@@ -642,7 +647,7 @@ it("delivers the checkbox click before closing an empty section field", async ()
 });
 
 it("deletes flattened paste without the draft returning", async () => {
-  mount([]);
+  const view = mount([]);
   const user = userEvent.setup();
   const field = screen.getByRole("textbox", { name: "Quick capture" }) as HTMLInputElement;
   await user.click(field);
@@ -651,7 +656,10 @@ it("deletes flattened paste without the draft returning", async () => {
   await user.keyboard("{Control>}a{/Control}{Backspace}");
   clickButton("Tomorrow");
   expect(field).toHaveValue("");
-  expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+  const capture = within(document.getElementById("plan-capture")!);
+  await user.click(capture.getByRole("button", { name: "Add a task" }));
+  expect(view.current()).toEqual([]);
+  expect(field).toHaveFocus();
 });
 
 it.each([["en","Quick capture","Add a task","Tomorrow","Add to Up Next"],["zh","快速添加","添加任务","明天","添加到接下来"]])("shows the capture placeholder, pills and section icon in %s", async (lang, name, placeholder, tomorrow, plus) => {
@@ -659,7 +667,7 @@ it.each([["en","Quick capture","Add a task","Tomorrow","Add to Up Next"],["zh","
   mount([]);
   expect(screen.getByRole("textbox", { name })).toHaveAttribute("placeholder", placeholder);
   const chip = screen.getByRole("button", { name: tomorrow });
-  expect(getComputedStyle(chip).borderTopStyle).toBe("solid");
+  expect(chip).toHaveStyle({ backgroundColor: lookThemes.day.palette.panel });
   expect(within(screen.getByRole("button", { name: plus })).getByTestId("AddIcon")).toBeVisible();
 });
 
@@ -707,7 +715,7 @@ it("keeps a nonempty section draft on blur and keeps focus during Add mouse down
 });
 
 it.each(["HORIZON",undefined] as const)("restores the stored horizon %s on Undo", horizon => {
-  const view = mount([task("A", { date: horizon ? null : date, horizon })]);
+  const view = mountClosed([task("A", { date: horizon ? null : date, horizon })]);
   if (horizon) clickButton("On the Horizon (1)");
   chooseMove("A", horizon ? "Tomorrow" : "On the Horizon");
   act(() => { void view.toast.mock.lastCall?.[2]?.onAction(); });
@@ -730,7 +738,7 @@ it("uses the item's day in the picker and hides phone navigation for both Plan d
 });
 
 it("focuses the next direction row's details after moving", () => {
-  mount(["A","B"].map(id => task(id, { date: null, horizon: "DIRECTION" })));
+  mountClosed(["A","B"].map(id => task(id, { date: null, horizon: "DIRECTION" })));
   clickButton("Long-Term Direction (2)");
   chooseMove("A", "Today");
   expect(screen.getByRole("button", { name: "Details for B" })).toHaveFocus();
@@ -766,7 +774,7 @@ it("protects unlisted and rescheduled old tasks across unrendered changes", () =
 });
 
 it("announces another open section and the folded current section only", () => {
-  const view = mount([]);
+  const view = mountClosed([]);
   const field = screen.getByRole("textbox", { name: "Quick capture" });
   const add = () => {
     fireEvent.change(field, { target: { value: "Task" } });
@@ -1248,7 +1256,7 @@ const lastToast = (view: ReturnType<typeof mount>) => view.toast.mock.calls.at(-
 
 it.each([["en", "On the Horizon (1)", "Next: Essay · in 9 days", "Details for Project", "Steps (2)"], ["zh", "近期计划 (1)", "下一步：Essay · 9天后", "Project的详情", "步骤（2）"]])("shows steps only under a farther parent, with its next one, in %s", async (lang, section, next, details, steps) => {
   await i18n.changeLanguage(lang);
-  mount([project, step("Essay", "2026-05-13"), step("Exam", "2026-06-01")]);
+  mountClosed([project, step("Essay", "2026-05-13"), step("Exam", "2026-06-01")]);
   fireEvent.click(screen.getByRole("button", { name: section }));
   expect(screen.getByText(next)).toBeVisible();
   expect(screen.queryByText("Essay")).toBeNull();
@@ -1259,7 +1267,7 @@ it.each([["en", "On the Horizon (1)", "Next: Essay · in 9 days", "Details for P
 });
 
 it("labels a step in a nearer section with its parent, but not under the parent", () => {
-  mount([project, step("Soon", "2026-05-06")]);
+  mountClosed([project, step("Soon", "2026-05-06")]);
   expect(screen.getByText("Supports Project")).toBeVisible();
   openSection("On the Horizon");
   openDetails("Project");
@@ -1268,7 +1276,7 @@ it("labels a step in a nearer section with its parent, but not under the parent"
 });
 
 it("keeps every parent open while a step deep in the chain is used", () => {
-  const view = mount([goal, { ...project, parentId: "Goal" }, step("Essay", "2026-07-01", { description: "Outline" }), step("Exam", "2026-07-02")]);
+  const view = mountClosed([goal, { ...project, parentId: "Goal" }, step("Essay", "2026-07-01", { description: "Outline" }), step("Exam", "2026-07-02")]);
   openSection("Long-Term Direction");
   openDetails("Goal");
   openDetails("Project");
@@ -1288,7 +1296,7 @@ it("keeps every parent open while a step deep in the chain is used", () => {
 });
 
 it("adds a step from the empty line and says where it went", () => {
-  const view = mount([goal]);
+  const view = mountClosed([goal]);
   openSection("Long-Term Direction");
   expect(screen.getByText("No next step yet")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Add a step to Goal" }));
@@ -1312,7 +1320,7 @@ it("adds a step from the empty line and says where it went", () => {
 });
 
 it.each([["ticked", { completedAt: date }], ["repeating", { type: "RECURRING" as const, beginDate: date, recurrence: { frequency: "WEEKLY" as const, weekdays: [1] } }]])("keeps the text when the parent was just %s elsewhere", (_name, change) => {
-  const view = mount([project]);
+  const view = mountClosed([project]);
   openSection("On the Horizon");
   openDetails("Project");
   const field = screen.getByRole("textbox", { name: "Add a step to Project" });
@@ -1325,7 +1333,7 @@ it.each([["ticked", { completedAt: date }], ["repeating", { type: "RECURRING" as
 });
 
 it("offers unfinished step text on its own once the parent is gone", () => {
-  const next = mount([project]);
+  const next = mountClosed([project]);
   openSection("On the Horizon");
   openDetails("Project");
   fireEvent.change(screen.getByRole("textbox", { name: "Add a step to Project" }), { target: { value: "Draft" } });
@@ -1340,7 +1348,7 @@ it("offers unfinished step text on its own once the parent is gone", () => {
 
 it("does not open the repeating-tasks screen over unfinished step text", async () => {
   const undecided = task("Gym", { type: "RECURRING", date: undefined, beginDate: date, recurrence: { frequency: "WEEKLY", interval: 1, weekdays: [1], until: null } });
-  const view = mount([project], true);
+  const view = mountClosed([project], true);
   openSection("On the Horizon");
   openDetails("Project");
   const field = screen.getByRole("textbox", { name: "Add a step to Project" });
@@ -1364,7 +1372,7 @@ it("moves a step under its parent, says so, and undoes it", () => {
 });
 
 it("edits a step under its parent and says that steps stay when the parent is deleted", async () => {
-  const view = mount([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
+  const view = mountClosed([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
   openSection("On the Horizon");
   openDetails("Project");
   openDetails("Essay");
@@ -1382,7 +1390,7 @@ it("edits a step under its parent and says that steps stay when the parent is de
 });
 
 it("checks off a note line on a step without losing its parent", () => {
-  const view = mount([project, step("Essay", "2026-06-01", { description: "- [ ] Outline\n- [ ] Draft" })]);
+  const view = mountClosed([project, step("Essay", "2026-06-01", { description: "- [ ] Outline\n- [ ] Draft" })]);
   openSection("On the Horizon");
   openDetails("Project");
   openDetails("Essay");
@@ -1391,7 +1399,7 @@ it("checks off a note line on a step without losing its parent", () => {
 });
 
 it("keeps the text and the date of an unfinished step, separately for each parent", () => {
-  const view = mount([goal, project]);
+  const view = mountClosed([goal, project]);
   openSection("On the Horizon");
   openSection("Long-Term Direction");
   openDetails("Project");
@@ -1407,7 +1415,7 @@ it("keeps the text and the date of an unfinished step, separately for each paren
 });
 
 it("moves focus and the date along when the parent disappears while a step is typed", () => {
-  const view = mount([project]);
+  const view = mountClosed([project]);
   openSection("On the Horizon");
   openDetails("Project");
   const step = screen.getByRole("textbox", { name: "Add a step to Project" });
@@ -1430,7 +1438,7 @@ it("moves focus and the date along when the parent disappears while a step is ty
 it.each([["the next step", ["Essay", "Exam"], "check"], ["the parent", ["Essay"], "details"]])("focuses %s after a step is deleted or ticked", async (_name, titles, target) => {
   const steps = titles.map(title => step(title, "2026-06-01"));
   for (const action of ["delete", "tick"]) {
-    const view = mount([project, ...steps]);
+    const view = mountClosed([project, ...steps]);
     openSection("On the Horizon");
     openDetails("Project");
     if (action === "delete") {
@@ -1452,7 +1460,7 @@ it.each([["the next step", ["Essay", "Exam"], "check"], ["the parent", ["Essay"]
 });
 
 it("moves focus on after an undated long-term step is marked as achieved", () => {
-  mount([goal, step("Dream", null, { parentId: "Goal", horizon: "DIRECTION" })]);
+  mountClosed([goal, step("Dream", null, { parentId: "Goal", horizon: "DIRECTION" })]);
   openSection("Long-Term Direction");
   openDetails("Goal");
   openDetails("Dream");
@@ -1463,7 +1471,7 @@ it("moves focus on after an undated long-term step is marked as achieved", () =>
 });
 
 it("keeps the parent open when the opened step is moved here or removed on another device", () => {
-  const view = mount([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
+  const view = mountClosed([project, step("Essay", "2026-06-01"), step("Exam", "2026-06-02")]);
   openSection("On the Horizon");
   openDetails("Project");
   openDetails("Essay");
@@ -1478,7 +1486,7 @@ it("keeps the parent open when the opened step is moved here or removed on anoth
 
 it("opens one copy of a step and its own note on a double click", () => {
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query.includes("hover"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(), onchange: null }) as unknown as MediaQueryList);
-  const view = mount([{ ...project, description: "Parent note" }, step("Soon", "2026-05-06", { description: "Step note" })]);
+  const view = mountClosed([{ ...project, description: "Parent note" }, step("Soon", "2026-05-06", { description: "Step note" })]);
   openSection("On the Horizon");
   openDetails("Project");
   const copies = () => screen.getAllByRole("button", { name: "Details for Soon" });
@@ -1492,7 +1500,7 @@ it("opens one copy of a step and its own note on a double click", () => {
 });
 
 it("lists an appointment under its parent without a checkbox or a move", () => {
-  mount([project, step("Interview", "2026-06-01", { trackCompletion: false })]);
+  mountClosed([project, step("Interview", "2026-06-01", { trackCompletion: false })]);
   openSection("On the Horizon");
   expect(screen.getByText("Next: Interview · in 4 weeks")).toBeVisible();
   openDetails("Project");
@@ -1504,13 +1512,13 @@ it("lists an appointment under its parent without a checkbox or a move", () => {
 
 it.each([["en", "2026-05-01", "Next: Essay · overdue"], ["en", date, "Next: Essay · today"], ["en", null, "Next: Essay"], ["zh", "2026-05-01", "下一步：Essay · 已逾期"], ["zh", date, "下一步：Essay · 今天"]])("words the next step in %s for %s", async (lang, day, text) => {
   await i18n.changeLanguage(lang);
-  mount([project, step("Essay", day)]);
+  mountClosed([project, step("Essay", day)]);
   fireEvent.click(document.getElementById("heading-horizon")!);
   expect(screen.getByText(text)).toBeVisible();
 });
 
 it("gives steps their own rows while the parent is ticked, and takes them back on Undo", () => {
-  const view = mount([project, step("Essay", "2026-06-01")]);
+  const view = mountClosed([project, step("Essay", "2026-06-01")]);
   openSection("On the Horizon");
   fireEvent.click(screen.getByRole("checkbox", { name: "Project" }));
   expect(screen.getByText("Essay")).toBeVisible();
@@ -1530,7 +1538,7 @@ it("links a task from its editor", async () => {
 });
 
 it("reopens the parent with its text when an item above it disappears while a step is typed", async () => {
-  const view = mount([goal, { ...project, parentId: "Goal" }]);
+  const view = mountClosed([goal, { ...project, parentId: "Goal" }]);
   openSection("Long-Term Direction");
   openDetails("Goal");
   openDetails("Project");
@@ -1544,7 +1552,7 @@ it("reopens the parent with its text when an item above it disappears while a st
 });
 
 it("keeps the separate field while its own date buttons are used, and drops it when left empty", () => {
-  const view = mount([project]);
+  const view = mountClosed([project]);
   openSection("On the Horizon");
   openDetails("Project");
   const step = screen.getByRole("textbox", { name: "Add a step to Project" });
@@ -1584,7 +1592,7 @@ it("returns to the Delete button on Cancel, also after a slow syllabus delete wa
 });
 
 it.each([["another row", () => openDetails("Goal")], ["the parent itself", () => openDetails("Project")], ["its section", () => openSection("On the Horizon")]])("lets the user close a step field that still has focus by using %s", async (_name, close) => {
-  mount([goal, project]);
+  mountClosed([goal, project]);
   openSection("Long-Term Direction");
   openSection("On the Horizon");
   openDetails("Project");
@@ -1597,7 +1605,7 @@ it.each([["another row", () => openDetails("Goal")], ["the parent itself", () =>
 });
 
 it("leaves the sections as they are when an item above an empty step field disappears", async () => {
-  const view = mount([goal, { ...project, parentId: "Goal" }]);
+  const view = mountClosed([goal, { ...project, parentId: "Goal" }]);
   openSection("Long-Term Direction");
   openDetails("Goal");
   openDetails("Project");
@@ -1750,4 +1758,218 @@ it.each(["other", "changed", "finished", "deleted"])("checks the latest Plan lis
     expect(view.current()).toBe(live);
     expect(view.toast.mock.lastCall?.[2]).toMatchObject({ actionLabel: "Copy my text", copyFallbackText: "Draft" });
   }
+});
+
+it("updates picture progress immediately on tick and Undo while overdue stays visible", () => {
+  const view = mount([task("Late", { date: "2026-05-03" })]);
+  expect(screen.queryByText(/done today/i)).toBeNull();
+  view.replace([...view.current(), task("Now")]);
+  const water = document.querySelector<HTMLElement>(".plan-water")!;
+  const low = water.style.transform;
+  expect(screen.getByText("0 of 1 done today")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Now" }));
+  expect(screen.getByText("All done for today!")).toBeVisible();
+  expect(screen.getByText("Late")).toBeVisible();
+  expect(water.style.transform).not.toBe(low);
+  act(() => { void view.toast.mock.calls[0][2]?.onAction(); });
+  expect(screen.getByText("0 of 1 done today")).toBeVisible();
+  expect(water.style.transform).toBe(low);
+});
+
+it("commits composition on round Add, submits a chosen day once and ignores delayed composition events", async () => {
+  const view = mount([]);
+  const user = userEvent.setup();
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  const button = screen.getByRole("button", { name: "Add a task" });
+  await user.click(button);
+  expect(field).toHaveFocus();
+  expect(view.current()).toEqual([]);
+  clickButton("Tomorrow");
+  field.focus();
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: "开" } });
+  fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+  expect(view.current()).toEqual([]);
+  field.addEventListener("blur", () => {
+    fireEvent.change(field, { target: { value: "开会" } });
+  }, { once: true });
+  await user.click(button);
+  expect(view.current()).toMatchObject([{ title: "开会", date: "2026-05-05" }]);
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("");
+  fireEvent.compositionEnd(field, { data: "会" });
+  fireEvent.change(field, { target: { value: "开会" } });
+  expect(field).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+  await user.dblClick(button);
+  expect(view.current()).toMatchObject([{ title: "开会", date: "2026-05-05" }]);
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("");
+  await user.type(field, "New task");
+  expect(field).toHaveValue("New task");
+});
+
+it.each([true, false])("accepts the same title in one piece after an Add that ended a composition, ended by the blur: %s", async byBlur => {
+  const view = mount([]);
+  const field = screen.getByRole("textbox", { name: "Quick capture" });
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: "Milk" } });
+  if (byBlur) field.addEventListener("blur", () => fireEvent.compositionEnd(field, { data: "Milk" }), { once: true });
+  field.focus();
+  clickButton("Add a task");
+  expect(view.current()).toMatchObject([{ title: "Milk" }]);
+  if (!byBlur) await new Promise(resolve => setTimeout(resolve, 600));
+  fireEvent.change(field, { target: { value: "Milk" } });
+  expect(field).toHaveValue("Milk");
+});
+
+it("focuses the top textbox from its padded edge and keeps it first in the tab order", async () => {
+  mount([]);
+  const user = userEvent.setup();
+  const capture = document.getElementById("plan-capture")!;
+  const field = within(capture).getByRole("textbox");
+  const button = within(capture).getByRole("button", { name: "Add a task" });
+  await user.tab();
+  expect(field).toHaveFocus();
+  await user.tab();
+  expect(button).toHaveFocus();
+  await user.click(capture.firstElementChild!);
+  expect(field).toHaveFocus();
+});
+
+it("keeps the capture focus ring inside the field", () => {
+  mount([]);
+  const field = document.getElementById("plan-capture")!.firstElementChild!;
+  const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+  const ring = rules.find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule &&
+    rule.selectorText.endsWith(":focus-within") && field.matches(rule.selectorText.replace(/:focus-within$/, "")));
+  expect(parseFloat(ring?.style.getPropertyValue("outline-offset") ?? "")).toBeLessThan(0);
+});
+
+it("leaves 12px before the top day chips", () => {
+  mount([]);
+  const group = within(document.getElementById("plan-capture")!).getByRole("group");
+  expect(getComputedStyle(group).marginTop).toBe("12px");
+});
+
+it("groups the flag with the date on a dated step and directly follows the title on an undated step", () => {
+  setScreenWidth(390);
+  mount([project, step("Dated step", "2026-06-01", { emergency: 1 }), step("Undated step", null, { emergency: 2, horizon: "HORIZON" })]);
+  clickButton("Details for Project");
+  const dated = screen.getByRole("img", { name: "Highest urgency" });
+  expect(dated.nextElementSibling?.textContent).toMatch(/Jun/);
+  expect(getComputedStyle(dated.parentElement!).flexDirection).toBe("row");
+  const undated = screen.getByRole("img", { name: "High urgency" });
+  expect(undated.closest(".MuiPaper-root")).toHaveTextContent("Undated step");
+  expect(undated.parentElement?.previousElementSibling).toHaveTextContent("Undated step");
+  expect(undated.nextElementSibling).toBeNull();
+});
+
+it("aligns the undated Long-Term title with its preview and details", () => {
+  mount([goal, task("Regular row")]);
+  const row = screen.getByText("Goal").closest<HTMLElement>(".MuiPaper-root")!;
+  const bullet = row.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+  const box = screen.getByRole("checkbox", { name: "Regular row" }).closest(".MuiCheckbox-root")!;
+  expect(getComputedStyle(bullet).marginLeft).toBe(getComputedStyle(box).marginLeft);
+  expect(getComputedStyle(bullet).width).toBe(getComputedStyle(box).width);
+  const preview = within(row).getByText("No next step yet");
+  expect(getComputedStyle(preview.parentElement!).paddingLeft).toBe("40px");
+  const details = within(row).getByRole("button", { name: "Details for Goal" });
+  clickButton("Details for Goal");
+  expect(getComputedStyle(document.getElementById(details.getAttribute("aria-controls")!)!).paddingLeft).toBe("40px");
+});
+
+it("keeps the checkbox focus ring inside its 44px target", () => {
+  mount([task("Regular row")]);
+  const box = screen.getByRole("checkbox", { name: "Regular row" }).closest(".MuiCheckbox-root")!;
+  const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+  const ring = rules.find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule &&
+    rule.selectorText.endsWith(".Mui-focusVisible") && box.matches(rule.selectorText.replace(/\.Mui-focusVisible$/, "")) &&
+    Boolean(rule.style.getPropertyValue("outline")));
+  expect(getComputedStyle(box).width).toBe("44px");
+  expect(parseFloat(ring?.style.getPropertyValue("outline-offset") ?? "")).toBeLessThan(0);
+});
+
+it("lets the fixed section headings wrap at spaces and keeps user titles breakable", () => {
+  mount([task("a".repeat(150))]);
+  for (const title of ["Up Next", "On the Horizon (0)", "Long-Term Direction (0)"]) {
+    const button = screen.getByRole("button", { name: title });
+    for (let element: HTMLElement | null = button; element; element = element.parentElement) {
+      expect(getComputedStyle(element).overflowWrap).not.toBe("anywhere");
+    }
+    expect(getComputedStyle(button).marginLeft).toBe("-4px");
+    expect(getComputedStyle(button).maxWidth).toBe("calc(100% + 4px)");
+    expect(getComputedStyle(button).whiteSpace).not.toBe("nowrap");
+  }
+  expect(getComputedStyle(screen.getByText("a".repeat(150)).parentElement!).overflowWrap).toBe("anywhere");
+});
+
+it("names only the two urgent open flags and keeps native checkboxes", () => {
+  mount([1, 2, 3, 4, 5].flatMap(emergency => [task("Open"+emergency, { emergency }), task("Done"+emergency, { emergency, completedAt: date+"T09:00" })]));
+  clickButton("Done today (5)");
+  for (const box of screen.getAllByRole("checkbox")) {
+    expect(box).toBeInstanceOf(HTMLInputElement);
+    const name = box.getAttribute("aria-label")!;
+    const row = within(box.closest<HTMLElement>(".MuiPaper-root")!);
+    const flag = row.queryByRole("img");
+    if (name === "Open1" || name === "Open2") expect(flag).toHaveAccessibleName(name === "Open1" ? "Highest urgency" : "High urgency");
+    else expect(flag).toBeNull();
+    expect(box).toHaveAccessibleName(name);
+  }
+  expect(screen.getAllByRole("checkbox")).toHaveLength(10);
+});
+
+it.each([null, "{", "null"])("migrates only boolean v1 folds with v2 %s and persists all seven", v2 => {
+  const legacy = '{"next":false,"scheduled":true,"overdue":false,"old":true,"done":"yes","horizon":false,"direction":false}';
+  localStorage.setItem("tasktide_plan_open_v1", legacy);
+  if (v2) localStorage.setItem("tasktide_plan_open_v2", v2);
+  const view = mount([]);
+  expect(document.getElementById("heading-direction")).toHaveAttribute("aria-expanded", "true");
+  clickButton("On the Horizon (0)");
+  expect(JSON.parse(localStorage.getItem("tasktide_plan_open_v2")!)).toEqual({
+    next: false, scheduled: true, overdue: false, old: true, done: false, horizon: false, direction: true,
+  });
+  expect(localStorage.getItem("tasktide_plan_open_v1")).toBe(legacy);
+  view.unmount();
+  mount([]);
+  expect(document.getElementById("heading-horizon")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("can toggle open defaults with blocked storage", () => {
+  const blocked = () => { throw new Error("blocked"); };
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+  mount([]);
+  clickButton("Long-Term Direction (0)");
+  expect(document.getElementById("heading-direction")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("keeps the Plan reading order across the 1200px grid breakpoint", () => {
+  mount([]);
+  const elements = [screen.getByRole("heading", { level: 1 }), screen.getByRole("textbox"), screen.getByRole("button", { name: "Tomorrow" }),
+    ...["ai-changes", "heading-next", "heading-horizon", "heading-direction"].map(id => document.getElementById(id)!)];
+  for (const [i, element] of elements.slice(1).entries()) expect(elements[i].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const grid = document.querySelector<HTMLElement>(".plan-columns")!;
+  const rules = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules));
+  const gridRules = rules.filter(rule => Array.from(grid.classList).some(name => rule.cssText.includes(name)))
+    .map(rule => rule.cssText.replace(/\s/g, ""));
+  expect(gridRules.some(rule => rule.includes("min-width:0px") && rule.includes("grid-template-columns:minmax(0,1fr)"))).toBe(true);
+  expect(gridRules.some(rule => rule.includes("min-width:1200px") && rule.includes("grid-template-columns:repeat(2,minmax(0,1fr))"))).toBe(true);
+});
+
+it.each([null, "{"])("opens both panels with v1 %s and no v2", legacy => {
+  if (legacy) localStorage.setItem("tasktide_plan_open_v1", legacy);
+  mount([project, goal]);
+  expect(screen.getByText("Project")).toBeVisible();
+  expect(screen.getByText("Goal")).toBeVisible();
+  expect(localStorage.getItem("tasktide_plan_open_v2")).toBeNull();
+});
+
+it("counts a repeating row and counts Anytime only once finished", () => {
+  mount([daily(), task("Any", { date: null }), lecture("Talk")]);
+  expect(screen.getByText("0 of 1 done today")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Any" }));
+  expect(screen.getByText("1 of 2 done today")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Class" }));
+  expect(screen.getByText("All done for today!")).toBeVisible();
 });

@@ -28,3 +28,10 @@ export function renderWithProviders(ui: ReactElement, route = "/") {
 export function readQuestion() {
   return new Promise(resolve => setTimeout(resolve, 500));
 }
+
+export function hoverBackground(element: Element) {
+  const rules = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules));
+  return rules.filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule &&
+    rule.selectorText.endsWith(":hover") && element.matches(rule.selectorText.slice(0, -6)))
+    .map(rule => rule.style.getPropertyValue("background-color")).filter(Boolean).at(-1);
+}

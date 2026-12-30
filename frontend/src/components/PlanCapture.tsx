@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { alpha } from "@mui/material/styles";
-import { Box, Button, InputBase } from "@mui/material";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import AddIcon from "@mui/icons-material/Add";
+import { Box, Button, IconButton, InputBase, darken, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { isYmd } from "../app/date";
 import { dateChoices, type PlanTarget } from "../app/plan";
 
-const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "background.paper", color: "text.primary", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, fontSize: 16 } as const;
+const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "field", color: "text.primary", border: 1, borderColor: "ring", borderRadius: 1, px: 1.5, fontSize: 16 } as const;
 
-export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId }: {
+export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId, permanent }: {
+  permanent?: boolean;
   inputId?: string; label: string; text: string; change: (text: string) => void; add: (title: string) => boolean;
   close?: (escape: boolean) => void; autoFocus?: boolean; placeholder?: string;
 }) {
   const { t } = useTranslation();
+  const { palette } = useTheme();
   const input = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  const submittedComposition = useRef<Set<string> | undefined>(undefined);
   const pressed = useRef(false);
   const pendingClose = useRef<(() => void) | undefined>(undefined);
   const sectionField = Boolean(close);
@@ -38,13 +42,35 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
   }, [sectionField]);
   function submit() {
     const field = input.current;
-    const title = field?.value.trim();
-    if (!field || !title || !add(title)) return;
+    if (!field) return;
+    const uncommitted = permanent && composing.current ? field.value : undefined;
+    let late = false;
+    if (uncommitted !== undefined) {
+      field.blur();
+      late = composing.current;
+      composing.current = false;
+    }
+    const title = field.value.trim();
+    if (!title) { if (permanent) field.focus(); return; }
+    if (!add(title)) return;
+    if (uncommitted !== undefined && late) {
+      const submitted = submittedComposition.current = new Set([uncommitted, field.value]);
+      window.setTimeout(() => {
+        if (submittedComposition.current === submitted) submittedComposition.current = undefined;
+      }, 500);
+    }
     field.value = "";
     change("");
     field.focus();
   }
-  return <Box sx={{ display: "flex", alignItems: "center", gap: 1 }} onBlur={event => {
+  return <Box sx={{ display: "flex", alignItems: "center", gap: 1, ...(permanent && {
+    bgcolor: "field", borderRadius: "20px", minHeight: 60, p: "6px 6px 6px 18px", boxShadow: palette.picture.shadow,
+    "&:focus-within": { outline: "3px solid", outlineColor: "primary.main", outlineOffset: -3 },
+  }) }} onMouseDown={permanent ? event => {
+    if (event.target === event.currentTarget) event.preventDefault();
+  } : undefined} onClick={permanent ? event => {
+    if (event.target === event.currentTarget) input.current?.focus();
+  } : undefined} onBlur={event => {
     if (!close || text.trim() || event.currentTarget.contains(event.relatedTarget)) return;
     if (pressed.current) {
       const container = event.currentTarget;
@@ -54,8 +80,30 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
     } else close(false);
   }}>
     <InputBase autoFocus={autoFocus} inputRef={input} value={text} placeholder={placeholder ?? label} inputProps={{ "aria-label": label, id: inputId }}
-      sx={{ ...fieldStyle, flex: 1 }}
-      onChange={event => change(event.target.value)} onPaste={event => {
+      sx={{ ...fieldStyle, flex: 1, ...(permanent && { border: 0, px: 0, minHeight: 48, fontSize: "1.125rem",
+        "& input": { fontSize: "inherit" }, "& input::placeholder": { color: "text.secondary", opacity: 1 } }) }}
+      onCompositionStart={() => {
+        submittedComposition.current = undefined;
+        composing.current = true;
+      }} onCompositionEnd={event => {
+        composing.current = false;
+        submittedComposition.current?.add(event.data);
+        if (submittedComposition.current && input.current) {
+          submittedComposition.current.add(input.current.value);
+          input.current.value = "";
+        }
+      }} onChange={event => {
+        const { value } = event.target;
+        const native = event.nativeEvent as InputEvent;
+        if (submittedComposition.current && (submittedComposition.current.has(value) ||
+          native.isComposing || native.inputType?.includes("Composition"))) {
+          event.target.value = "";
+          return;
+        }
+        submittedComposition.current = undefined;
+        change(value);
+      }} onPaste={event => {
+        submittedComposition.current = undefined;
         const pasted = event.clipboardData.getData("text");
         if (!/[\r\n]/.test(pasted) || !input.current) return;
         event.preventDefault();
@@ -66,40 +114,49 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
         field.setSelectionRange(start + insert.length, start + insert.length);
         change(field.value);
       }} onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if ((permanent && composing.current) || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key.length === 1) submittedComposition.current = undefined;
         if (event.key === "Escape") close?.(true);
         if (event.key === "Enter") { event.preventDefault(); if (!event.repeat) submit(); }
       }}/>
-    {text.trim() && <Button sx={{ minHeight: 44 }} onMouseDown={e => e.preventDefault()} onClick={submit}>{t("common.add")}</Button>}
+    {permanent ? <IconButton aria-label={t("plan.captureHint")} onMouseDown={e => e.preventDefault()} onClick={submit}
+      sx={{ width: 48, height: 48, bgcolor: "add.main", color: "add.contrastText", "&:hover": { bgcolor: "add.main" } }}><AddIcon/></IconButton> :
+      text.trim() && <Button sx={{ minHeight: 44 }} onMouseDown={e => e.preventDefault()} onClick={submit}>{t("common.add")}</Button>}
   </Box>;
 }
 
 export type CaptureDraft = { text: string; choice?: typeof dateChoices[number]; date: string };
 
-export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, placeholder, draft }: {
+export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, placeholder, draft, permanent, children }: {
+  permanent?: boolean; children?: ReactNode;
   onBusyChange?: (busy: boolean) => void; add: (title: string, target: PlanTarget) => boolean;
   id?: string; label?: string; placeholder?: string; draft?: { value: CaptureDraft; change: (value: CaptureDraft) => void };
 }) {
   const { t } = useTranslation();
+  const { palette } = useTheme();
+  const chipHover = palette.mode === "dark" ? palette.inset : darken(palette.panel, 0.08);
   const [own, setOwn] = useState<CaptureDraft>({ text: "", date: "" });
   const { value, change } = draft ?? { value: own, change: setOwn };
   const { text, choice, date } = value;
   const busy = !!text || choice === "pick";
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const picker = useRef<HTMLInputElement>(null);
-  return <Box id={id} sx={{ mt: 1.5 }}>
-    <CaptureField inputId={id + "-input"} label={label ?? t("plan.capture")} placeholder={placeholder ?? t("plan.captureHint")} text={text} change={text => change({ ...value, text })} add={title => {
+  return <Box id={id} sx={{ mt: permanent ? 0 : 1.5 }}>
+    <CaptureField permanent={permanent} inputId={id + "-input"} label={label ?? t("plan.capture")} placeholder={placeholder ?? t("plan.captureHint")} text={text} change={text => change({ ...value, text })} add={title => {
       if (choice === "pick" && !isYmd(date)) { picker.current?.focus(); return false; }
       return add(title, choice === "pick" ? { date } : choice ?? "NEXT");
     }}/>
-    <Box role="group" aria-label={t("plan.dates")} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", mt: 1, rowGap: 1, columnGap: 0.5 }}>
+    <Box role="group" aria-label={t("plan.dates")} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", mt: permanent ? 1.5 : 1, gap: "6px" }}>
       {dateChoices.map(key => <Button key={key} aria-pressed={choice === key} onClick={() => change({ ...value, choice: choice === key ? undefined : key })}
-        variant="outlined" sx={{ minHeight: 44, minWidth: 0, px: 1, py: 0, borderRadius: 6, textTransform: "none", fontSize: "0.85rem",
-          color: choice === key ? "primary.main" : "text.primary", borderColor: choice === key ? "primary.main" : "divider",
-          bgcolor: theme => choice === key ? alpha(theme.palette.primary.main, 0.08) : theme.palette.background.paper }}>
-        {choice === key && <span aria-hidden="true">✓&nbsp;</span>}{t("plan." + key)}</Button>)}
+        variant={permanent ? "text" : "outlined"} sx={{ minHeight: 44, minWidth: 44, px: permanent ? { xs: "10px", md: 2 } : 1, py: 0,
+          borderRadius: permanent ? "16px" : 6, textTransform: "none", fontSize: { xs: "0.875rem", md: "0.9375rem" }, fontWeight: 600,
+          color: choice === key ? "primary.contrastText" : "text.primary", borderColor: "ring",
+          bgcolor: choice === key ? "primary.main" : permanent ? "panel" : "field",
+          "@media (hover: hover)": { "&:hover": { bgcolor: choice === key ? "primary.dark" : chipHover } } }}>
+        {!permanent && choice === key && <span aria-hidden="true">✓&nbsp;</span>}{t("plan." + key)}</Button>)}
       {choice === "pick" && <InputBase inputRef={picker} inputProps={{ "aria-label": t("plan.pick") }} type="date" value={date} onChange={e => change({ ...value, date: e.target.value })}
         sx={fieldStyle}/>}
+      {children}
     </Box>
   </Box>;
 }

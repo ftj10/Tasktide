@@ -10,12 +10,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lookThemes } from "../src/app/theme";
-import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
+import { getContrastRatio, ThemeProvider, hexToRgb } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
 import { buildPlan } from "../src/app/plan";
 import { TodayPage } from "../src/pages/TodayPage";
-import { readQuestion, renderWithProviders } from "./test-utils";
+import { readQuestion, hoverBackground, renderWithProviders } from "./test-utils";
 
 function render(ui: React.ReactElement) {
   return renderTree(ui, { wrapper: ({ children }) => <ThemeProvider theme={lookThemes.day}>{children}</ThemeProvider> });
@@ -1049,6 +1049,9 @@ it.each(["day", "night"] as const)("uses %s card grounds, outlines and priority 
     dayTask("done", { completedAt: noteDay }), dayTask("past", { trackCompletion: false })];
   vi.setSystemTime(new Date("2026-12-03T12:00:00"));
   renderWithProviders(<ThemeProvider theme={theme}><TodayPage tasks={tasks} setTasks={vi.fn()} /></ThemeProvider>, "/day?date=" + noteDay);
+  for (const key of ["today.previousDay", "today.nextDay"]) {
+    expect(hoverBackground(screen.getByRole("button", { name: i18n.t(key) }))).toBe(hexToRgb(palette.inset));
+  }
   const card = (id: string) => screen.getByText("Task " + id).closest(".MuiCard-root");
   expect(card("open")).toHaveStyle({ backgroundColor: palette.background.paper });
   expect(screen.getByText("P2").closest(".MuiChip-root")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });

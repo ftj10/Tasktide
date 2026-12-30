@@ -73,6 +73,17 @@ describe("StatsPage behavior", () => {
     expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
   });
 
+  it.each(["day", "night"] as const)("uses %s inset for streaks, stripes, category tracks and the title icon", look => {
+    const theme = lookThemes[look];
+    renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={makeCompletedTasks()} /></ThemeProvider>);
+    const inset = { backgroundColor: theme.palette.inset };
+    for (const key of ["stats.streak.current", "stats.streak.longest", "stats.avgDaily"]) {
+      expect(screen.getByText(i18n.t(key)).parentElement).toHaveStyle(inset);
+    }
+    expect(screen.getByText(i18n.t("stats.categoryBreakdown.typeONCE")).parentElement?.nextElementSibling).toHaveStyle(inset);
+    expect(screen.getByTestId("BarChartRoundedIcon").parentElement).toHaveStyle(inset);
+  });
+
   it.each(["day", "night"] as const)("uses the %s chart palette for priority bars", look => {
     const theme = lookThemes[look];
     renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={makeCompletedTasks()} /></ThemeProvider>);

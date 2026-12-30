@@ -8,10 +8,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
 import { lookThemes } from "../src/app/theme";
-import { ThemeProvider } from "@mui/material/styles";
+import { ThemeProvider, hexToRgb } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import { MonthPage } from "../src/pages/MonthPage";
-import { renderWithProviders } from "./test-utils";
+import { hoverBackground, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
@@ -244,6 +244,7 @@ it.each(["day", "night"] as const)("keeps neighboring days and open chips readab
       backgroundColor: look === "day" ? "#e6f5f7" : "#34407f",
     });
     const cell = screen.getByRole("button", { name: "2027-01-01" });
+    expect(hoverBackground(cell)).toBe(hexToRgb(palette.inset));
     expect(cell.querySelector(".MuiTypography-body2")).toHaveStyle({ color: palette.text.secondary });
     const chip = (name: string) => screen.getByText(name, { selector: "[data-src-start]" }).closest(".calendar-chip");
     expect(chip("Next")).toHaveStyle({ backgroundColor: palette.urgency[2].neighbor, color: palette.urgencyText });

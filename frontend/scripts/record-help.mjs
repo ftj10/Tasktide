@@ -159,6 +159,7 @@ function prepare(language, user, release, clock) {
     static now() { return RealDate.now() + offset; }
   };
   delete Navigator.prototype.serviceWorker;
+  localStorage.setItem("tasktide_look_v1", "day");
   localStorage.setItem("i18nextLng", language);
   localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
   localStorage.setItem("tasktide_routine_review_v1:" + user.toLowerCase(), "1");
@@ -199,7 +200,7 @@ async function openPage(send, browserContextId, origin, language) {
 function startVideo() {
   const dot = document.createElement("div");
   dot.id = "rec-dot";
-  dot.style.cssText = "position:fixed;left:0;top:0;width:32px;height:32px;margin:-16px;border:2px solid #4f46e5;border-radius:50%;background:#4f46e544;pointer-events:none;z-index:99999;transform:translate(340px,540px);transition:transform .48s ease-in-out";
+  dot.style.cssText = "position:fixed;left:0;top:0;width:32px;height:32px;margin:-16px;border:2px solid #0a5a74;border-radius:50%;background:#0a5a7444;pointer-events:none;z-index:99999;transform:translate(340px,540px);transition:transform .48s ease-in-out";
   document.body.append(dot);
   const canvas = document.createElement("canvas");
   canvas.width = 780;
@@ -315,7 +316,7 @@ export function controls({ run, cmd }, language, check) {
       await sleep(520);
     });
     await run(() => {
-      document.getElementById("rec-dot").style.boxShadow = "0 0 0 12px #4f46e544, inset 0 0 0 20px #4f46e588";
+      document.getElementById("rec-dot").style.boxShadow = "0 0 0 12px #0a5a7444, inset 0 0 0 20px #0a5a7488";
     });
     await cmd("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await sleep(hold);
@@ -391,7 +392,6 @@ async function play(id, language, page, { api, check }) {
       await show('#heading-later ~ [id^="row-"]', text.photos);
       break;
     case "add-step":
-      await tap(button("plan.horizon", "#heading-horizon", true));
       await open(text.goal);
       await type("plan.addStepHint", text.step);
       await key("Enter", 13);

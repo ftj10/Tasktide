@@ -123,7 +123,8 @@ describe("App behavior", () => {
     await waitFor(() => expect(document.getElementById("nav-plan-desktop")).toHaveAttribute("aria-current", "page"));
     expect(document.querySelector("main")).toHaveStyle({ maxWidth: "none" });
     const header = document.querySelector(".MuiAppBar-root")!;
-    expect(header).toHaveStyle({ backgroundColor: lookThemes.day.palette.sky });
+    expect(header).toHaveStyle({ backgroundColor: lookThemes.day.palette.sky, boxShadow: "none" });
+    expect(document.querySelector("main")!.parentElement).toHaveStyle({ paddingLeft: "0px", paddingRight: "0px" });
     expect(header.querySelector(".MuiTypography-body2")).toHaveStyle({ color: lookThemes.day.palette.text.secondary });
     expect(document.querySelector(".mobile-bottom-navigation")).toBeInTheDocument();
   });

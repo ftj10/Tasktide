@@ -8,6 +8,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "@mui/material/styles";
 import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
@@ -71,6 +72,7 @@ vi.mock("@fullcalendar/react", () => ({
     calendarRenderProps.push(props);
     return (
       <div>
+        <div className="fc-col-header-cell"/>
         <button type="button" onClick={() => props.navLinkDayClick?.(new Date("2026-04-22T00:00:00"))}>
         jump-day
         </button>
@@ -248,6 +250,21 @@ describe("WeekPage behavior", () => {
     expect(setTasks).toHaveBeenCalledTimes(1);
     const savedTasks = setTasks.mock.calls[0][0] as Task[];
     expect(savedTasks[0].date).toBe("2026-04-23");
+  });
+
+  it.each(["day", "night"] as const)("uses %s Week frame and column colors at both widths", look => {
+    const theme = lookThemes[look];
+    for (const width of [390, 1280]) {
+      setScreenWidth(width);
+      const view = renderWithProviders(<ThemeProvider theme={theme}><WeekPage tasks={[]} setTasks={vi.fn()} /></ThemeProvider>);
+      const heads = view.container.querySelectorAll(".fc-col-header-cell");
+      expect(heads.length).toBeGreaterThan(0);
+      for (const head of heads) {
+        expect(head).toHaveStyle({ backgroundColor: theme.palette.inset });
+        expect(head.closest(".MuiPaper-root")).toHaveStyle({ borderColor: theme.palette.calendarLine });
+      }
+      view.unmount();
+    }
   });
 
   it("uses time grid as the default week view on desktop and mobile", () => {

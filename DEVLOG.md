@@ -3,7 +3,7 @@
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30
 
-The first two of five steps (issues 67 and 68). The new layout of Plan, the celebration, and new Help videos follow.
+The first three of five steps (issues 67 to 69). The celebration and new Help videos follow.
 
 - **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
 - **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
@@ -18,6 +18,11 @@ The first two of five steps (issues 67 and 68). The new layout of Plan, the cele
 - **Missed tasks** keep their outline. It touches the calendar and a white line inside, never the fill, so its contrast is measured against those two.
 - **Notes.** Colored words are written as `color:var(--note-red)`, with six values per look in the theme. Calendar tasks always use the day values, because their ground is light. The saved text is unchanged.
 - **Removed:** two color maps in `taskLogic.ts` that no page used.
+- **Picture on Plan.** `PlanPicture.tsx` draws it with SVG and theme colors, without image files, and hides it from screen readers. It only gets the numbers from `planProgress.ts`: done are the rows in Done today, open are the rows in Today. Overdue, Anytime and scheduled events do not count. The front wave differs from the first sketch, so that the white words always stand on the darkest water. Only the water level and the boat move, by `transform`, and nothing moves with reduced motion.
+- **Add field on Plan.** The round button is always there, and without text it puts the cursor in the field. While a keyboard is still composing a word, which Android does for every word, the button first leaves the field so that the word is finished, then adds once.
+- **Rows on Plan** have no frame and no colored strip. Only the two highest levels of urgency show a flag, with a name for screen readers.
+- **Folded sections** are stored under `tasktide_plan_open_v2`. The old entry saved all seven sections at every click, so a stored "folded" did not say what someone had chosen. On the Horizon and Long-Term Direction therefore open once for everybody; the other five are taken over. The old entry is only read.
+- **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements.
 - **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
 
 ## Unreleased: Private notes leave the repository

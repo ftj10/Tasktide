@@ -117,6 +117,10 @@
     "stepAlone": "\"{{title}}\" can't take new steps any more. You can add this on its own:",
     "title": "Plan",
     "capture": "Quick capture",
+    "progress": "{{done}} of {{count}} done today",
+    "allDone": "All done for today!",
+    "urgencyHighest": "Highest urgency",
+    "urgencyHigh": "High urgency",
     "captureHint": "Add a task",
     "skippedToday": "Skipped for today.",
     "dates": "Schedule item",
@@ -550,7 +554,7 @@
       },
       "add-step": {
         "title": "Add a step to a bigger goal",
-        "steps": "On Plan, open On the Horizon or Long-Term Direction.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it and pick the goal under Supports."
+        "steps": "On Plan, go to On the Horizon or Long-Term Direction, and open it if it is folded.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it and pick the goal under Supports."
       },
       "add-in-week": {
         "title": "Add a task in Week",

@@ -5,6 +5,9 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 ## Plan (`/`)
 
 - The home page, for everything from today's errands to long-term goals. Its three sections are Up Next, On the Horizon (7 to 90 days away) and Long-Term Direction.
+- The picture at the top shows the progress of the day. It counts today's tasks and what was finished today, but not overdue tasks, tasks without a day or scheduled events. The water rises with every finished task, by night a star lights up for each one (up to eight), and the boat gets a flag when all are done. Nothing moves when the device asks for less motion.
+- From 1200 px on, Up Next stands on the left and the two farther sections on the right. All sections can be folded, and the device remembers it.
+- Tasks with the highest or high urgency have a flag. Other levels show no mark here.
 - A task needs only a title. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
 - One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
 - Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished.

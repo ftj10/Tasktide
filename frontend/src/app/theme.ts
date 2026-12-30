@@ -26,6 +26,8 @@ type LookColors = {
   sky: string;
   skyEnd: string;
   sea: string[];
+  seaText: string;
+  picture: { sun: string; cloud: string; star: string; sail: string; smallSail: string; hull: string; rail: string; shadow: string };
   panel: string;
   inset: string;
   field: string;
@@ -87,6 +89,13 @@ function makeTheme(look: Look) {
       divider, panel, inset, field, sky, skyEnd: night ? "#34418a" : sky,
       menuSelected: { main: night ? "#34407f" : primary, contrastText: "#ffffff" },
       menu: night ? page : "#eef8f9",
+      picture: {
+        sun: "#ff8a6b", cloud: "#e9f9fb", star: "#cfd5ff",
+        sail: night ? "#e4e7ff" : "#ffffff", smallSail: night ? "#b9c0ea" : "#ffd9cd",
+        hull: night ? "#d9705a" : "#ff6b4a", rail: night ? "#a94c3c" : "#d94a2b",
+        shadow: night ? "0 10px 30px rgba(5,8,30,.45)" : "0 10px 30px rgba(8,48,63,.18)",
+      },
+      seaText: "#ffffff",
       sea: night ? ["#4a5bab", "#36469a", panel] : ["#6cc7d6", "#1590a8", primary],
       done: night ? primary : "#0f7c94",
       ring: night ? "#8d97d3" : "#6b8b98",
@@ -190,6 +199,18 @@ function makeTheme(look: Look) {
           },
         },
       },
+      ...(night && {
+        MuiAlert: {
+          styleOverrides: {
+            standard: ({ theme }) => ({
+              backgroundColor: theme.palette.inset,
+              color: theme.palette.text.primary,
+              border: `1px solid ${theme.palette.calendarLine}`,
+              "& .MuiAlert-icon": { opacity: 1 },
+            }),
+          },
+        },
+      }),
       MuiMenu: {
         styleOverrides: { paper: { border: `1px solid ${divider}` } },
       },

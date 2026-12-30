@@ -4,12 +4,13 @@ import { runInNewContext } from "node:vm";
 import script from "../public/look.js?raw";
 import html from "../index.html?raw";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { CssBaseline, InputBase, TextField, ThemeProvider } from "@mui/material";
-import { getContrastRatio, hexToRgb } from "@mui/material/styles";
+import { Alert, Box, Button, CssBaseline, InputBase, TextField, ThemeProvider } from "@mui/material";
+import { darken, getContrastRatio, hexToRgb, lighten } from "@mui/material/styles";
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import { lookThemes } from "../src/app/theme";
 import { LookProvider } from "../src/components/LookProvider";
 import { AppearanceCard } from "../src/components/AppearanceCard";
+import { PlanCapture } from "../src/components/PlanCapture";
 import { TaskDialog } from "../src/components/TaskDialog";
 import i18n from "../src/i18n";
 
@@ -160,13 +161,80 @@ it("keeps text, actions and marks readable in both looks", () => {
     for (const level of Object.values(palette.urgency)) {
       checkPair("neighbor", palette.urgencyText, "neighbor", level.neighbor, 4.5);
     }
+    checkPair("progress", palette.seaText, "front wave", palette.sea[2], 4.5);
+    for (const color of [palette.text.primary, palette.text.secondary]) {
+      checkPair("picture text", color, "skyEnd", palette.skyEnd, 4.5);
+    }
+    for (const surface of ["background.default", "panel", "field"] as const) {
+      check("high urgency", palette.urgency[2].line, surface, 3);
+      check("field and chip border", palette.ring, surface, 3);
+      check("selected chip", palette.primary.main, surface, 3);
+    }
+    checkPair("checkmark", palette.primary.contrastText, "done", palette.done, 3);
+    check("capture focus outline", palette.primary.main, "field", 3);
     checkPair("add.contrastText", palette.add.contrastText, "add.main", palette.add.main, 4.5);
+    if (look === "night") {
+      checkPair("notice text and action", palette.text.primary, "inset", palette.inset, 4.5);
+      for (const severity of ["success", "info", "warning", "error"] as const) {
+        checkPair(`${severity} notice icon`, palette[severity].main, "inset", palette.inset, 3);
+      }
+    }
     for (const name of ["ring", "done", "flag"] as const) {
       check(name, palette[name], "background.default", 3);
       check(name, palette[name], "panel", 3);
     }
   }
   expect(failures).toEqual([]);
+});
+
+it.each(["day", "night"] as const)("only changes day chip hover grounds on hover devices in %s", async look => {
+  await i18n.changeLanguage("en");
+  const theme = lookThemes[look];
+  render(<ThemeProvider theme={theme}>
+    <PlanCapture permanent add={() => true}/>
+    <Box sx={{ bgcolor: "panel" }}><PlanCapture add={() => true}/></Box>
+  </ThemeProvider>);
+  const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+  for (const chip of screen.getAllByRole("button", { name: "Tomorrow" })) {
+    const isChipHover = (rule: CSSRule): rule is CSSStyleRule => rule instanceof CSSStyleRule &&
+      rule.selectorText.endsWith(":hover") && chip.matches(rule.selectorText.replace(/:hover$/, "")) &&
+      Boolean(rule.style.getPropertyValue("background-color"));
+    expect(rules.some(isChipHover)).toBe(false);
+    const hover = rules.filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "(hover: hover)")
+      .flatMap(rule => [...rule.cssRules]).filter(isChipHover).at(-1);
+    const ground = hover?.style.getPropertyValue("background-color");
+    expect(ground).toBeTruthy();
+    expect(ground).not.toBe(theme.palette.background.default);
+    expect(ground).not.toBe(theme.palette.panel);
+    expect(ground && getContrastRatio(theme.palette.text.primary, ground)).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+it.each(["day", "night"] as const)("keeps standard alerts readable in %s", look => {
+  const theme = lookThemes[look];
+  const { palette } = theme;
+  const severities = ["success", "info", "warning", "error"] as const;
+  render(<ThemeProvider theme={theme}>
+    {severities.map(severity => <Alert key={severity} severity={severity} action={<Button color="inherit">Undo</Button>}>{severity}</Alert>)}
+    <Alert variant="outlined">Outlined</Alert>
+    <Alert variant="filled">Filled</Alert>
+  </ThemeProvider>);
+  const alerts = screen.getAllByRole("alert");
+  for (const [i, severity] of severities.entries()) {
+    const alert = alerts[i];
+    const style = getComputedStyle(alert);
+    expect(style.backgroundColor).toBe(look === "night" ? hexToRgb(palette.inset) : lighten(palette[severity].light, 0.9));
+    expect(style.color).toBe(look === "night" ? hexToRgb(palette.text.primary) : darken(palette[severity].light, 0.6));
+    const icon = getComputedStyle(alert.querySelector(".MuiAlert-icon")!);
+    expect(icon.color).toBe(hexToRgb(palette[severity].main));
+    if (look === "night") {
+      expect(style.borderColor).toBe(hexToRgb(palette.calendarLine));
+      expect(style.borderWidth).toBe("1px");
+      expect(icon.opacity).toBe("1");
+      expect(getComputedStyle(alert.querySelector("button")!).color).toBe(style.color);
+    }
+  }
+  for (const alert of alerts.slice(severities.length)) expect(getComputedStyle(alert).backgroundColor).not.toBe(hexToRgb(palette.inset));
 });
 
 it.each(["day", "night"] as const)("uses full secondary text for %s placeholders and keeps the unraised label rule", look => {

@@ -941,7 +941,7 @@ export default function App() {
             </Button>
           </Stack>
         )}
-        <AppBar position="static" sx={{ display: { xs: "flex", md: "none" } }}>
+        <AppBar position="static" sx={{ ...(location.pathname === "/" && { boxShadow: "none", borderBottom: 0 }), display: { xs: "flex", md: "none" } }}>
           <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
             <Avatar
               src={avatarUrl || undefined}
@@ -1071,10 +1071,10 @@ export default function App() {
         </Box>
       </Box>
 
-      <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: { xs: 0, sm: 2, md: 0 } }}>
+      <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: location.pathname === "/" ? 0 : { xs: 0, sm: 2, md: 0 } }}>
           <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
-              <Box sx={{ py: { xs: 2, md: 0 } }}>
+              <Box sx={{ py: location.pathname === "/" ? 0 : { xs: 2, md: 0 } }}>
                 {currentView && (
                   <Stack
                     component="nav"
