@@ -1728,3 +1728,26 @@ it("still opens a finished day whose repeat rule has changed", () => {
   clickButton("This day only");
   expect(view.current()[0].occurrenceOverrides?.[date]).toMatchObject({ title: "Class", completedAt: expect.any(String) });
 });
+
+it.each(["other", "changed", "finished", "deleted"])("checks the latest Plan list on unmount after a remote edit (%s)", reason => {
+  const item = task("A", { description: "Old" });
+  const view = mount([item]);
+  fireEvent.click(screen.getByRole("button", { name: "Details for A" }));
+  fireEvent.doubleClick(screen.getByText("Old"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Draft" } });
+  const live = reason === "other" ? [item, task("B")] : reason === "deleted" ? [] :
+    [reason === "finished" ? { ...item, completedAt: date } : { ...item, title: "Remote", updatedAt: new Date().toISOString() }];
+  view.storeWithoutRender(live);
+  view.unmount();
+  if (reason === "changed") {
+    expect(view.current()).toEqual([expect.objectContaining({ title: "Remote", description: "Draft" })]);
+    return expect(view.toast.mock.calls).toEqual([["Task updated"]]);
+  }
+  if (reason === "other") {
+    expect(view.current()).toEqual([expect.objectContaining({ description: "Draft" }), live[1]]);
+    expect(view.toast).toHaveBeenCalledWith("Task updated");
+  } else {
+    expect(view.current()).toBe(live);
+    expect(view.toast.mock.lastCall?.[2]).toMatchObject({ actionLabel: "Copy my text", copyFallbackText: "Draft" });
+  }
+});

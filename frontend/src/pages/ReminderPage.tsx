@@ -234,7 +234,12 @@ export function ReminderPage(props: {
             return (
               <Card
                 key={reminder.id}
-                onDoubleClick={event => editor.open(event, reminder.id, reminder.content)}
+                onDoubleClick={event => editor.open(event, reminder.id, reminder.content, content => {
+                  const current = getReminders().find(item => item.id === reminder.id && !item.done);
+                  if (!current) return editor.lost();
+                  editor.setEdit(undefined);
+                  upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
+                })}
                 sx={{
                   mb: 1.5,
                   position: "relative",
@@ -303,12 +308,6 @@ export function ReminderPage(props: {
                             source={reminder.content}
                             editor={editor}
                             onToggleCheckbox={offset => toggleCheckbox(reminder, offset)}
-                            onSave={content => {
-                              const current = getReminders().find(item => item.id === reminder.id && !item.done);
-                              if (!current) return;
-                              editor.setEdit(undefined);
-                              upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
-                            }}
                           />
                         </Typography>
                       )}

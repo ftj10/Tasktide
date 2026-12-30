@@ -395,7 +395,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
           {takesSteps && stepCapture(row, path)}
         </Box>}
         onDoubleClick={event => {
-          if (open && rowGroup !== "done" && !notes.scopeRequest) notes.editor.open(event, path, row.task.description ?? "");
+          if (open && rowGroup !== "done" && !notes.scopeRequest) notes.openNote(event, path, row.task, day);
         }}
         actions={rowGroup !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(place)}>{t("plan.skip")}</Button> : rowGroup !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.path === path}
           onClick={event => {
@@ -411,7 +411,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         onDelete={row.occurrenceDate ? undefined : () => setDeleting({ ...place, scope: "series" })}>
         {rowGroup === "done" ? <NoteMarkup source={row.task.description ?? ""} mode="note"/> :
           <EditableNote id={path} source={row.task.description ?? ""} editor={notes.editor} paused={!!notes.scopeRequest}
-            onToggleCheckbox={offset => notes.toggleCheckbox(row.task, offset, day)} onSave={text => notes.submitNote(row.task, text, day)}/>}
+            onToggleCheckbox={offset => notes.toggleCheckbox(row.task, offset, day)}/>}
       </PlanRow>;
     });
   }

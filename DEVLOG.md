@@ -1,5 +1,17 @@
 # Development Log
 
+## Unreleased (planned for 2.16.0): Five small fixes before the release
+Update Date: 2026-12-29
+
+- **Dates in Week.** FullCalendar got no `locale`, so Chinese users saw English dates and "all-day". `WeekPage.tsx` passes `zh-cn` in Chinese. That file calls the arrows "last month" and "next month", so `buttonHints` names them. The labels of the phone pages and the range in Stats use `Intl.DateTimeFormat`.
+- **Tasks over several days in Week.** With a start time but no end time, a task was one hour long on its first day. It now reaches 23:59 on its last day. The time printed in the bars is the drawn time, so the last day shows an end the user never entered.
+- **Notes while leaving a page.** A note was saved on blur only, and React sees none when the page is taken away. `useNoteEditor.ts` now also saves when the page unmounts, when Day changes its date, and on `pagehide`. The save function is chosen when the editor opens, so the text goes to the day it was written for.
+  - Nobody can answer "This day only or Entire series" while leaving. The note is saved for that day only, because that changes the least, and a message says so.
+  - The latest edit wins, as everywhere. A first version refused to save when anything in the task had changed since the editor opened. An ordinary sync would then have rejected the note, so this was dropped. The warning with "Copy my text" stays for tasks that were finished or deleted meanwhile.
+  - Reminders now get `showSessionToast` like the other pages. Otherwise a draft left open at sign-out could be offered to the next account.
+- **Stats.** The comparison with the 30 days before is removed, with its insights and texts. Finished tasks are erased after 30 days, so the earlier period always looked empty. It can only come back with numbers that are stored for longer.
+- **What the AI sees.** The note under "Let the AI see my open tasks" now names deadlines and the choices for notifications and ticking.
+
 ## Unreleased (planned for 2.16.0): Syllabus import saves to the configured server
 Update Date: 2026-12-29
 

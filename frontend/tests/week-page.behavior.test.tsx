@@ -23,6 +23,8 @@ beforeAll(async () => { await loadNoteMarkupParser(); });
 const navigateMock = vi.fn();
 
 type MockCalendarProps = {
+  locale?: { code: string };
+  buttonHints?: { prev: string; next: string };
   events: PlannerCalendarEvent[];
   slotMinTime?: string;
   eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
@@ -294,6 +296,20 @@ describe("WeekPage behavior", () => {
       end: endPlusOne,
       allDay: true,
     });
+  });
+
+  it("switches the calendar and phone dates with the language", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+    expect(screen.getAllByText("Nov 30 - Dec 3")[0]).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage("zh"); });
+    expect(calendarRenderProps.at(-1)?.locale?.code).toBe("zh-cn");
+    expect(calendarRenderProps.at(-1)?.buttonHints).toEqual({ prev: "上一周", next: "下一周" });
+    expect(screen.getAllByText("11月30日 - 12月3日")[0]).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage("en"); });
+    expect(calendarRenderProps.at(-1)?.locale).toBeUndefined();
+    expect(calendarRenderProps.at(-1)?.buttonHints).toEqual({ prev: "Previous week", next: "Next week" });
+    expect(screen.getAllByText("Nov 30 - Dec 3")[0]).toBeInTheDocument();
   });
 
   it("rolls mobile week view from a 3-day page into the next week's 4-day page", () => {
@@ -787,4 +803,15 @@ it("lists overnight repeats in one day in mobile Week list view", async () => {
     expect(screen.getAllByText(/ – /)).toHaveLength(1);
     expect(calendarRenderProps.at(-2)?.events.find(event => event.title === "Lab")?.end).toBe("2026-01-14T23:59:59");
   } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); setScreenWidth(1024); }
+});
+
+it.each([undefined, "soon"])("extends a timed multi-day task through its last day with end time %s", endTime => {
+  const day = dayjs().format("YYYY-MM-DD");
+  const last = dayjs().add(2, "day").format("YYYY-MM-DD");
+  const task: Task = { id: "trip", title: "Trip", type: "ONCE", date: day, beginDate: day, endDate: last,
+    startTime: "09:00", endTime, createdAt: day, updatedAt: day };
+  renderWithProviders(<WeekPage tasks={[task, { ...task, id: "late", title: "Late", startTime: "23:30", endDate: day }]} setTasks={vi.fn()} />);
+  const events = calendarRenderProps.at(-1)!.events;
+  expect(events.find(event => event.title === "Late")?.end).toBe(day + "T23:59:00");
+  expect(events.find(event => event.title === "Trip")?.end).toBe(last + "T23:59:00");
 });

@@ -12,9 +12,7 @@
   "plan.old": [],
   "plan.done": [],
   "plan.overdue": [
-    "stats.overdue",
-    "stats.insightOverdueDown",
-    "stats.insightOverdueUp"
+    "stats.overdue"
   ],
   "restore.recent": [],
   "common.undo": [],

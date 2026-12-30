@@ -26,7 +26,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - New repeating tasks and imported classes appear without a checkbox. `Tasks I need to tick` in Settings decides which repeating tasks need one.
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
 - Every task has a priority from 1 to 5.
-- Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable.
+- Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
 - A place opens in a map app.
 - Most changes are confirmed by a short message at the bottom, unless the result is already in view.
 - `Notify me` sets how long before its start a task sends a notification, or that it sends none. `Deadline reminder` names a deadline also 3 days or 1 week before, or not at all.
@@ -48,7 +48,7 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Stats (`/stats`)
 
-- 30 days of completed, created and overdue tasks and the completion rate, with a bar for each day, a comparison with the 30 days before, the best and worst day, and averages. It also shows how many days in a row something was finished, how the tasks divide by kind and priority, and what stands out.
+- 30 days of completed, created and overdue tasks and the completion rate, with a bar for each day, the best and worst day, and averages. It also shows how many days in a row something was finished, how the tasks divide by kind and priority, and what stands out.
 
 ## Settings (`/settings`)
 

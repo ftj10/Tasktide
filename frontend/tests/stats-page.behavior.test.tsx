@@ -93,13 +93,18 @@ describe("StatsPage behavior", () => {
       ...makeCompletedTasks().filter(task => task.date === "2026-05-03" || task.date === "2026-05-04"),
       ...[1, 2, 3].map(id => makeTask({ id: "open-" + id, date: "2026-05-02", beginDate: "2026-05-02" })),
     ]} />);
+    expect(screen.getByText(language === "zh" ? "当前：4月6日 – 5月5日" : "Current: Apr 6 – May 5")).toBeInTheDocument();
     expect(screen.getByText(best)).toBeInTheDocument();
     expect(screen.getByText(worst)).toBeInTheDocument();
   });
 
-  it("renders the comparison section with five or more tasks", () => {
+  it("keeps current activity and insights without comparing expired history", () => {
     renderWithProviders(<StatsPage tasks={makeCompletedTasks()} />);
 
-    expect(screen.getByText("Compared With Previous 30 Days")).toBeInTheDocument();
+    expect(screen.getByText("Last 30 Days")).toBeInTheDocument();
+    expect(screen.getByText("Behaviour Insights")).toBeInTheDocument();
+    expect(screen.getByText("Current: Apr 6 – May 5")).toBeInTheDocument();
+    expect(screen.queryByText("Compared With Previous 30 Days")).toBeNull();
+    expect(screen.queryByText(/^Previous:/)).toBeNull();
   });
 });

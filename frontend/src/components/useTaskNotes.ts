@@ -7,11 +7,11 @@ import { removeChecklistLine } from "../app/noteMarkup";
 import { useNoteEditor } from "./useNoteEditor";
 
 export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) => void, defaultDay: string,
-  unavailable: (id: string) => boolean, showToast?: ShowToast) {
+  unavailable: (id: string) => boolean, showToast?: ShowToast, pageKey?: string) {
   const { t } = useTranslation();
   const [scopeRequest, setScopeRequest] = useState<{ date: string; choose: (scope: TaskSaveScope) => void }>();
 
-  const editor = useNoteEditor(unavailable, showToast, () => setScopeRequest(undefined));
+  const editor = useNoteEditor(unavailable, showToast, () => setScopeRequest(undefined), pageKey);
 
   function saveNote(selectedDay: string, id: string, text: string, scope: TaskSaveScope, noteEdit = { occurrenceDescription: scope === "single" ? text : undefined }) {
     const current = getTasks();
@@ -54,14 +54,17 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
     else choose(remembered ?? "series");
   }
 
-  function submitNote(task: Task & { shownDay?: string }, text: string, selectedDay = defaultDay) {
-    function choose(scope: TaskSaveScope) {
-      const saved = saveNote(selectedDay, task.id, text, scope);
-      editor.setEdit(undefined);
-      if (saved) showToast?.(t("toast.taskUpdated"));
-    }
-    if (isRecurringTask(task)) setScopeRequest({ choose, date: task.shownDay ?? selectedDay });
-    else choose("series");
+  function openNote(event: MouseEvent, id: string, task: Task & { shownDay?: string }, selectedDay = defaultDay) {
+    editor.open(event, id, task.description ?? "", (text, leaving) => {
+      const recurring = isRecurringTask(task);
+      function choose(scope: TaskSaveScope) {
+        if (!saveNote(selectedDay, task.id, text, scope)) return editor.lost();
+        editor.setEdit(undefined);
+        showToast?.(t(leaving && recurring ? "toast.noteSavedForDay" : "toast.taskUpdated"));
+      }
+      if (recurring && !leaving) setScopeRequest({ choose, date: task.shownDay ?? selectedDay });
+      else choose(recurring ? "single" : "series");
+    });
   }
 
   const noteHeld = useRef(false);
@@ -81,5 +84,5 @@ export function useTaskNotes(getTasks: () => Task[], setTasks: (tasks: Task[]) =
     event.preventDefault();
     event.stopPropagation();
   }
-  return { noteEvents: { onMouseDown: holdNoteFocus, onMouseUpCapture: saveHeldNote, onClickCapture: waitForScope }, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote };
+  return { noteEvents: { onMouseDown: holdNoteFocus, onMouseUpCapture: saveHeldNote, onClickCapture: waitForScope }, editor, scopeRequest, setScopeRequest, toggleCheckbox, openNote };
 }

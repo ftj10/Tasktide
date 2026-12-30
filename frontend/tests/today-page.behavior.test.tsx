@@ -4,7 +4,7 @@
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1005,4 +1005,34 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
     }
     expect(day.find("series")).not.toHaveProperty("originalDay");
   } finally { spy.mockRestore(); refreshTimeZone(); }
+});
+
+it.each(["Back", "scope dialog", "pagehide"])("saves the original Day occurrence once on leaving via %s", reason => {
+  const save = vi.fn(), toast = vi.fn();
+  let back!: () => void;
+  function Day() {
+    const navigate = useNavigate();
+    back = () => navigate(-1);
+    return <TodayPage tasks={[noteSeries]} setTasks={save} showToast={toast} />;
+  }
+  const view = render(<MemoryRouter initialEntries={["/day?date=2026-12-01", "/day?date=" + noteDay]}><Day /></MemoryRouter>);
+  fireEvent.doubleClick(screen.getByText("Base note"));
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Bring ID" } });
+  if (reason === "scope dialog") {
+    act(() => field.blur());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  }
+  if (reason === "Back") act(back);
+  if (reason === "pagehide") fireEvent(window, new Event("pagehide"));
+  if (reason !== "scope dialog") {
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+  }
+  view.unmount();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.lastCall![0][0]).toMatchObject({
+    description: "Base note", occurrenceOverrides: { [noteDay]: { title: "Exam day", description: "Bring ID" } },
+  });
+  expect(toast.mock.calls).toEqual([["Note saved for this day only"]]);
 });

@@ -12,6 +12,7 @@ import { loadUnfinished, saveUnfinished } from "../src/app/syllabusUnfinished";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 let { addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } = await import("../src/app/storage");
 import i18n from "../src/i18n";
+import type { ShowToast } from "../src/app/toast";
 import type { Reminder, Task } from "../src/types";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
@@ -23,7 +24,7 @@ const buildTask = (title: string): Task => ({ id: title, title, type: "ONCE", da
 const buildReminder = (title: string): Reminder => ({ id: title, title, content: "", emergency: 5, done: false, createdAt: now, updatedAt: now });
 
 let week: { tasks: Task[]; setTasks: (tasks: Task[]) => void; reloadTasks?: () => Promise<void> };
-let reminderPage: { setReminders: (reminders: Reminder[]) => void };
+let reminderPage: { setReminders: (reminders: Reminder[]) => void; showToast: ShowToast };
 let cookie = "ann";
 let switchStatus = 200;
 let stored: Task[] = [];
@@ -509,6 +510,32 @@ it.each([false, true])("replays waiting edits once for their owner, another logi
   expect(loadDraft("ann")?.words).toBe("Study on Friday");
   expect(loadUnfinished("ann")?.pasteText).toBe("Exam");
   expect(screen.queryByText("Sign in again")).toBeNull();
+});
+
+it("shows nothing of a reminder left open by the account before", async () => {
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
+  await screen.findByText("Reminder page");
+  const { showToast } = reminderPage;
+  const draft = () => act(() => showToast("Not saved", "warning",
+    { copyFallbackText: "Private text", actionLabel: "Copy my text", onAction: vi.fn() }));
+  draft();
+  expect(await screen.findByText("Not saved")).toBeVisible();
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+  await act(async () => { await loadReminders().catch(() => {}); });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+  await screen.findByLabelText(/^Username/);
+  draft();
+  vi.stubGlobal("fetch", answer);
+  cookie = "bob";
+  fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: "bob" } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  await screen.findByText("Reminder page");
+  await settle();
+  expect(screen.queryByText("Not saved")).toBeNull();
 });
 
 it("ignores a switch response after another sign-in", async () => {

@@ -1,23 +1,62 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { copyToClipboard } from "../app/clipboard";
 import type { ShowToast } from "../app/toast";
 
-export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: ShowToast, onLost?: () => void) {
-  const { t } = useTranslation();
-  const [edit, setEdit] = useState<{ id: string; original: string; text: string; offset: number }>();
-  const lost = edit && unavailable(edit.id);
-  useEffect(() => {
-    if (!edit || !lost) return;
-    setEdit(undefined);
-    onLost?.();
-    showToast?.(t("note.changedElsewhere"), "warning", {
-      copyFallbackText: edit.text,
-      actionLabel: t("note.copyDraft"), onAction: () => copyToClipboard(edit.text),
-    });
-  }, [edit, lost, onLost, showToast, t]);
+type Draft = {
+  id: string;
+  original: string;
+  text: string;
+  offset: number;
+  save: (text: string, leaving: boolean) => void;
+};
 
-  function open(event: MouseEvent, id: string, source: string) {
+export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: ShowToast, onClose?: () => void, pageKey?: string) {
+  const { t } = useTranslation();
+  const [edit, renderEdit] = useState<Draft>();
+  const active = useRef<Draft | undefined>(undefined);
+
+  function setEdit(next: Draft | undefined) {
+    active.current = next;
+    renderEdit(next);
+    if (!next) onClose?.();
+  }
+
+  function lost() {
+    const draft = active.current;
+    if (!draft) return;
+    setEdit(undefined);
+    showToast?.(t("note.changedElsewhere"), "warning", {
+      copyFallbackText: draft.text,
+      actionLabel: t("note.copyDraft"), onAction: () => copyToClipboard(draft.text),
+    });
+  }
+
+  const save = useCallback((leaving: boolean) => {
+    const draft = active.current;
+    if (!draft) return;
+    const text = draft.text.trim() ? draft.text : "";
+    if (draft.text !== draft.original && text !== draft.original) draft.save(text, leaving);
+    else {
+      active.current = undefined;
+      renderEdit(undefined);
+    }
+  }, []);
+
+  useEffect(() => {
+    const leave = () => save(true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [pageKey, save]);
+
+  useEffect(() => {
+    if (edit && unavailable(edit.id)) lost();
+  });
+
+  function open(event: MouseEvent, id: string, source: string, save: Draft["save"]) {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     if ((event.target as Element).closest("button, a, input, textarea, label, [role=checkbox], .MuiChip-root")) return;
     let offset = source.length;
@@ -31,8 +70,7 @@ export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: 
         offset = Number(start.dataset.srcStart) + (position?.offset ?? range?.startOffset ?? 0);
       }
     }
-    setEdit({ id, original: source, text: source, offset: source.slice(0, offset).replace(/\r\n/g, "\n").length });
+    setEdit({ id, save, original: source, text: source, offset: source.slice(0, offset).replace(/\r\n/g, "\n").length });
   }
-  return { edit, setEdit, open };
+  return { edit, setEdit, open, lost, save };
 }
-
