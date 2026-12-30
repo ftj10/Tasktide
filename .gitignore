@@ -33,3 +33,6 @@ debug har
 .codex
 .claude
 .agents/
+docs/private/
+docs/superpowers/
+skills-lock.json
