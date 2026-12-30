@@ -65,8 +65,10 @@ Do not give every change its own version. Collect fixes and features, then relea
 | `frontend/CONTEXT.md`, `backend/CONTEXT.md` | Words of the project | A word is new or changes its meaning |
 | `docs/adr/` | Decisions that are hard to undo | Such a decision is made |
 | `RELEASENOTES.md`, `frontend/src/app/releaseNotes.ts`, the version | What is new, for users | Only at a release |
-| `docs/superpowers/` | Designs and plans of the work in progress | Move them to `docs/archive/` after the release |
-| `docs/IDEAS.md` | Ideas nobody has decided on | The user says to save an idea |
+| `docs/private/superpowers/` | Designs and plans of the work in progress | Move them to `docs/private/archive/` after the release |
+| `docs/private/IDEAS.md` | Ideas nobody has decided on | The user says to save an idea |
+
+Everything in `docs/private/` stays on this computer. Git ignores it, so never commit it, and do not link to it from public files or GitHub issues.
 
 # RELEASENOTES.md
 
@@ -200,7 +202,7 @@ For a bug, find the cause before changing anything. No fixes on suspicion.
 
 ## Ideas
 
-Undecided ideas live in `docs/IDEAS.md`. When the user says to save an idea, add it there and build nothing. Before planning a new phase, show the user the undecided list and ask what to do now, keep or drop.
+Undecided ideas live in `docs/private/IDEAS.md`. When the user says to save an idea, add it there and build nothing. Before planning a new phase, show the user the undecided list and ask what to do now, keep or drop.
 
 ## Agent skills
 
