@@ -253,7 +253,7 @@ it.each(["Today", "Reminders"])("disables hover movement on an edited %s card", 
       card.matches(rule.selectorText.slice(0, -6)));
     return matched.map(rule => rule.style.transform).filter(Boolean).pop();
   }
-  expect(hoverTransform()).toBe("translateY(-2px)");
+  expect(hoverTransform()).toBe(page === "Today" ? "none" : "translateY(-2px)");
   openFromTitle();
   expect(hoverTransform()).toBe("none");
 });
@@ -269,6 +269,7 @@ function ChecklistPage({ page, source }: { page: string; source: string }) {
 it.each(["Today", "Reminders"])("edits checklist text at the clicked source position on %s", async page => {
   const source = "- [ ] one\n- [ ] **two**\n- [ ] three";
   renderWithProviders(<ChecklistPage page={page} source={source} />, "/?date=2026-12-02");
+  if (page === "Today") fireEvent.click(screen.getByRole("button", { name: "Details for Tasks" }));
   const user = userEvent.setup();
   const word = await screen.findByText("two");
   await user.click(word);
@@ -288,6 +289,7 @@ it.each(["Today", "Reminders"])("edits checklist text at the clicked source posi
 
 it.each(["Today", "Reminders"])("removes one checkbox per double-click and accepts Space on %s", async page => {
   renderWithProviders(<ChecklistPage page={page} source={"- [ ] one\n- [ ] two\n- [ ] end"} />, "/?date=2026-12-02");
+  if (page === "Today") fireEvent.click(screen.getByRole("button", { name: "Details for Tasks" }));
   const first = screen.getByRole("checkbox", { name: "one" });
   fireEvent.click(first, { detail: 1 });
   const second = screen.getByRole("checkbox", { name: "two" });

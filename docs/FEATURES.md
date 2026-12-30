@@ -40,7 +40,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 
 The Calendar entry opens the last used of Day, Week and Month. Recent missed tasks are outlined in red, finished ones are gray with a check, and past appointments are gray without one.
 
-- **Day (`/day`)** shows one day with overdue tasks at the top of today. Quick buttons move a one-time task to today, or to the day after the one that is shown. It also imports calendar files and syllabuses.
+- **Day (`/day`)** shows one day in groups: Overdue (only today), Any time, With a time, and Done. Each task is one row; its arrow opens the note, the place and the buttons, also to move a one-time task to today or to the day after the one that is shown. A tick in Done takes the finish back. From 1200 px the tasks with a time stand in a timeline with a line for now. The menu imports calendar files and syllabuses.
 - **Week (`/week`)** creates a task with Add Task on a computer, and by press and hold over a time range on a phone, also across midnight. On a phone it opens in Time Grid with four days, and a swipe shows the other three. Times changed for a single day are shown at the right place.
 - **Month (`/month`)** has arrow buttons on a computer and vertical swiping on a phone, and a button back to the current month. A click on a day opens it.
 

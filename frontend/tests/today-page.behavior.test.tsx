@@ -5,12 +5,13 @@ import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
-import { act, cleanup, fireEvent, render as renderTree, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as renderTree, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setScreenWidth } from "./setup";
 import { lookThemes } from "../src/app/theme";
-import { getContrastRatio, ThemeProvider, hexToRgb } from "@mui/material/styles";
+import { ThemeProvider, hexToRgb } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
 import { buildPlan } from "../src/app/plan";
@@ -67,7 +68,7 @@ describe("TodayPage behavior", () => {
     expect(nextTasks[0].occurrenceOverrides?.["2026-04-22"]?.completedAt).toMatch(/T/);
   });
 
-  it("keeps completed tasks out of the active list while still counting them in the daily totals", () => {
+  it("keeps completed tasks out of the active list and counts them in folded Done", () => {
     const completedTask: Task = {
       id: "completed-1",
       title: "Archived task",
@@ -81,8 +82,8 @@ describe("TodayPage behavior", () => {
 
     renderWithProviders(<TodayPage tasks={[completedTask]} setTasks={vi.fn()} />, "/day?date=2026-04-22");
 
-    expect(screen.getByText("No tasks scheduled for this date.")).toBeInTheDocument();
-    expect(screen.getByText("Completed 1")).toBeInTheDocument();
+    expect(screen.queryByText("No tasks scheduled for this date.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Done 1", expanded: false })).toBeInTheDocument();
     expect(screen.queryByText("Archived task")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show Completed History" })).not.toBeInTheDocument();
   });
@@ -229,6 +230,7 @@ END:VCALENDAR`,
       "/day?date=2026-05-01"
     );
 
+    details("Future task");
     fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
@@ -263,6 +265,7 @@ it("displays markup in a task note", () => {
     createdAt: "2026-04-20T08:00:00Z", updatedAt: "2026-04-20T08:00:00Z",
   };
   renderWithProviders(<TodayPage tasks={[task]} setTasks={vi.fn()} />, "/day?date=2026-04-22");
+  details("Exam");
   expect(screen.getByRole("checkbox", { name: "Bring pencils" })).toBeEnabled();
   expect(screen.getByText("pencils").closest("strong")).toBeInTheDocument();
 });
@@ -278,6 +281,7 @@ const noteSeries: Task = {
 it.each(["This day only", "Entire series"])("saves an inline recurring Note with %s", scope => {
   const save = vi.fn();
   renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Bring ID" } });
@@ -300,6 +304,7 @@ it.each(["This day only", "Entire series"])("saves an inline recurring Note with
 it("returns to the draft after canceling its scope dialog and can save again", () => {
   const save = vi.fn();
   renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Draft" } });
@@ -317,6 +322,7 @@ it("keeps an overdue pinned task on its original date after a note edit", () => 
   const overdue: Task = { ...noteSeries, id: "overdue", type: "TEMPORARY", recurrence: { frequency: "NONE" },
     beginDate: "2020-01-02", endDate: "2020-01-02", occurrenceOverrides: {} };
   renderWithProviders(<TodayPage tasks={[overdue]} setTasks={save} />);
+  details("Daily study");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Later" } });
@@ -332,6 +338,7 @@ it("reuses checkbox scope on the card and undoes against the latest task list", 
     <TodayPage tasks={tasks} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page([item, other]));
+  details("Exam day");
   fireEvent.click(screen.getByRole("checkbox", { name: "one" }));
   fireEvent.click(screen.getByRole("button", { name: "This day only" }));
   const first: Task[] = save.mock.lastCall![0];
@@ -357,6 +364,7 @@ it("applies a series checkbox to the displayed day's custom note and restores bo
     <TodayPage tasks={tasks} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page([item]));
+  details("Exam");
   fireEvent.click(screen.getByRole("checkbox", { name: "custom" }));
   fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
   const next: Task[] = save.mock.lastCall![0];
@@ -370,6 +378,7 @@ it("applies a series checkbox to the displayed day's custom note and restores bo
 it("restores editor focus when a click-away scope prompt is canceled", async () => {
   const user = userEvent.setup(), save = vi.fn();
   renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
+  details("Exam day");
   await user.dblClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   await user.type(field, " draft");
@@ -384,6 +393,7 @@ it("keeps the rest of a single occurrence inherited when only its note changes",
   const save = vi.fn();
   const item = { ...noteSeries, occurrenceOverrides: {} };
   renderWithProviders(<TodayPage tasks={[item]} setTasks={save} />, "/day?date=" + noteDay);
+  details("Daily study");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Only today" } });
@@ -398,6 +408,7 @@ it("closes a pending recurring edit if that occurrence is completed elsewhere", 
     <TodayPage tasks={[task]} setTasks={save} showToast={toast} />
   </MemoryRouter>;
   const { rerender } = render(page(noteSeries));
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "draft" } });
@@ -411,15 +422,18 @@ it("closes a pending recurring edit if that occurrence is completed elsewhere", 
 
 it("asks for checkbox scope independently on another card and after leaving the page", async () => {
   const first = { ...noteSeries, description: "- [ ] first" };
-  const second = { ...noteSeries, id: "second", description: "- [ ] second" };
+  const second = { ...noteSeries, id: "second", occurrenceOverrides: {}, title: "Other", description: "- [ ] second" };
   const mount = () => renderWithProviders(<TodayPage tasks={[first, second]} setTasks={vi.fn()} />, "/day?date=" + noteDay);
   const page = mount();
+  details("Exam day");
   fireEvent.click(screen.getByRole("checkbox", { name: "first" }));
   fireEvent.click(screen.getByRole("button", { name: "This day only" }));
-  fireEvent.click(await screen.findByRole("checkbox", { name: "second" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Details for Other" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "second" }));
   expect(screen.getByRole("button", { name: "Entire series" })).toBeVisible();
   page.unmount();
   mount();
+  details("Exam day");
   fireEvent.click(screen.getByRole("checkbox", { name: "first" }));
   expect(screen.getByRole("button", { name: "This day only" })).toBeVisible();
 });
@@ -427,6 +441,7 @@ it("asks for checkbox scope independently on another card and after leaving the 
 it("skips the scope prompt when a recurring note is unchanged", () => {
   const save = vi.fn();
   renderWithProviders(<TodayPage tasks={[noteSeries]} setTasks={save} />, "/day?date=" + noteDay);
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   act(() => screen.getByRole("textbox").blur());
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -487,6 +502,7 @@ it("reports a task that is gone when it is ticked, undone, moved or edited", () 
   const saves = day.store.saves;
   day.undo();
   fireEvent.click(box("Task a"));
+  details("Task a");
   fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(day.store.saves).toBe(saves);
@@ -514,6 +530,7 @@ it("moves the focus to the next card, the previous one, then Add Task", () => {
 
 it("saves an open note and ticks with the first click", () => {
   const day = renderDay([dayTask("a", { description: "Old note" }), dayTask("b")]);
+  details("Task a");
   fireEvent.doubleClick(screen.getByText("Old note"));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "New note" } });
   expect(fireEvent.mouseDown(box("Task b"))).toBe(false);
@@ -524,6 +541,7 @@ it("saves an open note and ticks with the first click", () => {
 
 it("asks which days a repeating note means before anything else happens", () => {
   const day = renderDay([noteSeries, dayTask("b")]);
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "New note" } });
   press(box("Task b"));
@@ -537,6 +555,7 @@ it("moves only the schedule of the latest version and keeps its length and times
   const long = dayTask("a", { endDate: dayjs(noteDay).add(2, "day").format("YYYY-MM-DD"), startTime: "09:00", endTime: "10:00" });
   const day = renderDay([long]);
   day.behind([{ ...long, title: "Renamed elsewhere" }]);
+  details("Task a");
   fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
   const next = (days: number) => dayjs(noteDay).add(days, "day").format("YYYY-MM-DD");
   expect(day.find("a")).toMatchObject({ title: "Renamed elsewhere", date: next(1), beginDate: next(1), endDate: next(3), startTime: "09:00", endTime: "10:00" });
@@ -544,6 +563,7 @@ it("moves only the schedule of the latest version and keeps its length and times
 
 it("keeps ticks that arrived while the editor was open", () => {
   const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  details("Daily study");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   day.arrive([{ ...noteSeries, occurrenceOverrides: { "2026-04-29": { completedAt: "2026-04-29T10:00:00Z" } } }]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Study more" } });
@@ -557,6 +577,7 @@ it("keeps ticks that arrived while the editor was open", () => {
 it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
   const day = renderDay([noteSeries]);
   const once = () => day.behind([{ ...noteSeries, type: "ONCE", date: noteDay, recurrence: undefined, completedAt: noteDay }]);
+  details("Exam day");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   if (step !== "confirm") once();
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
@@ -591,14 +612,9 @@ it("opens with a time that cannot be read and shows it as written", () => {
 it.each([["2026-4-22", "Wednesday, Apr 22"], ["abc", undefined], ["2026-13-45", undefined]])("opens /day?date=%s", (date, title) => {
   renderDay([], "/day?date=" + date);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" }).format(new Date());
-  expect(screen.getByText(title ?? today)).toBeVisible();
-  const dateHeading = screen.getByText(title ?? today);
-  const dateBlock = dateHeading.parentElement!.parentElement!;
-  const actions = document.getElementById("today-add-task-button")!.parentElement!;
-  expect(dateBlock.parentElement).toBe(actions.parentElement);
-  expect(dateBlock.parentElement).toHaveStyle({ flexWrap: "wrap" });
-  expect(dateBlock).toHaveStyle({ width: "max-content", maxWidth: "100%" });
-  expect(actions).toHaveStyle({ width: "max-content", maxWidth: "100%", flexWrap: "wrap" });
+  expect(screen.getByText(title ?? "Today · " + today)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Today" }) !== null).toBe(!!title);
+  expect(screen.getByRole("button", { name: "Calendar menu" })).toBeVisible();
 });
 
 it("has no Done button and no Mark All Done", () => {
@@ -611,15 +627,16 @@ it("ticks an overdue task by keyboard, moves the focus on and undoes it", () => 
   const on = (date: string) => ({ date, beginDate: date, endDate: date });
   const day = renderDay([dayTask("late", on(past)), dayTask("now", on(today))], "/day");
   expect(screen.queryByText("Missed")).toBeNull();
-  expect(box("Task late").closest(".MuiCard-root")).not.toHaveStyle({ border: `2px solid ${lookThemes.day.palette.missed}` });
-  expect(screen.getByText("Active 2")).toBeVisible();
+  expect(screen.getByText("Task late")).not.toHaveStyle({ color: lookThemes.day.palette.missed });
+  expect(screen.getByRole("heading", { name: "Overdue 1" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Any time 1" })).toBeVisible();
   box("Task late").focus();
   fireEvent.click(box("Task late"));
   expect(day.find("late").completedAt).toBeTruthy();
   expect(box("Task now")).toHaveFocus();
   day.undo();
   expect(day.find("late")).toMatchObject({ completedAt: null, ...on(past) });
-  expect(screen.getAllByText("Overdue").length).toBeGreaterThan(0);
+  expect(screen.getByRole("heading", { name: "Overdue 1" })).toBeVisible();
   box("Task now").focus();
   fireEvent.click(box("Task now"));
   expect(box("Task late")).toHaveFocus();
@@ -628,6 +645,7 @@ it("ticks an overdue task by keyboard, moves the focus on and undoes it", () => 
 it("moves a task from another day to the real today with its length and times", () => {
   const ahead = (days: number) => dayjs().add(days, "day").format("YYYY-MM-DD");
   const day = renderDay([dayTask("a", { date: ahead(5), beginDate: ahead(5), endDate: ahead(6), startTime: "09:00", endTime: "10:00" })], "/day?date=" + ahead(5));
+  details("Task a");
   fireEvent.click(screen.getByRole("button", { name: "To Today" }));
   expect(day.find("a")).toMatchObject({ date: ahead(0), beginDate: ahead(0), endDate: ahead(1), startTime: "09:00", endTime: "10:00" });
 });
@@ -635,6 +653,7 @@ it("moves a task from another day to the real today with its length and times", 
 it("deletes one day of the latest series, and reports a task that is already gone", () => {
   let day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
   const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Details for/ }));
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
     fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -657,6 +676,7 @@ it("deletes one day of the latest series, and reports a task that is already gon
 it("does not move a task that became a series or already has the new date", () => {
   const next = dayjs(noteDay).add(1, "day").format("YYYY-MM-DD");
   const day = renderDay([dayTask("a")]);
+  details("Task a");
   for (const latest of [{ ...noteSeries, id: "a" }, dayTask("a", { date: next, beginDate: next, endDate: next })]) {
     day.behind([latest]);
     fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
@@ -666,6 +686,7 @@ it("does not move a task that became a series or already has the new date", () =
 
 it("saves the setting for the series and the edited title for this day only", async () => {
   const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+  details("Daily study");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(box("I need to tick this off"));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest lecture" } });
@@ -684,6 +705,7 @@ it("changes only the series setting when a single-day edit leaves the fields unt
   localStorage.setItem("defaultMapProvider", "apple");
   try {
     const day = renderDay([{ ...noteSeries, occurrenceOverrides: {} }]);
+    details("Daily study");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.click(box("I need to tick this off"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -700,6 +722,7 @@ it("edits a note on a ticked Schedule-Only day", () => {
   const day = renderDay([{ ...noteSeries, trackCompletion: false, occurrenceOverrides: {
     [noteDay]: { completedAt: noteDay + "T09:00:00" },
   } }]);
+  details("Daily study");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Bring ID" } });
@@ -711,6 +734,7 @@ it("edits a note on a ticked Schedule-Only day", () => {
 it.each([true, false])("keeps an incoming series setting when the dialog originally showed %s", original => {
   const series = { ...noteSeries, trackCompletion: original };
   const day = renderDay([series]);
+  details("Exam day");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   day.arrive([{ ...series, trackCompletion: !original }]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Guest" } });
@@ -722,6 +746,7 @@ it.each([true, false])("keeps an incoming series setting when the dialog origina
 
 it("ignores dialog trimming when saving just the checkbox", () => {
   const day = renderDay([{ ...noteSeries, title: " Daily study ", description: " Base note ", location: " Room ", occurrenceOverrides: {} }]);
+  details("Daily study");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(box("I need to tick this off"));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -731,6 +756,7 @@ it("ignores dialog trimming when saving just the checkbox", () => {
 
 it.each([true, false])("says a checklist item was removed only after saving, Schedule-Only=%s", scheduleOnly => {
   const day = renderDay([{ ...noteSeries, description: "- [ ] Milk\n- [ ] Eggs", trackCompletion: !scheduleOnly }]);
+  details("Exam day");
   fireEvent.click(screen.getByLabelText("Milk"));
   day.arrive([{ ...day.find("series"), occurrenceOverrides: { [noteDay]: { completedAt: noteDay + "T09:00:00" } } }]);
   fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
@@ -741,6 +767,7 @@ it.each([true, false])("says a checklist item was removed only after saving, Sch
 it("edits the note of a ticked one-time Schedule-Only task", () => {
   const day = renderDay([{ id: "once", title: "Visit", type: "ONCE", date: noteDay, trackCompletion: false, description: "Old note",
     completedAt: noteDay + "T09:00:00", createdAt: noteDay, updatedAt: noteDay }]);
+  details("Visit");
   fireEvent.doubleClick(screen.getByText("Old note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Bring ID" } });
@@ -755,33 +782,34 @@ it("shows a checkbox only on cards that need ticking", () => {
   expect(screen.getAllByRole("checkbox")).toEqual([box("Task due")]);
 });
 
-it("retains yesterday's checkbox, focus and position across completion and reopening", () => {
+it("retains yesterday's checkbox focus while moving groups across completion and reopening", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-03T12:00:00"));
   try {
     const day = renderDay([dayTask("a", { description: "Plain finished note\n- [ ] Checklist", emergency: 1, location: "Library" }),
       dayTask("b", { trackCompletion: false })]);
-    const checkbox = box("Task a");
-    const card = checkbox.closest(".MuiCard-root") as HTMLElement;
-    expect(screen.getByText("Task b").closest(".MuiCard-root")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
-    const originalCards = Array.from(document.querySelectorAll(".MuiCard-root"));
-    expect(card).toHaveStyle({ border: `2px solid ${lookThemes.day.palette.missed}` });
+    let checkbox = box("Task a");
+    expect(screen.getByText("Task b")).toHaveStyle({ color: lookThemes.day.palette.past });
+    expect(screen.getByText("Task a")).toHaveStyle({ color: lookThemes.day.palette.missed });
     checkbox.focus();
     expect(checkbox).toHaveAccessibleDescription("Missed");
     expect(screen.getByText("Missed")).toBeVisible();
-    expect(screen.getByText("Active 1")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Any time 2" })).toBeVisible();
     fireEvent.click(checkbox, { detail: 1 });
+    checkbox = box("Task a");
     fireEvent.click(checkbox, { detail: 2 });
     expect(checkbox).toBeChecked();
     expect(checkbox).toHaveAccessibleDescription("Done");
-    expect(card).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
-    expect(Array.from(document.querySelectorAll(".MuiCard-root"))).toEqual(originalCards);
+    expect(checkbox).toHaveFocus();
+    expect(screen.getByText("Task a")).toHaveStyle({ color: lookThemes.day.palette.past });
+    expect(screen.getByRole("button", { name: "Done 1", expanded: true })).toBeVisible();
+    details("Task a");
+    const card = checkbox.closest(".MuiCard-root") as HTMLElement;
     expect(within(card).getByRole("button", { name: "Edit" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Map" })).toBeVisible();
     expect(within(card).queryByRole("button", { name: /To Today|To Tomorrow/ })).toBeNull();
     expect(buildPlan(day.store.tasks, "2026-12-03").done.map(row => row.task.id)).toEqual(["a"]);
-    expect(checkbox).toHaveFocus();
-    expect(screen.getByText("Active 0")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Any time 1" })).toBeVisible();
     expect(screen.queryByText("No tasks scheduled for this date.")).toBeNull();
     expect(box("Checklist")).toBeDisabled();
     day.toast.mockClear();
@@ -789,7 +817,9 @@ it("retains yesterday's checkbox, focus and position across completion and reope
     expect(day.toast).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(day.find("a").completedAt).toBeTruthy();
+    checkbox.focus();
     fireEvent.click(checkbox, { detail: 1 });
+    checkbox = box("Task a");
     fireEvent.click(checkbox, { detail: 2 });
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toHaveFocus();
@@ -807,6 +837,7 @@ it("opens and saves a finished day's fields without changing the series or its t
   const series = { ...noteSeries, occurrenceOverrides: { [noteDay]: override } };
   const day = renderDay([series]);
   expect(box("Guest seminar")).toBeChecked();
+  details("Guest seminar");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   for (const value of ["Guest seminar", "Bring ID", "11:00", "Library"]) expect(screen.getByDisplayValue(value)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -820,6 +851,7 @@ it("updates the same day after midnight and preserves a draft when the card is f
   const day = renderDay(tasks);
   expect(screen.queryByText("Missed")).toBeNull();
   vi.setSystemTime(new Date("2026-12-03T00:01:00"));
+  details("Task a");
   fireEvent.doubleClick(screen.getByText("Original note"));
   expect(screen.getByText("Missed")).toBeVisible();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "My draft" } });
@@ -849,20 +881,21 @@ it("shows the 40-day-old assignment in gray and omits expired daily occurrences"
   expect(screen.getAllByRole("checkbox")).toHaveLength(1);
   const assignment = box("Task assignment");
   expect(assignment).not.toBeChecked();
-  expect(assignment.closest(".MuiCard-root")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
+  expect(screen.getByText("Task assignment")).toHaveStyle({ color: lookThemes.day.palette.past });
   expect(screen.queryByText("Exam day")).toBeNull();
   expect(screen.queryByText("Missed")).toBeNull();
-  expect(screen.getByText("Active 1")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Any time 1" })).toBeVisible();
   assignment.focus();
   fireEvent.click(assignment);
-  expect(assignment).toBeChecked();
-  expect(assignment).toHaveFocus();
+  expect(box("Task assignment")).toBeChecked();
+  expect(box("Task assignment")).toHaveFocus();
 });
 
 it.each([1, 40])("moves cards %i days in the past from both date buttons", age => {
   vi.setSystemTime(dayjs(noteDay).add(age, "day").hour(12).toDate());
   const day = renderDay([dayTask("a"), dayTask("b")]);
   for (const [id, label, target] of [["a", "To Today", dayjs()], ["b", "To Tomorrow", dayjs(noteDay).add(1, "day")]] as const) {
+    details("Task " + id);
     const card = within(box("Task " + id).closest(".MuiCard-root") as HTMLElement);
     expect(card.getByRole("button", { name: "To Today" })).toBeVisible();
     expect(card.getByRole("button", { name: "To Tomorrow" })).toBeVisible();
@@ -882,6 +915,7 @@ it.each(["finished", "scheduled"])("ignores a stale tick after the live task bec
 
 it("keeps one series after a double click on Entire series", () => {
   const day = renderDay([noteSeries]);
+  details("Exam day");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -895,6 +929,7 @@ it.each([["en", "To Tomorrow", "This is due on Dec 2. Change the deadline first.
   ["zh", "移到明天", "此任务于12月2日截止，请先修改截止日期。", "编辑"]])("does not move a task past its deadline on Day in %s", async (lang, button, message, edit) => {
   await i18n.changeLanguage(lang);
   const day = renderDay([dayTask("a", { deadline: noteDay })]);
+  details("Task a");
   fireEvent.click(screen.getByRole("button", { name: button }));
   expect(day.store.saves).toBe(0);
   expect(day.toast).toHaveBeenLastCalledWith(message, "warning", expect.objectContaining({ actionLabel: edit }));
@@ -933,6 +968,7 @@ it("moves to tomorrow in the local zone without a toast", async () => {
     const date = "2026-01-10";
     const fields = { date, beginDate: date, endDate: date, startTime: "22:00", timeZone: "America/Vancouver" };
     const day = renderDay([dayTask("a", fields)], "/day?date=2026-01-11");
+    details("Task a");
     fireEvent.click(screen.getByRole("button", { name: "To Tomorrow" }));
     expect(day.find("a")).toMatchObject({ startTime: "01:00", timeZone: "America/Toronto" });
     expect(day.toast).not.toHaveBeenCalled();
@@ -954,6 +990,7 @@ it("saves the travelled schedule that was open when the Day task changed", async
       timeZone: "America/Vancouver" };
     const task = dayTask("a", schedule);
     const day = renderDay([task], "/day?date=2026-12-02");
+    details("Task a");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getByDisplayValue("01:00")).toBeVisible();
     day.arrive([{ ...task, startTime: "22:30" }]);
@@ -967,7 +1004,9 @@ it("saves the travelled schedule that was open when the Day task changed", async
   }
 });
 
-it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day for %s when two days coincide", async action => {
+it.each(["tick", "edit", "delete", "note", "checklist"].flatMap(action =>
+  ["list", "timeline"].map(layout => [action, layout])))("uses the original day for %s when two days coincide in the %s", async (action, layout) => {
+  const restore = layout === "timeline" ? timelineSize() : undefined;
   const { refreshTimeZone } = await import("../src/app/timeZones");
   const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
     .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/New_York" });
@@ -976,7 +1015,12 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
     const original = "2026-12-01";
     const day = renderDay([{ ...noteSeries, startTime: "22:00", timeZone: "America/Los_Angeles", timeMode: "follow",
       description: "- [ ] Pack", occurrenceOverrides: { [noteDay]: { title: "Second", startTime: "09:00" } } }]);
+    if (restore) await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(2));
     const first = box("Daily study");
+    if (restore) {
+      expect(first.closest(".fc-event")).toHaveTextContent("1:00 AM");
+      expect(box("Second").closest(".fc-event")).toHaveTextContent("12:00 PM");
+    }
     expect(first.id).not.toBe(box("Second").id);
     const override = () => day.find("series").occurrenceOverrides?.[original];
     const single = () => fireEvent.click(screen.getByRole("button", { name: "This day only" }));
@@ -990,8 +1034,9 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
       fireEvent.click(box("Second"));
       expect(day.find("series").occurrenceOverrides?.[noteDay].completedAt).toBeTruthy();
     } else if (action === "note" || action === "checklist") {
+      if (restore || action === "checklist") details("Daily study");
       if (action === "note") {
-        fireEvent.doubleClick(screen.getByText("Daily study"));
+        fireEvent.doubleClick(screen.getByText(restore ? "Pack" : "Daily study"));
         const field = screen.getByRole("textbox");
         fireEvent.change(field, { target: { value: "Changed" } });
         act(() => field.blur());
@@ -999,7 +1044,8 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
       single();
       expect(override()?.description).toBe(action === "note" ? "Changed" : "");
     } else {
-      fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+      details("Daily study");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       expect(screen.getByDisplayValue("22:00")).toBeVisible();
       if (action === "edit") {
         fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Changed" } });
@@ -1016,7 +1062,7 @@ it.each(["tick", "edit", "delete", "note", "checklist"])("uses the original day 
       }
     }
     expect(day.find("series")).not.toHaveProperty("originalDay");
-  } finally { spy.mockRestore(); refreshTimeZone(); }
+  } finally { restore?.(); spy.mockRestore(); refreshTimeZone(); }
 });
 
 it.each(["Back", "scope dialog", "pagehide"])("saves the original Day occurrence once on leaving via %s", reason => {
@@ -1028,6 +1074,7 @@ it.each(["Back", "scope dialog", "pagehide"])("saves the original Day occurrence
     return <TodayPage tasks={[noteSeries]} setTasks={save} showToast={toast} />;
   }
   const view = render(<MemoryRouter initialEntries={["/day?date=2026-12-01", "/day?date=" + noteDay]}><Day /></MemoryRouter>);
+  details("Exam day");
   fireEvent.doubleClick(screen.getByText("Base note"));
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Bring ID" } });
@@ -1049,7 +1096,7 @@ it.each(["Back", "scope dialog", "pagehide"])("saves the original Day occurrence
   expect(toast.mock.calls).toEqual([["Note saved for this day only"]]);
 });
 
-it.each(["day", "night"] as const)("uses %s card grounds, outlines and priority chips", look => {
+it.each(["day", "night"] as const)("uses %s row text and priority flags", look => {
   const theme = lookThemes[look];
   const { palette } = theme;
   const tasks = [dayTask("open", { emergency: 2, endDate: "2026-12-04" }), dayTask("missed"),
@@ -1059,26 +1106,377 @@ it.each(["day", "night"] as const)("uses %s card grounds, outlines and priority 
   for (const key of ["today.previousDay", "today.nextDay"]) {
     expect(hoverBackground(screen.getByRole("button", { name: i18n.t(key) }))).toBe(hexToRgb(palette.inset));
   }
-  const card = (id: string) => screen.getByText("Task " + id).closest(".MuiCard-root");
-  expect(card("open")).toHaveStyle({ backgroundColor: palette.background.paper });
-  expect(screen.getByText("High").closest(".MuiChip-root")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });
-  expect(card("missed")).toHaveStyle({ border: `2px solid ${palette.missed}` });
-  expect.soft(within(card("open") as HTMLElement).getByText(i18n.t("today.taskTypes.once")).closest(".MuiChip-root"))
-    .toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
-  for (const id of ["done", "past"]) {
-    expect(card(id)).toHaveStyle({ backgroundColor: palette.pastCard });
-    const chip = within(card(id) as HTMLElement).getByText("None").closest(".MuiChip-root")!;
-    const { color, backgroundColor } = getComputedStyle(chip);
-    expect.soft(backgroundColor).not.toBe(getComputedStyle(card(id)!).backgroundColor);
-    expect.soft(getContrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  for (const [id, color] of [["open", palette.text.primary], ["missed", palette.missed], ["done", palette.past], ["past", palette.past]]) {
+    const title = screen.getByText("Task " + id);
+    expect(title).toHaveStyle({ color });
+    expect(title.closest(".MuiCard-root")).toHaveStyle({ backgroundColor: "rgba(0, 0, 0, 0)", boxShadow: "none", overflow: "visible" });
   }
+  expect(screen.getByRole("heading", { name: "Task done" })).toHaveStyle({ textDecoration: "line-through" });
+  expect(screen.getByRole("img", { name: "Priority: High" })).toHaveStyle({ color: palette.urgency[2].line });
+  expect(document.querySelector(".MuiChip-root")).toBeNull();
 });
 
-
-it.each(["day", "night"] as const)("uses the %s urgency colors for the Overdue chip", look => {
+it.each(["day", "night"] as const)("uses the %s warning text for overdue tasks", look => {
   const theme = lookThemes[look];
   vi.setSystemTime(new Date("2026-12-03T12:00:00"));
   renderWithProviders(<ThemeProvider theme={theme}><TodayPage tasks={[dayTask("late")]} setTasks={vi.fn()} /></ThemeProvider>, "/day");
-  expect(screen.getAllByText(i18n.t("today.overdue")).map(node => node.closest(".MuiChip-root")).find(Boolean))
-    .toHaveStyle({ backgroundColor: theme.palette.urgency[3].fill, color: theme.palette.urgencyText });
+  expect(screen.getByText("Task late")).toHaveStyle({ color: theme.palette.warning.main });
+});
+
+it("lists and reopens today's finishes from Plan by original day", () => {
+  const completedAt = noteDay + "T10:00:00";
+  const earlier = "2026-12-01";
+  const day = renderDay([
+    dayTask("today", { completedAt }),
+    dayTask("late", { date: earlier, beginDate: earlier, endDate: earlier, completedAt }),
+    dayTask("undated", { date: null, beginDate: undefined, endDate: undefined, completedAt }),
+    { ...noteSeries, occurrenceOverrides: { [earlier]: { completedAt, title: "Earlier" }, [noteDay]: { completedAt } } },
+  ]);
+  const done = screen.getByRole("button", { name: "Done 5" });
+  expect(done).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("No tasks scheduled for this date.")).toBeNull();
+  fireEvent.click(done);
+  for (const id of ["today", "late", "undated"]) {
+    expect(box("Task " + id)).toBeChecked();
+    fireEvent.click(box("Task " + id));
+    expect(day.find(id).completedAt).toBeNull();
+  }
+  fireEvent.click(box("Earlier"));
+  expect(day.find("series").occurrenceOverrides?.[earlier]?.completedAt).toBeFalsy();
+  expect(day.find("series").occurrenceOverrides?.[noteDay]?.completedAt).toBe(completedAt);
+  expect(box("Daily study")).toBeChecked();
+});
+
+it("keeps the short date, named Add and Go to today on a phone", () => {
+  setScreenWidth(320);
+  try {
+    renderDay([], "/day?date=2026-12-01");
+    expect(screen.getByText("Dec 1")).toBeVisible();
+    expect(document.getElementById("today-add-task-button")).toHaveAccessibleName("Add Task");
+    expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Calendar menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go to today" }));
+    expect(screen.getByText("Today · Dec 2")).toBeVisible();
+    expect(screen.getByText("Today · Dec 2")).toHaveStyle({ whiteSpace: "nowrap" });
+  } finally { setScreenWidth(1024); }
+});
+
+function details(title: string) {
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("plan.details", { title }) }));
+}
+
+it("groups compact rows, folds overdue and shows details one at a time", () => {
+  const date = "2026-12-01";
+  renderDay([dayTask("late", { date, beginDate: date, endDate: date }),
+    dayTask("free", { location: "Library", emergency: 1 }), noteSeries]);
+  expect(screen.getAllByRole("heading", { level: 2 }).slice(1).map(h => h.textContent))
+    .toEqual(["Overdue 1", "Any time 1", "With a time 1"]);
+  expect(screen.getByText("Dec 1")).toBeVisible();
+  expect(screen.getByRole("img", { name: "Priority: Urgent" })).toBeVisible();
+  expect(screen.queryByText("Library")).toBeNull();
+  expect(screen.queryByText("Daily")).toBeNull();
+  details("Task free");
+  expect(screen.getByText("Library")).toBeVisible();
+  details("Exam day");
+  expect(screen.getByText("Daily")).toBeVisible();
+  expect(screen.queryByText("Library")).toBeNull();
+  const overdue = screen.getByRole("button", { name: "Overdue 1" });
+  expect(overdue).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(overdue);
+  expect(overdue).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Task late")).toBeNull();
+  expect(screen.queryByText(/^(Active|Completed) /)).toBeNull();
+  fireEvent.doubleClick(screen.getByText("Task free"));
+  expect(screen.getByRole("textbox")).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+  expect(screen.getByText("Library")).toBeVisible();
+  expect(screen.queryByText("Daily")).toBeNull();
+});
+
+it.each(["Undo", "untick"])("guards %s against later finishes, changed series and already-open occurrences", action => {
+  for (const state of ["later", "once", "open"]) {
+    const day = renderDay([noteSeries]);
+    fireEvent.click(box("Exam day"));
+    if (action === "untick") fireEvent.click(screen.getByRole("button", { name: "Done 1" }));
+    const completedAt = noteDay + "T22:00:00";
+    const latest = state === "once" ? dayTask("series", { completedAt }) : state === "open" ? noteSeries :
+      { ...noteSeries, occurrenceOverrides: { [noteDay]: { completedAt } } };
+    day.behind([latest]);
+    if (action === "Undo") day.undo();
+    else fireEvent.click(box("Exam day"));
+    expect(day.store.saves).toBe(1);
+    expect(day.find("series")).toEqual(latest);
+    if (state === "open") expect(day.toast).toHaveBeenCalledOnce();
+    else expect(day.toast).toHaveBeenLastCalledWith(i18n.t("note.changedElsewhere"), "info");
+    cleanup();
+  }
+});
+
+it("has no Done group on a later day", () => {
+  renderDay([dayTask("finished", { completedAt: noteDay })], "/day?date=2026-12-03");
+  expect(screen.queryByRole("heading", { name: /Done/ })).toBeNull();
+  expect(screen.getByText("No tasks scheduled for this date.")).toBeVisible();
+});
+
+it("places each timed task once on the timeline or below it and keeps the grid after a tick", async () => {
+  const restore = timelineSize();
+  try {
+    renderDay([
+      dayTask("overlap", { startTime: "02:15", endTime: "03:00", trackCompletion: false }),
+      dayTask("early", { startTime: "02:00", endTime: "02:30", emergency: 2 }),
+      dayTask("overnight", { startTime: "22:00", endTime: "03:00", endDate: "2026-12-03" }),
+      dayTask("late", { startTime: "23:30" }),
+      dayTask("last", { startTime: "23:59" }),
+      dayTask("bad", { startTime: "9:00 AM", endTime: "soon" }),
+      dayTask("bad end", { startTime: "09:00", endTime: "soon" }),
+      dayTask("midnight", { date: "2026-12-01", beginDate: "2026-12-01", startTime: "21:00", endTime: "00:00" }),
+    ]);
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(4));
+    const grid = document.querySelector(".fc")!;
+    expect(grid.querySelector(".fc-timegrid-slot")).toHaveAttribute("data-time", "02:00:00");
+    for (const id of ["overlap", "early", "overnight", "late", "last", "bad", "bad end", "midnight"]) {
+      const title = screen.getByText("Task " + id);
+      expect(!!title.closest(".fc-event")).toBe(["overlap", "early", "overnight", "late"].includes(id));
+    }
+    expect(screen.getByRole("heading", { name: "With a time 8" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Task overlap" })).toBeNull();
+    const early = box("Task early");
+    expect(early.closest("button")).toBeNull();
+    const harness = (id: string) => screen.getByText("Task " + id).closest<HTMLElement>(".fc-timegrid-event-harness")!;
+    expect(harness("early").style.right).toBe("50%");
+    expect(harness("overlap").style.left).toBe("50%");
+    expect(grid.querySelector(".fc-timegrid-now-indicator-line")).toBeInTheDocument();
+    expect(early.closest(".fc-event")).toHaveStyle({ backgroundColor: lookThemes.day.palette.urgency[2].fill });
+    expect(early.closest(".fc-event")).not.toHaveAttribute("tabindex", "0");
+    const button = screen.getByRole("button", { name: "Details for Task early" });
+    expect(button).toHaveTextContent("2:00 AM");
+    fireEvent.click(button);
+    expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(button).toHaveFocus());
+    fireEvent.click(early);
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(3));
+    expect(document.querySelector(".fc")).toBe(grid);
+  } finally { restore(); }
+});
+
+function timelineSize() {
+  setScreenWidth(1200);
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(48);
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, this instanceof HTMLTableRowElement ? this.rowIndex * 48 : 0, 500, 48);
+  });
+  return () => { height.mockRestore(); rect.mockRestore(); setScreenWidth(1024); };
+}
+
+it("draws tasks past midnight in the timeline on both days, in the order of their start", async () => {
+  const restore = timelineSize();
+  try {
+    const tasks = [
+      dayTask("shift", { startTime: "22:00", endTime: "03:00", endDate: "2026-12-03" }),
+      dayTask("old shift", { startTime: "21:00", endTime: "02:00" }),
+      dayTask("dinner", { startTime: "18:00", endTime: "19:00" }),
+    ];
+    const day = renderDay(tasks);
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(3));
+    expect(screen.getByRole("heading", { name: "With a time 3" })).toBeVisible();
+    expect(box("Task old shift").closest(".fc-event")).toHaveTextContent("9:00 PM – 2:00 AM");
+    expect(box("Task shift").closest(".fc-event")).toHaveTextContent("10:00 PM – 3:00 AM");
+    await waitFor(() => expect([...document.querySelectorAll(".fc-event input")].map(item => item.getAttribute("aria-label")))
+      .toEqual(["Task dinner", "Task old shift", "Task shift"]));
+    const order = () => [...document.querySelectorAll(".fc-event input")].map(item => item.getAttribute("aria-label"));
+    for (const id of ["dinner", "old shift", "shift"]) {
+      const button = screen.getByRole("button", { name: "Details for Task " + id });
+      fireEvent.click(button);
+      fireEvent.keyDown(screen.getByRole("button", { name: "Edit" }), { key: "Escape" });
+      await waitFor(() => expect(document.querySelector(".MuiPopover-root")).toBeNull());
+      await waitFor(() => expect(button).toHaveFocus());
+      box("Task " + id).focus();
+      day.arrive(day.store.tasks.map(task => ({ ...task })));
+      await waitFor(() => expect(order()).toEqual(["Task dinner", "Task old shift", "Task shift"]));
+      expect(box("Task " + id)).toHaveFocus();
+    }
+    box("Task dinner").focus();
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      seen.push(document.activeElement?.getAttribute("aria-label"));
+      await userEvent.tab();
+    }
+    expect(seen).toEqual(["dinner", "old shift", "shift"].flatMap(id => ["Task " + id, "Details for Task " + id]));
+    fireEvent.click(box("Task old shift"));
+    expect(day.find("old shift").completedAt).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(2));
+    cleanup();
+    renderDay(tasks, "/day?date=2026-12-03");
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(1));
+    expect(box("Task shift").closest("[data-start]")).toHaveAttribute("data-start", expect.stringMatching(/^2026-12-03T00:00/));
+    expect(box("Task shift").closest(".fc-event")).toHaveTextContent("10:00 PM – 3:00 AM");
+  } finally { restore(); }
+});
+
+it("follows a past checkbox from the timeline to Done and back", async () => {
+  const restore = timelineSize();
+  try {
+    vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+    renderDay([dayTask("past", { startTime: "09:00" }), dayTask("other", { startTime: "10:00" })]);
+    await waitFor(() => expect(box("Task past").closest(".fc-event")).toBeInTheDocument());
+    const first = box("Task past");
+    first.focus();
+    fireEvent.click(first);
+    expect(box("Task past")).toHaveFocus();
+    expect(box("Task past")).toBeChecked();
+    fireEvent.click(box("Task past"));
+    await waitFor(() => expect(box("Task past")).toHaveFocus());
+    expect(box("Task past").closest(".fc-event")).toHaveTextContent("Missed");
+  } finally { restore(); }
+});
+
+it("keeps the timeline, scroll and button order across a look change", async () => {
+  const restore = timelineSize();
+  try {
+    const tasks = [dayTask("first", { startTime: "06:00" }), dayTask("later", { startTime: "10:00", emergency: 1 }),
+      dayTask("early", { startTime: "08:00", endTime: "11:00" }), dayTask("middle", { startTime: "09:00", endTime: "10:30" })];
+    const page = (look: "day" | "night") => <MemoryRouter><ThemeProvider theme={lookThemes[look]}>
+      <TodayPage tasks={tasks} setTasks={vi.fn()} />
+    </ThemeProvider></MemoryRouter>;
+    const view = render(page("day"));
+    await waitFor(() => expect(document.querySelectorAll(".fc-event")).toHaveLength(4));
+    const grid = document.querySelector(".fc")!;
+    grid.parentElement!.scrollTop = 120;
+    view.rerender(page("night"));
+    expect(document.querySelector(".fc")).toBe(grid);
+    expect(grid.parentElement!.scrollTop).toBe(120);
+    const names = () => [...grid.querySelectorAll("button")].map(button => button.getAttribute("aria-label"));
+    const byTime = ["Details for Task first", "Details for Task early", "Details for Task middle", "Details for Task later"];
+    await waitFor(() => expect(names()).toEqual(byTime));
+    const first = grid.querySelector(".fc-timegrid-event-harness")!;
+    first.parentElement!.append(first);
+    first.querySelector("input")!.focus();
+    await waitFor(() => expect(names()).toEqual(byTime));
+    expect(first.querySelector("input")).toHaveFocus();
+    const trigger = screen.getByRole("button", { name: "Details for Task early" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(document.querySelector(".MuiBackdrop-root")!);
+    await waitFor(() => expect(trigger).toHaveFocus());
+  } finally { restore(); }
+});
+
+it.each([["today", noteDay, 5 / 18], ["another day", "2026-12-03", 9 / 18]])("opens the timeline of %s where it matters", async (_name, date, part) => {
+  const restore = timelineSize();
+  const height = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
+  Object.defineProperty(Element.prototype, "scrollHeight", { configurable: true, get: () => 1800 });
+  vi.setSystemTime(new Date(noteDay + "T12:00:00"));
+  try {
+    renderDay([dayTask("a", { date, beginDate: date, endDate: date, startTime: "15:00" })], "/day?date=" + date);
+    await waitFor(() => expect(document.querySelector(".fc")).not.toBeNull());
+    expect(document.querySelector(".fc")!.parentElement!.scrollTop).toBe(1800 * part);
+  } finally {
+    Object.defineProperty(Element.prototype, "scrollHeight", height);
+    restore();
+  }
+});
+
+it("opens a finish outside the current pattern with the fields of its own day", async () => {
+  const completedAt = noteDay + "T10:00:00";
+  const day = renderDay([{ ...noteSeries, recurrence: { frequency: "WEEKLY", interval: 1, weekdays: [4], until: null },
+    occurrenceOverrides: { [noteDay]: { title: "Own title", description: "Own note", completedAt } } }]);
+  fireEvent.click(screen.getByRole("button", { name: "Done 1" }));
+  details("Own title");
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Task name")).toHaveValue("Own title");
+  expect(screen.getByDisplayValue("Own note")).toBeInTheDocument();
+  expect(day.store.saves).toBe(0);
+});
+
+it("moves the focus on when a task that still runs leaves a past day", () => {
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  renderDay([dayTask("a", { endDate: "2026-12-04" }), dayTask("b")]);
+  box("Task a").focus();
+  fireEvent.click(box("Task a"));
+  expect(screen.queryByText("Task a")).toBeNull();
+  expect(box("Task b")).toHaveFocus();
+});
+
+it("keeps the focus with a finish that is taken back on today", () => {
+  const completedAt = noteDay + "T10:00:00";
+  renderDay([dayTask("here", { completedAt }),
+    dayTask("away", { date: "2026-12-09", beginDate: "2026-12-09", endDate: "2026-12-09", completedAt }), dayTask("open")]);
+  fireEvent.click(screen.getByRole("button", { name: "Done 2" }));
+  box("Task here").focus();
+  fireEvent.click(box("Task here"));
+  expect(box("Task here")).not.toBeChecked();
+  expect(box("Task here")).toHaveFocus();
+  box("Task away").focus();
+  fireEvent.click(box("Task away"));
+  expect(screen.queryByText("Task away")).toBeNull();
+  expect(document.getElementById("today-add-task-button")).toHaveFocus();
+});
+
+it("opens the real today after midnight", () => {
+  setScreenWidth(1200);
+  try {
+    renderDay([], "/day?date=2026-12-01");
+    vi.setSystemTime(new Date("2026-12-03T00:01:00"));
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByText("Today · Thursday, Dec 3")).toBeVisible();
+  } finally { setScreenWidth(1024); }
+});
+
+it("edits the note after a double-click on a block and forgets the details of a deleted one", async () => {
+  const restore = timelineSize();
+  try {
+    const gone = dayTask("gone", { startTime: "09:00", description: "Block note" });
+    const day = renderDay([gone, dayTask("next", { startTime: "10:00" })]);
+    await waitFor(() => expect(box("Task gone").closest(".fc-event")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task gone" }), { detail: 1 });
+    fireEvent.click(document.querySelector(".MuiBackdrop-root")!, { detail: 2 });
+    expect(screen.getByDisplayValue("Block note")).toHaveFocus();
+    fireEvent.keyDown(screen.getByDisplayValue("Block note"), { key: "Escape" });
+    expect(screen.queryByDisplayValue("Block note")).toBeNull();
+    fireEvent.keyDown(screen.getByText("Block note"), { key: "Escape" });
+    await waitFor(() => expect(document.querySelector(".MuiPopover-root")).toBeNull());
+    expect(day.store.saves).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task gone" }));
+    day.arrive([day.store.tasks[1]]);
+    day.arrive([gone, day.store.tasks[0]]);
+    await waitFor(() => expect(box("Task gone")).toBeInTheDocument());
+    expect(document.querySelector(".MuiPopover-root")).toBeNull();
+    box("Task gone").focus();
+    fireEvent.click(box("Task gone"));
+    await waitFor(() => expect(box("Task next")).toHaveFocus());
+  } finally { restore(); }
+});
+
+it("shows the 30-day boundary in gray while preserving the missed status", () => {
+  vi.setSystemTime(dayjs(noteDay).add(30, "day").hour(12).toDate());
+  renderDay([dayTask("boundary")]);
+  expect(screen.getByText("Task boundary")).toHaveStyle({ color: lookThemes.day.palette.past });
+  expect(box("Task boundary")).toHaveAccessibleDescription("Missed");
+});
+
+it("preserves an unseen task that arrived while the Day editor was open", () => {
+  const original = dayTask("original");
+  const incoming = dayTask("incoming");
+  const day = renderDay([original]);
+  details(original.title);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  day.behind([original, incoming]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New title" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(day.find("original").title).toBe("New title");
+  expect(day.find("incoming")).toEqual(incoming);
+});
+
+it.each(["Undo", "untick"])("leaves a later one-time finish alone on %s", action => {
+  const day = renderDay([dayTask("a")]);
+  fireEvent.click(box("Task a"));
+  if (action === "untick") fireEvent.click(screen.getByRole("button", { name: "Done 1" }));
+  const later = dayTask("a", { completedAt: noteDay + "T23:00:00" });
+  day.behind([later]);
+  if (action === "Undo") day.undo();
+  else fireEvent.click(box("Task a"));
+  expect(day.store.saves).toBe(1);
+  expect(day.find("a")).toEqual(later);
+  expect(day.toast).toHaveBeenLastCalledWith(i18n.t("note.changedElsewhere"), "info");
 });

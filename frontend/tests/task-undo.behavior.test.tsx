@@ -291,10 +291,10 @@ describe.each([["Plan", PlanPage], ["Day", TodayPage], ["Week", WeekPage]] as co
     close = renderWithProviders(<Host />).unmount;
   }
   async function askToDelete(title: string, scope?: string) {
-    if (name === "Plan") {
+    if (name === "Plan" || name === "Day") {
       fireEvent.click(await screen.findByRole("button", { name: "Details for " + title }));
       fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    } else fireEvent.click(await screen.findByRole("button", { name: name === "Day" ? "Edit" : title }));
+    } else fireEvent.click(await screen.findByRole("button", { name: title }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
     if (scope) fireEvent.click(await screen.findByRole("button", { name: scope }));
     return within((await screen.findByText(/^Delete ".*"\?$/)).closest<HTMLElement>("[role=dialog]")!);
@@ -413,7 +413,8 @@ describe.each([["Plan", PlanPage], ["Day", TodayPage], ["Week", WeekPage]] as co
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     act(() => change(tasks));
-    fireEvent.click(name === "Day" ? screen.getAllByRole("button", { name: "Edit" })[1] : screen.getByRole("button", { name: "Other" }));
+    if (name === "Day") fireEvent.click(screen.getByRole("button", { name: "Details for Other" }));
+    fireEvent.click(screen.getByRole("button", { name: name === "Day" ? "Edit" : "Other" }));
     const title = within(await screen.findByRole("dialog")).getByDisplayValue("Other");
     fireEvent.change(title, { target: { value: "Typed" } });
     await act(async () => { finish!(); await new Promise(resolve => setTimeout(resolve, 20)); });

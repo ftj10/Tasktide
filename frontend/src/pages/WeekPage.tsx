@@ -23,12 +23,12 @@ import interactionPlugin from "@fullcalendar/interaction";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
-import { toPlainText } from "../app/noteMarkup";
+import { buildCalendarEvents } from "../app/calendarEvents";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "../types";
-import { toCalendarEventsForRange, type PlannerCalendarEvent } from "../app/taskLogic";
+import type { PlannerCalendarEvent } from "../app/taskLogic";
 import { TaskDialog } from "../components/TaskDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { formatTaskTime, weekStartMonday, ymd } from "../app/date";
@@ -41,7 +41,7 @@ import {
 } from "../app/tasks";
 import { findPlace } from "../app/plan";
 import { visuallyHidden } from "@mui/utils";
-import { getPriority, getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
+import { getPriority, missedTaskOutline } from "../app/priorities";
 import type { ShowToast } from "../app/toast";
 import { useTaskDeletion } from "../components/useTaskDeletion";
 
@@ -95,8 +95,6 @@ export function WeekPage(props: {
     };
   }, [dialogOpen, onTaskDialogVisibilityChange]);
 
-  const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-
   function closeTaskEditor() {
     setDialogOpen(false);
     setEditing(undefined);
@@ -107,66 +105,8 @@ export function WeekPage(props: {
   }
 
   const today = ymd(dayjs());
-  const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs): PlannerCalendarEvent[] => {
-    const baseEvents = toCalendarEventsForRange(
-      tasks,
-      rangeStart,
-      rangeEnd,
-      today,
-      viewMode === "timeGrid"
-    );
-
-    return baseEvents.map((ev) => {
-      const sourceTask =
-        taskById.get(ev.extendedProps.taskId) ?? ev.extendedProps.sourceTask;
-      const occurrenceTask = ev.extendedProps.task;
-      const displayTask = occurrenceTask ?? sourceTask;
-      const look = ev.extendedProps.look;
-      const colors = look === "open" || look === "missed"
-        ? getPriorityColors(theme, { emergency: displayTask?.emergency }) : pastTaskColors(theme);
-
-      const dateYmd =
-        typeof ev.start === "string"
-          ? ev.start.substring(0, 10)
-          : dayjs(ev.start).format("YYYY-MM-DD");
-
-      const startAt = dayjs(`${dateYmd}T${displayTask?.startTime}:00`);
-      if (displayTask?.startTime && startAt.isValid()) {
-        const implicitEndAt = startAt.add(1, "hour");
-        const endDateYmd = displayTask.endDate || dateYmd;
-        const overnightList = displayTask.type === "RECURRING" && viewMode === "dayGrid" && endDateYmd > dateYmd;
-        const dayEndAt = dayjs(`${endDateYmd}T23:59:00`);
-        const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
-        const endAt = displayTask.endTime && givenEndAt.isValid()
-          ? givenEndAt
-          : endDateYmd > dateYmd || implicitEndAt.isAfter(dayEndAt)
-          ? dayEndAt
-          : implicitEndAt;
-
-        return {
-          ...ev,
-          title: toPlainText(displayTask?.title ?? ev.title),
-          start: startAt.format("YYYY-MM-DDTHH:mm:ss"),
-          end: overnightList ? dateYmd + "T23:59:59" : endAt.format("YYYY-MM-DDTHH:mm:ss"),
-          allDay: false,
-          backgroundColor: colors.bg,
-          borderColor: colors.border,
-          textColor: colors.text,
-          extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
-        };
-      }
-
-      return {
-        ...ev,
-        title: toPlainText(displayTask?.title ?? ev.title),
-        allDay: true,
-        backgroundColor: colors.bg,
-        borderColor: colors.border,
-        textColor: colors.text,
-        extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
-      };
-    });
-  }, [taskById, tasks, today, viewMode, theme]);
+  const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs) =>
+    buildCalendarEvents(tasks, rangeStart, rangeEnd, today, viewMode, theme), [tasks, today, viewMode, theme]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),

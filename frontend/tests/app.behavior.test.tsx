@@ -131,7 +131,8 @@ describe("App behavior", () => {
     expect(document.querySelectorAll(".mobile-bottom-navigation a")).toHaveLength(5);
     if (width <= 390 && path !== "/unknown") {
       await waitFor(() => expect(document.querySelector("main .MuiPaper-root")).toBeInTheDocument());
-      const page = document.querySelector("main .MuiPaper-root")!.parentElement!;
+      const page = path === "/day" ? document.getElementById("today-add-task-button")!.parentElement!.parentElement!
+        : document.querySelector("main .MuiPaper-root")!.parentElement!;
       const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
         .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "(min-width:0px)")
         .flatMap(rule => [...rule.cssRules] as CSSStyleRule[]);
@@ -765,6 +766,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "22:00", timeZone: "America/Vancouver" }]);
     try {
       await act(async () => { renderWithProviders(<App />, "/day"); });
+      fireEvent.click(screen.getByRole("button", { name: "Details for Call" }));
       fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Draft" } });
       spy.mockReturnValue({ ...options, timeZone: "America/Toronto" });

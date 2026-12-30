@@ -1,13 +1,13 @@
 import { priorityName } from "../app/priorities";
 import { formatTaskTime, formatPlanDate } from "../app/date";
 import { useId, type MouseEvent, type ReactNode } from "react";
-import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography, useTheme } from "@mui/material";
+import { Box, Button, IconButton, Paper, Stack, Typography, useTheme } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import { useTranslation } from "react-i18next";
 import FlagIcon from "@mui/icons-material/Flag";
-import CheckIcon from "@mui/icons-material/Check";
+import { TaskCheckbox } from "./TaskCheckbox";
 import type { NextStep, PlanRowData } from "../app/plan";
 import { toPlainText } from "../app/noteMarkup";
 import { NoteMarkup } from "./NoteMarkup";
@@ -40,7 +40,6 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
   const query = encodeURIComponent(task.location ?? "");
   const map = task.mapProvider === "baidu" ? "https://api.map.baidu.com/geocoder?output=html&address=" :
     task.mapProvider === "apple" ? "https://maps.apple.com/?q=" : "https://maps.google.com/?q=";
-  const circle = { width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center" };
   const finished = done || held;
   const locked = held && { inert: "" as unknown as boolean };
   return <Paper id={"row-" + path} elevation={0} onDoubleClick={event => { event.stopPropagation(); onDoubleClick(event); }}
@@ -48,12 +47,7 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
     <Stack direction="row" alignItems="center" sx={{ minHeight: 52, pl: scheduled ? 2 : 0, gap: 0.5, position: "relative" }}>
       {burst && <TickBurst key={burst}/>}
       {scheduled ? null : direction ? <Box aria-hidden sx={{ width: 44, ml: -1, flexShrink: 0, textAlign: "center", color: "text.secondary" }}>•</Box> :
-        <Checkbox icon={<Box component="span" sx={{ ...circle, border: "2.5px solid", borderColor: "ring" }}/>}
-          checkedIcon={<Box component="span" sx={{ ...circle, bgcolor: "done", color: "primary.contrastText",
-            "@keyframes tickGrow": { "50%": { transform: "scale(1.15)" } },
-            ...(burst && { "@media (prefers-reduced-motion: no-preference)": { animation: "tickGrow .2s ease-out" } }) }}><CheckIcon fontSize="small"/></Box>}
-          checked={finished} onKeyDown={event => { if (event.repeat && event.key === " ") event.preventDefault(); }}
-          onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) onTick((event.nativeEvent as UIEvent).detail === 1); }} inputProps={{ "aria-label": title, id: "check-" + path }} sx={{ width: 44, height: 44, ml: -1, "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }}/>}
+        <TaskCheckbox id={"check-" + path} title={title} checked={finished} onTick={onTick} burst={burst} />}
       <Box sx={{ flex: 1, minWidth: 0, py: 0.75, display: "flex", flexDirection: nested && metadata ? { xs: "column", sm: "row" } : "row",
         alignItems: nested && metadata ? { sm: "center" } : "center" }}>
         <Box sx={{ flex: nested && urgent && !metadata ? { xs: "0 1 auto", sm: 1 } : 1, minWidth: 0, overflowWrap: "anywhere" }}>
