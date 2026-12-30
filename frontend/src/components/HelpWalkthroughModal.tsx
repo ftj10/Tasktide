@@ -1,6 +1,6 @@
 // INPUT: selected help topic and step-by-step walkthrough content
-// OUTPUT: modal walkthrough with animated visual cards and concise action text
-// EFFECT: Explains feature actions in a focused visual flow without forcing users through long documentation
+// OUTPUT: numbered instructions grouped by device
+// EFFECT: Shows all instructions together in a responsive dialog
 import {
   Box,
   Button,
@@ -13,137 +13,52 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { HelpCenterItem } from "../app/helpCenter";
-
-function WalkthroughMedia(props: { src: string; alt: string }) {
-  const { t } = useTranslation();
-  const [hasLoadError, setHasLoadError] = useState(false);
-
-  useEffect(() => {
-    setHasLoadError(false);
-  }, [props.src]);
-
-  return (
-    <Box
-      sx={{
-        height: { xs: 320, sm: 420, md: 520 },
-        borderRadius: 4,
-        border: "1px dashed",
-        borderColor: "divider",
-        bgcolor: "rgba(15, 23, 42, 0.02)",
-        overflow: "hidden",
-      }}
-    >
-      {!hasLoadError ? (
-        <Box
-          component="img"
-          src={props.src}
-          alt={props.alt}
-          onError={() => setHasLoadError(true)}
-          sx={{
-            width: "100%",
-            height: "100%",
-            objectFit: "contain",
-            display: "block",
-            bgcolor: "#fff",
-          }}
-        />
-      ) : (
-        <Stack alignItems="center" justifyContent="center" spacing={1} sx={{ height: "100%", px: 2.5, textAlign: "center" }}>
-          <Typography variant="subtitle1" fontWeight={800}>
-            {t("help.walkthroughs.mediaPlaceholderTitle")}
-          </Typography>
-          <Typography color="text.secondary">
-            {t("help.walkthroughs.mediaPlaceholderBody")}
-          </Typography>
-          <Typography
-            variant="body2"
-            fontWeight={700}
-            sx={{
-              px: 1.5,
-              py: 0.75,
-              borderRadius: 2,
-              bgcolor: "rgba(79, 70, 229, 0.08)",
-              wordBreak: "break-all",
-            }}
-          >
-            {props.src}
-          </Typography>
-        </Stack>
-      )}
-    </Box>
-  );
-}
 
 export function HelpWalkthroughModal(props: {
   item: HelpCenterItem | null;
   open: boolean;
   onClose: () => void;
 }) {
+  if (!props.open || !props.item) return null;
+  return <Walkthrough key={props.item.video ?? props.item.id} item={props.item} onClose={props.onClose} />;
+}
+
+function Walkthrough({ item, onClose }: { item: HelpCenterItem; onClose: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [stepIndex, setStepIndex] = useState(0);
-
-  useEffect(() => {
-    setStepIndex(0);
-  }, [props.item?.id, props.open]);
-
-  if (!props.item) {
-    return null;
-  }
-
-  const step = props.item.steps[stepIndex];
-  const isLastStep = stepIndex === props.item.steps.length - 1;
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [failed, setFailed] = useState(false);
+  const video = !failed && item.video;
 
   return (
-    <Dialog open={props.open} onClose={props.onClose} fullWidth maxWidth="lg" fullScreen={isMobile}>
-      <DialogTitle>{props.item.question}</DialogTitle>
-      <DialogContent sx={{ px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } }}>
+    <Dialog open onClose={onClose} fullWidth maxWidth={video ? "md" : "sm"} fullScreen={isMobile}>
+      <DialogTitle sx={{ overflowWrap: "anywhere" }}>{item.title}</DialogTitle>
+      <DialogContent sx={{ px: { xs: 2, sm: 3 }, overflowWrap: "anywhere" }}>
         <Stack spacing={2}>
-          {props.item.steps.length > 1 ? (
-            <Typography variant="caption" color="text.secondary" fontWeight={700}>
-              {t("help.walkthroughStep", {
-                current: stepIndex + 1,
-                total: props.item.steps.length,
-              })}
-            </Typography>
-          ) : null}
-          <WalkthroughMedia src={step.mediaSrc} alt={step.mediaAlt} />
-          <Box>
-            <Typography variant="h6" fontWeight={800} sx={{ mb: 0.75 }}>
-              {step.title}
-            </Typography>
-            <Typography color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
-              {step.text}
-            </Typography>
-          </Box>
+          {item.sections.map(({ device, heading, steps }) => (
+            <Box key={device} sx={{ display: "grid", gridTemplateColumns: video && device !== "computer"
+              ? { xs: "1fr", sm: "min(40%, 40dvh) 1fr" } : "1fr", columnGap: 2 }}>
+              {heading && <Typography sx={{ gridColumn: "1 / -1" }} component="h3" fontWeight={800}>{heading}</Typography>}
+              {video && device !== "computer" && (
+                <Box component="video" aria-label={item.title} src={video + "#t=0.001"}
+                  muted loop playsInline controls autoPlay={!reduced} preload="auto" onError={() => setFailed(true)}
+                  sx={{ aspectRatio: "390 / 640", justifySelf: "center", alignSelf: "start", mb: { xs: 2, sm: 0 },
+                    width: { xs: "min(100%, 27.42dvh)", sm: "100%" } }} />
+              )}
+              <Box component="ol" sx={{ pl: 3, my: 0, "& li + li": { mt: 1 } }}>
+                {steps.map((step, index) => <li key={index}>{step}</li>)}
+              </Box>
+            </Box>
+          ))}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 2.5 } }}>
-        {stepIndex > 0 ? (
-          <Button fullWidth={isMobile} onClick={() => setStepIndex((value) => value - 1)}>
-            {t("help.previous")}
-          </Button>
-        ) : (
-          <Button fullWidth={isMobile} onClick={props.onClose}>{t("common.close")}</Button>
-        )}
-        <Button
-          variant="contained"
-          fullWidth={isMobile}
-          onClick={() => {
-            if (isLastStep) {
-              props.onClose();
-              return;
-            }
-            setStepIndex((value) => value + 1);
-          }}
-        >
-          {isLastStep ? t("onboarding.done") : t("common.next")}
-        </Button>
+      <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}>
+        <Button variant="contained" fullWidth={isMobile} onClick={onClose}>{t("common.close")}</Button>
       </DialogActions>
     </Dialog>
   );

@@ -3,17 +3,19 @@
 // EFFECT: Verifies week-view navigation, delete confirmation, and prefilled date flows
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
+import { useState } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
 import { NOTE_COLORS } from "../src/app/noteMarkup";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
+import { refreshTimeZone } from "../src/app/timeZones";
 import { weekdayISO, weekStartMonday } from "../src/app/date";
 import type { Task } from "../src/types";
 import { WeekPage } from "../src/pages/WeekPage";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
@@ -21,7 +23,10 @@ beforeAll(async () => { await loadNoteMarkupParser(); });
 const navigateMock = vi.fn();
 
 type MockCalendarProps = {
+  locale?: { code: string };
+  buttonHints?: { prev: string; next: string };
   events: PlannerCalendarEvent[];
+  slotMinTime?: string;
   eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
   initialView?: string;
   visibleRange?: {
@@ -36,6 +41,7 @@ type MockCalendarProps = {
     startStr: string;
     endStr: string;
     allDay: boolean;
+    jsEvent?: Event;
     view: {
       calendar: {
         unselect: () => void;
@@ -131,8 +137,10 @@ vi.mock("@fullcalendar/react", () => ({
 }));
 
 describe("WeekPage behavior", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(async () => {
-    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00"));
     setScreenWidth(1024);
     navigateMock.mockReset();
     calendarRenderProps.length = 0;
@@ -161,6 +169,7 @@ describe("WeekPage behavior", () => {
     expect(setTasks).not.toHaveBeenCalled();
 
     const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
+    await readQuestion();
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(setTasks).toHaveBeenCalledWith([]);
@@ -189,9 +198,11 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Weekly review" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     const confirmDialog = screen.getByRole("dialog", { name: "Confirm" });
+    await readQuestion();
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
@@ -210,7 +221,7 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "jump-day" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/?date=2026-04-22");
+    expect(navigateMock).toHaveBeenCalledWith("/day?date=2026-04-22");
   });
 
   it("opens the help walkthrough from the week header", async () => {
@@ -220,7 +231,7 @@ describe("WeekPage behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Help Center" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/help?topic=drag-to-add");
+    expect(navigateMock).toHaveBeenCalledWith("/help?topic=add-in-week");
   });
 
   it("uses the clicked blank week date as the default date for a new task", async () => {
@@ -285,6 +296,20 @@ describe("WeekPage behavior", () => {
       end: endPlusOne,
       allDay: true,
     });
+  });
+
+  it("switches the calendar and phone dates with the language", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+    expect(screen.getAllByText("Nov 30 - Dec 3")[0]).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage("zh"); });
+    expect(calendarRenderProps.at(-1)?.locale?.code).toBe("zh-cn");
+    expect(calendarRenderProps.at(-1)?.buttonHints).toEqual({ prev: "上一周", next: "下一周" });
+    expect(screen.getAllByText("11月30日 - 12月3日")[0]).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage("en"); });
+    expect(calendarRenderProps.at(-1)?.locale).toBeUndefined();
+    expect(calendarRenderProps.at(-1)?.buttonHints).toEqual({ prev: "Previous week", next: "Next week" });
+    expect(screen.getAllByText("Nov 30 - Dec 3")[0]).toBeInTheDocument();
   });
 
   it("rolls mobile week view from a 3-day page into the next week's 4-day page", () => {
@@ -360,6 +385,21 @@ describe("WeekPage behavior", () => {
     expect(screen.getByLabelText("End date")).toHaveValue("2026-04-24");
     expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("09:30");
     expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("11:00");
+  });
+
+  it("keeps the lifted finger from also clicking in the dialog it just opened", async () => {
+    setScreenWidth(390);
+    const user = userEvent.setup();
+    renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Time Grid" }));
+    const jsEvent = new Event("touchend", { cancelable: true });
+    act(() => calendarRenderProps.at(-1)!.select!({
+      startStr: "2026-04-24T09:30:00", endStr: "2026-04-24T11:00:00", allDay: false, jsEvent,
+      view: { calendar: { unselect: () => {} } },
+    }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(jsEvent.defaultPrevented).toBe(true);
   });
 
   it("prefills and saves the end date when a mobile week selection crosses into the next day", async () => {
@@ -449,4 +489,329 @@ it("renders title markup inside the week calendar event", () => {
   }]} setTasks={vi.fn()} />);
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
   expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+});
+
+it("shows a task whose time cannot be read as an all-day task", () => {
+  const day = dayjs().format("YYYY-MM-DD");
+  const task = (id: string, startTime: string, endTime: string): Task => ({ id, title: id, type: "ONCE", date: day, beginDate: day, endDate: day, startTime, endTime, createdAt: day, updatedAt: day });
+  calendarRenderProps.length = 0;
+  renderWithProviders(<WeekPage tasks={[task("bad", "9:00 AM", "soon"), task("open", "09:00", "soon")]} setTasks={vi.fn()} />);
+  const events = calendarRenderProps[calendarRenderProps.length - 1].events;
+  expect(events.find(event => event.title === "bad")).toMatchObject({ allDay: true });
+  expect(events.find(event => event.title === "open")).toMatchObject({ allDay: false, start: day + "T09:00:00", end: day + "T10:00:00" });
+});
+
+it("opens the shared walkthrough from the week header on a phone", () => {
+  setScreenWidth(390);
+  renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Help Center" }));
+  expect(navigateMock).toHaveBeenLastCalledWith("/help?topic=add-in-week");
+  setScreenWidth(1024);
+});
+
+it("keeps every day of a multi-day task whose time cannot be read", () => {
+  const day = dayjs().format("YYYY-MM-DD"), last = dayjs().add(2, "day").format("YYYY-MM-DD");
+  calendarRenderProps.length = 0;
+  renderWithProviders(<WeekPage tasks={[{ id: "trip", title: "Trip", type: "ONCE", date: day, beginDate: day, endDate: last, startTime: "9:00 AM", createdAt: day, updatedAt: day }]} setTasks={vi.fn()} />);
+  expect(calendarRenderProps[calendarRenderProps.length - 1].events.find(event => event.title === "Trip"))
+    .toMatchObject({ allDay: true, start: day, end: dayjs().add(3, "day").format("YYYY-MM-DD") });
+});
+
+it.each([1280, 390, 320])("renders the look on timed and all-day events at %i px", width => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  setScreenWidth(width);
+  try {
+    const date = "2026-12-02";
+    const tasks: Task[] = ["Timed", "All day", "Finished", "Lecture"].map((title, i) => ({
+      type: "ONCE", date: i === 3 ? "2026-12-04" : date, id: title, title, emergency: 1,
+      startTime: i === 0 ? "10:00" : "", completedAt: i >= 2 ? date : null,
+      trackCompletion: i !== 3, createdAt: date, updatedAt: date,
+    }));
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    for (const title of ["Timed", "All day"]) {
+      expect(screen.getByRole("button", { name: new RegExp("Missed.*" + title) })).toBeVisible();
+    }
+    expect(screen.getByRole("button", { name: /Done.*Finished/ })).toBeVisible();
+    const events = calendarRenderProps.flatMap(calendar => calendar.events);
+    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe("#ef4444");
+    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe("#e5e7eb");
+  } finally { vi.useRealTimers(); }
+});
+
+it("opens the finished Week occurrence and saves this day untouched", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const date = "2026-12-02";
+    const series: Task = { id: "series", title: "Base", type: "RECURRING", beginDate: date,
+      recurrence: { frequency: "DAILY", interval: 1 }, createdAt: date, updatedAt: date,
+      occurrenceOverrides: { [date]: { title: "Guest", startTime: "11:00", location: "Library",
+        description: "Bring ID", completedAt: date } } };
+    const save = vi.fn();
+    renderWithProviders(<WeekPage tasks={[series]} setTasks={save} />);
+    fireEvent.click(screen.getByRole("button", { name: /Done.*Guest/ }));
+    for (const value of ["Guest", "Bring ID", "11:00", "Library"]) expect(screen.getByDisplayValue(value)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    expect(save).toHaveBeenCalledWith([series]);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([false, true])("preserves a live completion while saving from Week, repeating=%s", recurring => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const tomorrow = dayjs().add(1, "day").format("YYYY-MM-DD");
+  const task: Task = { id: "a", title: "Calendar title", type: recurring ? "RECURRING" : "ONCE",
+    date, beginDate: date, createdAt: date, updatedAt: date,
+    recurrence: { frequency: recurring ? "DAILY" : "NONE", interval: 1, until: date } };
+  let live = [{ ...task, title: "Latest title" }];
+  const save = vi.fn();
+  renderWithProviders(<WeekPage tasks={[task]} getTasks={() => live} setTasks={save} />);
+  fireEvent.click(screen.getByRole("button", { name: "Calendar title" }));
+  expect(screen.getByDisplayValue("Latest title")).toBeVisible();
+  live = [{ ...live[0], ...(recurring ? { occurrenceOverrides: { [tomorrow]: { completedAt: date } } } : { completedAt: date }) }];
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited title" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  if (recurring) fireEvent.click(screen.getByRole("button", { name: "Entire series" }));
+  expect(save.mock.lastCall![0][0]).toMatchObject({ title: "Edited title", ...(recurring
+    ? { occurrenceOverrides: { [tomorrow]: { completedAt: date } } } : { completedAt: date }) });
+});
+
+it("refreshes Week looks after midnight and keeps the end time with a blank end date", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setScreenWidth(1280);
+  vi.setSystemTime(new Date("2026-12-02T23:59:00"));
+  try {
+    const date = "2026-12-02";
+    const task: Task = { id: "a", title: "Seminar", type: "ONCE", date, endDate: "",
+      startTime: "10:00", endTime: "12:00", createdAt: date, updatedAt: date };
+    const tasks = [task];
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    expect(calendarRenderProps.at(-1)?.events[0].end).toBe(date + "T12:00:00");
+    const event = screen.getByRole("button", { name: "Seminar" });
+    vi.setSystemTime(new Date("2026-12-03T00:01:00"));
+    fireEvent.click(event);
+    expect(event).toHaveTextContent("Missed");
+  } finally { vi.useRealTimers(); }
+});
+
+it("deletes one day from the live series and reports a task that is already gone", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const series: Task = { id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date };
+  let live: Task[] = [series];
+  const save = vi.fn();
+  const toast = vi.fn();
+  const open = () => renderWithProviders(<WeekPage tasks={[series]} getTasks={() => live} setTasks={save} showToast={toast} />);
+  const first = open();
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Series" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  };
+  const confirm = () => fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  remove();
+  live = [{ ...series, title: "Renamed" }, { ...series, id: "new" }];
+  confirm();
+  expect(save).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ title: "Renamed", occurrenceOverrides: { [date]: expect.objectContaining({ deleted: true }) } }), live[1],
+  ]);
+  first.unmount();
+  live = [series];
+  open();
+  remove();
+  live = [];
+  confirm();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(toast).toHaveBeenLastCalledWith("This task was deleted.", "info");
+});
+
+it.each(["save", "delete", "confirm"])("changes nothing for this day only once the task stopped repeating, at %s", step => {
+  const date = dayjs().format("YYYY-MM-DD");
+  const series: Task = { id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date };
+  let live: Task[] = [series];
+  const save = vi.fn();
+  const toast = vi.fn();
+  renderWithProviders(<WeekPage tasks={[series]} getTasks={() => live} setTasks={save} showToast={toast} />);
+  const once = () => { live = [{ ...series, type: "ONCE", date, recurrence: undefined, completedAt: date }]; };
+  fireEvent.click(screen.getByRole("button", { name: "Series" }));
+  if (step !== "confirm") once();
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: step === "save" ? "Save" : "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+  if (step === "confirm") {
+    once();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Confirm" })).getByRole("button", { name: "Delete" }));
+  }
+  expect(save).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenLastCalledWith("This item was changed on another device. Your edit wasn't saved.", "info");
+});
+
+it("keeps one series after a double click on Entire series", () => {
+  const date = dayjs().format("YYYY-MM-DD");
+  let live: Task[] = [{ id: "a", title: "Series", type: "RECURRING", beginDate: date,
+    recurrence: { frequency: "DAILY", until: date }, createdAt: date, updatedAt: date }];
+  renderWithProviders(<WeekPage tasks={live} getTasks={() => live} setTasks={next => { live = next; }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Series" }));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const series = screen.getByRole("button", { name: "Entire series" });
+  fireEvent.click(series);
+  fireEvent.click(series);
+  expect(live.map(task => task.title)).toEqual(["Edited"]);
+});
+
+it.each([["22:35", "01:35", "01:00:00"], ["04:10", "07:10", "06:00:00"]])(
+  "starts the week grid at the earliest visible full hour for %s Vancouver", (startTime, localTime, gridStart) => {
+    setScreenWidth(1024);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-14T12:00:00"));
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+    refreshTimeZone();
+    try {
+      const date = dayjs(weekStartMonday(dayjs())).format("YYYY-MM-DD");
+      const task: Task = { id: "trip", title: "Trip", type: "ONCE", date, startTime, timeZone: "America/Vancouver",
+        createdAt: date, updatedAt: date };
+      const outside = { ...task, id: "outside", startTime: "21:00", date: dayjs(date).add(8, "day").format("YYYY-MM-DD") };
+      renderWithProviders(<WeekPage tasks={[task, outside]} setTasks={vi.fn()}/>);
+      const calendar = calendarRenderProps.at(-1)!;
+      expect(calendar.events.find(event => event.id === task.id)?.start).toMatch(new RegExp(localTime));
+      expect(calendar.slotMinTime).toBe(gridStart);
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+      refreshTimeZone();
+    }
+  },
+);
+
+it.each([
+  ["2026-01-14", "22:00", "01:00:00", "00:00:00"],
+  ["2026-01-11", "22:00", "01:00:00", "00:00:00"],
+  ["2026-01-14", "21:00", "00:00:00", "06:00:00"],
+  ["2026-01-14", "03:00", "06:00:00", "00:00:00"],
+  ["2026-01-14", "14:00", "17:00:00", "06:00:00"],
+])("sets the week grid for a Vancouver task starting %s and ending at %s", (date, endTime, localEnd, gridStart) => {
+  setScreenWidth(1024);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const nextDate = dayjs(date).add(1, "day").format("YYYY-MM-DD");
+    const task: Task = { id: "trip", title: "Trip", type: "ONCE", date, startTime: "20:00",
+      endDate: endTime < "20:00" ? nextDate : date, endTime, timeZone: "America/Vancouver",
+      createdAt: date, updatedAt: date };
+    renderWithProviders(<WeekPage tasks={[task]} setTasks={vi.fn()} />);
+    const calendar = calendarRenderProps.at(-1)!;
+    expect(calendar.events[0]).toMatchObject({
+      start: date + "T23:00:00",
+      end: nextDate + "T" + localEnd,
+    });
+    expect(calendar.slotMinTime).toBe(gridStart);
+  } finally {
+    vi.useRealTimers();
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});
+
+it("saves the travelled schedule that was open when the Week task changed", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(1024);
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = dayjs().format("YYYY-MM-DD");
+    const schedule = { date, beginDate: date, endDate: date, startTime: "14:00", endTime: "15:00",
+      timeZone: "America/Los_Angeles" };
+    const task: Task = { ...schedule, id: "a", title: "Trip", type: "ONCE", createdAt: date, updatedAt: date };
+    const save = vi.fn();
+    let arrive!: (tasks: Task[]) => void;
+    function Host() {
+      const [tasks, setTasks] = useState([task]);
+      arrive = setTasks;
+      return <WeekPage tasks={tasks} setTasks={save} />;
+    }
+
+    renderWithProviders(<Host />);
+    fireEvent.click(screen.getByRole("button", { name: "Trip" }));
+    expect(screen.getByDisplayValue("17:00")).toBeVisible();
+    act(() => arrive([{ ...task, startTime: "14:30" }]));
+    expect(calendarRenderProps.at(-1)?.events[0].start).toBe(date + "T17:30:00");
+    expect(screen.getByDisplayValue("17:00")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith([expect.objectContaining({ ...schedule, title: "Renamed" })]);
+  } finally {
+    spy.mockRestore();
+    refreshTimeZone();
+  }
+});
+
+it("draws a shifted Sunday through Monday and edits the original day's event", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(1024);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-01-11";
+    const task: Task = { id: "r", title: "Lab", type: "RECURRING", beginDate: date, startTime: "20:00",
+      endTime: "22:00", timeMode: "follow", timeZone: "America/Vancouver", recurrence: { frequency: "DAILY", until: "2026-01-12" },
+      occurrenceOverrides: { "2026-01-12": { title: "Guest", startTime: "22:00", endTime: "23:00" } },
+      createdAt: date, updatedAt: date };
+    const save = vi.fn();
+    renderWithProviders(<WeekPage tasks={[task]} setTasks={save}/>);
+    const calendar = calendarRenderProps.at(-1)!;
+    expect(calendar.events[0]).toMatchObject({ start: "2026-01-11T23:00:00", end: "2026-01-12T01:00:00" });
+    expect(calendar.slotMinTime).toBe("00:00:00");
+    expect(calendar.events[1]).toMatchObject({ start: "2026-01-13T01:00:00", id: "r::2026-01-12" });
+    fireEvent.click(screen.getByRole("button", { name: /Guest/ }));
+    fireEvent.change(screen.getByDisplayValue("22:00"), { target: { value: "22:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Editing occurrence on 2026-01-13")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "This day only" }));
+    expect(save.mock.lastCall?.[0][0].occurrenceOverrides).toEqual({ "2026-01-12": { title: "Guest", startTime: "22:30", endTime: "23:00" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add Task" }));
+    expect(await screen.findByLabelText("Begin date")).toHaveValue("2026-01-13");
+  } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); }
+});
+
+it("lists overnight repeats in one day in mobile Week list view", async () => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(390);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-14T12:00"));
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "America/Toronto" });
+  refreshTimeZone();
+  try {
+    const date = "2026-01-14";
+    renderWithProviders(<WeekPage tasks={[{ id: "r", type: "RECURRING", title: "Lab", beginDate: date, createdAt: date, updatedAt: date,
+      recurrence: { frequency: "DAILY", until: date }, timeMode: "follow", timeZone: "America/Vancouver", startTime: "20:00", endTime: "22:00" },
+      { id: "k", type: "RECURRING", title: "Tea", beginDate: date, createdAt: date, updatedAt: date,
+        recurrence: { frequency: "DAILY", until: date }, startTime: "09:00", endTime: "10:00" }]} setTasks={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button", { name: "List View" }));
+    expect(screen.getByText("11:00 PM – 1:00 AM")).toBeVisible();
+    expect(screen.getAllByText(/ – /)).toHaveLength(1);
+    expect(calendarRenderProps.at(-2)?.events.find(event => event.title === "Lab")?.end).toBe("2026-01-14T23:59:59");
+  } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); setScreenWidth(1024); }
+});
+
+it.each([undefined, "soon"])("extends a timed multi-day task through its last day with end time %s", endTime => {
+  const day = dayjs().format("YYYY-MM-DD");
+  const last = dayjs().add(2, "day").format("YYYY-MM-DD");
+  const task: Task = { id: "trip", title: "Trip", type: "ONCE", date: day, beginDate: day, endDate: last,
+    startTime: "09:00", endTime, createdAt: day, updatedAt: day };
+  renderWithProviders(<WeekPage tasks={[task, { ...task, id: "late", title: "Late", startTime: "23:30", endDate: day }]} setTasks={vi.fn()} />);
+  const events = calendarRenderProps.at(-1)!.events;
+  expect(events.find(event => event.title === "Late")?.end).toBe(day + "T23:59:00");
+  expect(events.find(event => event.title === "Trip")?.end).toBe(last + "T23:59:00");
 });

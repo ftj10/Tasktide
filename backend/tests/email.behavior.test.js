@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 
 const User = require('../models/User');
 const emailService = require('../emailService');
@@ -26,12 +27,13 @@ const originals = {
   },
 };
 
-function authHeaders(role = 'USER') {
+function authHeaders(role = 'USER', profile = {}) {
   jwt.verify = (token, secret, callback) => callback(null, {
     userId: 'user-1',
     username: 'tom',
     role,
   });
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'tom', role, ...profile }));
   return { authorization: 'Bearer test-token' };
 }
 
@@ -57,7 +59,7 @@ test('behavior: PUT /user/email with valid email returns 200', async () => {
 
   const result = await invokeApp(app, '/user/email', {
     method: 'PUT',
-    headers: authHeaders(),
+    headers: authHeaders('USER', { email: 'tom@example.com' }),
     body: { email: 'tom@example.com', emailNotifications: true },
   });
 
@@ -94,6 +96,64 @@ test('behavior: PUT /user/email with empty string sets email to null', async () 
   assert.deepEqual(update, { email: null, emailNotifications: false });
 });
 
+test('switching only notifications leaves the saved email unchanged without a password', async () => {
+  const email = 'tom@example.com';
+  let update;
+  User.updateOne = async (filter, payload) => {
+    update = payload;
+    return { matchedCount: 1 };
+  };
+  const result = await invokeApp(app, '/user/email', {
+    method: 'PUT', headers: authHeaders('USER', { email }), body: { emailNotifications: false },
+  });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(update, { $set: { email, emailNotifications: false } });
+});
+
+for (const email of ['next@example.com', '']) {
+  test('changing the email to "' + email + '" requires the current password', async () => {
+    const profile = { email: 'old@example.com', password: await bcrypt.hash('correct', 4) };
+    const headers = authHeaders('USER', profile);
+    const writes = [];
+    User.updateOne = async (filter, update) => {
+      writes.push({ filter, update });
+      return { matchedCount: 1 };
+    };
+    for (const [currentPassword, error] of [
+      [undefined, 'Current password is required to change the email address'],
+      ['wrong', 'Invalid current password'],
+      ['correct', undefined],
+    ]) {
+      const result = await invokeApp(app, '/user/email', {
+        method: 'PUT', headers, body: { email, currentPassword, emailNotifications: true },
+      });
+      assert.equal(result.statusCode, error ? 400 : 200);
+      if (error) assert.deepEqual(result.json, { error });
+      assert.equal(writes.length, error ? 0 : 1);
+    }
+    assert.deepEqual(writes[0].filter, { _id: 'user-1', email: profile.email, sessionKey: null });
+    assert.deepEqual(writes[0].update.$set, {
+      email: email || null, emailNotifications: !!email, passwordResetToken: null, passwordResetExpiry: null,
+    });
+  });
+}
+
+test('email preferences cannot overwrite a concurrent email or session change', async () => {
+  const headers = { authorization: 'Bearer ' + jwt.sign({ userId: 'user-1', sessionKey: 'original' }, process.env.JWT_SECRET) };
+  const email = 'old@example.com';
+  User.findById.mock.mockImplementation(async id => ({ _id: id, username: 'tom', email, sessionKey: 'original' }));
+  let filter;
+  User.updateOne = async query => {
+    filter = query;
+    return { matchedCount: 0 };
+  };
+  const result = await invokeApp(app, '/user/email', {
+    method: 'PUT', headers, body: { email, emailNotifications: false },
+  });
+  assert.deepEqual(filter, { _id: 'user-1', email, sessionKey: 'original' });
+  assert.equal(result.statusCode, 409);
+});
+
 test('behavior: POST /auth/forgot-password always returns 200 when user is not found', async () => {
   emailService.isEmailConfigured = () => true;
   User.findOne = async () => null;
@@ -106,6 +166,34 @@ test('behavior: POST /auth/forgot-password always returns 200 when user is not f
   assert.equal(result.statusCode, 200);
   assert.deepEqual(result.json, { message: 'If that email is registered, a reset link has been sent.' });
 });
+
+for (const changed of [true, false]) {
+  test(`forgot-password only saves and mails a reset for the same address, changed = ${changed}`, async () => {
+    const email = 'tom@example.com';
+    const account = { _id: 'user-1', email };
+    const mails = [];
+    emailService.isEmailConfigured = () => true;
+    emailService.sendEmail = async mail => mails.push(mail);
+    User.findOne = async () => {
+      const user = { ...account, async save() { Object.assign(account, this); } };
+      if (changed) account.email = 'new@example.com';
+      return user;
+    };
+    User.updateOne = async (filter, update) => {
+      assert.deepEqual(filter, { _id: account._id, email });
+      if (filter.email !== account.email) return { matchedCount: 0 };
+      Object.assign(account, update.$set);
+      return { matchedCount: 1 };
+    };
+
+    const result = await invokeApp(app, '/auth/forgot-password', { method: 'POST', body: { email } });
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(result.json, { message: 'If that email is registered, a reset link has been sent.' });
+    assert.deepEqual(mails.map(mail => mail.to), changed ? [] : [email]);
+    assert.equal(Boolean(account.passwordResetToken), !changed);
+    assert.equal(account.passwordResetExpiry > Date.now(), !changed);
+  });
+}
 
 test('behavior: POST /auth/reset-password with expired token returns 400', async () => {
   User.findOne = async () => ({

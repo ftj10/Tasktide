@@ -1,19 +1,28 @@
 // INPUT: task dialog and invalid time input
 // OUTPUT: behavior coverage for task validation
 // EFFECT: Verifies the task editor blocks invalid timed-task saves
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
+import type { Task } from "../src/types";
 import { TaskDialog } from "../src/components/TaskDialog";
-import { renderWithProviders } from "./test-utils";
+import { readQuestion, renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 describe("TaskDialog behavior", () => {
   beforeEach(async () => {
     setScreenWidth(1024);
     await i18n.changeLanguage("en");
+  });
+
+  it.each(["en", "zh"])("explains Location and note styles in %s", async language => {
+    await i18n.changeLanguage(language);
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.getByLabelText(i18n.t("common.locationOptional"))).toHaveAccessibleDescription(i18n.t("dialog.locationHint"));
+    expect(screen.getByText(i18n.t("note.hint"), { normalizer: text => text })).toBeVisible();
   });
 
   it("blocks saving when end time is earlier than start time", async () => {
@@ -62,6 +71,35 @@ describe("TaskDialog behavior", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a one-time task", "End date", { type: "ONCE" as const, date: "2026-04-20" }],
+    ["a repeating task", "Begin date", { type: "RECURRING" as const, beginDate: "2026-04-20", recurrence: { frequency: "DAILY" as const } }],
+  ])("blocks saving %s when the %s has a year the planner cannot store", (_name, label, schedule) => {
+    renderWithProviders(
+      <TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} task={{
+        id: "trip", title: "Trip", createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z", ...schedule,
+      }} />
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "20260-04-20" } });
+    expect(save).toBeDisabled();
+  });
+
+  it("can move the start of a repeating task to a later day", () => {
+    renderWithProviders(
+      <TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} task={{
+        id: "class", title: "Class", type: "RECURRING", beginDate: "2026-04-20", recurrence: { frequency: "DAILY" },
+        createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z",
+      }} />
+    );
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "2026-04-27" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Start Time (Optional)"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("End Time (Optional)"), { target: { value: "08:00" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("uses a full-screen dialog layout on mobile screens", () => {
     setScreenWidth(390);
 
@@ -95,6 +133,18 @@ describe("TaskDialog behavior", () => {
     await user.click(screen.getByRole("button", { name: /None \(Once\)/i }));
 
     expect(document.querySelectorAll(".MuiDialog-paperFullScreen")).toHaveLength(2);
+  });
+
+  it.each([
+    ["DAILY", "每 2 天"], ["WEEKLY", "每 2 周"], ["MONTHLY", "每 2 个月"], ["YEARLY", "每 2 年"],
+  ] as const)("shows the selected Chinese interval for %s", async (frequency, interval) => {
+    await i18n.changeLanguage("zh");
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()}
+      task={{ id: "test", title: "Test", type: "RECURRING", beginDate: "2026-04-20", createdAt: "", updatedAt: "",
+        recurrence: { frequency, interval: 2 } }}/>);
+    fireEvent.click(screen.getByRole("button", { name: /编辑/ }));
+    expect(screen.getByText(interval, { selector: '[role="combobox"]' })).toBeVisible();
+    await i18n.changeLanguage("en");
   });
 
   it("keeps the repeat selector label fully visible in the repeat dialog", async () => {
@@ -147,6 +197,7 @@ describe("TaskDialog behavior", () => {
     await user.clear(screen.getByLabelText("Task name"));
     await user.type(screen.getByLabelText("Task name"), "Updated weekly review");
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -184,6 +235,7 @@ describe("TaskDialog behavior", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
+    await readQuestion();
     await user.click(screen.getByRole("button", { name: "This day only" }));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -232,5 +284,428 @@ describe("TaskDialog behavior", () => {
 
     expect(savedTasks).toHaveLength(2);
     expect(savedTasks[0].id).not.toBe(savedTasks[1].id);
+  });
+});
+
+it("keeps typed dates while switching modes and clears scheduling fields when saved without a date", () => {
+  const save = vi.fn();
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={save} onClose={vi.fn()}/>);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read" } });
+  fireEvent.change(screen.getByLabelText("Start Time (Optional)"), { target: { value: "10:15" } });
+  const toggle = screen.getByLabelText("No date");
+  fireEvent.click(toggle);
+  expect(screen.queryByLabelText("Begin date")).toBeNull();
+  expect(screen.queryByLabelText("End Time (Optional)")).toBeNull();
+  expect(screen.getByRole("button", { name: "Anytime" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("10:15");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "On the Horizon" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "HORIZON", beginDate: undefined, endDate: undefined, startTime: "", endTime: "" });
+});
+
+it.each([["Weekly", null], ["Monthly", null], ["Weekly", "2026-04-21"], ["Monthly", "2026-04-21"]])("starts an undated %s repeat today without a series prompt, first dated %s", async (frequency, dated) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    setScreenWidth(320);
+    const save = vi.fn();
+    const user = userEvent.setup();
+    const { getTaskOccurrence } = await import("../src/app/tasks");
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
+      id: "undated", type: "ONCE", date: dated, title: "Study", horizon: "DIRECTION", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={save} onClose={vi.fn()}/>);
+    if (dated) await user.click(screen.getByLabelText("No date"));
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name: frequency }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledOnce();
+    const item = save.mock.calls[0][0];
+    expect(item).toMatchObject({ beginDate: "2026-05-04", horizon: null, recurrence: frequency === "Weekly" ? { weekdays: [1] } : { monthDays: [4] } });
+    expect(getTaskOccurrence(item, frequency === "Weekly" ? "2026-05-11" : "2026-06-04")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+    setScreenWidth(1024);
+  }
+});
+
+it("starts with today when an undated task gets a date again", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
+      id: "undated", type: "ONCE", date: null, title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={vi.fn()} onClose={vi.fn()}/>);
+    const toggle = screen.getByLabelText("No date");
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("falls back to today's month day when the begin date is empty", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-05-04T12:00"));
+    const user = userEvent.setup();
+    renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-21" task={{
+      id: "dated", type: "ONCE", date: "2026-04-21", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+    }} onSave={vi.fn()} onClose={vi.fn()}/>);
+    fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name: "Monthly" }));
+    await user.click(screen.getAllByRole("combobox")[2]);
+    await user.click(screen.getByRole("option", { name: "21" }));
+    expect(screen.queryByText("NaN")).toBeNull();
+    expect(screen.getByRole("option", { name: "4" })).toHaveAttribute("aria-selected", "true");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("stays undated in its section when a repeat is tried and set back to none", async () => {
+  const save = vi.fn();
+  const user = userEvent.setup();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-21" task={{
+    id: "undated", type: "ONCE", date: null, horizon: "DIRECTION", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
+  }} onSave={save} onClose={vi.fn()}/>);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  for (const name of ["Weekly", "Monthly", /^None/]) {
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+  }
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "DIRECTION" });
+});
+
+it("normalizes a loose default day when creating a task", () => {
+  const { container } = renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-5-1" onClose={vi.fn()} onSave={vi.fn()}/>);
+  const dates = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+  expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01", ""]);
+});
+
+it.each([["9:00 AM", "10:00 AM"], ["09:00 AM", "01:00 PM"]])("saves a task whose times %s and %s cannot be read, and keeps them as written", async (startTime, endTime) => {
+  await i18n.changeLanguage("en");
+  const onSave = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={onSave} task={{
+    id: "a", title: "Old", type: "ONCE", date: "2026-04-20", beginDate: "2026-04-20", endDate: "2026-04-20",
+    startTime, endTime, createdAt: "2026-04-20", updatedAt: "2026-04-20" }} />);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onSave.mock.lastCall?.[0]).toMatchObject({ title: "New", startTime, endTime });
+});
+
+it.each(["create", "edit"] as const)("follows repeat defaults until the checkbox is touched in %s mode", async mode => {
+  await i18n.changeLanguage("en");
+  setScreenWidth(320);
+  const user = userEvent.setup();
+  const task = { id: "a", type: "ONCE" as const, date: "2026-04-20", title: "Study", createdAt: "", updatedAt: "" };
+  renderWithProviders(<TaskDialog open mode={mode} defaultDateYmd={task.date} task={task} onSave={vi.fn()} onClose={vi.fn()} />);
+  const check = () => screen.getByRole("checkbox", { name: "I need to tick this off" });
+  async function repeat(name: string | RegExp) {
+    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByRole("checkbox", { name: "I need to tick this off" });
+  }
+  expect(check()).toBeChecked();
+  await repeat("Weekly");
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  expect(check()).not.toBeChecked();
+  await repeat(/^None/);
+  expect(check()).toBeChecked();
+  check().focus();
+  await user.keyboard("  ");
+  await repeat("Weekly");
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  expect(check()).toBeChecked();
+});
+
+it.each([
+  ["en", "I need to tick this off", "Only shown on your calendar. Never overdue.", "Removed 30 days after its last day."],
+  ["zh", "我需要勾选完成", "只显示在日历中，不会逾期。", "最后一天过后 30 天自动删除。"],
+])("labels the checkbox and explains one-time retention at 320 px in %s", async (language, label, helper, retention) => {
+  await i18n.changeLanguage(language);
+  try {
+    setScreenWidth(320);
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
+    const check = screen.getByRole("checkbox", { name: label });
+    expect(check.closest("label")).toHaveStyle({ minHeight: "44px" });
+    check.focus();
+    await userEvent.keyboard(" ");
+    expect(check).not.toBeChecked();
+    expect(screen.getByText(text => text.includes(helper) && text.includes(retention))).toBeVisible();
+  } finally {
+    await i18n.changeLanguage("en");
+    setScreenWidth(1024);
+  }
+});
+
+it.each([null, "2026-04-20"])("hides tracking for an undated or finished one-time task dated %s", date => {
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: "", updatedAt: "" }} />);
+  expect(screen.queryByRole("checkbox", { name: "I need to tick this off" })).toBeNull();
+});
+
+it.each([true, false])("saves the displayed setting when converting a task with recurring=%s", async recurring => {
+  const user = userEvent.setup();
+  const save = vi.fn();
+  const day = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={day} onSave={save} onClose={vi.fn()}
+    task={{ id: "task", type: recurring ? "RECURRING" : "ONCE", recurrence: { frequency: recurring ? "DAILY" : "NONE" },
+      beginDate: day, title: "Study", trackCompletion: false, createdAt: day, updatedAt: day }} />);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getAllByRole("combobox")[0]);
+  await user.click(screen.getByRole("option", { name: recurring ? /^None/ : "Weekly" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.calls[0][0]).toMatchObject({ type: recurring ? "ONCE" : "RECURRING", trackCompletion: recurring });
+});
+
+it("shows tracking after choosing a repeat for a finished one-time task", async () => {
+  const user = userEvent.setup();
+  const date = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={vi.fn()} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: date, updatedAt: date }} />);
+  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getAllByRole("combobox")[0]);
+  await user.click(screen.getByRole("option", { name: "Weekly" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  expect(await screen.findByLabelText("I need to tick this off")).not.toBeChecked();
+});
+
+it("aligns both task checkboxes at 320px", () => {
+  setScreenWidth(320);
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
+  const margin = (label: string) => getComputedStyle(screen.getByLabelText(label).closest("label")!).marginLeft;
+  expect(margin("I need to tick this off")).toBe(margin("No date"));
+});
+
+it.each([undefined, false])("keeps the setting %s of a finished task whose repeat was chosen and removed again", async original => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const date = "2026-04-20";
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={onSave} onClose={vi.fn()}
+    task={{ id: "old", type: "ONCE", title: "Old", date, trackCompletion: original, completedAt: date, createdAt: date, updatedAt: date }} />);
+  const repeat = async (name: string) => {
+    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+  };
+  await repeat("Weekly");
+  await user.click(await screen.findByLabelText("I need to tick this off"));
+  if (original === undefined) await user.click(screen.getByLabelText("I need to tick this off"));
+  await repeat("None (Once)");
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(screen.queryByLabelText("I need to tick this off")).not.toBeInTheDocument();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ type: "ONCE", completedAt: date });
+  expect(onSave.mock.calls[0][0].trackCompletion).toBe(original);
+});
+
+const dialogDay = "2026-04-20";
+const onceTask = { id: "a", title: "Report", type: "ONCE" as const, date: dialogDay, beginDate: dialogDay, createdAt: dialogDay, updatedAt: dialogDay };
+const dailyTask = { ...onceTask, type: "RECURRING" as const, date: undefined, recurrence: { frequency: "DAILY" as const } };
+
+it.each([
+  ["Add for a new task", undefined, ["Add"], "save"],
+  ["Save for a one-time task", onceTask, ["Save"], "save"],
+  ["Entire series after Save", dailyTask, ["Save", "Entire series"], "save"],
+  ["This day only after Save", dailyTask, ["Save", "This day only"], "save"],
+  ["Delete for a one-time task", onceTask, ["Delete"], "remove"],
+  ["Entire series after Delete", dailyTask, ["Delete", "Entire series"], "remove"],
+  ["This day only after Delete", dailyTask, ["Delete", "This day only"], "remove"],
+])("acts once on a double click on %s, also after opening again", async (_name, task, buttons, action) => {
+  const save = vi.fn(), remove = vi.fn();
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return <>
+      <button onClick={() => setOpen(true)}>Open again</button>
+      <TaskDialog open={open} mode={task ? "edit" : "create"} task={task} defaultDateYmd={dialogDay} occurrenceDateYmd={dialogDay}
+        onClose={() => setOpen(false)} onSave={save} onDelete={remove} />
+    </>;
+  }
+  renderWithProviders(<Harness />);
+  const called = action === "save" ? save : remove;
+  const run = () => {
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Report" } });
+    for (const name of buttons.slice(0, -1)) fireEvent.click(screen.getByRole("button", { name }));
+    const last = screen.getByRole("button", { name: buttons[buttons.length - 1] });
+    fireEvent.click(last);
+    fireEvent.click(last);
+  };
+  run();
+  expect(called).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByText("Open again"));
+  run();
+  expect(called).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls.length + remove.mock.calls.length).toBe(2);
+  expect(called.mock.calls.map(call => call[1])).toEqual(Array(2).fill(buttons[buttons.length - 1] === "This day only" ? "single" : "series"));
+});
+
+it.each([["Save", 1280], ["Delete", 1280], ["Save", 390], ["Delete", 390]])("keeps the question open when the double click on %s reaches it at %i px", (name, width) => {
+  setScreenWidth(width);
+  const now = vi.spyOn(performance, "now").mockReturnValue(20_000);
+  const save = vi.fn(), remove = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" task={dailyTask} defaultDateYmd={dialogDay} occurrenceDateYmd={dialogDay}
+    onClose={vi.fn()} onSave={save} onDelete={remove} />);
+  fireEvent.click(screen.getByRole("button", { name }));
+  const question = screen.getByRole("dialog", { name: name === "Save" ? "Update repeating task" : "Delete repeating task" });
+  const backdrop = question.closest(".MuiDialog-container")!;
+  const press = () => {
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop, { detail: 1 });
+  };
+  now.mockReturnValue(20_499);
+  for (const choice of ["Entire series", "This day only", "Cancel"]) fireEvent.click(within(question).getByRole("button", { name: choice }), { detail: 2 });
+  press();
+  expect(save.mock.calls.length + remove.mock.calls.length).toBe(0);
+  expect(question).toBeVisible();
+  now.mockReturnValue(20_500);
+  fireEvent.click(within(question).getByRole("button", { name: "Entire series" }), { detail: 1 });
+  expect((name === "Save" ? save : remove).mock.lastCall?.[1]).toBe("series");
+  now.mockRestore();
+});
+
+it("hides the deadline while a repeat is chosen, brings it back for a one-time task and saves none for a series", async () => {
+  await i18n.changeLanguage("en");
+  const save = vi.fn();
+  const user = userEvent.setup();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" task={{
+    id: "a", type: "ONCE", date: "2026-04-20", title: "Paper", deadline: "2026-04-24", parentId: "goal", createdAt: "", updatedAt: "",
+  }} onSave={save} onClose={vi.fn()} />);
+  async function repeat(name: string | RegExp) {
+    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  }
+  await repeat("Weekly");
+  expect(screen.queryByLabelText("Deadline (optional)")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ type: "RECURRING", deadline: null, parentId: null });
+  await repeat(/^None/);
+  expect(screen.getByLabelText("Deadline (optional)")).toHaveValue("2026-04-24");
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", deadline: "2026-04-24", parentId: "goal" });
+});
+
+it.each([["2026-04-20", "20261-04-24"], ["2026-04-20", "0026-04-24"], [null, "20261-04-24"], [null, "0026-04-24"]])("does not save a task dated %s with the unreadable deadline %s", async (planned, typed) => {
+  await i18n.changeLanguage("en");
+  const save = vi.fn();
+  renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" task={{
+    id: "a", type: "ONCE", date: planned, title: "Paper", deadline: "2026-04-24", createdAt: "", updatedAt: "",
+  }} onSave={save} onClose={vi.fn()} />);
+  const deadline = screen.getByLabelText("Deadline (optional)");
+  fireEvent.change(deadline, { target: { value: typed } });
+  expect(screen.getByText("Enter a valid date with a four-digit year.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(deadline, { target: { value: "2026-04-25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ deadline: "2026-04-25" });
+});
+
+describe("Supports", () => {
+  const item = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: id, type: "ONCE", date: null, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...fields });
+  const goal = item("Goal", { horizon: "DIRECTION" }), project = item("Project", { horizon: "HORIZON" });
+  const field = () => screen.getByRole("combobox", { name: "Supports (optional)" });
+  function mountDialog(tasks: Task[], task?: Task) {
+    let current = tasks;
+    const onSave = vi.fn(), onClose = vi.fn();
+    renderWithProviders(<TaskDialog open mode={task ? "edit" : "create"} task={task} defaultDateYmd="2026-05-04" getTasks={() => current} onSave={onSave} onClose={onClose}/>);
+    return { onSave, onClose, store: (next: Task[]) => { current = next; } };
+  }
+  const pick = async (name: string) => {
+    fireEvent.mouseDown(field());
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  beforeEach(async () => { await i18n.changeLanguage("en"); });
+
+  it("lists long-term items first, without the item or its own steps, and saves the choice", async () => {
+    const child = item("Child", { parentId: "Project", horizon: "HORIZON" });
+    const { onSave } = mountDialog([project, goal, child, item("Near")], project);
+    fireEvent.mouseDown(field());
+    expect((await screen.findAllByRole("option")).map(option => option.textContent)).toEqual(["None", "Goal"]);
+    fireEvent.click(screen.getByRole("option", { name: "Goal" }));
+    expect(field()).toHaveTextContent("Goal");
+    save();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ id: "Project", parentId: "Goal" });
+  });
+
+  it("keeps a parent that moved to Up Next selectable, and removes it with None", async () => {
+    const near = item("Near", { horizon: "NEXT" });
+    const child = item("Child", { parentId: "Near" });
+    const { onSave } = mountDialog([near, child], child);
+    expect(field()).toHaveTextContent("Near");
+    await pick("None");
+    fireEvent.mouseDown(field());
+    expect(await screen.findByRole("option", { name: "Near" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "None" }));
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBeNull();
+  });
+
+  it("saves the parent it shows when another device changed it while the editor was open", () => {
+    const child = item("Child", { parentId: "Goal" });
+    const onSave = vi.fn();
+    let current = [goal, project, child];
+    function Editor() {
+      const [, refresh] = useState(0);
+      return <><button onClick={() => refresh(1)}>refresh</button>
+        <TaskDialog open mode="edit" task={child} defaultDateYmd="2026-05-04" getTasks={() => current} onSave={onSave} onClose={vi.fn()}/></>;
+    }
+    renderWithProviders(<Editor/>);
+    current = [goal, project, { ...child, parentId: "Project" }];
+    fireEvent.click(screen.getByText("refresh"));
+    expect(field()).toHaveTextContent("Project");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Project");
+  });
+
+  it("shows None for a link that does not count, and keeps it until it is changed", () => {
+    const child = item("Child", { parentId: "Goal" });
+    const { onSave } = mountDialog([{ ...goal, completedAt: "2026-05-01" }, child], child);
+    expect(field()).toHaveTextContent("None");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Goal");
+  });
+
+  it.each([["deleted", []], ["ticked", [{ ...goal, completedAt: "2026-05-01" }]], ["linked below the task", [{ ...goal, parentId: "Child" }]]])("refuses a parent that was just %s and stays open", async (_name, change) => {
+    const child = item("Child");
+    const { onSave, onClose, store } = mountDialog([goal, project, child], child);
+    await pick("Goal");
+    store([...change, project, child]);
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("This item can't be chosen any more. Please choose again.")).toBeVisible();
+    await pick("Project");
+    save();
+    expect(onSave.mock.calls[0][0].parentId).toBe("Project");
+  });
+
+  it("is not offered for repeating or finished tasks, or without a task list", () => {
+    const repeating = item("Gym", { type: "RECURRING", date: undefined, beginDate: "2026-05-04", recurrence: { frequency: "DAILY", interval: 1, until: null } });
+    for (const task of [repeating, item("Done", { completedAt: "2026-05-01" })]) {
+      const view = renderWithProviders(<TaskDialog open mode="edit" task={task} defaultDateYmd="2026-05-04" getTasks={() => [goal, task]} onSave={vi.fn()} onClose={vi.fn()}/>);
+      expect(screen.queryByLabelText("Supports (optional)")).toBeNull();
+      view.unmount();
+    }
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-05-04" onSave={vi.fn()} onClose={vi.fn()}/>);
+    expect(screen.queryByLabelText("Supports (optional)")).toBeNull();
   });
 });

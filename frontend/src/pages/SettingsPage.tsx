@@ -1,7 +1,7 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -36,18 +36,39 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
+import { currentPushEndpoint } from "../app/pushNotifications";
+import { NotificationsCard } from "../components/NotificationsCard";
+import { AiKeyCard } from "../components/AiKeyCard";
+import { TimeZoneCard } from "../components/TimeZoneCard";
+import { TrainingCard } from "../components/TrainingCard";
+import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
+import { AdminRestore } from "../components/AdminRestore";
+import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
+import dayjs from "dayjs";
+import { isRecurringTask, listReviewTasks } from "../app/tasks";
 import type { Task } from "../types";
 import {
   type SavedAccount,
   addSavedAccount,
   getSavedAccounts,
+  getAuthGeneration,
+  getLastSignInGeneration,
   getSwitchToken,
   getUsername,
+  getRecoveryUsername,
   isAdminUser,
   removeSavedAccount,
-  setAuth,
+  beginAccountChange,
+  isAccountBusy,
+  subscribeToAccountChanges,
+  passwordChanged,
+  pauseTaskSync,
+  resumeTaskSync,
+  removeStoredProfile,
+  saveSwitchedProfile,
 } from "../app/storage";
-import { importTasksFromIcs } from "../app/ics";
+import { useCalendarImport } from "../components/useCalendarImport";
+import { saveCalendarBatch } from "../app/ics";
 import { ExportIcsDialog } from "../components/ExportIcsDialog";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -57,7 +78,14 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 type SettingsPageProps = {
+  saveRepeatTimes?: (mode: "keep" | "follow") => Promise<void>;
+  savingRepeat?: "keep" | "follow";
+  repeatFailed?: boolean;
   tasks: Task[];
+  setTasks: (tasks: Task[]) => void;
+  onTaskDialogVisibilityChange?: (open: boolean) => void;
+  getTasks: () => Task[];
+  ensureTasksLoaded: () => Promise<boolean>;
   onImportSuccess: () => void;
   showToast: (msg: string, severity: "success" | "error" | "info" | "warning") => void;
   installPrompt: BeforeInstallPromptEvent | null;
@@ -69,8 +97,24 @@ type SettingsPageProps = {
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
+function subscribeToProfileChanges(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  window.addEventListener("tasktide-profile-cleared", refresh);
+  return () => {
+    window.removeEventListener("storage", refresh);
+    window.removeEventListener("tasktide-profile-cleared", refresh);
+  };
+}
+
 export function SettingsPage({
+  saveRepeatTimes,
+  savingRepeat,
+  repeatFailed = false,
   tasks,
+  getTasks,
+  setTasks,
+  onTaskDialogVisibilityChange,
+  ensureTasksLoaded,
   onImportSuccess,
   showToast,
   installPrompt,
@@ -80,6 +124,21 @@ export function SettingsPage({
   onAvatarChange,
 }: SettingsPageProps) {
   const { t, i18n } = useTranslation();
+  const [review, setReview] = useState<Task[]>();
+  const hasRepeats = tasks.some(isRecurringTask);
+  const importButtonRef = useRef<HTMLButtonElement>(null);
+  const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded, showToast,
+    async save(items) {
+      const complete = await saveCalendarBatch(items);
+      onImportSuccess();
+      return complete;
+    },
+  });
+
+  useEffect(() => {
+    onTaskDialogVisibilityChange?.(!!review || calendar.open);
+    return () => onTaskDialogVisibilityChange?.(false);
+  }, [review, calendar.open, onTaskDialogVisibilityChange]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [installFallback, setInstallFallback] = useState<string | null>(null);
@@ -88,7 +147,7 @@ export function SettingsPage({
   const [exportOpen, setExportOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => getSavedAccounts());
-  const [switchingAccount, setSwitchingAccount] = useState<string | null>(null);
+  const accountBusy = useSyncExternalStore(subscribeToAccountChanges, isAccountBusy);
   const [switchError, setSwitchError] = useState("");
   const [failedAccount, setFailedAccount] = useState("");
   const [addAccountOpen, setAddAccountOpen] = useState(false);
@@ -101,37 +160,58 @@ export function SettingsPage({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [email, setEmail] = useState("");
+  const [savedEmail, setSavedEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const emailChanged = email.trim() !== savedEmail;
+  const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [broadcastSubject, setBroadcastSubject] = useState("");
   const [broadcastHtml, setBroadcastHtml] = useState("");
   const [broadcastStatus, setBroadcastStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
-  const username = getUsername() || t("settings.account.unknownUser");
+  const signedInUsername = useSyncExternalStore(subscribeToProfileChanges, getUsername);
+  const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername) || signedInUsername;
+  const username = recoveryOwner || t("settings.account.unknownUser");
   const isAdmin = isAdminUser();
+  const [lastAdmin, setLastAdmin] = useState<string | null>(null);
+  useEffect(() => {
+    if (signedInUsername || !recoveryOwner) setLastAdmin(isAdmin ? signedInUsername : null);
+  }, [signedInUsername, recoveryOwner, isAdmin]);
+  const showAdmin = signedInUsername ? isAdmin : !!recoveryOwner && recoveryOwner === lastAdmin;
 
   function handleLanguageToggle() {
     void i18n.changeLanguage(currentLanguage === "en" ? "zh" : "en");
   }
 
   useEffect(() => {
+    if (!signedInUsername) return;
     let cancelled = false;
+    const generation = getAuthGeneration();
+    setTraining(undefined);
+    const current = () => !cancelled && generation === getAuthGeneration() && signedInUsername === getUsername();
 
     async function loadUserProfile() {
       const response = await fetch(`${API_URL}/user/me`, { credentials: "include" });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error();
       const data = await response.json();
-      if (cancelled) return;
+      if (!current()) return;
+      setTraining({ owner: signedInUsername, enabled: (!data.username || data.username === signedInUsername)
+        && typeof data.shareTraining === "boolean" ? data.shareTraining : null });
       setEmail(data.email ?? "");
+      setSavedEmail(data.email ?? "");
+      setEmailPassword("");
       setEmailNotifications(Boolean(data.emailNotifications));
     }
 
-    void loadUserProfile().catch(() => {});
+    void loadUserProfile().catch(() => {
+      if (current()) setTraining({ owner: signedInUsername, enabled: null });
+    });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [signedInUsername]);
 
   function handleInstallApp() {
     if (installPrompt) {
@@ -147,35 +227,6 @@ export function SettingsPage({
     );
   }
 
-  async function handleIcsFile(file: File | null) {
-    if (!file) return;
-
-    try {
-      const result = await importTasksFromIcs(file);
-      if (result.tasks.length === 0) {
-        showToast(t("today.importEmpty", { name: file.name }), "error");
-        return;
-      }
-
-      onImportSuccess();
-      showToast(
-        result.skippedCount > 0
-          ? t("today.importSuccessWithSkipped", {
-              count: result.tasks.length,
-              skipped: result.skippedCount,
-              name: file.name,
-            })
-          : t("today.importSuccess", {
-              count: result.tasks.length,
-              name: file.name,
-            }),
-        "success"
-      );
-    } catch {
-      showToast(t("today.importError", { name: file.name }), "error");
-    }
-  }
-
   async function handleChangePassword(event: FormEvent) {
     event.preventDefault();
     setPasswordError("");
@@ -185,31 +236,51 @@ export function SettingsPage({
       return;
     }
 
-    const response = await fetch(`${API_URL}/user/password`, {
-      method: "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const data = await response.json().catch(() => ({}));
+    if (!signedInUsername) return;
+    const finish = beginAccountChange("password");
+    if (!finish) return;
+    let success = false;
+    try {
+      const generation = getAuthGeneration();
+      const endpoint = await currentPushEndpoint().catch(() => undefined);
+      if (!signedInUsername || signedInUsername !== getUsername() || generation !== getAuthGeneration()) return;
+      const response = await fetch(`${API_URL}/user/password`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword, endpoint }),
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setPasswordError(data.error || t("settings.account.passwordUpdateFailed"));
-      return;
+      if (!response.ok) {
+        setPasswordError(data.error || t("settings.account.passwordUpdateFailed"));
+        return;
+      }
+
+      passwordChanged(signedInUsername, data.switchToken);
+      success = true;
+      if (data.switchToken) setSavedAccounts([{ username: signedInUsername, switchToken: data.switchToken }]);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast(t(data.switchToken ? "settings.account.passwordUpdated" : "settings.account.passwordUpdatedLegacy"), "success");
+    } catch {
+      setPasswordError(t("settings.account.passwordUpdateFailed"));
+    } finally {
+      finish(success);
     }
-
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast(t("settings.account.passwordUpdated"), "success");
   }
 
   async function handleSwitchAccount(username: string) {
+    const finish = beginAccountChange("switch");
+    if (!finish) return;
     setSwitchError("");
     setFailedAccount("");
-    setSwitchingAccount(username);
+    let switched = false;
 
+    const generation = getLastSignInGeneration();
     const switchToken = getSwitchToken(username) ?? "";
+    pauseTaskSync();
 
     try {
       const response = await fetch(`${API_URL}/account-switch`, {
@@ -218,20 +289,31 @@ export function SettingsPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, switchToken }),
       });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        setSwitchError(t("settings.account.sessionExpired", { username }));
-        setFailedAccount(username);
-        setSwitchingAccount(null);
+      if (response.ok) {
+        switched = true;
+        pauseTaskSync(true);
+        const data = await response.json().catch(() => ({}));
+        const current = generation === getLastSignInGeneration();
+        if (current) saveSwitchedProfile(data.username, data.role);
+        else removeStoredProfile();
         return;
       }
-
-      setAuth(data.username, data.role);
-      window.location.reload();
+      if (generation === getLastSignInGeneration()) {
+        if (response.status === 401 || response.status === 403) {
+          setSwitchError(t("settings.account.sessionExpired", { username }));
+          setFailedAccount(username);
+        } else {
+          setSwitchError(t("settings.account.switchFailed"));
+        }
+      }
     } catch {
-      setSwitchError(t("settings.account.switchFailed"));
-      setSwitchingAccount(null);
+      if (generation === getLastSignInGeneration()) setSwitchError(t("settings.account.switchFailed"));
+    } finally {
+      if (switched) window.location.reload();
+      else {
+        finish(false);
+        resumeTaskSync();
+      }
     }
   }
 
@@ -239,6 +321,7 @@ export function SettingsPage({
     event.preventDefault();
     setAddError("");
     setAddLoading(true);
+    const generation = getAuthGeneration();
 
     try {
       const response = await fetch(`${API_URL}/account-token`, {
@@ -255,6 +338,7 @@ export function SettingsPage({
         return;
       }
 
+      if (generation !== getAuthGeneration()) return;
       addSavedAccount(data.username, data.switchToken ?? "");
       for (const conn of data.newConnections ?? []) {
         addSavedAccount(conn.username, conn.switchToken);
@@ -362,15 +446,23 @@ export function SettingsPage({
       method: "PUT",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, emailNotifications }),
+      body: JSON.stringify(emailChanged ? { email, emailNotifications, currentPassword: emailPassword } : { emailNotifications }),
     });
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      setEmailError(data.error || t("settings.email.saveFailed"));
+      if (data.error === "Current password is required to change the email address") {
+        setEmailError(t("settings.email.passwordRequired"));
+      } else if (data.error === "Invalid current password") {
+        setEmailError(t("settings.email.passwordInvalid"));
+      } else {
+        setEmailError(data.error || t("settings.email.saveFailed"));
+      }
       return;
     }
 
+    setSavedEmail(email.trim());
+    setEmailPassword("");
     showToast(t("settings.email.saved"), "success");
   }
 
@@ -398,7 +490,6 @@ export function SettingsPage({
     setSwitchOpen(false);
     setSwitchError("");
     setFailedAccount("");
-    setSwitchingAccount(null);
     setAddAccountOpen(false);
     setAddUsername("");
     setAddPassword("");
@@ -408,6 +499,8 @@ export function SettingsPage({
 
   return (
     <Box sx={{ px: { xs: 2, md: 0 }, pb: 3 }}>
+      {review && <RoutineReviewDialog tasks={review} mode="all" getTasks={getTasks} setTasks={setTasks} showToast={showToast}
+        onExited={() => setReview(undefined)}/>}
       <Stack spacing={2.5}>
         <Typography variant="h4" fontWeight={800}>
           {t("settings.title")}
@@ -446,8 +539,8 @@ export function SettingsPage({
                 <Stack spacing={0.5}>
                   <Chip label={t("settings.account.username", { username })} sx={{ alignSelf: "flex-start" }} />
                   <Chip
-                    label={isAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
-                    color={isAdmin ? "warning" : "default"}
+                    label={showAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
+                    color={showAdmin ? "warning" : "default"}
                     size="small"
                     sx={{ alignSelf: "flex-start" }}
                   />
@@ -459,10 +552,10 @@ export function SettingsPage({
                 </Stack>
               </Stack>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="contained" startIcon={<LogoutRoundedIcon />} onClick={onLogout}>
+                <Button variant="contained" startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}>
                   {t("nav.logout")}
                 </Button>
-                <Button variant="outlined" onClick={() => setSwitchOpen(true)}>
+                <Button variant="outlined" disabled={accountBusy} onClick={() => setSwitchOpen(true)}>
                   {t("settings.account.switchAccount")}
                 </Button>
                 <Button
@@ -504,14 +597,14 @@ export function SettingsPage({
                         onChange={(event) => setConfirmPassword(event.target.value)}
                         required
                       />
-                      <Button type="submit" variant="contained">
+                      <Button type="submit" variant="contained" disabled={accountBusy}>
                         {t("settings.account.updatePassword")}
                       </Button>
                     </Stack>
                   </Box>
                 </AccordionDetails>
               </Accordion>
-              {isAdmin && (
+              {showAdmin && (
                 <Accordion variant="outlined">
                   <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                     <Typography fontWeight={700}>{t("settings.admin.emailBroadcast.title")}</Typography>
@@ -544,10 +637,18 @@ export function SettingsPage({
                   </AccordionDetails>
                 </Accordion>
               )}
+              {showAdmin && <AdminRestore key={username} username={username} reload={onImportSuccess}/>}
             </Stack>
           </CardContent>
         </Card>
 
+        {recoveryOwner && <TrainingCard key={recoveryOwner} owner={recoveryOwner}
+          initial={training?.owner === recoveryOwner ? training.enabled : undefined}/>}
+        <RecentlyDeletedCard username={username} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
+
+        {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
+        {recoveryOwner && <NotificationsCard key={`notifications:${recoveryOwner}`} owner={recoveryOwner} />}
+        {recoveryOwner && <AiKeyCard key={`ai-key:${recoveryOwner}`} owner={recoveryOwner} />}
         <Card variant="outlined">
           <CardContent>
             <Box component="form" onSubmit={handleSaveEmail}>
@@ -566,6 +667,16 @@ export function SettingsPage({
                     }
                   }}
                 />
+                {emailChanged && (
+                  <TextField
+                    label={t("settings.account.currentPassword")}
+                    type="password"
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(event) => setEmailPassword(event.target.value)}
+                    required
+                  />
+                )}
                 <FormControlLabel
                   control={
                     <Switch
@@ -581,6 +692,16 @@ export function SettingsPage({
                 </Button>
               </Stack>
             </Box>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1} alignItems="flex-start">
+              <Typography variant="h6">{t("routineReview.card")}</Typography>
+              <Typography>{t(hasRepeats ? "routineReview.description" : "routineReview.empty")}</Typography>
+              <Button variant="outlined" disabled={!hasRepeats} onClick={() => setReview(listReviewTasks(getTasks(), dayjs().format("YYYY-MM-DD"), "all"))}>{t("routineReview.review")}</Button>
+            </Stack>
           </CardContent>
         </Card>
 
@@ -617,7 +738,7 @@ export function SettingsPage({
             <Stack spacing={2}>
               <Typography variant="h6">{t("settings.import.title")}</Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
+                <Button variant="outlined" ref={importButtonRef} disabled={calendar.busy} startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
                   {t("today.importIcs")}
                 </Button>
                 <Button variant="outlined" startIcon={<MenuBookRoundedIcon />} onClick={() => setSyllabusImportOpen(true)}>
@@ -631,7 +752,7 @@ export function SettingsPage({
                 accept=".ics,text/calendar"
                 aria-label={t("today.importIcsInput")}
                 onChange={(event) => {
-                  void handleIcsFile(event.currentTarget.files?.[0] ?? null);
+                  void calendar.read(event.currentTarget.files?.[0] ?? null);
                   event.currentTarget.value = "";
                 }}
               />
@@ -651,7 +772,9 @@ export function SettingsPage({
         </Card>
       </Stack>
 
+      {calendar.dialog}
       <SyllabusImportDialog
+        getTasks={getTasks}
         open={syllabusImportOpen}
         onClose={() => setSyllabusImportOpen(false)}
         onImportSuccess={onImportSuccess}
@@ -673,7 +796,7 @@ export function SettingsPage({
                     onClick={() => { void handleSwitchAccount(username); }}
                     onDelete={() => handleRemoveAccount(username)}
                     deleteIcon={<DeleteRoundedIcon />}
-                    disabled={switchingAccount !== null}
+                    disabled={accountBusy}
                   />
                 ))}
               </Stack>
@@ -691,7 +814,7 @@ export function SettingsPage({
                         setAddAccountOpen(true);
                       }}
                     >
-                      {t("common.reAdd", "Re-add")}
+                      {t("common.reAdd")}
                     </Button>
                   ) : undefined
                 }

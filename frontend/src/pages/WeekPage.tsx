@@ -16,6 +16,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import zhCn from "@fullcalendar/core/locales/zh-cn";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -31,25 +32,32 @@ import type { Task } from "../types";
 import { toCalendarEventsForRange, type PlannerCalendarEvent } from "../app/taskLogic";
 import { TaskDialog } from "../components/TaskDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
-import { weekStartMonday, ymd } from "../app/date";
+import { formatTaskTime, weekStartMonday, ymd } from "../app/date";
 import {
-  getTaskOccurrence,
-  removeTaskFromCollection,
+  getTaskOccurrenceSnapshotFromNormalizedTask,
+  normalizeTask,
+  isRecurringTask,
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
-import { getPriorityColors } from "../app/priorities";
-import { deleteSyllabusBatch } from "../app/storage";
+import { findPlace } from "../app/plan";
+import { visuallyHidden } from "@mui/utils";
+import { getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
+import type { ShowToast } from "../app/toast";
+import { useTaskDeletion } from "../components/useTaskDeletion";
 
 export function WeekPage(props: {
   tasks: Task[];
+  getTasks?: () => Task[];
   setTasks: (next: Task[]) => void;
   onTaskDialogVisibilityChange?: (open: boolean) => void;
-  showToast?: (message: string, severity?: "success" | "error" | "info" | "warning") => void;
+  showToast?: ShowToast;
   reloadTasks?: () => Promise<void>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
-  const { t } = useTranslation();
+  const getTasks = props.getTasks ?? (() => tasks);
+  const { t, i18n } = useTranslation();
+  const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -59,10 +67,12 @@ export function WeekPage(props: {
   const [deleteTask, setDeleteTask] = useState<{
     task: Task;
     scope: TaskSaveScope;
-    sourceTask?: Task;
     occurrenceDateYmd?: string;
   } | undefined>();
+  const openQuestion = useRef(deleteTask);
+  useEffect(() => { openQuestion.current = deleteTask; }, [deleteTask]);
   const [defaultDate, setDefaultDate] = useState<string | undefined>();
+  const [editingDay, setEditingDay] = useState<string>();
   const [defaultEndDate, setDefaultEndDate] = useState<string | undefined>();
   const [defaultStartTime, setDefaultStartTime] = useState<string | undefined>();
   const [defaultEndTime, setDefaultEndTime] = useState<string | undefined>();
@@ -97,11 +107,14 @@ export function WeekPage(props: {
     setDefaultEndTime(undefined);
   }
 
+  const today = ymd(dayjs());
   const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs): PlannerCalendarEvent[] => {
     const baseEvents = toCalendarEventsForRange(
       tasks,
       rangeStart,
-      rangeEnd
+      rangeEnd,
+      today,
+      viewMode === "timeGrid"
     );
 
     return baseEvents.map((ev) => {
@@ -109,21 +122,25 @@ export function WeekPage(props: {
         taskById.get(ev.extendedProps.taskId) ?? ev.extendedProps.sourceTask;
       const occurrenceTask = ev.extendedProps.task;
       const displayTask = occurrenceTask ?? sourceTask;
-      const colors = getPriorityColors(displayTask);
+      const look = ev.extendedProps.look;
+      const colors = look === "open" || look === "missed"
+        ? getPriorityColors({ emergency: displayTask?.emergency }) : pastTaskColors;
 
       const dateYmd =
         typeof ev.start === "string"
           ? ev.start.substring(0, 10)
           : dayjs(ev.start).format("YYYY-MM-DD");
 
-      if (displayTask?.startTime) {
-        const startAt = dayjs(`${dateYmd}T${displayTask.startTime}:00`);
+      const startAt = dayjs(`${dateYmd}T${displayTask?.startTime}:00`);
+      if (displayTask?.startTime && startAt.isValid()) {
         const implicitEndAt = startAt.add(1, "hour");
-        const endDateYmd = displayTask.endDate ?? dateYmd;
+        const endDateYmd = displayTask.endDate || dateYmd;
+        const overnightList = displayTask.type === "RECURRING" && viewMode === "dayGrid" && endDateYmd > dateYmd;
         const dayEndAt = dayjs(`${endDateYmd}T23:59:00`);
-        const endAt = displayTask.endTime
-          ? dayjs(`${endDateYmd}T${displayTask.endTime}:00`)
-          : implicitEndAt.isAfter(dayEndAt)
+        const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
+        const endAt = displayTask.endTime && givenEndAt.isValid()
+          ? givenEndAt
+          : endDateYmd > dateYmd || implicitEndAt.isAfter(dayEndAt)
           ? dayEndAt
           : implicitEndAt;
 
@@ -131,7 +148,7 @@ export function WeekPage(props: {
           ...ev,
           title: toPlainText(displayTask?.title ?? ev.title),
           start: startAt.format("YYYY-MM-DDTHH:mm:ss"),
-          end: endAt.format("YYYY-MM-DDTHH:mm:ss"),
+          end: overnightList ? dateYmd + "T23:59:59" : endAt.format("YYYY-MM-DDTHH:mm:ss"),
           allDay: false,
           backgroundColor: colors.bg,
           borderColor: colors.border,
@@ -150,50 +167,64 @@ export function WeekPage(props: {
         extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
       };
     });
-  }, [taskById, tasks]);
+  }, [taskById, tasks, today, viewMode]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),
     [buildEventsForRange, desktopVisibleRange.end, desktopVisibleRange.start]
   );
 
+  function changedElsewhere() {
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    showToast?.(t("note.changedElsewhere"), "info");
+  }
+
   function upsert(task: Task, scope: TaskSaveScope = "series") {
-    setTasks(
-      saveTaskCollection(tasks, task, {
-        editingSourceTask,
+    const current = getTasks();
+    const source = editingSourceTask && (current.find(item => item.id === editingSourceTask.id) ?? editingSourceTask);
+    if (source && scope === "single" && !isRecurringTask(source)) {
+      changedElsewhere();
+      return false;
+    }
+    const next = saveTaskCollection(current, task, {
+        editingSourceTask: source,
+        scheduleIsStored: true,
         scope,
-        occurrenceDateYmd: defaultDate,
-      })
-    );
+        occurrenceDateYmd: editingDay,
+      });
+    if (next === current) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      closeTaskEditor();
+      return false;
+    }
+    setTasks(next);
     closeTaskEditor();
   }
 
-  function remove(taskId: string, scope: TaskSaveScope = "series", sourceTask?: Task, occurrenceDateYmd?: string) {
-    setTasks(
-      removeTaskFromCollection(tasks, taskId, {
-        editingSourceTask: sourceTask,
-        scope,
-        occurrenceDateYmd,
-        updatedAt: new Date().toISOString(),
-      })
-    );
+  function remove(taskId: string, scope: TaskSaveScope = "series", occurrenceDateYmd?: string) {
+    const current = getTasks();
+    const sourceTask = current.find(item => item.id === taskId);
+    if (sourceTask && scope === "single" && !isRecurringTask(sourceTask)) return changedElsewhere();
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    if (!sourceTask) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      return;
+    }
+    deletion.remove(sourceTask, scope, occurrenceDateYmd);
+  }
+
+  async function removeSyllabusBatch(batchId: string) {
+    const question = deleteTask;
+    if (!(await deletion.removeSyllabus(batchId)) || openQuestion.current !== question) return;
     setDeleteTask(undefined);
     closeTaskEditor();
   }
 
-  async function removeSyllabusBatch(batchId: string) {
-    try {
-      await deleteSyllabusBatch(batchId);
-      await reloadTasks?.();
-      setDeleteTask(undefined);
-      closeTaskEditor();
-      showToast?.(t("toast.syllabusDeleted"), "success");
-    } catch {
-      showToast?.(t("toast.syllabusDeleteFailed"), "error");
-    }
-  }
-
   const mobilePages = useMemo(() => {
+    const dates = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: "short", day: "numeric" });
+    const label = (start: dayjs.Dayjs, end: dayjs.Dayjs) => `${dates.format(start.toDate())} - ${dates.format(end.toDate())}`;
     const prevWeekStart = mobileWeekStart.subtract(1, "week");
     const nextWeekStart = mobileWeekStart.add(1, "week");
 
@@ -203,25 +234,19 @@ export function WeekPage(props: {
           key: "prev-second",
           start: prevWeekStart.add(4, "day"),
           end: prevWeekStart.add(7, "day"),
-          label: `${prevWeekStart.add(4, "day").format("MMM D")} - ${prevWeekStart
-            .add(6, "day")
-            .format("MMM D")}`,
+          label: label(prevWeekStart.add(4, "day"), prevWeekStart.add(6, "day")),
         },
         {
           key: "current-first",
           start: mobileWeekStart,
           end: mobileWeekStart.add(4, "day"),
-          label: `${mobileWeekStart.format("MMM D")} - ${mobileWeekStart
-            .add(3, "day")
-            .format("MMM D")}`,
+          label: label(mobileWeekStart, mobileWeekStart.add(3, "day")),
         },
         {
           key: "current-second",
           start: mobileWeekStart.add(4, "day"),
           end: mobileWeekStart.add(7, "day"),
-          label: `${mobileWeekStart.add(4, "day").format("MMM D")} - ${mobileWeekStart
-            .add(6, "day")
-            .format("MMM D")}`,
+          label: label(mobileWeekStart.add(4, "day"), mobileWeekStart.add(6, "day")),
         },
       ];
     }
@@ -231,28 +256,22 @@ export function WeekPage(props: {
         key: "current-first",
         start: mobileWeekStart,
         end: mobileWeekStart.add(4, "day"),
-        label: `${mobileWeekStart.format("MMM D")} - ${mobileWeekStart
-          .add(3, "day")
-          .format("MMM D")}`,
+        label: label(mobileWeekStart, mobileWeekStart.add(3, "day")),
       },
       {
         key: "current-second",
         start: mobileWeekStart.add(4, "day"),
         end: mobileWeekStart.add(7, "day"),
-        label: `${mobileWeekStart.add(4, "day").format("MMM D")} - ${mobileWeekStart
-          .add(6, "day")
-          .format("MMM D")}`,
+        label: label(mobileWeekStart.add(4, "day"), mobileWeekStart.add(6, "day")),
       },
       {
         key: "next-first",
         start: nextWeekStart,
         end: nextWeekStart.add(4, "day"),
-        label: `${nextWeekStart.format("MMM D")} - ${nextWeekStart
-          .add(3, "day")
-          .format("MMM D")}`,
+        label: label(nextWeekStart, nextWeekStart.add(3, "day")),
       },
     ];
-  }, [mobilePageKind, mobileWeekStart]);
+  }, [mobilePageKind, mobileWeekStart, i18n.resolvedLanguage]);
 
   const mobilePagesWithEvents = useMemo(
     () =>
@@ -327,9 +346,21 @@ export function WeekPage(props: {
   function renderCalendar(events: PlannerCalendarEvent[], pageStart?: dayjs.Dayjs, pageEnd?: dayjs.Dayjs, pageKey?: string) {
     const isMobileSlice = !!pageStart && !!pageEnd && !!pageKey;
     const allowRangeCreate = isMobileSlice && viewMode === "timeGrid";
+    const rangeStart = ymd(pageStart ?? desktopVisibleRange.start);
+    const rangeEnd = ymd(pageEnd ?? desktopVisibleRange.end);
+    const firstHour = events.reduce((hour, event) => {
+      if (event.allDay) return hour;
+      const startDay = event.start.slice(0, 10);
+      const endDay = event.end?.slice(0, 10);
+      const endTime = event.end?.slice(11);
+      if (endDay && endTime && startDay < endDay && endDay >= rangeStart && endDay < rangeEnd &&
+          endTime > "00:00:00" && endTime <= "06:00:00") return 0;
+      return startDay >= rangeStart && startDay < rangeEnd ? Math.min(hour, Number(event.start.slice(11, 13))) : hour;
+    }, 6);
 
     return (
       <FullCalendar
+        locale={i18n.resolvedLanguage?.startsWith("zh") ? zhCn : undefined}
         plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
         initialView={
           isMobileSlice
@@ -364,6 +395,7 @@ export function WeekPage(props: {
                 right: "dayGridWeek,timeGridWeek",
               }
         }
+        buttonHints={{ prev: t("week.previousWeek"), next: t("week.nextWeek") }}
         buttonText={{
           today: t("week.todayButton"),
           dayGridWeek: t("week.listView"),
@@ -375,6 +407,7 @@ export function WeekPage(props: {
         selectLongPressDelay={350}
         datesSet={(info) => {
           if (isMobileSlice) return;
+          setViewMode(info.view.type === "dayGridWeek" ? "dayGrid" : "timeGrid");
           setDesktopVisibleRange((current) => {
             const nextStart = dayjs(info.start);
             const nextEnd = dayjs(info.end);
@@ -390,7 +423,7 @@ export function WeekPage(props: {
           });
         }}
         navLinkDayClick={(date) => {
-          navigate(`/?date=${dayjs(date).format("YYYY-MM-DD")}`);
+          navigate(`/day?date=${dayjs(date).format("YYYY-MM-DD")}`);
         }}
         firstDay={1}
         events={events}
@@ -398,9 +431,13 @@ export function WeekPage(props: {
         eventMaxStack={4}
         eventMinHeight={28}
         expandRows={true}
+        eventClassNames={info => info.event.extendedProps.look === "missed" ? ["calendar-missed"] : []}
         eventContent={(eventInfo) => {
+          const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
-          const timeText = eventInfo.timeText;
+          const item = eventInfo.event.extendedProps.task;
+          const timeText = viewMode === "dayGrid" && item?.type === "RECURRING" && item.endTime && item.endDate > item.shownDay
+            ? formatTaskTime(item.startTime, i18n.resolvedLanguage) + " – " + formatTaskTime(item.endTime, i18n.resolvedLanguage) : eventInfo.timeText;
 
           return (
             <Box
@@ -414,12 +451,13 @@ export function WeekPage(props: {
                 overflow: "hidden",
                 borderRadius: "4px",
                 minHeight: "100%",
-                borderLeft: isTimed ? "3px solid rgba(255,255,255,0.45)" : "none",
+                borderLeft: isTimed && look !== "missed" ? "3px solid rgba(255,255,255,0.45)" : "none",
               }}
             >
               {isTimed ? (
                 <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-                  <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />
+                  {look === "done" ? <span aria-hidden="true">✓</span> :
+                    <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />}
                   <Typography
                     variant="caption"
                     sx={{ fontSize: 10, fontWeight: 700, lineHeight: 1.1, whiteSpace: "nowrap" }}
@@ -442,19 +480,22 @@ export function WeekPage(props: {
                   WebkitLineClamp: isTimed ? 2 : 1,
                 }}
               >
+                {look === "done" && !isTimed && <span aria-hidden="true">✓ </span>}
+                {(look === "done" || look === "missed") && <Box component="span" sx={visuallyHidden}>{t("today." + look)} </Box>}
                 <NoteMarkup source={eventInfo.event.extendedProps.task?.title ?? eventInfo.event.title} mode="title" />
               </Typography>
             </Box>
           );
         }}
         eventClick={(info) => {
-          const task = info.event.extendedProps.sourceTask as Task | undefined;
+          const task = getTasks().find(item => item.id === info.event.extendedProps.taskId);
           if (!task) return;
           const occurrenceDate =
             (info.event.extendedProps.occurrenceDate as string | undefined) ?? info.event.startStr.slice(0, 10);
           setEditingSourceTask(task);
-          setEditing(getTaskOccurrence(task, occurrenceDate) ?? task);
-          setDefaultDate(occurrenceDate);
+          setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(task), occurrenceDate) ?? task);
+          setEditingDay(occurrenceDate);
+          setDefaultDate(info.event.startStr.slice(0, 10));
           setDefaultStartTime(undefined);
           setDefaultEndTime(undefined);
           setDialogOpen(true);
@@ -465,12 +506,13 @@ export function WeekPage(props: {
         selectAllow={(info) => allowRangeCreate && !info.allDay}
         select={(info) => {
           if (!allowRangeCreate || info.allDay) return;
+          info.jsEvent?.preventDefault();
           openCreateDialogForRange(info.startStr, info.endStr);
           info.view.calendar.unselect();
         }}
         height="auto"
         contentHeight="auto"
-        slotMinTime="06:00:00"
+        slotMinTime={String(firstHour).padStart(2, "0") + ":00:00"}
         allDaySlot={true}
       />
     );
@@ -480,6 +522,7 @@ export function WeekPage(props: {
     <Box
       sx={{
         width: "100%",
+        "& .fc-event.calendar-missed": missedTaskOutline,
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
@@ -512,7 +555,7 @@ export function WeekPage(props: {
                 variant="text"
                 size="small"
                 startIcon={<HelpOutlineIcon />}
-                onClick={() => navigate("/help?topic=drag-to-add")}
+                onClick={() => navigate("/help?topic=add-in-week")}
                 sx={{ minWidth: "auto", borderRadius: 2 }}
               >
                 {t("help.title")}
@@ -766,7 +809,8 @@ export function WeekPage(props: {
         open={dialogOpen}
         mode={editing ? "edit" : "create"}
         task={editing}
-        occurrenceDateYmd={editing ? defaultDate : undefined}
+        getTasks={getTasks}
+        occurrenceDateYmd={editing ? editingDay : undefined}
         defaultDateYmd={defaultDate || ""}
         defaultEndDateYmd={defaultEndDate}
         defaultStartTime={defaultStartTime}
@@ -774,26 +818,26 @@ export function WeekPage(props: {
         onClose={closeTaskEditor}
         onSave={upsert}
         onDelete={(id, scope = "series") => {
-          const task = tasks.find((item) => item.id === id);
+          const task = getTasks().find((item) => item.id === id);
           if (!task) return;
+          if (scope === "single" && !isRecurringTask(task)) return changedElsewhere();
           setDeleteTask({
             task,
             scope,
-            sourceTask: editingSourceTask,
-            occurrenceDateYmd: defaultDate,
+            occurrenceDateYmd: editingDay,
           });
         }}
       />
       <ConfirmDeleteDialog
         open={!!deleteTask}
         title={deleteTask?.task.title || ""}
+        stepCount={deleteTask && findPlace(tasks, dayjs().format("YYYY-MM-DD"), deleteTask.task.id)?.steps}
         onCancel={() => setDeleteTask(undefined)}
         onConfirm={() => {
           if (deleteTask) {
             remove(
               deleteTask.task.id,
               deleteTask.scope,
-              deleteTask.sourceTask,
               deleteTask.occurrenceDateYmd
             );
           }

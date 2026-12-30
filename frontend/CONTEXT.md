@@ -13,7 +13,7 @@ A Task with `type === "RECURRING"` in the database. Has a `recurrence` object de
 _Avoid_: Repeating task, series
 
 **One-Time Task**:
-A Task with `type === "ONCE"` in the database. Appears on a single date stored in `date`. Has no `recurrence` field — the normalize layer infers `recurrence.frequency === "NONE"` via fallback when this field is absent.
+A Task with `type === "ONCE"` in the database. Can be undated or scheduled on `date`, with an optional later `endDate` for a multi-day task. Has no `recurrence` field — the normalize layer infers `recurrence.frequency === "NONE"` via fallback when this field is absent.
 _Avoid_: Single task, non-recurring task
 
 **Occurrence**:
@@ -55,7 +55,7 @@ Default `emergency` mapping during transformation (1 = most urgent, 5 = least ur
 | `office_hour`, `reading` | 5 |
 
 **Wizard Draft**:
-The full localStorage state for an in-progress syllabus import session. Contains the current wizard step, generated prompt text, pasted AI JSON, study preferences, and the list of `SyllabusTaskDraft` items. Expires after 24 hours or on confirm/cancel.
+The unfinished syllabus import of one account in one browser: either the reviewed `SyllabusTaskDraft` items, or only the syllabus text when the analysis had questions or failed. Expires after 24 hours, on confirm and on closing the window. A review that Claude was paid for stays when the window is closed.
 _Avoid_: Import session, draft state
 
 **Study Preferences**:
@@ -79,7 +79,7 @@ A `SyllabusTaskDraft` generated from a study preference (e.g., a preparation rem
 _Avoid_: Preparation task, reminder task
 
 **Generation Method**:
-The user's choice at the start of the import wizard: "Automatic" (TaskTide sends extracted text to Claude via the backend) or "Manual" (TaskTide generates a prompt the user copies into their own AI tool). Both methods produce a `SyllabusImportDraftResult` and share the same review and import pipeline.
+The user's choice at the start of the import wizard: "Automatic" (TaskTide sends the text to Claude with the user's own API key) or "Manual" (TaskTide generates a prompt the user copies into their own AI tool). Both methods produce a `SyllabusImportDraftResult` and share the same review and import pipeline.
 _Avoid_: AI mode, import mode
 
 **SyllabusImportDraftResult**:
@@ -87,32 +87,80 @@ The shared output of both generation methods: a validated `SyllabusTaskDraft[]`.
 _Avoid_: Generation result, AI output
 
 **Consent Gate**:
-The mandatory wizard step shown before any extracted text is sent to an AI provider. Displays provider name, content type, storage policy, and a collapsible preview of the exact extracted text. The AI call cannot proceed until the user clicks "Send to AI and Generate Tasks." Consent is per-import, not account-wide.
+The mandatory wizard step shown before any extracted text is sent to an AI provider. Names Anthropic, the key that pays and the up to two requests, says that TaskTide does not store the file, and shows the exact texts. Nothing is sent until the user chooses Send to Claude. Consent is per-import, not account-wide.
 _Avoid_: Consent checkbox, privacy notice, terms screen
 
 **Manual Copy-Paste Generation**:
 A first-class generation method. TaskTide generates a structured prompt containing the extracted text and required JSON schema. The user copies it into their own AI tool, pastes the JSON result back, and TaskTide validates it. Available as a user choice from the start of the wizard — not only as an error fallback.
 _Avoid_: Manual fallback, manual mode
 
+**Plan**:
+The home view: one checklist of the user's Tasks in three Horizons. A way of looking at Tasks, not a separate record. In UI text, a Task shown on Plan may be called an "item".
+_Avoid_: Plan item (as a record), agenda, backlog
+
+**Horizon**:
+One of the three time ranges of Plan: Up Next (up to 6 days away, or past), On the Horizon (7 to 90 days) and Long-Term Direction (more than 90 days). Computed from the Task's date, or from its Deadline when it has no date; stored in `horizon` for a Task without a date and used when it has no Deadline either.
+_Avoid_: Section, bucket, priority
+
+**Schedule-Only Task**:
+A Task the user does not need to tick, such as a lecture. It appears on the calendar without a checkbox and never becomes overdue. If the user switches an existing Task to schedule-only, earlier ticks still count in Stats.
+_Avoid_: Routine, event, no-tick task
+
+**Carried-Over Occurrence**:
+The most recent scheduled Occurrence, if missed within the last 30 days, of a Recurring Task that needs ticking, shown once in Overdue under its original date.
+_Avoid_: Overdue recurring task, missed task
+
+**Parent Item**:
+A Task that other Tasks support, linked by `parentId`. For example, "CPSC 340 assignments" is the Parent Item of "Assignment 1". It is an open One-Time Task that needs ticking. When it is finished or deleted, its Steps stay.
+_Avoid_: Goal (as a record), project, course, category
+
+**Step**:
+A One-Time Task that supports a Parent Item. It may be undated or Schedule-Only, and may have Steps of its own. Not a checkbox line in a Note, which has no date and is not a record.
+_Avoid_: Subtask, child, milestone
+
+**Deadline**:
+The last day a One-Time Task may be planned for, set by the user and stored in `deadline`. It is separate from the scheduled date, never changes by itself, and shows on Plan and in the Daily Messages. Its reminder (`deadlineNotice`) says how early the morning message names it. A Recurring Task has none.
+_Avoid_: Due date (as the scheduled day), end date
+
+**Daily Messages**:
+The morning message and the evening message of an account. The morning message names today's open tasks, Deadlines ahead and all-day things; the evening message names what is still open today. Neither comes when there is nothing to name. Not a Reminder, and not the message before the start of one task.
+_Avoid_: Daily reminder, digest
+
 **Overdue Task**:
-A One-Time Task whose `date` is before today and whose `completedAt` is null. Pinned to TodayPage with a visual indicator. Does not appear on WeekPage or MonthPage under its original past date.
+A Task that needs ticking and has missed its scheduled day, or its Deadline when it has no scheduled day. Plan shows an unfinished One-Time Task after its last scheduled day or a Carried-Over Occurrence under Overdue. After 30 days the One-Time Task moves to Old unfinished. Day shows only overdue One-Time Tasks at the top of today.
 _Avoid_: Late task, missed task
 
-**Forgotten Task**:
-A One-Time Task that was neither completed nor explicitly deleted, and whose `date` (or `createdAt` if undated) is more than 30 days in the past. Automatically hard-deleted by the retention scheduler. Distinct from an Overdue Task — a Forgotten Task is past the retention window; an Overdue Task is still within it.
-_Avoid_: Abandoned task, stale task
-
 **Soft-Deleted Task**:
-A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed by the retention scheduler 30 days after `deletedAt`. The 30-day window exists solely for manual database recovery — there is no UI recovery flow.
+A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour it is also listed under **Recently Deleted**.
 _Avoid_: Trashed task, archived task
 
+**Recently Deleted**:
+The section in Settings with the user's own Soft-Deleted Tasks of the last hour, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older ones can only be restored by an admin, under "Restore for a user".
+_Avoid_: Trash, recycle bin
+
 **Task Retention Window**:
-The 30-day period during which a completed, soft-deleted, or forgotten task remains in the database before permanent removal. All retention rules share this same window. The scheduler runs every 6 hours.
+The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
+
+**Text Change**:
+One entry of an AI's pasted answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
+_Avoid_: AI task, command, Draft
+
+**Change List**:
+The Text Changes of one answer, at most 100. It carries the code of the list of Tasks (open, or finished in the last 7 days) that was copied with the prompt. When the code does not match, the short names T1, T2, … are not used and only additions are read.
+_Avoid_: Import, batch, Draft
+
+**Training Example**:
+What is stored when a Change List is confirmed while sharing is on: the user's words, the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
+_Avoid_: Log, history, feedback
+
+**Own Classes**:
+The section and the weekly lectures, labs and tutorials that the user may enter in the Study Preferences of a syllabus import, so that classes of other sections are left out.
+_Avoid_: Schedule, timetable
 
 ## Relationships
 
-- A **Wizard Draft** contains the current **Generation Method**, one set of **Study Preferences**, the generated prompt text, any pasted JSON, and the **SyllabusImportDraftResult**
+- A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one
 - A **SyllabusImportDraftResult** is a validated `SyllabusTaskDraft[]` produced by either generation method through the **SyllabusTaskDraft Schema**
 - A **SyllabusImportDraftResult** is presented as a list of **Review Items** on the review screen
 - A **Review Item** pairs one **SyllabusTaskDraft** (display-only) with one transformed **Task** (editable) and a `deleted` flag
@@ -125,7 +173,7 @@ _Avoid_: Grace period, cleanup window
 
 ## Flagged ambiguities
 
-- "Course" was used informally to mean a group of related tasks — resolved: Course is not a domain entity in MVP. Tasks are grouped implicitly by shared title prefix (e.g., `CPSC 110 101 - Lecture`).
+- "Course" was used informally to mean a group of related tasks — resolved: Course is not a domain entity in MVP. Tasks are grouped by a shared title prefix (e.g., `CPSC 110 101 - Lecture`), and One-Time Tasks can be put under a **Parent Item** the user names during an import. That item is an ordinary Task, not a course record.
 - "Term summary" was proposed as an AI-generated artifact — resolved: no term summary exists. Course-level info (professor, TA, syllabus link) lives in the `description` of the relevant recurring lecture/lab/tutorial Draft.
 - "Study preferences" could mean user profile settings — resolved: Study Preferences are wizard-session scoped only. No backend storage, no User model field.
 - "Manual mode" was initially scoped as an API-failure fallback only — resolved: Manual Copy-Paste Generation is a first-class user choice from the start of the wizard. It remains available as a recovery path if automatic generation fails, but is not exclusively a fallback.

@@ -54,7 +54,7 @@ export function ReminderDialog({ open, mode, reminder, onClose, onSave }: Props)
     }, [open, mode, reminder]);
 
     const handleSave = () => {
-        if (!title.trim()) return;
+        if (!open || !title.trim()) return;
 
         const now = new Date().toISOString();
         const newReminder: Reminder = {

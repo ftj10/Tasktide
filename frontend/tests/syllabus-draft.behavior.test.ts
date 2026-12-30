@@ -192,3 +192,13 @@ describe("transformDraft — excludedDates → occurrenceOverrides", () => {
     expect(task.occurrenceOverrides).toBeUndefined();
   });
 });
+
+it("starts recurring syllabus items as Schedule-Only and dated or undated assignments as tracked", () => {
+  expect(transformDraft(baseDraft).trackCompletion).toBe(true);
+  expect(transformDraft({ ...baseDraft, date: undefined }).trackCompletion).toBe(true);
+  expect(transformDraft({ ...baseDraft, type: "recurring" }).trackCompletion).toBe(false);
+});
+
+it.each([undefined, []])("rejects recurring drafts with weekdays %j before transformation", weekdays => {
+  expect(SyllabusTaskDraftSchema.safeParse({ ...baseDraft, type: "recurring", weekdays }).success).toBe(false);
+});

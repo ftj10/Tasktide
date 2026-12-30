@@ -1,22 +1,26 @@
 // INPUT: HTTP requests for auth, tasks, reminders, and help questions
 // OUTPUT: Express application plus startup helpers
 // EFFECT: Exposes the backend API used by the weekly planner features and persists data through MongoDB models
-require('dotenv').config();
+require('dotenv').config({ path: require('node:path').join(__dirname, '.env') });
 const { randomBytes, randomUUID } = require('node:crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
+const { promisify } = require('node:util');
 const jwt = require('jsonwebtoken');
 
 const Task = require('./models/Task');
 const User = require('./models/User');
+const TrainingExample = require('./models/TrainingExample');
+const AiKey = require('./models/AiKey');
+const aiKeys = require('./aiKeys');
+const claude = require('./claude');
 const Reminder = require('./models/Reminder');
 const HelpQuestion = require('./models/HelpQuestion');
-const { getTaskRetentionCutoff, startTaskRetentionScheduler } = require('./taskRetention');
+const { getTaskRetentionCutoff, getExpiredTaskFilter, startTaskRetentionScheduler } = require('./taskRetention');
 const { getPushPublicKey } = require('./pushNotifications');
-const { startNotificationScheduler } = require('./notificationScheduler');
-const syllabusAnalysis = require('./syllabusAnalysis');
+const { readNotificationSettings, validDailyTime, validNotifyBefore, startNotificationScheduler } = require('./notificationScheduler');
 const emailService = require('./emailService');
 
 const app = express();
@@ -65,19 +69,20 @@ function isTrustedRequestOrigin(req, origin) {
   return origin === getRequestOrigin(req) || getConfiguredOrigins().includes(origin);
 }
 
-app.use(cors({
-  origin(origin, callback) {
-    const configuredOrigins = getConfiguredOrigins();
-    if (!origin || configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
-      callback(null, true);
-      return;
-    }
-
-    callback(null, false);
-  },
+app.use(cors((req, callback) => callback(null, {
+  origin: !req.headers.origin || isTrustedRequestOrigin(req, req.headers.origin),
   credentials: true,
-}));
-app.use(express.json());
+})));
+const defaultJson = express.json();
+const trainingJson = express.json({ limit: '256kb' });
+const batchJson = express.json({ limit: '1mb' });
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/ai\/ask\/?$/i.test(req.path)) return next();
+  let parser = defaultJson;
+  if (req.method === 'POST' && /^\/training-examples\/?$/i.test(req.path)) parser = trainingJson;
+  if (req.method === 'POST' && /^\/tasks\/batch\/?$/i.test(req.path)) parser = batchJson;
+  return parser(req, res, error => error ? res.status(error.status || 400).end() : next());
+});
 
 function verifyCsrfOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -184,7 +189,8 @@ function resolveUserRole(user) {
 
 function toSessionUser(user) {
   return {
-    userId: user.userId ?? user._id,
+    userId: String(user._id),
+    sessionKey: user.sessionKey,
     username: user.username,
     role: resolveUserRole(user),
   };
@@ -226,28 +232,30 @@ async function persistResolvedUserRole(user) {
   return resolvedRole;
 }
 
-async function upsertDbSavedAccount(ownerUsername, entry) {
-  const norm = entry.username.toLowerCase();
-  const user = await User.findOne(buildUsernameLookup(ownerUsername));
-  if (!user) return;
-  const filtered = (user.savedAccounts || []).filter((account) => account.username.toLowerCase() !== norm);
-  const updated = [entry, ...filtered].slice(0, 10);
-  await User.updateOne(
-    buildUsernameLookup(ownerUsername),
-    { $set: { savedAccounts: updated } },
-    { runValidators: true }
-  );
+async function accountStillCurrent(account) {
+  const current = await User.findById(account.userId, 'sessionKey');
+  return current && current.sessionKey === account.sessionKey;
 }
 
-async function generateSwitchTokenForUser(username) {
-  const user = await User.findOne(buildUsernameLookup(username));
-  if (!user) return null;
-  const role = await persistResolvedUserRole(user);
-  return jwt.sign(
-    { userId: user._id, username: user.username, role, type: 'switch' },
-    process.env.JWT_SECRET,
-    { expiresIn: SWITCH_TOKEN_EXPIRY }
+async function upsertDbSavedAccount(owner, target, switchToken) {
+  if (!await accountStillCurrent(target)) return false;
+  const entry = { username: target.username, switchToken };
+  const others = {
+    $filter: {
+      input: { $ifNull: ['$savedAccounts', []] },
+      cond: { $ne: [{ $toLower: '$$this.username' }, { $literal: target.username.toLowerCase() }] },
+    },
+  };
+  const result = await User.updateOne(
+    { _id: owner.userId, sessionKey: owner.sessionKey ?? null },
+    [{ $set: { savedAccounts: { $slice: [{ $concatArrays: [{ $literal: [entry] }, others] }, 10] } } }],
+    { updatePipeline: true }
   );
+  return Boolean(result.matchedCount);
+}
+
+function signSwitchToken(user) {
+  return jwt.sign({ ...user, type: 'switch' }, process.env.JWT_SECRET, { expiresIn: SWITCH_TOKEN_EXPIRY });
 }
 
 function readCookieValue(cookieHeader, name) {
@@ -350,76 +358,104 @@ function normalizePushSubscription(payload) {
   };
 }
 
-// INPUT: existing subscription rows plus one new subscription
-// OUTPUT: updated subscription array
-// EFFECT: Replaces one endpoint in place or appends a new endpoint for the signed-in user
-function upsertPushSubscription(existingSubscriptions, nextSubscription, now = new Date()) {
-  const nextTimestamp = now.toISOString();
-  const previousSubscriptions = Array.isArray(existingSubscriptions) ? existingSubscriptions : [];
-  const existingIndex = previousSubscriptions.findIndex(
-    (subscription) => subscription.endpoint === nextSubscription.endpoint
-  );
-
-  if (existingIndex === -1) {
-    return [
-      ...previousSubscriptions,
-      {
-        ...nextSubscription,
-        createdAt: nextTimestamp,
-        updatedAt: nextTimestamp,
-        notificationHistory: [],
-      },
-    ];
-  }
-
-  return previousSubscriptions.map((subscription, index) =>
-    index === existingIndex
-      ? {
-          ...subscription,
-          ...nextSubscription,
-          createdAt: subscription.createdAt ?? nextTimestamp,
-          updatedAt: nextTimestamp,
-          notificationHistory: Array.isArray(subscription.notificationHistory)
-            ? subscription.notificationHistory
-            : [],
-        }
-      : subscription
-  );
-}
-
-// INPUT: existing subscription rows plus one endpoint
-// OUTPUT: filtered subscription array
-// EFFECT: Removes one browser endpoint so logged-out or revoked devices stop receiving pushes
-function removePushSubscription(existingSubscriptions, endpoint) {
-  return (existingSubscriptions ?? []).filter((subscription) => subscription.endpoint !== endpoint);
-}
-
 // INPUT: userId
 // OUTPUT: cleanup completion
-// EFFECT: Removes completed task records older than 30 days for the signed-in user
+// EFFECT: Removes the signed-in user's tasks that are no longer kept, with the same rule as the background cleanup
 function cleanupTasksForUser(userId) {
-  const cutoffDate = getTaskRetentionCutoff();
-
-  return Task.deleteMany({
-    userId,
-    $or: [
-      {
-        completedAt: { $lt: cutoffDate }
-      },
-      {
-        done: true,
-        completedAt: null,
-        updatedAt: { $lt: cutoffDate }
-      }
-    ]
-  });
+  return Task.deleteMany({ userId, ...getExpiredTaskFilter() });
 }
 
 // INPUT: raw task request payload plus authenticated user id
 // OUTPUT: normalized task persistence payload
 // EFFECT: Keeps task completion state anchored to completedAt instead of the legacy done flag
 function normalizeTaskWritePayload(taskPayload, userId) {
-  const { done, ...nextTaskPayload } = taskPayload ?? {};
+  return buildTaskUpdate(taskPayload, userId).$set;
+}
+
+function canonicalTimeZone(value) {
+  if (typeof value !== 'string' || /^[+-]/.test(value)) return null;
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone;
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+const TASK_HORIZONS = ['NEXT', 'HORIZON', 'DIRECTION'];
+const TASK_DATE_FIELDS = ['date', 'endDate', 'beginDate', 'deadline'];
+
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+// INPUT: raw task payloads, and whether fields may be left out
+// OUTPUT: message for the first invalid task, or null
+// EFFECT: Lets the write routes refuse invalid tasks before anything is saved
+function findTaskError(tasks, { partial = false, id, isStored = () => false } = {}) {
+  const hasText = value => typeof value === 'string' && value.trim().length > 0;
+  for (const task of tasks) {
+    if (!task || typeof task !== 'object' || Array.isArray(task)) return 'Invalid task';
+    if (Object.keys(task).some(key => key.startsWith('$') || key.includes('.'))) return 'Invalid task';
+    if ((!partial || Object.hasOwn(task, 'title')) && !hasText(task.title)) return 'Invalid title';
+    if (!partial && !hasText(task.id)) return 'Invalid id';
+    if (task.trackCompletion != null && typeof task.trackCompletion !== 'boolean') return 'Invalid trackCompletion';
+    if (task.deadlineNotice != null && ![-1, 1, 3, 7].includes(task.deadlineNotice)) return 'Invalid deadlineNotice';
+    if (task.notifyBefore != null && !validNotifyBefore(task.notifyBefore)) return 'Invalid notifyBefore';
+    if (task.timeZone != null && (typeof task.timeZone !== 'string' || task.timeZone.length > 64)) return 'Invalid time zone';
+    if (task.timeMode != null && !['follow', 'keep'].includes(task.timeMode)) return 'Invalid timeMode';
+    if (task.horizon != null && !TASK_HORIZONS.includes(task.horizon)) return 'Invalid horizon';
+    const recurring = task.type === 'RECURRING' || task.type === 'PERMANENT';
+    if (!recurring) {
+      if (task.parentId != null && (!hasText(task.parentId) || task.parentId === (id ?? task.id))) return 'Invalid parentId';
+      const undated = task.date === null || task.date === '';
+      if (task.deadline && !undated && ((task.date ?? task.beginDate) > task.deadline || task.endDate > task.deadline) && !isStored(task)) return 'Invalid deadline';
+    }
+    const badDate = TASK_DATE_FIELDS.find(field => !(recurring && field === 'deadline') && task[field] != null && task[field] !== '' && !isCalendarDate(task[field]));
+    if (badDate) return `Invalid ${badDate}`;
+    if (task.type === 'RECURRING' && !(task.beginDate || task.date)) return 'Recurring tasks need a start date';
+    const { weekday } = task;
+    if (weekday != null && (!Number.isInteger(weekday) || weekday < 1 || weekday > 7)) return 'Invalid weekday';
+    const overrides = Object.values(task.occurrenceOverrides ?? {});
+    if (overrides.length > 1000) return 'Too many changed days';
+    for (const override of overrides) {
+      if (!override || typeof override !== 'object' || Array.isArray(override)) return 'Invalid task';
+      if (override.notifyBefore != null && !validNotifyBefore(override.notifyBefore)) return 'Invalid notifyBefore';
+      if (override.title != null && typeof override.title !== 'string') return 'Invalid title';
+    }
+  }
+  return null;
+}
+
+// INPUT: raw task payloads, the signed-in user id, and the findTaskError options
+// OUTPUT: message for the first invalid task, or null
+// EFFECT: Accepts a tick or note on a task whose saved days already lie after its deadline
+async function findTaskWriteError(tasks, userId, options = {}) {
+  const error = findTaskError(tasks, options);
+  if (error !== 'Invalid deadline') return error;
+  const days = task => {
+    const start = task.date ?? task.beginDate;
+    return [start, task.endDate || start, task.deadline].join();
+  };
+  const ids = options.id ? [options.id] : tasks.map(task => task?.id).filter(value => typeof value === 'string');
+  const saved = await Task.find({ userId, id: { $in: ids } });
+  const known = new Map(saved.map(task => [task.id, days(task)]));
+  return findTaskError(tasks, { ...options, isStored: task => known.get(options.id ?? task.id) === days(task) });
+}
+
+function buildTaskUpdate(taskPayload, userId, previous) {
+  const { done, deletedAt, deletionId, restoredAt, restoredBy, ...nextTaskPayload } = taskPayload ?? {};
+  for (const field of TASK_DATE_FIELDS) {
+    if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
+  }
+  if (Object.hasOwn(nextTaskPayload, 'timeZone')) nextTaskPayload.timeZone = canonicalTimeZone(nextTaskPayload.timeZone);
+  const startTime = 'startTime' in nextTaskPayload ? nextTaskPayload.startTime : previous?.startTime;
+  if (!startTime && ('startTime' in nextTaskPayload || 'notifyBefore' in nextTaskPayload)) nextTaskPayload.notifyBefore = null;
+  for (const override of Object.values(nextTaskPayload.occurrenceOverrides ?? {})) {
+    if (!(override.startTime ?? startTime)) delete override.notifyBefore;
+  }
   const taskType = nextTaskPayload?.type;
   const isRecurringTask =
     taskType === 'RECURRING' || taskType === 'PERMANENT'
@@ -434,34 +470,71 @@ function normalizeTaskWritePayload(taskPayload, userId) {
     : nextTaskPayload.completedAt === ''
     ? null
     : nextTaskPayload.completedAt ?? (done ? nextTaskPayload.updatedAt ?? nextTaskPayload.createdAt ?? new Date().toISOString() : null);
-  const strippedTaskPayload = stripLegacyTaskFieldsForType(nextTaskPayload);
+  const unset = { done: 1 };
+  const deadline = 'deadline' in nextTaskPayload ? nextTaskPayload.deadline : previous?.deadline;
+  if (isRecurringTask || (('deadline' in nextTaskPayload || 'deadlineNotice' in nextTaskPayload) &&
+      (!deadline || (!taskType && ['RECURRING', 'PERMANENT'].includes(previous?.type))))) unset.deadlineNotice = 1;
+  else if (nextTaskPayload.deadlineNotice === 1) nextTaskPayload.deadlineNotice = null;
+  if (taskType === 'ONCE') {
+    Object.assign(unset, { beginDate: 1, weekday: 1, recurrence: 1, occurrenceOverrides: 1 });
+    const start = nextTaskPayload.date === null ? null : nextTaskPayload.date ?? nextTaskPayload.beginDate;
+    if (!start || !(nextTaskPayload.endDate > start)) unset.endDate = 1;
+  } else if (taskType === 'RECURRING' || taskType === 'PERMANENT') {
+    Object.assign(unset, { date: 1, weekday: 1, parentId: 1, deadline: 1 });
+    if (taskType === 'RECURRING') {
+      unset.endDate = 1;
+      nextTaskPayload.beginDate ??= nextTaskPayload.date;
+    }
+  }
+  for (const field of Object.keys(unset)) delete nextTaskPayload[field];
+  const editTime = Date.parse(nextTaskPayload.updatedAt);
+  if (!(editTime <= Date.now())) delete nextTaskPayload.updatedAt;
 
   return {
-    ...strippedTaskPayload,
-    userId,
-    completedAt: nextCompletedAt,
+    $set: { ...nextTaskPayload, userId, completedAt: nextCompletedAt },
+    $unset: unset,
   };
 }
 
-function stripLegacyTaskFieldsForType(taskPayload) {
-  const nextTaskPayload = { ...(taskPayload ?? {}) };
+// INPUT: task update
+// OUTPUT: extra Mongoose write options
+// EFFECT: Stores the time the user made the edit, so devices can tell which edit is the latest
+function keepEditTime(update) {
+  return update.$set.updatedAt ? { timestamps: { updatedAt: false } } : {};
+}
 
-  if (nextTaskPayload.type === 'ONCE') {
-    delete nextTaskPayload.beginDate;
-    delete nextTaskPayload.endDate;
-    delete nextTaskPayload.weekday;
-    delete nextTaskPayload.recurrence;
-    delete nextTaskPayload.occurrenceOverrides;
-    delete nextTaskPayload.done;
+// INPUT: deletion ids as comma-separated text
+// OUTPUT: list of well-formed deletion ids
+// EFFECT: Ignores anything that TaskTide could not have made itself
+function readDeletionIds(value) {
+  return typeof value === 'string' ? value.split(',').filter(id => /^[A-Za-z0-9-]{1,64}$/.test(id)) : [];
+}
+
+// INPUT: raw task payload, the user id, and the deletions this save undoes
+// OUTPUT: "created", "saved", or "ignored"
+// EFFECT: Saves a task; a deleted one comes back as the new version only when it is named or newer than its deletion
+async function saveNewTask(task, userId, undoneDeletions = []) {
+  const update = buildTaskUpdate(task, userId);
+  const own = { id: update.$set.id, userId };
+  const options = { runValidators: true, ...keepEditTime(update) };
+  const editTime = new Date(update.$set.updatedAt ?? Date.now());
+  const kept = new Set(['_id', '__v', 'type', 'createdAt', 'updatedAt', 'restoredAt', 'restoredBy', ...Object.keys(update.$set)]);
+  const leftOvers = Object.keys(Task.schema.paths).map(path => path.split('.')[0]).filter(field => !kept.has(field));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await Task.updateOne({ ...own, deletedAt: null }, update, { upsert: true, setDefaultsOnInsert: true, ...options });
+      return result.upsertedCount > 0 ? 'created' : 'saved';
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+    }
+    const revived = await Task.updateOne(
+      { ...own, $or: [{ deletedAt: { $lt: editTime } }, { deletedAt: { $ne: null }, deletionId: { $in: undoneDeletions } }] },
+      { $set: update.$set, $unset: { ...update.$unset, ...Object.fromEntries(leftOvers.map(field => [field, 1])) } },
+      options
+    );
+    if (revived.matchedCount) return 'saved';
   }
-
-  if (nextTaskPayload.type === 'RECURRING' || nextTaskPayload.type === 'PERMANENT') {
-    delete nextTaskPayload.date;
-    delete nextTaskPayload.weekday;
-    delete nextTaskPayload.done;
-  }
-
-  return nextTaskPayload;
+  return 'ignored';
 }
 
 // INPUT: userId
@@ -478,44 +551,37 @@ function cleanupRemindersForUser(userId) {
   });
 }
 
+async function checkToken(token, switchUsername) {
+  let payload;
+  try {
+    payload = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
+  } catch {
+    return null;
+  }
+  if (payload.type !== (switchUsername ? 'switch' : undefined)) return null;
+  if (switchUsername && payload.username?.toLowerCase() !== switchUsername.toLowerCase()) return null;
+  const user = await User.findById(payload.userId, '_id username role sessionKey');
+  if (!user || user.sessionKey !== payload.sessionKey) return null;
+  if (switchUsername && user.username.toLowerCase() !== switchUsername.toLowerCase()) return null;
+  return toSessionUser(user);
+}
+
 // INPUT: session cookie or bearer token request header
 // OUTPUT: decoded user on req.user or an auth error response
 // EFFECT: Protects planner routes so each request is tied to a signed-in user
-const authenticateToken = (req, res, next) => {
-  const cookieToken = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-  const authHeader = req.headers['authorization'];
-  const headerToken = authHeader && authHeader.split(' ')[1];
-  const token = cookieToken || headerToken;
-
-  if (!token) return res.status(401).json({ error: "Access denied" });
-
-  jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err) return res.status(403).json({ error: "Invalid token" });
-    req.user = toSessionUser(decodedUser);
-    next();
-  });
-};
-
-// INPUT: optional session cookie or bearer token request header
-// OUTPUT: decoded user on req.user when available
-// EFFECT: Lets secondary account token creation sync saved-account links for signed-in users
-const optionalAuthenticateToken = (req, res, next) => {
-  const cookieToken = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-  const authHeader = req.headers['authorization'];
-  const headerToken = authHeader && authHeader.split(' ')[1];
-  const token = cookieToken || headerToken;
-
-  if (!token) {
-    next();
-    return;
+async function authenticateToken(req, res, next, optional = false) {
+  const token = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME) || req.headers.authorization?.split(' ')[1];
+  if (!token) return optional ? next() : res.status(401).json({ error: "Access denied" });
+  try {
+    req.user = await checkToken(token);
+  } catch {
+    return res.status(503).json({ error: 'Unable to check session' });
   }
+  if (!req.user) return res.status(403).json({ error: "Invalid token" });
+  next();
+}
 
-  jwt.verify(token, process.env.JWT_SECRET, (err, decodedUser) => {
-    if (err) return res.status(403).json({ error: "Invalid token" });
-    req.user = toSessionUser(decodedUser);
-    next();
-  });
-};
+const optionalAuthenticateToken = (req, res, next) => authenticateToken(req, res, next, true);
 
 // INPUT: username and password
 // OUTPUT: registration success or validation failure
@@ -536,6 +602,7 @@ app.post('/register', async (req, res) => {
     const newUser = new User({
       username: validatedPayload.username,
       password: hashedPassword,
+      sessionKey: randomUUID(),
       role: resolveUserRole({ username: validatedPayload.username }),
     });
     await newUser.save();
@@ -562,14 +629,10 @@ app.post('/login', async (req, res) => {
     const validPassword = await bcrypt.compare(validatedPayload.password, user.password);
     if (!validPassword) return res.status(400).json({ error: "Invalid credentials" });
 
-    const role = await persistResolvedUserRole(user);
-    const sessionUser = toSessionUser({ userId: user._id, username: user.username, role });
+    await persistResolvedUserRole(user);
+    const sessionUser = toSessionUser(user);
     const token = jwt.sign(sessionUser, process.env.JWT_SECRET, { expiresIn: '7d' });
-    const switchToken = jwt.sign(
-      { userId: user._id, username: user.username, role, type: 'switch' },
-      process.env.JWT_SECRET,
-      { expiresIn: SWITCH_TOKEN_EXPIRY }
-    );
+    const switchToken = signSwitchToken(sessionUser);
 
     setSessionCookie(req, res, token);
     res.status(200).json({ username: user.username, role: sessionUser.role, switchToken });
@@ -589,29 +652,15 @@ app.post("/account-switch", async (req, res) => {
     return res.status(400).json({ error: "Username and switchToken are required" });
   }
 
-  let payload;
   try {
-    payload = jwt.verify(switchToken, process.env.JWT_SECRET);
-  } catch {
-    return res.status(401).json({ error: "Switch token invalid or expired" });
-  }
-
-  if (payload.type !== 'switch' || String(payload.username ?? '').toLowerCase() !== username.toLowerCase()) {
-    return res.status(401).json({ error: "Switch token invalid or expired" });
-  }
-
-  try {
-    const user = await User.findOne(buildUsernameLookup(username));
-    if (!user) return res.status(401).json({ error: "Switch token invalid or expired" });
-
-    const role = await persistResolvedUserRole(user);
-    const sessionUser = toSessionUser({ userId: user._id, username: user.username, role });
+    const sessionUser = await checkToken(switchToken, username);
+    if (!sessionUser) return res.status(401).json({ error: "Switch token invalid or expired" });
     const token = jwt.sign(sessionUser, process.env.JWT_SECRET, { expiresIn: '7d' });
 
     setSessionCookie(req, res, token);
-    res.status(200).json({ username: user.username, role: sessionUser.role });
+    res.status(200).json({ username: sessionUser.username, role: sessionUser.role });
   } catch {
-    res.status(500).json({ error: "Failed to switch account" });
+    res.status(503).json({ error: "Failed to switch account" });
   }
 });
 
@@ -631,49 +680,33 @@ app.post("/account-token", optionalAuthenticateToken, async (req, res) => {
     const validPassword = await bcrypt.compare(validatedPayload.password, user.password);
     if (!validPassword) return res.status(400).json({ error: "Invalid credentials" });
 
-    const role = await persistResolvedUserRole(user);
-    const switchToken = jwt.sign(
-      { userId: user._id, username: user.username, role, type: 'switch' },
-      process.env.JWT_SECRET,
-      { expiresIn: SWITCH_TOKEN_EXPIRY }
-    );
-
+    await persistResolvedUserRole(user);
+    const target = toSessionUser(user);
+    const switchToken = signSwitchToken(target);
     const newConnections = [];
-
-    if (req.user?.username) {
-      const ownerUsername = req.user.username;
-      const switchTokenForOwner = await generateSwitchTokenForUser(ownerUsername);
-      const existingConnections = (user.savedAccounts || [])
-        .filter((account) => account?.username)
-        .filter((account) => account.username.toLowerCase() !== ownerUsername.toLowerCase())
-        .filter((account) => account.username.toLowerCase() !== user.username.toLowerCase());
-
-      if (switchTokenForOwner) {
-        for (const connection of existingConnections) {
-          const freshTokenForConnection = await generateSwitchTokenForUser(connection.username);
-          if (!freshTokenForConnection) continue;
-          await upsertDbSavedAccount(ownerUsername, {
-            username: connection.username,
-            switchToken: freshTokenForConnection,
-          });
-          await upsertDbSavedAccount(connection.username, {
-            username: ownerUsername,
-            switchToken: switchTokenForOwner,
-          });
-          newConnections.push({
-            username: connection.username,
-            switchToken: freshTokenForConnection,
-          });
+    const owner = req.user;
+    if (owner) {
+      const ownerToken = signSwitchToken(owner);
+      for (const entry of user.savedAccounts || []) {
+        if (!entry.username || [owner.username, target.username].some(name => name.toLowerCase() === entry.username.toLowerCase())) continue;
+        const connection = await checkToken(entry.switchToken, entry.username);
+        if (!connection) continue;
+        const freshToken = signSwitchToken(connection);
+        if (await upsertDbSavedAccount(owner, connection, freshToken) &&
+            await upsertDbSavedAccount(connection, owner, ownerToken)) {
+          newConnections.push({ username: connection.username, switchToken: freshToken });
         }
-
-        await upsertDbSavedAccount(ownerUsername, { username: user.username, switchToken });
-        await upsertDbSavedAccount(user.username, { username: ownerUsername, switchToken: switchTokenForOwner });
+      }
+      if (!await upsertDbSavedAccount(owner, target, switchToken) ||
+          !await upsertDbSavedAccount(target, owner, ownerToken) ||
+          !await accountStillCurrent(owner)) {
+        return res.status(409).json({ error: 'Account changed' });
       }
     }
 
     res.status(200).json({ username: user.username, switchToken, newConnections });
   } catch {
-    res.status(500).json({ error: "Failed to generate account token" });
+    res.status(503).json({ error: "Failed to generate account token" });
   }
 });
 
@@ -699,6 +732,286 @@ app.get('/session', authenticateToken, async (req, res) => {
   });
 });
 
+const aiKeyWrites = new Map();
+const aiRunning = new Set();
+const keyChecks = new Map();
+
+function takeAiPlace(userId) {
+  if (aiRunning.has(userId)) return 'running';
+  if (aiRunning.size >= 20) return 'busy';
+  aiRunning.add(userId);
+}
+
+function countKeyCheck(userId, ip) {
+  const now = Date.now();
+  const cutoff = now - 3600000;
+  for (const [id, times] of keyChecks) {
+    while (times[0] <= cutoff) times.shift();
+    if (!times.length) keyChecks.delete(id);
+  }
+  const ids = ['user:' + userId, 'ip:' + ip];
+  if (ids.some(id => keyChecks.get(id)?.length >= 10)) return false;
+  for (const id of ids) {
+    const times = keyChecks.get(id) ?? [];
+    times.push(now);
+    keyChecks.set(id, times);
+  }
+  return true;
+}
+
+function keyInfo({ company, revision, last4, savedAt }, usable) {
+  return { company, revision, last4, savedAt, usable };
+}
+
+function checkAiAccount(req, res, next) {
+  res.setHeader('Cache-Control', 'no-store');
+  const changed = () => res.status(409).json({ reason: 'changed' });
+  let account;
+  try {
+    account = decodeURIComponent(req.get('x-tasktide-account') || '');
+  } catch {
+    return changed();
+  }
+  if (!account || account.toLowerCase() !== req.user.username.toLowerCase()) return changed();
+  if (!aiKeys.available) {
+    return req.method === 'GET' ? res.json({ available: false }) : res.status(404).json({ reason: 'unavailable' });
+  }
+  next();
+}
+
+async function aiKeyRoute(req, res) {
+  const changed = () => res.status(409).json({ reason: 'changed' });
+  const { userId } = req.user;
+
+  async function run() {
+    const entry = await AiKey.findOne({ userId });
+    if (req.method === 'GET') {
+      return res.json({ available: true, key: entry ? keyInfo(entry, !!aiKeys.open(entry)) : null });
+    }
+    const revision = req.body?.revision;
+    if (revision !== (entry?.revision ?? null)) return changed();
+    if (req.method === 'DELETE') {
+      if (entry && !(await AiKey.deleteOne({ userId, revision })).deletedCount) return changed();
+      return res.json({ key: null });
+    }
+    const testing = req.method === 'POST';
+    let key;
+    if (testing) {
+      key = entry && aiKeys.open(entry);
+      if (!key) return res.status(422).json({ reason: 'enter_again' });
+    } else {
+      key = typeof req.body.key === 'string' ? req.body.key.trim() : '';
+      if (key.startsWith('sk-ant-admin')) return res.status(422).json({ reason: 'admin' });
+      if (!/^sk-ant-[!-~]{13,293}$/.test(key)) return res.status(422).json({ reason: 'format' });
+    }
+    if (res.destroyed) return;
+    if (!countKeyCheck(userId, req.ip)) return res.status(429).json({ reason: 'often' });
+    const controller = new AbortController();
+    res.once('close', () => controller.abort());
+    const reason = await claude.check(key, controller.signal) ?? null;
+    if (testing) return res.json({ reason });
+    if (reason && reason !== 'no_credit') return res.status(422).json({ reason });
+    if (!await accountStillCurrent(req.user)) return changed();
+    const next = aiKeys.seal(userId, key);
+    const result = await AiKey.updateOne({ userId, revision }, { $set: next }, { upsert: !entry });
+    if (!result.matchedCount && !result.upsertedCount) return changed();
+    return res.json({ key: keyInfo(next, true), reason });
+  }
+
+  const checking = req.method === 'PUT' || req.method === 'POST';
+  if (checking) {
+    const reason = takeAiPlace(userId);
+    if (reason) return res.status(429).json({ reason });
+  }
+  try {
+    if (req.method === 'PUT' || req.method === 'DELETE') return await withWrite(aiKeyWrites, userId, run);
+    return await run();
+  } catch (error) {
+    if (error?.code === 11000) return changed();
+    return res.status(503).end();
+  } finally {
+    if (checking) aiRunning.delete(userId);
+  }
+}
+
+app.get('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.put('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.delete('/user/ai-key', authenticateToken, checkAiAccount, aiKeyRoute);
+app.post('/user/ai-key/test', authenticateToken, checkAiAccount, aiKeyRoute);
+
+const askJson = express.json({ limit: '2mb' });
+const asks = new Map();
+
+function countAsk(userId) {
+  const now = Date.now();
+  for (const [id, times] of asks) {
+    while (times[0] <= now - 86400000) times.shift();
+    if (!times.length) asks.delete(id);
+  }
+  const times = asks.get(userId) ?? [];
+  if (times.length >= 100 || times.at(-20) > now - 3600000) return false;
+  times.push(now);
+  asks.set(userId, times);
+  return true;
+}
+
+app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
+  const { userId } = req.user;
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
+  const error = await new Promise(resolve => askJson(req, res, resolve));
+  const { prompt, revision } = req.body ?? {};
+  if (error?.status === 413 || (typeof prompt === 'string' && prompt.length > 400000)) {
+    return res.status(422).json({ reason: 'too_long' });
+  }
+  if (error || typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
+  const reason = takeAiPlace(userId);
+  if (reason) return res.status(429).json({ reason });
+  try {
+    const entry = await AiKey.findOne({ userId });
+    if (!entry || entry.revision !== revision) return res.status(409).json({ reason: 'changed' });
+    const key = aiKeys.open(entry);
+    if (!key) return res.status(422).json({ reason: 'enter_again' });
+    if (!await accountStillCurrent(req.user)) return res.status(409).json({ reason: 'changed' });
+    if (res.destroyed || controller.signal.aborted) return;
+    if (!countAsk(userId)) return res.status(429).json({ reason: 'often' });
+    const result = await claude.ask(key, prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
+    return res.status(result.reason ? 422 : 200).json(result);
+  } catch {
+    return res.status(503).end();
+  } finally {
+    aiRunning.delete(userId);
+  }
+});
+
+const trainingWrites = new Map();
+
+const subscriptionWrites = new Map();
+
+async function withWrite(writes, key, write) {
+  const pending = (writes.get(key) ?? Promise.resolve()).then(write, write);
+  writes.set(key, pending);
+  try {
+    return await pending;
+  } finally {
+    if (writes.get(key) === pending) writes.delete(key);
+  }
+}
+
+app.delete('/training-examples', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+  await withWrite(trainingWrites, userId, async () => {
+    try {
+      await TrainingExample.deleteMany({ userId });
+      res.json({ deleted: true });
+    } catch {
+      res.sendStatus(500);
+    }
+  });
+});
+
+const trainingSources = new Set(['chatgpt', 'claude', 'gemini', 'copilot', 'deepseek', 'other']);
+
+app.post('/training-examples', authenticateToken, async (req, res) => {
+  const fields = [req.body];
+  while (fields.length) {
+    const value = fields.pop();
+    if (typeof value === 'string' && /sk-(ant|proj)-/i.test(value)) return res.json({ stored: false });
+    if (value && typeof value === 'object') {
+      for (const [name, child] of Object.entries(value)) fields.push(name, child);
+    }
+  }
+  const { words, taskList, answer, changes, language, source } = req.body ?? {};
+  if (typeof words !== 'string' || !words.trim() || typeof taskList !== 'string' ||
+      typeof answer !== 'string' || !answer.trim() || !['en', 'zh'].includes(language) ||
+      !Array.isArray(changes) || changes.length < 1 || changes.length > 100 ||
+      changes.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+    return res.sendStatus(400);
+  }
+  const userId = req.user.userId;
+  await withWrite(trainingWrites, userId, async () => {
+    try {
+      const createdAt = new Date();
+      const count = await TrainingExample.countDocuments({ userId, createdAt: { $gt: new Date(createdAt.getTime() - 86400000) } });
+      const user = await User.findOne({ _id: userId });
+      if (!user) return res.sendStatus(404);
+      if (user.shareTraining === false) return res.json({ stored: false });
+      if (count >= 50) return res.sendStatus(429);
+      await TrainingExample.create({
+        userId, words, taskList, answer, changes: JSON.stringify(changes), language,
+        source: trainingSources.has(source) ? source : null, createdAt,
+      });
+      res.status(201).json({ stored: true });
+    } catch {
+      res.sendStatus(500);
+    }
+  });
+});
+
+function sendTimeZone(res, user) {
+  if (!user) return res.sendStatus(404);
+  res.json({ repeatTimes: user.repeatTimes ?? 'keep', repeatTimeZone: user.repeatTimeZone ?? null });
+}
+
+app.get('/user/time-zone', authenticateToken, async (req, res) => {
+  try {
+    sendTimeZone(res, await User.findOne({ _id: req.user.userId }, 'repeatTimes repeatTimeZone'));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.put('/user/time-zone', authenticateToken, async (req, res) => {
+  const repeatTimes = req.body?.repeatTimes;
+  const zone = canonicalTimeZone(req.body?.timeZone);
+  if (!zone || !['keep', 'follow'].includes(repeatTimes)) return res.sendStatus(400);
+  const fields = { repeatTimes };
+  if (repeatTimes === 'follow') fields.repeatTimeZone = { $ifNull: ['$repeatTimeZone', zone] };
+  try {
+    sendTimeZone(res, await User.findOneAndUpdate({ _id: req.user.userId }, [{ $set: fields }],
+      { updatePipeline: true, returnDocument: 'after', projection: { repeatTimes: 1, repeatTimeZone: 1 } }));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.get('/user/notifications', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findOne({ _id: req.user.userId }, 'notifyBefore morningTime eveningTime');
+    if (!user) return res.sendStatus(404);
+    res.json(readNotificationSettings(user));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.put('/user/notifications', authenticateToken, async (req, res) => {
+  const checks = { notifyBefore: validNotifyBefore, morningTime: validDailyTime, eveningTime: validDailyTime };
+  const fields = Object.fromEntries(Object.entries(req.body ?? {}).filter(([name]) => Object.hasOwn(checks, name)));
+  const names = Object.keys(fields);
+  if (!names.length || names.some(name => !checks[name](fields[name]))) return res.sendStatus(400);
+  try {
+    const user = await User.findOneAndUpdate({ _id: req.user.userId }, { $set: fields },
+      { returnDocument: 'after', projection: { notifyBefore: 1, morningTime: 1, eveningTime: 1 } });
+    if (!user) return res.sendStatus(404);
+    res.json(readNotificationSettings(user));
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
+app.put('/user/training', authenticateToken, async (req, res) => {
+  const shareTraining = req.body?.shareTraining;
+  if (typeof shareTraining !== 'boolean') return res.sendStatus(400);
+  try {
+    const result = await User.updateOne({ _id: req.user.userId }, { $set: { shareTraining } });
+    if (!result.matchedCount) return res.sendStatus(404);
+    res.json({ shareTraining });
+  } catch {
+    res.sendStatus(500);
+  }
+});
+
 // INPUT: authenticated session
 // OUTPUT: current account profile
 // EFFECT: Gives settings pages the latest account preferences and role
@@ -712,12 +1025,31 @@ app.get('/user/me', authenticateToken, async (req, res) => {
       role: resolveUserRole(user),
       email: user.email ?? null,
       emailNotifications: Boolean(user.emailNotifications),
+      shareTraining: user.shareTraining !== false,
       avatar: user.avatar ?? null,
     });
   } catch (err) {
     res.status(500).json({ error: "Failed to load user" });
   }
 });
+
+async function replacePassword(user, newPassword, reset, endpoint) {
+  const sessionKey = randomUUID();
+  const password = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
+  const filter = { _id: user._id, password: user.password, sessionKey: user.sessionKey ?? null };
+  if (reset) filter.passwordResetToken = user.passwordResetToken;
+  const update = { $set: { password, sessionKey, savedAccounts: [], passwordResetToken: null, passwordResetExpiry: null } };
+  if (typeof endpoint === 'string' && endpoint) update.$pull = { pushSubscriptions: { endpoint: { $ne: endpoint } } };
+  else update.$set.pushSubscriptions = [];
+  const result = await User.updateOne(filter, update);
+  if (!result.matchedCount) return null;
+  try {
+    await User.updateMany({ _id: { $ne: user._id } }, {
+      $pull: { savedAccounts: buildUsernameLookup(user.username) },
+    });
+  } catch {}
+  return sessionKey;
+}
 
 // INPUT: authenticated current and new password fields
 // OUTPUT: password update confirmation or validation error
@@ -737,11 +1069,12 @@ app.put('/user/password', authenticateToken, async (req, res) => {
     const validPassword = await bcrypt.compare(currentPassword, user.password);
     if (!validPassword) return res.status(401).json({ error: "Invalid current password" });
 
-    const hashedPassword = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
-    user.password = hashedPassword;
-    await user.save();
-
-    res.status(200).json({ message: 'Password updated' });
+    if (user.sessionKey !== req.user.sessionKey) return res.status(403).json({ error: "Invalid token" });
+    const sessionKey = await replacePassword(user, newPassword, false, req.body.endpoint);
+    if (!sessionKey) return res.status(409).json({ error: 'Password already changed' });
+    const session = { ...req.user, sessionKey };
+    setSessionCookie(req, res, jwt.sign(session, process.env.JWT_SECRET, { expiresIn: '7d' }));
+    res.status(200).json({ message: 'Password updated', switchToken: signSwitchToken(session) });
   } catch (err) {
     res.status(500).json({ error: "Failed to update password" });
   }
@@ -780,18 +1113,32 @@ app.put('/user/email', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "Invalid email" });
     }
 
-    const nextEmail = email || null;
-    await User.updateOne(
-      { _id: req.user.userId },
+    const user = await User.findById(req.user.userId, 'email password');
+    if (!user) return res.status(404).json({ error: "User not found" });
+    const nextEmail = req.body?.email === undefined ? user.email ?? null : email || null;
+    const emailChanged = nextEmail !== (user.email || null);
+    if (emailChanged) {
+      const currentPassword = String(req.body?.currentPassword ?? '');
+      if (!currentPassword) {
+        return res.status(400).json({ error: "Current password is required to change the email address" });
+      }
+      if (!await bcrypt.compare(currentPassword, user.password)) {
+        return res.status(400).json({ error: "Invalid current password" });
+      }
+    }
+    const result = await User.updateOne(
+      { _id: req.user.userId, sessionKey: req.user.sessionKey ?? null, email: user.email ?? null },
       {
         $set: {
           email: nextEmail,
           emailNotifications: nextEmail ? emailNotifications : false,
+          ...(emailChanged && { passwordResetToken: null, passwordResetExpiry: null }),
         },
       },
       { runValidators: true }
     );
 
+    if (!result.matchedCount) return res.status(409).json({ error: 'Email preferences changed' });
     res.status(200).json({ message: 'Email preferences updated' });
   } catch (err) {
     res.status(500).json({ error: "Failed to update email preferences" });
@@ -816,9 +1163,13 @@ app.post('/auth/forgot-password', async (req, res) => {
     }
 
     const plainToken = randomBytes(32).toString('hex');
-    user.passwordResetToken = await bcrypt.hash(plainToken, await bcrypt.genSalt(10));
-    user.passwordResetExpiry = new Date(Date.now() + 60 * 60 * 1000);
-    await user.save();
+    const passwordResetToken = await bcrypt.hash(plainToken, await bcrypt.genSalt(10));
+    const passwordResetExpiry = new Date(Date.now() + 60 * 60 * 1000);
+    const result = await User.updateOne(
+      { _id: user._id, email },
+      { $set: { passwordResetToken, passwordResetExpiry } }
+    );
+    if (!result.matchedCount) return res.status(200).json({ message: genericMessage });
 
     const origin = String(process.env.CORS_ORIGIN ?? '').split(',')[0].trim();
     const resetLink = `${origin}/reset-password?token=${plainToken}&email=${encodeURIComponent(email)}`;
@@ -857,10 +1208,9 @@ app.post('/auth/reset-password', async (req, res) => {
       return res.status(400).json({ error: "Invalid or expired reset token" });
     }
 
-    user.password = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
-    user.passwordResetToken = null;
-    user.passwordResetExpiry = null;
-    await user.save();
+    if (!await replacePassword(user, newPassword, true)) {
+      return res.status(400).json({ error: "Invalid or expired reset token" });
+    }
 
     res.status(200).json({ message: 'Password reset successful' });
   } catch (err) {
@@ -901,13 +1251,120 @@ app.post('/logout', (req, res) => {
   res.status(200).json({ message: 'Logged out' });
 });
 
+const restoreHour = 60 * 60 * 1000;
+const nonemptyString = value => typeof value === 'string' && Boolean(value.trim());
+
+async function restoreDeleted(filter, now, username) {
+  const result = await Task.updateMany(filter, {
+    $set: { deletedAt: null, restoredAt: now, updatedAt: now, restoredBy: username },
+    $unset: { deletionId: 1 },
+  }, { timestamps: false });
+  return result.modifiedCount;
+}
+
+function restoreHandler(handler) {
+  return async (req, res, next) => {
+    try {
+      await handler(req, res, next);
+    } catch {
+      res.status(500).json({ error: 'Task recovery failed' });
+    }
+  };
+}
+
+app.post('/tasks/restore', authenticateToken, restoreHandler(async (req, res) => {
+  const keys = Object.keys(req.body ?? {});
+  const key = keys[0];
+  if (keys.length !== 1 || !['id', 'deletionId'].includes(key) ||
+      !nonemptyString(req.body[key]) || (key === 'deletionId' && req.body[key].length > 200)) {
+    return res.status(400).json({ error: 'Invalid restore request' });
+  }
+  const now = new Date();
+  const cutoff = new Date(now - restoreHour);
+  const filter = { userId: req.user.userId, [key]: req.body[key] };
+  const restored = await restoreDeleted({ ...filter, deletedAt: { $gt: cutoff, $lte: now } }, now, req.user.username);
+  let tooLate = 0;
+  try {
+    tooLate = await Task.countDocuments({ ...filter, deletedAt: { $ne: null, $lte: cutoff } });
+  } catch (error) {
+    if (!restored) throw error;
+  }
+  if (restored) return res.json({ restored, tooLate });
+  return tooLate ? res.status(410).json({ error: 'Too late' }) : res.status(404).json({ error: 'Nothing to restore' });
+}));
+
+async function listDeleted(filter, limit, own = false) {
+  const fields = 'id title date beginDate deletedAt deletionId -_id' + (own ? ' type startTime timeZone timeMode' : '');
+  const query = Task.find(filter, fields).sort({ deletedAt: -1, id: 1 });
+  if (limit) query.limit(limit);
+  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId, type, startTime, timeZone, timeMode }) => ({
+    id, title, date: date || beginDate || null, deletedAt, deletionId: deletionId ?? null,
+    ...(own && type === 'ONCE' && date !== null && timeZone && { type, startTime, timeZone, timeMode }),
+  }));
+}
+
+app.get('/tasks/deleted', authenticateToken, restoreHandler(async (req, res) => {
+  const now = new Date();
+  const cutoff = new Date(now - restoreHour);
+  const userId = req.user.userId;
+  const [rows, older] = await Promise.all([
+    listDeleted({ userId, deletedAt: { $gt: cutoff, $lte: now } }, undefined, true),
+    Task.countDocuments({ userId, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: cutoff } }),
+  ]);
+  res.json({ now, older, tasks: rows.map(task => ({
+    ...task, restorableUntil: new Date(task.deletedAt.getTime() + restoreHour),
+  })) });
+}));
+
+async function requireCurrentAdmin(req, res, next) {
+  const admin = await User.findById(req.user.userId);
+  if (!admin || resolveUserRole(admin) !== 'ADMIN') return res.status(403).json({ error: 'Forbidden' });
+  req.adminUsername = admin.username;
+  next();
+}
+
+async function findRestoreUser(req, res, next) {
+  if (!nonemptyString(req.body?.username)) return res.status(400).json({ error: 'Invalid username' });
+  if (req.body.username.includes('\0')) return res.status(404).json({ error: 'No such user' });
+  const user = await User.findOne(buildUsernameLookup(req.body.username));
+  if (!user) return res.status(404).json({ error: 'No such user' });
+  req.restoreUser = user;
+  next();
+}
+
+const adminRestoreAccess = [authenticateToken, restoreHandler(requireCurrentAdmin)];
+
+app.post('/admin/deleted-tasks', adminRestoreAccess, restoreHandler(findRestoreUser), restoreHandler(async (req, res) => {
+  const now = new Date();
+  const filter = { userId: req.restoreUser._id, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: now } };
+  const [tasks, total] = await Promise.all([listDeleted(filter, 1000), Task.countDocuments(filter)]);
+  res.json({ username: req.restoreUser.username, now, tasks, total });
+}));
+
+function validateRestoreIds(req, res, next) {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(nonemptyString))
+    return res.status(400).json({ error: 'Invalid ids' });
+  next();
+}
+
+app.post('/admin/restore', adminRestoreAccess, validateRestoreIds, restoreHandler(findRestoreUser), restoreHandler(async (req, res) => {
+  const ids = req.body.ids;
+  const now = new Date();
+  const restored = await restoreDeleted({
+    userId: req.restoreUser._id, id: { $in: ids }, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: now },
+  }, now, req.adminUsername);
+  res.json({ restored });
+}));
+
 // INPUT: authenticated user id
 // OUTPUT: saved task records for that user
 // EFFECT: Loads the current planner task state
 app.get('/tasks', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null }, { _id: 0, __v: 0, userId: 0 });
+    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null },
+      { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0 });
     res.status(200).json(tasks);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch" });
@@ -919,45 +1376,33 @@ app.get('/tasks', authenticateToken, async (req, res) => {
 // EFFECT: Persists one task record for the signed-in user
 app.post('/tasks', authenticateToken, async (req, res) => {
   try {
+    const error = await findTaskWriteError([req.body], req.user.userId);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
-    const result = await Task.updateOne(
-      { id: taskPayload.id, userId: req.user.userId },
-      {
-        $set: taskPayload,
-        $unset: { done: 1 },
-      },
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-
-    res.status(result.upsertedCount > 0 ? 201 : 200).json({ message: result.upsertedCount > 0 ? "Created" : "Already saved" });
+    const result = await saveNewTask(req.body, req.user.userId, readDeletionIds(req.query.undo));
+    if (result === 'ignored') return res.status(200).json({ message: "Deleted later", stored: false });
+    res.status(result === 'created' ? 201 : 200).json({ message: result === 'created' ? "Created" : "Already saved" });
   } catch (err) {
     res.status(500).json({ error: "Failed to save" });
   }
 });
 
-// INPUT: authenticated user id plus an array of tasks
+// INPUT: authenticated user id plus an array of tasks and the deletions they undo
 // OUTPUT: { created: number }
 // EFFECT: Persists multiple task records for the signed-in user in a single request
-const BATCH_IMPORT_MAX = 200;
+const BATCH_IMPORT_MAX = 201;
 
 app.post('/tasks/batch', authenticateToken, async (req, res) => {
   try {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
+    const error = await findTaskWriteError(tasks, req.user.userId);
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    await Promise.all(
-      tasks.map((task) => {
-        const taskPayload = normalizeTaskWritePayload(task, req.user.userId);
-        return Task.updateOne(
-          { id: taskPayload.id, userId: req.user.userId },
-          { $set: taskPayload, $unset: { done: 1 } },
-          { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-        );
-      })
-    );
-    res.status(201).json({ created: tasks.length });
+    const results = await Promise.all(tasks.map(task => saveNewTask(task, req.user.userId, readDeletionIds(req.body.undo))));
+    const ignored = results.filter(result => result === 'ignored').length;
+    res.status(201).json({ created: tasks.length - ignored, ...(ignored && { stored: false }) });
   } catch (err) {
     res.status(500).json({ error: 'Batch import failed' });
   }
@@ -968,12 +1413,26 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
 // EFFECT: Updates one persisted task record for the signed-in user
 app.put('/tasks/:id', authenticateToken, async (req, res) => {
   try {
+    const error = await findTaskWriteError([req.body], req.user.userId, { partial: true, id: req.params.id });
+    if (error) return res.status(400).json({ error });
     await cleanupTasksForUser(req.user.userId);
-    const taskPayload = normalizeTaskWritePayload(req.body, req.user.userId);
+    const body = req.body;
+    const needsTime = !('startTime' in body) && (body.notifyBefore != null ||
+      Object.values(body.occurrenceOverrides ?? {}).some(day => day.notifyBefore != null && day.startTime == null));
+    const clearsTime = 'startTime' in body && !body.startTime && body.type !== 'ONCE' && !('occurrenceOverrides' in body);
+    const needsDeadline = 'deadlineNotice' in body && (!body.type || !('deadline' in body));
+    const previous = needsTime || clearsTime || needsDeadline ? await Task.findOne(
+      { id: req.params.id, userId: req.user.userId, deletedAt: null }, 'startTime occurrenceOverrides deadline type') : null;
+    const update = buildTaskUpdate(body, req.user.userId, previous);
+    if (clearsTime) {
+      for (const [day, override] of previous?.occurrenceOverrides ?? []) {
+        if (override.notifyBefore != null && !override.startTime) update.$unset[`occurrenceOverrides.${day}.notifyBefore`] = 1;
+      }
+    }
     const updatedTask = await Task.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
-      taskPayload,
-      { overwrite: true, returnDocument: 'after', runValidators: true }
+      { id: req.params.id, userId: req.user.userId, deletedAt: null },
+      update,
+      { returnDocument: 'after', runValidators: true, ...keepEditTime(update) }
     );
 
     if (!updatedTask) return res.status(404).json({ error: "Task not found" });
@@ -989,12 +1448,12 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
 // EFFECT: Removes all tasks belonging to one syllabus import batch for the signed-in user
 app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
   try {
-    const deletedAt = new Date();
     const result = await Task.updateMany({
       userId: req.user.userId,
       syllabusImportBatchId: req.params.batchId,
+      deletedAt: null,
     }, {
-      $set: { deletedAt },
+      $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() },
     });
     res.status(200).json({ deleted: result.modifiedCount ?? result.matchedCount ?? 0 });
   } catch (err) {
@@ -1007,15 +1466,15 @@ app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
 // EFFECT: Deletes one persisted task record for the signed-in user
 app.delete('/tasks/:id', authenticateToken, async (req, res) => {
   try {
+    const own = { id: req.params.id, userId: req.user.userId };
     const deletedTask = await Task.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
-      { $set: { deletedAt: new Date() } },
-      { new: true }
+      { ...own, deletedAt: null },
+      { $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() } }
     );
 
-    if (!deletedTask) return res.status(404).json({ error: "Task not found" });
+    if (!deletedTask && !(await Task.exists(own))) return res.status(404).json({ error: "Task not found" });
 
-    res.status(200).json({ task: deletedTask });
+    res.status(200).json({ message: "Deleted" });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete" });
   }
@@ -1034,43 +1493,51 @@ app.get('/reminders', authenticateToken, async (req, res) => {
   }
 });
 
-// INPUT: authenticated user id plus a new reminder
-// OUTPUT: create confirmation
-// EFFECT: Persists one reminder record for the signed-in user
-app.post('/reminders', authenticateToken, async (req, res) => {
+// INPUT: authenticated user id plus a new or changed reminder
+// OUTPUT: confirmation, stored: false when a later edit is already saved, or a validation or not-found error
+// EFFECT: Keeps the later edit of a reminder; the comparison is part of the write, so two devices cannot both win
+async function saveReminder(req, res) {
   try {
-    await cleanupRemindersForUser(req.user.userId);
-    const reminderPayload = { ...req.body, userId: req.user.userId };
-    const result = await Reminder.updateOne(
-      { id: reminderPayload.id, userId: req.user.userId },
-      { $set: reminderPayload },
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-    res.status(result.upsertedCount > 0 ? 201 : 200).json({ message: result.upsertedCount > 0 ? "Created" : "Already saved" });
+    const userId = req.user.userId;
+    await cleanupRemindersForUser(userId);
+    const id = req.params.id ?? req.body?.id;
+    if (typeof id !== 'string' || !id.trim() || (req.body?.id !== undefined && req.body.id !== id)) {
+      return res.status(400).json({ error: "Invalid reminder id" });
+    }
+    const now = new Date();
+    const { title, content = "", emergency = 5, done = false, createdAt = now.toISOString() } = req.body ?? {};
+    if (!title) return res.status(400).json({ error: "Missing reminder title" });
+    const time = typeof req.body.updatedAt === 'string' ? Date.parse(req.body.updatedAt) : NaN;
+    const updatedAt = time <= now.getTime() ? new Date(time).toISOString() : now.toISOString();
+    const fields = { title, content, emergency, done, createdAt, updatedAt };
+    const key = { userId, id };
+    const update = () => Reminder.updateOne({
+      ...key, $or: [{ updatedAt: null }, { updatedAt: { $lte: updatedAt } }, { updatedAt: { $gt: now.toISOString() } }],
+    }, { $set: fields }, { runValidators: true });
+
+    let result = await update();
+    if (!result.matchedCount && !(await Reminder.exists(key))) {
+      if (req.method === 'PUT') return res.status(404).json({ error: "Reminder not found" });
+      try {
+        await Reminder.create({ ...key, ...fields });
+        return res.status(201).json({ message: "Created" });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    }
+    if (!result.matchedCount && req.method === 'POST') result = await update();
+    if (!result.matchedCount) return res.status(200).json({ message: "Changed later", stored: false });
+    res.status(200).json({ message: req.method === 'PUT' ? "Updated" : "Already saved" });
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ error: "Invalid reminder" });
+    }
     res.status(500).json({ error: "Failed to save" });
   }
-});
+}
 
-// INPUT: authenticated user id, reminder id, and replacement reminder payload
-// OUTPUT: update confirmation or not-found error
-// EFFECT: Updates one persisted reminder record for the signed-in user
-app.put('/reminders/:id', authenticateToken, async (req, res) => {
-  try {
-    await cleanupRemindersForUser(req.user.userId);
-    const updatedReminder = await Reminder.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId },
-      { ...req.body, userId: req.user.userId },
-      { returnDocument: 'after', runValidators: true }
-    );
-
-    if (!updatedReminder) return res.status(404).json({ error: "Reminder not found" });
-
-    res.status(200).json({ message: "Updated" });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to update" });
-  }
-});
+app.post('/reminders', authenticateToken, saveReminder);
+app.put('/reminders/:id', authenticateToken, saveReminder);
 
 // INPUT: authenticated user id and reminder id
 // OUTPUT: delete confirmation or not-found error
@@ -1108,18 +1575,33 @@ app.post('/notifications/subscriptions', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: "Invalid push subscription" });
     }
 
-    const user = await User.findOne({ _id: req.user.userId });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    const nextSubscriptions = upsertPushSubscription(user.pushSubscriptions, subscription);
-    await User.updateOne(
-      { _id: req.user.userId },
-      { $set: { pushSubscriptions: nextSubscriptions } },
-      { runValidators: true }
-    );
-
+    subscription.timezone = canonicalTimeZone(subscription.timezone);
+    if (!subscription.timezone) return res.status(400).json({ error: 'Invalid time zone' });
+    const _id = req.user.userId;
+    const { endpoint } = subscription;
+    const saved = await withWrite(subscriptionWrites, endpoint, async () => {
+      const updatedAt = new Date().toISOString();
+      const added = await User.updateOne(
+        { _id, sessionKey: req.user.sessionKey ?? null, 'pushSubscriptions.endpoint': { $ne: endpoint } },
+        { $push: { pushSubscriptions: { ...subscription, createdAt: updatedAt, updatedAt, notificationHistory: [] } } },
+        { runValidators: true }
+      );
+      if (!added.matchedCount) {
+        const fields = Object.entries({ ...subscription, updatedAt }).map(([key, value]) => [`pushSubscriptions.$.${key}`, value]);
+        const refreshed = await User.updateOne(
+          { _id, sessionKey: req.user.sessionKey ?? null, 'pushSubscriptions.endpoint': endpoint },
+          { $set: Object.fromEntries(fields) },
+          { runValidators: true }
+        );
+        if (!refreshed.matchedCount) return false;
+      }
+      await User.updateMany(
+        { _id: { $ne: _id }, 'pushSubscriptions.endpoint': endpoint },
+        { $pull: { pushSubscriptions: { endpoint } } }
+      );
+      return true;
+    });
+    if (!saved) return res.status(404).json({ error: "User not found" });
     res.status(200).json({ message: "Saved" });
   } catch (err) {
     res.status(500).json({ error: "Failed to save notification subscription" });
@@ -1136,17 +1618,10 @@ app.delete('/notifications/subscriptions', authenticateToken, async (req, res) =
       return res.status(400).json({ error: "Subscription endpoint is required" });
     }
 
-    const user = await User.findOne({ _id: req.user.userId });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    const nextSubscriptions = removePushSubscription(user.pushSubscriptions, endpoint);
-    await User.updateOne(
-      { _id: req.user.userId },
-      { $set: { pushSubscriptions: nextSubscriptions } },
-      { runValidators: true }
-    );
+    await withWrite(subscriptionWrites, endpoint, () => User.updateMany(
+      { 'pushSubscriptions.endpoint': endpoint },
+      { $pull: { pushSubscriptions: { endpoint } } }
+    ));
 
     res.status(200).json({ message: "Deleted" });
   } catch (err) {
@@ -1224,49 +1699,6 @@ app.delete('/help-questions/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// INPUT: authenticated request with syllabus text / OUTPUT: SyllabusTaskDraft[] / EFFECT: calls Claude API to extract schedule events
-app.post('/syllabus/analyze', authenticateToken, async (req, res) => {
-  try {
-    const text = String(req.body?.text ?? '').trim();
-    if (!text) return res.status(400).json({ error: 'text is required' });
-    const drafts = await syllabusAnalysis.analyzeSyllabus(text);
-    res.json(drafts);
-  } catch (err) {
-    if (err.claudeError) return res.status(502).json({ error: 'Claude API is unavailable. Please try the manual path.' });
-    res.status(500).json({ error: 'Analysis failed' });
-  }
-});
-
-// INPUT: authenticated request with extractedText + optional studyPreferences / OUTPUT: validated SyllabusTaskDraft[] / EFFECT: calls Claude API; requires ANTHROPIC_API_KEY in .env
-app.post('/syllabus/generate-drafts', authenticateToken, async (req, res) => {
-  try {
-    const extractedText = String(req.body?.extractedText ?? '').trim();
-    if (!extractedText) return res.status(400).json({ error: 'extractedText is required' });
-    const studyPreferences = String(req.body?.studyPreferences ?? '').trim();
-    const drafts = await syllabusAnalysis.generateDrafts(extractedText, studyPreferences);
-    res.json(drafts);
-  } catch (err) {
-    if (err.validationError) return res.status(422).json({ error: 'Claude response did not match the expected schema' });
-    if (err.claudeError) return res.status(502).json({ error: 'Claude API is unavailable. Please try the manual path.' });
-    res.status(502).json({ error: 'Draft generation failed' });
-  }
-});
-
-async function detectSyllabusAmbiguities(req, res) {
-  try {
-    const extractedText = String(req.body?.extractedText ?? '').trim();
-    if (!extractedText) return res.status(400).json({ error: 'extractedText is required' });
-    const questions = await syllabusAnalysis.detectAmbiguities(extractedText);
-    res.json({ questions });
-  } catch (err) {
-    if (err.claudeError) return res.status(503).json({ error: 'Claude API is unavailable. Please continue without clarifications.' });
-    res.status(500).json({ error: 'Ambiguity detection failed' });
-  }
-}
-
-app.post('/api/syllabus/detect-ambiguities', authenticateToken, detectSyllabusAmbiguities);
-app.post('/syllabus/detect-ambiguities', authenticateToken, detectSyllabusAmbiguities);
-
 const PORT = process.env.PORT || 2676;
 
 // INPUT: environment database connection string
@@ -1304,8 +1736,6 @@ module.exports = {
   connectDatabase,
   normalizeTaskWritePayload,
   normalizePushSubscription,
-  removePushSubscription,
   resolveUserRole,
   startServer,
-  upsertPushSubscription,
 };

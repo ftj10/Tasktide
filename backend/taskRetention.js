@@ -15,6 +15,35 @@ function getTaskRetentionCutoff(now = new Date()) {
   return cutoffDate;
 }
 
+function getScheduleCutoffYmd(now) {
+  const cutoffDate = new Date(now);
+  cutoffDate.setUTCDate(cutoffDate.getUTCDate() - TASK_RETENTION_DAYS - 2);
+  return cutoffDate.toISOString().slice(0, 10);
+}
+
+// INPUT: current execution time
+// OUTPUT: database filter for tasks that are no longer kept
+// EFFECT: Gives both cleanups one rule: 30 days after deletion, or after the end of a task that was not restored since
+function getExpiredTaskFilter(now = new Date()) {
+  const cutoffDate = getTaskRetentionCutoff(now);
+  const expiredDay = { $gt: '', $lt: getScheduleCutoffYmd(now) };
+  return {
+    $or: [
+      { deletedAt: { $lt: cutoffDate } },
+      {
+        deletedAt: null,
+        restoredAt: { $not: { $gte: cutoffDate } },
+        $or: [
+          { completedAt: { $lt: cutoffDate } },
+          { done: true, completedAt: null, updatedAt: { $lt: cutoffDate } },
+          { type: 'ONCE', trackCompletion: false, completedAt: null, endDate: expiredDay },
+          { type: 'ONCE', trackCompletion: false, completedAt: null, endDate: { $in: [null, ''] }, date: expiredDay },
+        ],
+      },
+    ],
+  };
+}
+
 function normalizeOccurrenceOverrides(occurrenceOverrides) {
   if (occurrenceOverrides instanceof Map) {
     return Object.fromEntries(occurrenceOverrides.entries());
@@ -40,8 +69,9 @@ function pruneExpiredOccurrenceOverrides(occurrenceOverrides, cutoffDate) {
   const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
 
   for (const [dateYmd, overrideValue] of Object.entries(sourceOverrides)) {
-    const override = overrideValue && typeof overrideValue === 'object'
-      ? { ...overrideValue }
+    const value = overrideValue?.toObject?.() ?? overrideValue;
+    const override = value && typeof value === 'object'
+      ? { ...value }
       : {};
 
     if (dateYmd < cutoffYmd) continue;
@@ -63,44 +93,39 @@ async function cleanupTaskRetention({
   taskModel = Task,
   now = new Date(),
 } = {}) {
-  const executionDate = new Date(now);
-  const cutoffDate = getTaskRetentionCutoff(executionDate);
-  const cutoffYmd = cutoffDate.toISOString().slice(0, 10);
-  const deleteResult = await taskModel.deleteMany({
-    $or: [
-      { completedAt: { $lt: cutoffDate } },
-      { deletedAt: { $lt: cutoffDate } },
-      { date: { $lt: cutoffYmd }, completedAt: null, deletedAt: null },
-      { date: { $exists: false }, createdAt: { $lt: cutoffDate }, completedAt: null, deletedAt: null },
-    ],
-  });
+  const scheduleCutoff = new Date(getScheduleCutoffYmd(now));
+  const deleteResult = await taskModel.deleteMany(getExpiredTaskFilter(now));
 
-  const recurringTasks = await taskModel.find({
+  const recurringTasks = taskModel.find({
     occurrenceOverrides: { $exists: true, $ne: {} },
-  });
+  }, { _id: 1, occurrenceOverrides: 1 }).lean().cursor({ batchSize: 1 });
 
   let updatedTaskCount = 0;
 
-  for (const task of recurringTasks) {
-    const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
-      task.occurrenceOverrides,
-      cutoffDate
-    );
+  try {
+    for await (const task of recurringTasks) {
+      const { occurrenceOverrides, changed } = pruneExpiredOccurrenceOverrides(
+        task.occurrenceOverrides,
+        scheduleCutoff
+      );
 
-    if (!changed) {
-      continue;
-    }
-
-    await taskModel.updateOne(
-      { _id: task._id },
-      {
-        $set: {
-          occurrenceOverrides,
-          updatedAt: executionDate,
-        },
+      if (!changed) {
+        continue;
       }
-    );
-    updatedTaskCount += 1;
+
+      await taskModel.updateOne(
+        { _id: task._id },
+        {
+          $set: {
+            occurrenceOverrides,
+          },
+        },
+        { timestamps: false }
+      );
+      updatedTaskCount += 1;
+    }
+  } finally {
+    await recurringTasks.close();
   }
 
   return {
@@ -139,6 +164,7 @@ module.exports = {
   DEFAULT_TASK_RETENTION_INTERVAL_MS,
   TASK_RETENTION_DAYS,
   cleanupTaskRetention,
+  getExpiredTaskFilter,
   getTaskRetentionCutoff,
   pruneExpiredOccurrenceOverrides,
   startTaskRetentionScheduler,

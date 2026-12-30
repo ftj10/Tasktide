@@ -1,5 +1,5 @@
 // INPUT: full task collection
-// OUTPUT: 30-day analytics page with trend chart, comparison cards, and behaviour insights
+// OUTPUT: 30-day analytics page with trend chart and behaviour insights
 // EFFECT: Surfaces user productivity patterns without modifying task data
 import dayjs from "dayjs";
 import { useMemo } from "react";
@@ -13,9 +13,6 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
-import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
-import TrendingDownRoundedIcon from "@mui/icons-material/TrendingDownRounded";
-import TrendingFlatRoundedIcon from "@mui/icons-material/TrendingFlatRounded";
 import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import LocalFireDepartmentRoundedIcon from "@mui/icons-material/LocalFireDepartmentRounded";
@@ -36,23 +33,15 @@ import { ymd } from "../app/date";
 const CURRENT_WINDOW = 30;
 const TREND_MIN_TASKS = 5;
 
-const WEEKDAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const WEEKDAY_NAMES_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
 export function StatsPage({ tasks }: { tasks: Task[] }) {
   const { t, i18n } = useTranslation();
   const isZh = i18n.resolvedLanguage?.startsWith("zh");
+  const periodDate = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: "short", day: "numeric" });
   const todayYmd = ymd(dayjs());
-  const prevEndYmd = dayjs(todayYmd).subtract(CURRENT_WINDOW, "day").format("YYYY-MM-DD");
 
   const currentStats = useMemo(
     () => periodStatsForWindow(tasks, todayYmd, CURRENT_WINDOW),
     [tasks, todayYmd]
-  );
-
-  const prevStats = useMemo(
-    () => periodStatsForWindow(tasks, prevEndYmd, CURRENT_WINDOW),
-    [tasks, prevEndYmd]
   );
 
   const trendSeries = useMemo(
@@ -86,7 +75,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     [trendSeries]
   );
 
-  const weekdayNames = isZh ? WEEKDAY_NAMES_ZH : WEEKDAY_NAMES_EN;
+  const weekdayNames = useMemo(() => Array.from({ length: 7 }, (_, day) => t("stats.weekdays." + day)), [t]);
 
   const bestDay = useMemo(() => {
     const active = weekdayStats.filter((d) => d.totalCount > 0);
@@ -134,80 +123,9 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     }).format(dayjs(dateYmd).toDate());
   }
 
-  function deltaBadge(current: number, prev: number, label: string) {
-    const diff = current - prev;
-    if (Math.abs(diff) < 1) {
-      return (
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <TrendingFlatRoundedIcon sx={{ fontSize: 16, color: "text.secondary" }} />
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            {t("stats.same")}
-          </Typography>
-        </Stack>
-      );
-    }
-    const positive = diff > 0;
-    const color = positive ? "#10b981" : "#ef4444";
-    return (
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        {positive
-          ? <TrendingUpRoundedIcon sx={{ fontSize: 16, color }} />
-          : <TrendingDownRoundedIcon sx={{ fontSize: 16, color }} />}
-        <Typography variant="caption" fontWeight={700} sx={{ color }}>
-          {positive ? t("stats.better", { value: diff, label }) : t("stats.worse", { value: Math.abs(diff), label })}
-        </Typography>
-      </Stack>
-    );
-  }
-
-  function rateChangeBadge(current: number, prev: number) {
-    const diff = current - prev;
-    if (Math.abs(diff) < 2) {
-      return (
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <TrendingFlatRoundedIcon sx={{ fontSize: 16, color: "text.secondary" }} />
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            {t("stats.same")}
-          </Typography>
-        </Stack>
-      );
-    }
-    const positive = diff > 0;
-    const color = positive ? "#10b981" : "#ef4444";
-    return (
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        {positive
-          ? <TrendingUpRoundedIcon sx={{ fontSize: 16, color }} />
-          : <TrendingDownRoundedIcon sx={{ fontSize: 16, color }} />}
-        <Typography variant="caption" fontWeight={700} sx={{ color }}>
-          {positive
-            ? t("stats.betterRate", { value: diff })
-            : t("stats.worseRate", { value: Math.abs(diff) })}
-        </Typography>
-      </Stack>
-    );
-  }
-
   const insights: string[] = useMemo(() => {
     const result: string[] = [];
     if (!hasEnoughData) return result;
-
-    if (prevStats.completedCount > 0) {
-      const pctChange = Math.round(
-        ((currentStats.completedCount - prevStats.completedCount) / prevStats.completedCount) * 100
-      );
-      if (pctChange >= 10) {
-        result.push(t("stats.insightMoreCompleted", { percent: pctChange }));
-      } else if (pctChange <= -10) {
-        result.push(t("stats.insightFewerCompleted", { percent: Math.abs(pctChange) }));
-      }
-    }
-
-    if (prevStats.overdueCount > 0 && currentStats.overdueCount < prevStats.overdueCount) {
-      result.push(t("stats.insightOverdueDown"));
-    } else if (prevStats.overdueCount > 0 && currentStats.overdueCount > prevStats.overdueCount) {
-      result.push(t("stats.insightOverdueUp"));
-    }
 
     if (currentStats.createdCount > currentStats.completedCount + 2) {
       result.push(t("stats.insightBacklogGrowing"));
@@ -224,7 +142,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     }
 
     return result;
-  }, [hasEnoughData, currentStats, prevStats, bestDay, worstDay, weekdayNames, t]);
+  }, [hasEnoughData, currentStats, bestDay, worstDay, weekdayNames, t]);
 
   const summaryCardSx = {
     p: { xs: 1.5, sm: 2 },
@@ -281,6 +199,9 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {t("stats.subtitle")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {t("stats.tickHint")}
             </Typography>
           </Box>
         </Stack>
@@ -487,79 +408,6 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 })}
               </Stack>
             </Box>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: { xs: 1.5, sm: 2 },
-              borderRadius: { xs: 0, sm: 2 },
-              border: "1px solid",
-              borderColor: alpha("#0f172a", 0.08),
-              background: "rgba(255,255,255,0.92)",
-            }}
-          >
-            <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
-              {t("stats.comparisonTitle")}
-            </Typography>
-            <Stack spacing={1}>
-              {[
-                {
-                  label: t("stats.completed"),
-                  current: currentStats.completedCount,
-                  prev: prevStats.completedCount,
-                  type: "count" as const,
-                },
-                {
-                  label: t("stats.created"),
-                  current: currentStats.createdCount,
-                  prev: prevStats.createdCount,
-                  type: "count" as const,
-                },
-                {
-                  label: t("stats.completionRate"),
-                  current: currentStats.completionRate,
-                  prev: prevStats.completionRate,
-                  type: "rate" as const,
-                },
-                {
-                  label: t("stats.overdue"),
-                  current: currentStats.overdueCount,
-                  prev: prevStats.overdueCount,
-                  type: "count-inverse" as const,
-                },
-              ].map(({ label, current, prev, type }) => (
-                <Stack
-                  key={label}
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{
-                    p: 1.25,
-                    borderRadius: 2.5,
-                    border: "1px solid",
-                    borderColor: alpha("#0f172a", 0.06),
-                    background: "rgba(248,250,252,0.8)",
-                  }}
-                >
-                  <Box>
-                    <Typography variant="body2" fontWeight={700}>
-                      {label}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {type === "rate"
-                        ? `${current}% ${t("stats.vsLabel")} ${prev}%`
-                        : `${current} ${t("stats.vsLabel")} ${prev}`}
-                    </Typography>
-                  </Box>
-                  {type === "rate"
-                    ? rateChangeBadge(current, prev)
-                    : type === "count-inverse"
-                      ? deltaBadge(prev, current, label)
-                      : deltaBadge(current, prev, label)}
-                </Stack>
-              ))}
-            </Stack>
           </Paper>
 
           {insights.length > 0 && (
@@ -786,18 +634,10 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             <Chip
               size="small"
               label={t("stats.currentPeriodRange", {
-                start: dayjs(todayYmd).subtract(CURRENT_WINDOW - 1, "day").format("MMM D"),
-                end: dayjs(todayYmd).format("MMM D"),
+                start: periodDate.format(dayjs(todayYmd).subtract(CURRENT_WINDOW - 1, "day").toDate()),
+                end: periodDate.format(dayjs(todayYmd).toDate()),
               })}
               sx={{ bgcolor: alpha("#10b981", 0.08), color: "#10b981", fontWeight: 700, fontSize: "0.7rem" }}
-            />
-            <Chip
-              size="small"
-              label={t("stats.previousPeriodRange", {
-                start: dayjs(todayYmd).subtract(CURRENT_WINDOW * 2 - 1, "day").format("MMM D"),
-                end: dayjs(todayYmd).subtract(CURRENT_WINDOW, "day").format("MMM D"),
-              })}
-              sx={{ bgcolor: alpha("#94a3b8", 0.1), color: "text.secondary", fontWeight: 700, fontSize: "0.7rem" }}
             />
           </Stack>
         </Stack>

@@ -2,8 +2,8 @@
 // OUTPUT: Today view with grouped tasks and task action dialogs
 // EFFECT: Drives the daily planning feature, including completion, rescheduling, map launch, and task CRUD flows
 import type { ShowToast } from "../app/toast";
-import { removeChecklistLine } from "../app/noteMarkup";
-import { useNoteEditor } from "../components/useNoteEditor";
+import { useTaskDeletion } from "../components/useTaskDeletion";
+import { useTaskNotes } from "../components/useTaskNotes";
 import { EditableNote } from "../components/EditableNote";
 import { RecurringScopeDialog } from "../components/RecurringScopeDialog";
 import { NoteMarkup } from "../components/NoteMarkup";
@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   IconButton,
   Paper,
@@ -26,7 +27,6 @@ import { alpha } from "@mui/material/styles";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import EditIcon from "@mui/icons-material/Edit";
-import CheckIcon from "@mui/icons-material/Check";
 import EventIcon from "@mui/icons-material/Event";
 import MapIcon from "@mui/icons-material/Map";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
@@ -34,36 +34,43 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
 import TodayRoundedIcon from "@mui/icons-material/TodayRounded";
-import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 
 import type { Task } from "../types";
 import {
   productivityStatsForDate,
-  tasksForDate,
+  calendarTasksForDate,
+  taskLookForDate,
+  type TaskLook,
 } from "../app/taskLogic";
-import { ymd } from "../app/date";
+import { findPlace, moveTask } from "../app/plan";
+import { toPlainText } from "../app/noteMarkup";
+import { formatPlanDate, formatTaskTime, toYmd, ymd } from "../app/date";
 import { TaskDialog } from "../components/TaskDialog";
-import { ConfirmDoneDialog } from "../components/ConfirmDoneDialog";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
-import { ConfirmAllDoneDialog } from "../components/ConfirmAllDoneDialog";
 import {
   completeTaskInCollection,
+  reopenTaskInCollection,
   getOverdueTasks,
   getRepeatFrequency,
-  getTaskOccurrence,
+  getTaskOccurrenceSnapshotFromNormalizedTask,
   isOneTimeTask,
   isRecurringTask,
+  isScheduleOnly,
+  isAfterDeadline,
   normalizeTask,
-  removeTaskFromCollection,
   saveTaskCollection,
   type TaskSaveScope,
 } from "../app/tasks";
-import { deleteSyllabusBatch } from "../app/storage";
-import { getPriorityAccent } from "../app/priorities";
-import { parseIcsTasks } from "../app/ics";
+import { visuallyHidden } from "@mui/utils";
+import { getPriorityAccent, pastTaskColors } from "../app/priorities";
+import { useCalendarImport } from "../components/useCalendarImport";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
+
+function cardId(task: Task & { originalDay?: string }) {
+  return task.originalDay ? task.id + "::" + task.originalDay : task.id;
+}
 
 export function TodayPage(props: {
   tasks: Task[];
@@ -72,6 +79,7 @@ export function TodayPage(props: {
   onTaskDialogVisibilityChange?: (open: boolean) => void;
   showToast?: ShowToast;
   reloadTasks?: () => Promise<void>;
+  ensureTasksLoaded?: () => Promise<boolean>;
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
   const { t, i18n } = useTranslation();
@@ -79,7 +87,8 @@ export function TodayPage(props: {
   const urlDate = searchParams.get("date");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
 
-  const selectedDay = urlDate || ymd(dayjs());
+  const todayYmd = ymd(dayjs());
+  const selectedDay = toYmd(urlDate) || todayYmd;
 
   function updateSelectedDay(nextDay: string) {
     setSearchParams((prev) => {
@@ -97,8 +106,7 @@ export function TodayPage(props: {
     }).format(dayjs(selectedDay).toDate());
   }, [currentLanguage, selectedDay]);
 
-  const isTodayView = selectedDay === ymd(dayjs());
-  const todayYmd = ymd(dayjs());
+  const isTodayView = selectedDay === todayYmd;
   const overdueTasks = useMemo(
     () => isTodayView
       ? getOverdueTasks(tasks.map(normalizeTask), todayYmd).sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5))
@@ -108,7 +116,7 @@ export function TodayPage(props: {
   const overdueTaskIds = useMemo(() => new Set(overdueTasks.map((task) => task.id)), [overdueTasks]);
 
   const { allDayTasks, timedTasks } = useMemo(() => {
-    const raw = tasksForDate(tasks, selectedDay).filter((task) => !overdueTaskIds.has(task.id));
+    const raw = calendarTasksForDate(tasks, selectedDay, todayYmd).filter((task) => !overdueTaskIds.has(task.id));
     const allDay = raw
       .filter((t) => !t.startTime)
       .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
@@ -117,7 +125,7 @@ export function TodayPage(props: {
       .sort((a, b) => a.startTime!.localeCompare(b.startTime!));
 
     return { allDayTasks: allDay, timedTasks: timed };
-  }, [tasks, selectedDay, overdueTaskIds]);
+  }, [tasks, selectedDay, overdueTaskIds, todayYmd]);
 
   const completedTaskCount = useMemo(
     () => productivityStatsForDate(tasks, selectedDay).completedCount,
@@ -127,186 +135,156 @@ export function TodayPage(props: {
   const latestTasks = useRef(props.tasks);
   useLayoutEffect(() => { latestTasks.current = props.tasks; }, [props.tasks]);
   const getTasks = props.getTasks ?? (() => latestTasks.current);
-  const [scopeRequest, setScopeRequest] = useState<{ choose: (scope: TaskSaveScope) => void }>();
+  const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
+  const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, openNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
+    const task = [...allDayTasks, ...timedTasks, ...overdueTasks].find(item => cardId(item) === id);
+    const override = task?.occurrenceOverrides?.[task && "originalDay" in task && typeof task.originalDay === "string" ? task.originalDay : selectedDay];
+    return !task || !!override?.deleted || (!isScheduleOnly(task) && !!(task.completedAt || override?.completedAt));
+  }, showToast, selectedDay);
 
-  const editor = useNoteEditor(id => {
-    const task = tasks.find(item => item.id === id);
-    const override = task?.occurrenceOverrides?.[selectedDay];
-    return !task || !!(task.completedAt || override?.completedAt || override?.deleted);
-  }, showToast, () => setScopeRequest(undefined));
-
-  function saveNote(id: string, text: string, scope: TaskSaveScope, noteEdit = { occurrenceDescription: scope === "single" ? text : undefined }) {
-    const current = getTasks();
-    const source = current.find(item => item.id === id);
-    if (!source || source.completedAt) return;
-    const dayOverride = source.occurrenceOverrides?.[selectedDay];
-    if (dayOverride?.deleted || dayOverride?.completedAt) return;
-    const task = scope === "single" ? getTaskOccurrence(source, selectedDay) : source;
-    if (!task) return;
-    setTasks(saveTaskCollection(current, { ...task, description: text, updatedAt: new Date().toISOString() }, {
-      editingSourceTask: source, scope, noteEdit, occurrenceDateYmd: selectedDay,
-    }));
-  }
-
-  const checkboxScopes = useRef(new Map<string, TaskSaveScope>());
-
-  function toggleCheckbox(task: Task, offset: number) {
-    const before = task.description ?? "";
-    function choose(scope: TaskSaveScope) {
-      if (isRecurringTask(task)) checkboxScopes.current.set(task.id, scope);
-      const original = getTasks().find(item => item.id === task.id);
-      if (!original) return;
-      const previous = scope === "series" ? original.description ?? "" : before;
-      const dayDescription = original.occurrenceOverrides?.[selectedDay]?.description;
-      saveNote(task.id, removeChecklistLine(before, offset), scope);
-      showToast?.(t("note.itemRemoved"), "info", {
-        actionLabel: t("note.undo"), durationMs: 5000, onAction: () => saveNote(task.id, previous, scope, { occurrenceDescription: dayDescription }),
-      });
-    }
-    const remembered = checkboxScopes.current.get(task.id);
-    if (isRecurringTask(task) && !remembered) setScopeRequest({ choose });
-    else choose(remembered ?? "series");
-  }
-
-  function submitNote(task: Task, text: string) {
-    function choose(scope: TaskSaveScope) {
-      saveNote(task.id, text, scope);
-      editor.setEdit(undefined);
-      showToast?.(t("toast.taskUpdated"));
-    }
-    if (isRecurringTask(task)) setScopeRequest({ choose });
-    else choose("series");
-  }
-
-  const totalTasks = overdueTasks.length + allDayTasks.length + timedTasks.length;
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const activeCount = overdueTasks.length + [...allDayTasks, ...timedTasks]
+    .filter(task => task.look === "open" || task.look === "missed" || task.look === "old").length;
+  const [dialogDay, setDialogDay] = useState<string>();
+  const dialogOpen = !!dialogDay;
   const [editing, setEditing] = useState<Task | undefined>();
   const [editingSourceTask, setEditingSourceTask] = useState<Task | undefined>();
-  const [markDoneTask, setMarkDoneTask] = useState<Task | undefined>();
   const [deleteTask, setDeleteTask] = useState<{
     task: Task;
     scope: TaskSaveScope;
-    sourceTask?: Task;
     occurrenceDateYmd?: string;
   } | undefined>();
-  const [allDoneOpen, setAllDoneOpen] = useState(false);
+  const openQuestion = useRef(deleteTask);
+  useEffect(() => { openQuestion.current = deleteTask; }, [deleteTask]);
   const [syllabusDialogOpen, setSyllabusDialogOpen] = useState(false);
 
+  const importButtonRef = useRef<HTMLLabelElement>(null);
+  const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded: props.ensureTasksLoaded, showToast,
+    save(items, current) {
+      const ids = new Set(items.map(item => item.id));
+      setTasks([...current.filter(item => !ids.has(item.id)), ...items]);
+    },
+  });
+
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(dialogOpen);
+    onTaskDialogVisibilityChange?.(dialogOpen || calendar.open);
     return () => {
       onTaskDialogVisibilityChange?.(false);
     };
-  }, [dialogOpen, onTaskDialogVisibilityChange]);
+  }, [dialogOpen, calendar.open, onTaskDialogVisibilityChange]);
 
   function closeTaskEditor() {
-    setDialogOpen(false);
+    setDialogDay(undefined);
     setEditing(undefined);
     setEditingSourceTask(undefined);
   }
 
+  function changedElsewhere() {
+    setDeleteTask(undefined);
+    closeTaskEditor();
+    showToast?.(t("note.changedElsewhere"), "info");
+  }
+
   function upsert(task: Task, scope: TaskSaveScope = "series") {
-    setTasks(
-      saveTaskCollection(tasks, task, {
-        editingSourceTask,
-        scope: editingSourceTask && isRecurringTask(editingSourceTask) ? scope : "series",
-        occurrenceDateYmd: selectedDay,
-      })
-    );
+    const current = getTasks();
+    const source = editingSourceTask && (current.find(item => item.id === editingSourceTask.id) ?? editingSourceTask);
+    if (source && scope === "single" && !isRecurringTask(source)) {
+      changedElsewhere();
+      return false;
+    }
+    const next = saveTaskCollection(current, task, {
+        editingSourceTask: source,
+        scheduleIsStored: true,
+        scope,
+        occurrenceDateYmd: dialogDay,
+      });
+    if (next === current) {
+      showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      closeTaskEditor();
+      return false;
+    }
+    setTasks(next);
     closeTaskEditor();
   }
 
   function handleTaskSave(task: Task, scope: TaskSaveScope = "series") {
     const isEditing = !!editing;
-    upsert(task, scope);
+    if (upsert(task, scope) === false) return;
     showToast?.(isEditing ? t("toast.taskUpdated") : t("toast.taskCreated"));
   }
 
-  function remove(taskId: string, scope: TaskSaveScope = "series", sourceTask?: Task, occurrenceDateYmd?: string) {
-    setTasks(
-      removeTaskFromCollection(tasks, taskId, {
-        editingSourceTask: sourceTask,
-        scope,
-        occurrenceDateYmd,
-        updatedAt: new Date().toISOString(),
-      })
-    );
+  function remove(taskId: string, scope: TaskSaveScope, occurrenceDateYmd?: string) {
+    const current = getTasks();
     setDeleteTask(undefined);
     closeTaskEditor();
-    showToast?.(t("toast.taskDeleted"), "info");
+    const source = current.find(task => task.id === taskId);
+    if (!source) return missing();
+    if (scope === "single" && !isRecurringTask(source)) return changedElsewhere();
+    deletion.remove(source, scope, occurrenceDateYmd);
   }
 
   async function removeSyllabusBatch(batchId: string) {
-    try {
-      await deleteSyllabusBatch(batchId);
-      await reloadTasks?.();
-      setDeleteTask(undefined);
-      closeTaskEditor();
-      showToast?.(t("toast.syllabusDeleted"), "success");
-    } catch {
-      showToast?.(t("toast.syllabusDeleteFailed"), "error");
+    const question = deleteTask;
+    if (!(await deletion.removeSyllabus(batchId)) || openQuestion.current !== question) return;
+    setDeleteTask(undefined);
+    closeTaskEditor();
+  }
+
+  function missing() {
+    showToast?.(t("toast.taskAlreadyDeleted"), "info");
+  }
+
+  const nextFocus = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    for (const id of nextFocus.current) {
+      const target = document.getElementById(id);
+      if (target) { target.focus(); break; }
     }
+    nextFocus.current = [];
+  });
+
+  function tick(card: Task & { originalDay?: string }, look: TaskLook, overdue: boolean) {
+    const id = card.id;
+    const current = getTasks();
+    const task = current.find(item => item.id === id);
+    if (!task) return missing();
+    const occurrenceDateYmd = isRecurringTask(task) ? card.originalDay ?? selectedDay : undefined;
+    if (isScheduleOnly(task)) return;
+    if (!overdue && taskLookForDate(task, selectedDay, todayYmd, card.originalDay) !== look) return;
+    if (look === "done") {
+      setTasks(reopenTaskInCollection(current, id, { occurrenceDateYmd }));
+      return;
+    }
+    if (look === "open" && document.activeElement?.id === "day-check-" + cardId(card)) {
+      const cards = [...overdueTasks, ...allDayTasks, ...timedTasks];
+      const index = cards.findIndex(item => cardId(item) === cardId(card));
+      nextFocus.current = [...cards.slice(index + 1), ...cards.slice(0, index).reverse()]
+        .map(item => "day-check-" + cardId(item)).concat("today-add-task-button");
+    }
+    setTasks(completeTaskInCollection(current, id, { occurrenceDateYmd }));
+    showToast?.(t("toast.taskDone"), "success", {
+      actionLabel: t("note.undo"), durationMs: 5000, onAction: () => {
+        const latest = getTasks();
+        if (!latest.some(item => item.id === id)) return missing();
+        setTasks(reopenTaskInCollection(latest, id, { occurrenceDateYmd }));
+      },
+    });
   }
 
-  function doMarkDone(task: Task) {
-    const completedAt = new Date().toISOString();
-    setTasks(
-      completeTaskInCollection(tasks, task.id, {
-        completedAt,
-        occurrenceDateYmd: isRecurringTask(task) ? selectedDay : undefined,
-        updatedAt: completedAt,
-      })
-    );
-    setMarkDoneTask(undefined);
-    showToast?.(t("toast.taskDone"));
-  }
-
-  function markAllDone() {
-    const completionAt = new Date().toISOString();
-    const raw = isTodayView
-      ? [...overdueTasks, ...tasksForDate(tasks, selectedDay).filter((task) => !overdueTaskIds.has(task.id))]
-      : tasksForDate(tasks, selectedDay);
-    let nextTasks = tasks;
-
-    for (const task of raw) {
-      nextTasks = completeTaskInCollection(nextTasks, task.id, {
-        completedAt: completionAt,
-        occurrenceDateYmd: isRecurringTask(task) ? selectedDay : undefined,
-        updatedAt: completionAt,
+  function move(id: string, date: string) {
+    const current = getTasks();
+    const task = current.find(item => item.id === id);
+    if (!task) return missing();
+    if (!isOneTimeTask(task)) return;
+    const source = normalizeTask(task);
+    const moved = moveTask(source, { date }, ymd(dayjs()));
+    if (moved === source) return;
+    if (isAfterDeadline(moved, source)) {
+      showToast?.(t("plan.moveRefused", { date: formatPlanDate(currentLanguage, ymd(dayjs()), moved.deadline!) }), "warning", {
+        durationMs: 5000, actionLabel: t("common.edit"), onAction: () => openTaskEditor(task),
       });
+      return;
     }
-
-    setTasks(nextTasks);
-    setAllDoneOpen(false);
-    showToast?.(t("toast.allTasksDone"));
-  }
-
-  function moveTemporaryToToday(task: Task) {
-    if (!isOneTimeTask(task)) return;
-    const todayYmd = ymd(dayjs());
-    const durationDays = dayjs(task.endDate ?? task.beginDate ?? todayYmd).diff(dayjs(task.beginDate ?? todayYmd), "day");
-    upsert({
-      ...task,
-      beginDate: todayYmd,
-      endDate: dayjs(todayYmd).add(durationDays, "day").format("YYYY-MM-DD"),
-      date: todayYmd,
-      completedAt: null,
-      updatedAt: new Date().toISOString(),
-    });
-  }
-
-  function moveTemporaryToTomorrow(task: Task) {
-    if (!isOneTimeTask(task)) return;
-    const tomorrowYmd = ymd(dayjs(selectedDay).add(1, "day"));
-    const durationDays = dayjs(task.endDate ?? task.beginDate ?? tomorrowYmd).diff(dayjs(task.beginDate ?? tomorrowYmd), "day");
-    upsert({
-      ...task,
-      beginDate: tomorrowYmd,
-      endDate: dayjs(tomorrowYmd).add(durationDays, "day").format("YYYY-MM-DD"),
-      date: tomorrowYmd,
-      completedAt: null,
-      updatedAt: new Date().toISOString(),
-    });
+    setTasks(current.map(item => item.id === id ? { ...moved, updatedAt: new Date().toISOString() } : item));
   }
 
   function getTaskTypeLabel(task: Task) {
@@ -316,13 +294,6 @@ export function TodayPage(props: {
     if (frequency === "MONTHLY") return t("today.taskTypes.monthly");
     if (frequency === "YEARLY") return t("today.taskTypes.yearly");
     return t("today.taskTypes.once");
-  }
-
-  function formatTaskTime(value: string) {
-    return new Intl.DateTimeFormat(currentLanguage, {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date(`2000-01-01T${value}`));
   }
 
   const openMap = (task: Task) => {
@@ -341,60 +312,25 @@ export function TodayPage(props: {
     window.open(url, "_blank");
   };
 
-  function openTaskEditor(task: Task) {
-    const sourceTask = tasks.find((item) => item.id === task.id);
-    if (!sourceTask) return;
+  function openTaskEditor(task: Task & { originalDay?: string }) {
+    const sourceTask = getTasks().find((item) => item.id === task.id);
+    if (!sourceTask) return missing();
     setEditingSourceTask(sourceTask);
-    setEditing(getTaskOccurrence(sourceTask, selectedDay) ?? normalizeTask(sourceTask));
-    setDialogOpen(true);
+    setEditing(getTaskOccurrenceSnapshotFromNormalizedTask(normalizeTask(sourceTask), task.originalDay ?? selectedDay) ?? normalizeTask(sourceTask));
+    setDialogDay(task.originalDay ?? selectedDay);
   }
 
-  function mergeImportedTasks(importedTasks: Task[]) {
-    const importedById = new Map(importedTasks.map((task) => [task.id, task]));
-    return [
-      ...tasks.filter((task) => !importedById.has(task.id)),
-      ...importedTasks,
-    ];
-  }
-
-  async function importIcsFile(file: File | null) {
-    if (!file) return;
-
-    try {
-      const { tasks: importedTasks, skippedCount } = parseIcsTasks(await file.text());
-      if (importedTasks.length === 0) {
-        showToast?.(t("today.importEmpty", { name: file.name }), "error");
-        return;
-      }
-
-      setTasks(mergeImportedTasks(importedTasks));
-      showToast?.(
-        skippedCount > 0
-          ? t("today.importSuccessWithSkipped", {
-            count: importedTasks.length,
-            skipped: skippedCount,
-            name: file.name,
-          })
-          : t("today.importSuccess", {
-            count: importedTasks.length,
-            name: file.name,
-          }),
-        "success"
-      );
-    } catch {
-      showToast?.(t("today.importError", { name: file.name }), "error");
-    }
-  }
-
-  const renderTaskCard = (task: Task, options: { overdue?: boolean } = {}) => {
-    const color = getPriorityAccent(task.emergency ?? 5);
-    const isToday = selectedDay === ymd(dayjs());
+  const renderTaskCard = (task: Task & { look?: TaskLook; originalDay?: string }, options: { overdue?: boolean } = {}) => {
+    const key = cardId(task);
+    const look = task.look ?? "open";
+    const muted = look !== "open" && look !== "missed";
+    const color = muted ? pastTaskColors.text : getPriorityAccent(task.emergency ?? 5);
     const isTomorrow = selectedDay === ymd(dayjs().add(1, "day"));
 
     return (
       <Card
-        key={task.id}
-        onDoubleClick={event => { if (!scopeRequest) editor.open(event, task.id, task.description ?? ""); }}
+        key={key}
+        onDoubleClick={event => { if (look !== "done" && !scopeRequest) openNote(event, key, task, task.originalDay); }}
         sx={{
           mb: 1.25,
           position: "relative",
@@ -402,7 +338,7 @@ export function TodayPage(props: {
           borderRadius: 2,
           transition: "transform 180ms ease, box-shadow 180ms ease",
           "&:hover": {
-            transform: editor.edit?.id === task.id ? "none" : "translateY(-2px)",
+            transform: editor.edit?.id === key ? "none" : "translateY(-2px)",
             boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
           },
           "&::before": {
@@ -414,7 +350,8 @@ export function TodayPage(props: {
             width: 6,
             background: `linear-gradient(180deg, ${color}, ${alpha(color, 0.6)})`,
           },
-          background: `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
+          border: look === "missed" ? "2px solid #881337" : undefined,
+          background: muted ? pastTaskColors.bg : `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
         }}
       >
         <CardContent sx={{ p: "16px !important", pl: "22px !important" }}>
@@ -424,7 +361,11 @@ export function TodayPage(props: {
             alignItems={{ xs: "flex-start", sm: "center" }}
             spacing={2}
           >
-            <Box sx={{ maxWidth: "100%", overflow: "hidden", minWidth: 0, flexGrow: 1 }}>
+            <Box sx={{ position: "relative", pl: isScheduleOnly(task) ? 0 : "36px", maxWidth: "100%", minWidth: 0, flexGrow: 1, overflowWrap: "anywhere" }}>
+              {!isScheduleOnly(task) && <Checkbox checked={look === "done"} inputProps={{ id: "day-check-" + key, "aria-label": toPlainText(task.title),
+                  "aria-describedby": look === "done" || look === "missed" ? "day-status-" + key : undefined }}
+                onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) tick(task, look, !!options.overdue); }}
+                sx={{ position: "absolute", left: -12, top: -8, width: 44, height: 44 }} />}
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography
                   variant="h6"
@@ -447,6 +388,8 @@ export function TodayPage(props: {
                     fontSize: "0.7rem",
                   }}
                 />
+                {look === "missed" && <Chip size="small" id={"day-status-" + key} label={t("today.missed")} />}
+                {look === "done" && <Box component="span" id={"day-status-" + key} sx={visuallyHidden}>{t("today.done")}</Box>}
                 {options.overdue && (
                   <Chip
                     label={t("today.overdue")}
@@ -480,13 +423,13 @@ export function TodayPage(props: {
                     fontWeight={700}
                     sx={{ fontSize: { xs: "0.85rem", sm: "0.9rem" }, color: "text.primary" }}
                   >
-                    {formatTaskTime(task.startTime)}
-                    {task.endTime && ` – ${formatTaskTime(task.endTime)}`}
+                    {formatTaskTime(task.startTime, currentLanguage)}
+                    {task.endTime && ` – ${formatTaskTime(task.endTime, currentLanguage)}`}
                   </Typography>
                 </Stack>
               )}
 
-              {(task.description || editor.edit?.id === task.id) && (
+              {(task.description || editor.edit?.id === key) && (
                 <Typography component="div"
                   variant="body2"
                   color="text.secondary"
@@ -496,14 +439,13 @@ export function TodayPage(props: {
                     fontSize: { xs: "0.82rem", sm: "0.88rem" },
                   }}
                 >
-                  <EditableNote
-                    id={task.id}
+                  {look === "done" ? <NoteMarkup mode="note" source={task.description ?? ""} /> : <EditableNote
+                    id={key}
                     source={task.description ?? ""}
                     editor={editor}
                     paused={!!scopeRequest}
-                    onToggleCheckbox={offset => toggleCheckbox(task, offset)}
-                    onSave={text => submitNote(task, text)}
-                  />
+                    onToggleCheckbox={offset => toggleCheckbox(task, offset, task.originalDay)}
+                  />}
                 </Typography>
               )}
 
@@ -526,7 +468,7 @@ export function TodayPage(props: {
               spacing={1}
               flexWrap="wrap"
               useFlexGap
-              sx={{ mt: { xs: 1, sm: 0 }, flexShrink: 0 }}
+              sx={{ mt: { xs: 1, sm: 0 }, flexShrink: 0, maxWidth: "100%" }}
             >
               <Button
                 size="small"
@@ -537,40 +479,30 @@ export function TodayPage(props: {
               >
                 {t("today.modify")}
               </Button>
-              {isOneTimeTask(task) && !isToday && (
+              {look !== "done" && isOneTimeTask(task) && !isTodayView && (
                 <Button
                   size="small"
                   variant="outlined"
                   color="secondary"
                   startIcon={<EventIcon />}
-                  onClick={() => moveTemporaryToToday(task)}
+                  onClick={() => move(task.id, ymd(dayjs()))}
                   sx={{ borderRadius: 2 }}
                 >
                   {t("today.toToday")}
                 </Button>
               )}
-              {isOneTimeTask(task) && !isTomorrow && (
+              {look !== "done" && isOneTimeTask(task) && !isTomorrow && (
                 <Button
                   size="small"
                   variant="outlined"
                   color="secondary"
                   startIcon={<EventIcon />}
-                  onClick={() => moveTemporaryToTomorrow(task)}
+                  onClick={() => move(task.id, ymd(dayjs(selectedDay).add(1, "day")))}
                   sx={{ borderRadius: 2 }}
                 >
                   {t("today.toTomorrow")}
                 </Button>
               )}
-              <Button
-                size="small"
-                variant="contained"
-                color="success"
-                startIcon={<CheckIcon />}
-                onClick={() => setMarkDoneTask(task)}
-                sx={{ borderRadius: 2 }}
-              >
-                {t("common.done")}
-              </Button>
               {task.location && (
                 <Button
                   size="small"
@@ -591,7 +523,7 @@ export function TodayPage(props: {
   };
 
   return (
-    <Box
+    <Box {...noteEvents}
       sx={{
         width: "100%",
         maxWidth: "lg",
@@ -674,6 +606,8 @@ export function TodayPage(props: {
             </Button>
             <Button
               component="label"
+              ref={importButtonRef}
+              disabled={calendar.busy}
               variant="outlined"
               startIcon={<UploadFileRoundedIcon />}
               sx={{ borderRadius: 2.5 }}
@@ -681,11 +615,12 @@ export function TodayPage(props: {
               {t("today.importIcs")}
               <input
                 hidden
+                disabled={calendar.busy}
                 type="file"
                 accept=".ics,text/calendar"
                 aria-label={t("today.importIcsInput")}
                 onChange={(event) => {
-                  void importIcsFile(event.currentTarget.files?.[0] ?? null);
+                  void calendar.read(event.currentTarget.files?.[0] ?? null);
                   event.currentTarget.value = "";
                 }}
               />
@@ -700,13 +635,12 @@ export function TodayPage(props: {
             </Button>
             <Button
               id="today-add-task-button"
-              data-onboarding="add-task-button"
               variant="contained"
               startIcon={<AddRoundedIcon />}
               onClick={() => {
                 setEditing(undefined);
                 setEditingSourceTask(undefined);
-                setDialogOpen(true);
+                setDialogDay(selectedDay);
               }}
               sx={{ borderRadius: 2.5 }}
             >
@@ -718,7 +652,7 @@ export function TodayPage(props: {
 
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
         <Chip
-          label={t("today.activeCount", { count: totalTasks })}
+          label={t("today.activeCount", { count: activeCount })}
           sx={{
             fontWeight: 700,
             bgcolor: alpha("#4f46e5", 0.08),
@@ -742,7 +676,6 @@ export function TodayPage(props: {
       {overdueTasks.length === 0 && allDayTasks.length === 0 && timedTasks.length === 0 ? (
         <Paper
           id="today-empty-state"
-          data-onboarding="task-list"
           elevation={0}
           sx={{
             mt: 4,
@@ -762,13 +695,12 @@ export function TodayPage(props: {
           </Typography>
           <Button
             id="today-empty-add-task-button"
-            data-onboarding="add-task-button"
             variant="contained"
             startIcon={<AddRoundedIcon />}
             onClick={() => {
               setEditing(undefined);
               setEditingSourceTask(undefined);
-              setDialogOpen(true);
+              setDialogDay(selectedDay);
             }}
             sx={{ mt: 1, borderRadius: 2.5 }}
           >
@@ -776,18 +708,7 @@ export function TodayPage(props: {
           </Button>
         </Paper>
       ) : (
-        <Box id="today-task-list" data-onboarding="task-list">
-          <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-            <Button
-              size="small"
-              variant="text"
-              startIcon={<DoneAllRoundedIcon />}
-              onClick={() => setAllDoneOpen(true)}
-            >
-              {t("today.markAllDone")}
-            </Button>
-          </Box>
-
+        <Box id="today-task-list">
           {overdueTasks.length > 0 && (
             <Box sx={{ mb: 3 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
@@ -877,42 +798,35 @@ export function TodayPage(props: {
         open={dialogOpen}
         mode={editing ? "edit" : "create"}
         task={editing}
-        occurrenceDateYmd={editing ? selectedDay : undefined}
-        defaultDateYmd={selectedDay}
+        getTasks={getTasks}
+        occurrenceDateYmd={editing ? dialogDay : undefined}
+        defaultDateYmd={dialogDay ?? selectedDay}
         onClose={() => {
           closeTaskEditor();
         }}
         onSave={handleTaskSave}
         onDelete={(id, scope = "series") => {
-          const task = tasks.find((item) => item.id === id);
-          if (!task) return;
+          const task = getTasks().find((item) => item.id === id);
+          if (!task) return missing();
+          if (scope === "single" && !isRecurringTask(task)) return changedElsewhere();
           setDeleteTask({
             task,
-            scope: isRecurringTask(task) ? scope : "series",
-            sourceTask: editingSourceTask,
-            occurrenceDateYmd: selectedDay,
+            scope,
+            occurrenceDateYmd: dialogDay,
           });
         }}
       />
 
-      <ConfirmDoneDialog
-        open={!!markDoneTask}
-        title={markDoneTask?.title || ""}
-        onCancel={() => setMarkDoneTask(undefined)}
-        onConfirm={() => {
-          if (markDoneTask) doMarkDone(markDoneTask);
-        }}
-      />
       <ConfirmDeleteDialog
         open={!!deleteTask}
         title={deleteTask?.task.title || ""}
+        stepCount={deleteTask && findPlace(tasks, dayjs().format("YYYY-MM-DD"), deleteTask.task.id)?.steps}
         onCancel={() => setDeleteTask(undefined)}
         onConfirm={() => {
           if (deleteTask) {
             remove(
               deleteTask.task.id,
               deleteTask.scope,
-              deleteTask.sourceTask,
               deleteTask.occurrenceDateYmd
             );
           }
@@ -928,12 +842,9 @@ export function TodayPage(props: {
             : undefined
         }
       />
-      <ConfirmAllDoneDialog
-        open={allDoneOpen}
-        onCancel={() => setAllDoneOpen(false)}
-        onConfirm={markAllDone}
-      />
+      {calendar.dialog}
       <SyllabusImportDialog
+        getTasks={getTasks}
         open={syllabusDialogOpen}
         onClose={() => setSyllabusDialogOpen(false)}
         onImportSuccess={() => void reloadTasks?.()}

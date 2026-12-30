@@ -2,11 +2,12 @@
 // OUTPUT: behavior coverage for period stats, comparison logic, weekday productivity, and empty-state threshold
 // EFFECT: Verifies Stats page data functions produce correct aggregates and edge-case results
 import dayjs from "dayjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Task } from "../src/types";
 import {
   periodStatsForWindow,
+  productivityStatsForDate,
   weekdayProductivitySeries,
 } from "../src/app/taskLogic";
 
@@ -21,6 +22,39 @@ function makeTask(overrides: Partial<Task> & Pick<Task, "id">): Task {
 }
 
 describe("periodStatsForWindow", () => {
+  it.each([
+    ["2026-12-22", "2026-12-22", 7, 0],
+    ["2026-12-23", "2026-12-23", 7, 0],
+    ["2026-12-24", "2026-12-24", 7, 1],
+    ["2026-12-24", "2026-12-22", 1, 0],
+    ["2026-12-24", "2026-12-23", 1, 1],
+  ] as const)("on %s counts a multi-day task in the window ending %s (%i days)", (today, end, days, count) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(today + "T12:00:00"));
+      const task = makeTask({ id: "conference", date: "2026-12-21", endDate: "2026-12-23" });
+      expect(periodStatsForWindow([task], end, days).overdueCount).toBe(count);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a single-day task once and a recurring task on each overdue date", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-24T12:00:00"));
+      const single = makeTask({ id: "single", date: "2026-12-21" });
+      const daily = makeTask({
+        id: "daily", type: "RECURRING", beginDate: "2026-12-21",
+        recurrence: { frequency: "DAILY", interval: 1, until: null },
+      });
+      expect(periodStatsForWindow([single], "2026-12-24", 4).overdueCount).toBe(1);
+      expect(periodStatsForWindow([daily], "2026-12-24", 4).overdueCount).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns zeros for an empty task list", () => {
     const stats = periodStatsForWindow([], "2026-04-30", 30);
     expect(stats.completedCount).toBe(0);
@@ -227,4 +261,45 @@ describe("weekdayProductivitySeries", () => {
 
     expect(entry!.completionRate).toBe(100);
   });
+});
+
+it("excludes an unticked Schedule-Only lecture from the completion rate", () => {
+  const day = "2026-04-01";
+  const done = makeTask({ id: "assignment", date: day, completedAt: day + "T12:00:00" });
+  const lecture = makeTask({ id: "lecture", type: "RECURRING", beginDate: day, trackCompletion: false,
+    recurrence: { frequency: "DAILY", interval: 1 } });
+  expect(productivityStatsForDate([done, lecture], day).totalCount).toBe(1);
+});
+
+it.each(["2026-04-01", "2026-04-05"])("counts a finished three-day task only on its local tick day %s", day => {
+  const task = makeTask({ id: "project", date: "2026-04-02", endDate: "2026-04-04" });
+  expect(periodStatsForWindow([task], "2026-04-05", 5).totalCount).toBe(1);
+  const finished = { ...task, completedAt: day + "T23:30:00" };
+  for (const date of ["2026-04-01", "2026-04-02", "2026-04-03", "2026-04-04", "2026-04-05"]) {
+    expect(productivityStatsForDate([finished], date)).toMatchObject({
+      completedCount: Number(date === day), totalCount: Number(date === day),
+    });
+  }
+});
+
+it("keeps a perfect day and its streak when a lecture is added and when its previous tick is retained", async () => {
+  const { computeStreakStats, taskTypeBreakdown, priorityBreakdown } = await import("../src/app/taskLogic");
+  const day = "2026-04-02";
+  const tracked = makeTask({ id: "reading", date: day, completedAt: day + "T10:00:00" });
+  const lecture = makeTask({ id: "lecture", type: "RECURRING", beginDate: "2026-04-01",
+    recurrence: { frequency: "DAILY" }, trackCompletion: false });
+  const ticked = { ...lecture, occurrenceOverrides: { "2026-04-01": { completedAt: "2026-04-01T09:00:00" } } };
+  for (const [tasks, count] of [[[tracked], 1], [[tracked, lecture], 1], [[tracked, ticked], 2]] as const) {
+    const collection = [...tasks];
+    expect(productivityStatsForDate(collection, day)).toEqual({ completedCount: 1, totalCount: 1, completionRate: 100 });
+    expect(periodStatsForWindow(collection, day, 2)).toEqual({
+      completedCount: count, totalCount: count, completionRate: 100, createdCount: 1, overdueCount: 0,
+    });
+    expect(computeStreakStats(collection, day)).toEqual({ currentStreak: count, longestStreak: count });
+    for (const breakdown of [taskTypeBreakdown, priorityBreakdown, weekdayProductivitySeries]) {
+      const rows = breakdown(collection, day, 2);
+      expect(rows.reduce((sum, row) => sum + row.totalCount, 0)).toBe(count);
+      expect(rows.reduce((sum, row) => sum + row.completedCount, 0)).toBe(count);
+    }
+  }
 });

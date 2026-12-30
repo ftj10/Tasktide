@@ -2,8 +2,9 @@
 // OUTPUT: Routed planner shell with navigation, release notes, and page-level task/reminder flows
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
 import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
+import { copyToClipboard, formatReminderForCopy } from "./app/clipboard";
 import { toPlainText } from "./app/noteMarkup";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
   AppBar,
@@ -26,13 +27,13 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
+import translations from "./i18n";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
-import ViewWeekOutlinedIcon from "@mui/icons-material/ViewWeekOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
@@ -41,22 +42,33 @@ import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 
 import type { Task, Reminder } from "./types";
 import {
-  createReminder,
   createTask,
-  deleteReminder,
   deleteTask,
+  newDeletionId,
   addSavedAccount,
   getUsername,
+  getRecoveryUsername,
+  getAuthGeneration,
   loadSession,
+  loadCachedReminders,
   loadReminders,
   loadTasks,
   logoutUser,
+  onAccountChangedElsewhere,
   rolloverIfNeeded,
   saveCachedTasks,
-  updateReminder,
+  isTaskCachePartial,
+  routineReviewKey,
+  hasSavedTaskList,
+  saveReminder,
+  takeLostReminders,
   updateTask,
 } from "./app/storage";
-import { tasksForDate } from "./app/taskLogic";
+import { clearExpiredImports } from "./app/syllabusUnfinished";
+import { clearExpiredDrafts } from "./app/changePrompt";
+import { collectDay, writeDay } from "./app/dailyNotices";
+import { defaultSettings, NotificationSettingsContext, readNotificationSettings, type NotificationSettings } from "./app/notifyBefore";
+import { NO_NOTIFICATION, startNotices } from "./app/startNotices";
 import {
   hasNotificationFired,
   pruneStoredNotificationHistory,
@@ -64,20 +76,22 @@ import {
 } from "./app/notificationHistory";
 import {
   disablePushNotifications,
+  notificationsOff,
   supportsPushNotifications,
   syncPushSubscription,
 } from "./app/pushNotifications";
+import { here, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, travelNotice } from "./app/timeZones";
 import { areTasksEqual } from "./app/tasks";
 
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
+import { PlanPage } from "./pages/PlanPage";
+import { ReminderPage } from "./pages/ReminderPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingTooltip } from "./components/OnboardingTooltip";
 import { getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "./app/helpCenter";
 
-const ReminderPage = lazy(() =>
-  import("./pages/ReminderPage").then((module) => ({ default: module.ReminderPage }))
-);
 const WeekPage = lazy(() =>
   import("./pages/WeekPage").then((module) => ({ default: module.WeekPage }))
 );
@@ -149,13 +163,185 @@ type ToastNotice = {
   id: number;
 };
 
+// INPUT: the calendar route that is open, or the view stored on this device
+// OUTPUT: the view the Calendar entry opens
+// EFFECT: Reopens Calendar where the user left it, and Week the first time
+const calendarViews = ["day", "week", "month"] as const;
+const calendarViewKey = "tasktide_calendar_view_v1";
+
+function rememberedView() {
+  try {
+    const stored = localStorage.getItem(calendarViewKey);
+    return calendarViews.find(view => view === stored) ?? "week";
+  } catch {
+    return "week";
+  }
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const username = getUsername() || "";
+  const navigate = useNavigate();
+  const currentView = calendarViews.find(view => "/" + view === location.pathname);
+  const [lastView, setLastView] = useState(rememberedView);
+  useEffect(() => {
+    clearExpiredImports();
+    clearExpiredDrafts();
+  }, []);
+  useEffect(() => {
+    if (!currentView) return;
+    try {
+      localStorage.setItem(calendarViewKey, currentView);
+      setLastView(currentView);
+    } catch {
+      setLastView("week");
+    }
+  }, [currentView]);
+  const [expiredOwner, setExpiredOwner] = useState<string | null>(null);
+  const username = getUsername() || expiredOwner || "";
+  useEffect(() => {
+    const cleared = () => setExpiredOwner(getRecoveryUsername());
+    window.addEventListener("tasktide-profile-cleared", cleared);
+    return () => window.removeEventListener("tasktide-profile-cleared", cleared);
+  }, []);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [zone, setZone] = useState(refreshTimeZone);
+  const [settings, setSettings] = useState(repeatSettings);
+  const pageTasks = useMemo(() => zone && settings ? tasks.slice() : tasks, [tasks, zone, settings]);
+  const [savingRepeat, setSavingRepeat] = useState<RepeatSettings["repeatTimes"]>();
+  const [answeredZone, setAnsweredZone] = useState<string | null>();
+  const [repeatFailed, setRepeatFailed] = useState(false);
+  const preferenceVersion = useRef(0);
+  const preferenceWrite = useRef(false);
+  const refreshPreference = useCallback(async (repeatTimes?: RepeatSettings["repeatTimes"]) => {
+    if (!username || username !== getUsername() || preferenceWrite.current) return false;
+    if (!navigator.onLine) {
+      setAnsweredZone(here);
+      return false;
+    }
+    const generation = getAuthGeneration();
+    const version = ++preferenceVersion.current;
+    preferenceWrite.current = !!repeatTimes;
+    setSavingRepeat(repeatTimes);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/time-zone`, {
+        credentials: "include",
+        ...(repeatTimes && { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repeatTimes, timeZone: here }) }),
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (version !== preferenceVersion.current || generation !== getAuthGeneration() || username !== getUsername()
+        || !["keep", "follow"].includes(data?.repeatTimes)) return false;
+      const value = setRepeatSettings(data);
+      setSettings(value);
+      setRepeatFailed(false);
+      try { localStorage.setItem("tasktide_repeat:" + username.toLowerCase(), JSON.stringify(value)); } catch { return true; }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (version === preferenceVersion.current) {
+        preferenceWrite.current = false;
+        setSavingRepeat(undefined);
+        setAnsweredZone(here);
+      }
+    }
+  }, [username]);
+  const saveRepeatTimes = useCallback(async (mode: RepeatSettings["repeatTimes"]) => {
+    const generation = getAuthGeneration();
+    setRepeatFailed(false);
+    const saved = await refreshPreference(mode);
+    if (generation === getAuthGeneration()) setRepeatFailed(!saved);
+  }, [refreshPreference]);
+  const stopPreference = useCallback(() => {
+    setRepeatFailed(false);
+    preferenceVersion.current++;
+    preferenceWrite.current = false;
+    setSavingRepeat(undefined);
+  }, []);
+  const [notifySettings, setNotifySettings] = useState<NotificationSettings>();
+  const waitingSince = useRef<number | undefined>(undefined);
+  const dailySince = useRef(0);
+  const notifyVersion = useRef(0);
+  const [unsavedSettings, setUnsavedSettings] = useState<Partial<NotificationSettings>>({});
+  const [failedSettings, setFailedSettings] = useState<(keyof NotificationSettings)[]>([]);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const newestChoice = useRef<Partial<Record<keyof NotificationSettings, object>>>({});
+  const savingSettings = useRef(false);
+  const notifyKey = "tasktide_notify:" + username.toLowerCase();
+  const rememberSettings = useCallback((data: unknown) => {
+    const value = readNotificationSettings(data);
+    if (!value) return false;
+    setNotifySettings(value);
+    try { localStorage.setItem(notifyKey, JSON.stringify(value)); } catch { return true; }
+    return true;
+  }, [notifyKey]);
+  const refreshSettings = useCallback(async () => {
+    if (savingSettings.current || getUsername() !== username) return;
+    if (!navigator.onLine) return setNotifySettings(value => value ?? defaultSettings);
+    const version = ++notifyVersion.current;
+    const generation = getAuthGeneration();
+    const current = () => version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username;
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, { credentials: "include" });
+      const data = response.ok && await response.json();
+      if (current()) rememberSettings(data);
+    } catch {
+      return;
+    } finally {
+      if (current()) setNotifySettings(value => value ?? defaultSettings);
+    }
+  }, [rememberSettings, username]);
+
+  const saveSettings = useCallback(async (change: Partial<NotificationSettings>) => {
+    if (getUsername() !== username || !navigator.onLine) return false;
+    const version = ++notifyVersion.current;
+    savingSettings.current = true;
+    const generation = getAuthGeneration();
+    let saved = false;
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/user/notifications`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      saved = version === notifyVersion.current && generation === getAuthGeneration() && getUsername() === username
+        && rememberSettings(data);
+      return saved;
+    } catch {
+      return false;
+    } finally {
+      if (version === notifyVersion.current) {
+        savingSettings.current = false;
+        if (!saved && generation === getAuthGeneration()) void refreshSettings();
+      }
+    }
+  }, [rememberSettings, refreshSettings, username]);
+
+  const forgetFailure = useCallback((name: keyof NotificationSettings) =>
+    setFailedSettings(names => names.filter(item => item !== name)), []);
+
+  // INPUT: one changed notification choice
+  // OUTPUT: none
+  // EFFECT: Shows the choice at once and saves one after the other, also when Settings is closed in between; a failed choice goes back and is named as failed
+  const chooseSettings = useCallback(async (change: Partial<NotificationSettings>) => {
+    const generation = getAuthGeneration();
+    const names = Object.keys(change) as (keyof NotificationSettings)[];
+    for (const name of names) newestChoice.current[name] = change;
+    names.forEach(forgetFailure);
+    setUnsavedSettings(current => ({ ...current, ...change }));
+    const saving = saveQueue.current.then(() => generation === getAuthGeneration() && saveSettings(change));
+    saveQueue.current = saving;
+    const saved = await saving;
+    const newest = names.filter(name => newestChoice.current[name] === change);
+    setUnsavedSettings(current => Object.fromEntries(Object.entries(current)
+      .filter(([name]) => !newest.includes(name as keyof NotificationSettings))));
+    if (!saved) setFailedSettings(current => [...current, ...newest]);
+  }, [forgetFailure, saveSettings]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
@@ -164,7 +350,16 @@ export default function App() {
   const tasksRef = useRef<Task[]>([]);
   const remindersRef = useRef<Reminder[]>([]);
   const taskSyncQueue = useRef(Promise.resolve());
-  const reminderSyncQueue = useRef(Promise.resolve());
+  const taskReadVersion = useRef(0);
+  const reconnectCount = useRef(0);
+  const hasRefusedChanges = useRef(false);
+  const sessionGeneration = useRef(0);
+  const loadedGeneration = useRef(-1);
+  const reviewLoadedGeneration = useRef(-1);
+  const taskReload = useRef<Promise<void> | undefined>(undefined);
+  const reminderReload = useRef<Promise<void> | undefined>(undefined);
+  const reloadRemindersAgain = useRef(false);
+  const notificationOwner = useRef<string | null>(null);
   const lastNotificationCheckRef = useRef<number | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const mobileNavZIndex = 1700;
@@ -178,19 +373,39 @@ export default function App() {
     if (options?.copyFallbackText !== undefined) setDraftNotices(current => [...current, notice]);
     else setToast(notice);
   }, [setDraftNotices, setToast]);
+  const [session, setSession] = useState(0);
+  const showSessionToast = useCallback<ShowToast>((...notice) => {
+    if (session === sessionGeneration.current) showToast(...notice);
+  }, [session, showToast]);
   const canUseBackgroundPush = supportsPushNotifications();
   const onboardingSteps = getOnboardingSteps(t);
-  const shouldSuppressReleaseNotes = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
+  const [tourDone, setTourDone] = useState(() => localStorage.getItem(ONBOARDING_STORAGE_KEY) === "done");
+  const finishTour = useCallback(() => setTourDone(true), []);
+  const shouldSuppressReleaseNotes = !tourDone;
+  const [phoneReleaseOpen, setPhoneReleaseOpen] = useState(false);
+  const [desktopReleaseOpen, setDesktopReleaseOpen] = useState(false);
+  const [closedReviews, setClosedReviews] = useState<ReadonlySet<string>>(() => new Set());
+  const reviewKey = routineReviewKey(username);
+  function reviewIsDue() {
+    if (!tourDone || phoneReleaseOpen || desktopReleaseOpen || copyFallback !== undefined ||
+      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
+    if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
+    try { return !localStorage.getItem(reviewKey); } catch { return true; }
+  }
+  function closeReview() {
+    setClosedReviews(previous => new Set(previous).add(reviewKey));
+    try { localStorage.setItem(reviewKey, "1"); } catch { return; }
+  }
 
   useEffect(() => {
-    if (location.pathname === "/week") {
-      setOnboardingForceSignal("open-week-page");
+    if (currentView) {
+      setOnboardingForceSignal("open-calendar");
     } else if (location.pathname === "/help") {
       setOnboardingForceSignal("open-help-center");
     } else {
       setOnboardingForceSignal(null);
     }
-  }, [location.pathname]);
+  }, [currentView, location.pathname]);
 
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {
@@ -218,17 +433,76 @@ export default function App() {
     };
   }, []);
 
-  async function reloadTasksFromServer() {
-    const serverTasks = rolloverIfNeeded(await loadTasks());
-    tasksRef.current = serverTasks;
-    setTasks(serverTasks);
-  }
+  const reloadTasksFromServer = useCallback(() => {
+    const generation = sessionGeneration.current;
+    async function refresh() {
+      for (;;) {
+        const writes = taskSyncQueue.current;
+        await writes;
+        if (generation !== sessionGeneration.current) return;
+        const version = taskReadVersion.current;
+        const isCurrent = () => generation === sessionGeneration.current && writes === taskSyncQueue.current && version === taskReadVersion.current;
+        if (!isCurrent()) continue;
+        const reconnectsAtStart = reconnectCount.current;
+        let fromCache = false;
+        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
+          if (generation === sessionGeneration.current && hasSavedTaskList()) loadedGeneration.current = generation;
+          throw error;
+        }));
+        if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
+        tasksRef.current = serverTasks;
+        const complete = !isTaskCachePartial();
+        if (complete) loadedGeneration.current = generation;
+        reviewLoadedGeneration.current = complete && !fromCache && navigator.onLine !== false ? generation : -1;
+        setTasks(serverTasks);
+        if (hasRefusedChanges.current) {
+          hasRefusedChanges.current = false;
+          showToast(translations.t("app.taskChangesRefused"), "warning");
+        }
+        return;
+      }
+    }
+    taskReload.current ??= refresh().finally(() => { if (generation === sessionGeneration.current) taskReload.current = undefined; });
+    return taskReload.current;
+  }, [showToast]);
 
-  async function reloadRemindersFromServer() {
-    const serverReminders = await loadReminders();
-    remindersRef.current = serverReminders;
-    setReminders(serverReminders);
-  }
+  const ensureTasksLoaded = useCallback(async () => {
+    if (session !== sessionGeneration.current) return false;
+    await reloadTasksFromServer().catch(console.error);
+    return session === sessionGeneration.current && loadedGeneration.current === session;
+  }, [reloadTasksFromServer, session]);
+
+  const reloadChangedTasks = useCallback(async () => {
+    if (session !== sessionGeneration.current) return;
+    taskReadVersion.current++;
+    await reloadTasksFromServer();
+  }, [reloadTasksFromServer, session]);
+
+  const reloadRemindersFromServer = useCallback(() => {
+    const generation = sessionGeneration.current;
+    const reload = async () => {
+      do {
+        reloadRemindersAgain.current = false;
+        const rows = await loadReminders();
+        if (generation !== sessionGeneration.current) return;
+        remindersRef.current = rows;
+        setReminders(rows);
+        for (const item of takeLostReminders()) {
+          const text = formatReminderForCopy(item);
+          setToast(undefined);
+          showToast(translations.t("reminder.notSaved", { title: toPlainText(item.title) }), "warning", {
+            copyFallbackText: text,
+            actionLabel: translations.t("note.copyDraft"), onAction: () => copyToClipboard(text),
+          });
+        }
+      } while (reloadRemindersAgain.current);
+    };
+    reloadRemindersAgain.current = true;
+    reminderReload.current ??= reload().finally(() => {
+      if (generation === sessionGeneration.current) reminderReload.current = undefined;
+    });
+    return reminderReload.current;
+  }, [showToast]);
 
   useEffect(() => {
     tasksRef.current = tasks;
@@ -241,30 +515,14 @@ export default function App() {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    async function fetchInitialData() {
-      try {
-        const [serverTasks, serverReminders] = await Promise.all([
-          loadTasks(),
-          loadReminders(),
-        ]);
-        const nextTasks = rolloverIfNeeded(serverTasks);
-        tasksRef.current = nextTasks;
-        remindersRef.current = serverReminders;
-        setTasks(nextTasks);
-        setReminders(serverReminders);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setIsLoaded(true);
-      }
-    }
-
+    const authGeneration = getAuthGeneration();
     async function fetchUserProfile() {
       try {
         const apiUrl = import.meta.env.VITE_API_URL || "/api";
         const res = await fetch(`${apiUrl}/user/me`, { credentials: "include" });
         if (!res.ok) return;
         const data = await res.json() as { avatar?: string | null };
+        if (authGeneration !== getAuthGeneration()) return;
         setAvatarUrl(data.avatar ?? null);
       } catch {
         // non-critical — avatar just stays unset
@@ -276,6 +534,7 @@ export default function App() {
         const apiUrl = import.meta.env.VITE_API_URL || "/api";
         const res = await fetch(`${apiUrl}/account-connections`, { credentials: "include" });
         const data = await res.json() as { connections?: { username: string; switchToken: string }[] };
+        if (!res.ok || authGeneration !== getAuthGeneration()) return;
         for (const conn of data.connections ?? []) {
           addSavedAccount(conn.username, conn.switchToken);
         }
@@ -284,10 +543,42 @@ export default function App() {
       }
     }
 
-    fetchInitialData();
+    const generation = sessionGeneration.current;
+    void reloadTasksFromServer().catch(console.error).finally(() => {
+      if (generation === sessionGeneration.current) setIsLoaded(true);
+    });
+    remindersRef.current = loadCachedReminders();
+    setReminders(remindersRef.current);
+    void reloadRemindersFromServer().catch(console.error);
     void fetchUserProfile();
     void fetchAccountConnections();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, reloadTasksFromServer, reloadRemindersFromServer]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !username) return;
+    let cached;
+    try { cached = JSON.parse(localStorage.getItem(notifyKey) ?? "null"); } catch { cached = null; }
+    setNotifySettings(readNotificationSettings(cached));
+    setUnsavedSettings({});
+    setFailedSettings([]);
+    newestChoice.current = {};
+    saveQueue.current = Promise.resolve();
+    notifyVersion.current++;
+    savingSettings.current = false;
+    void refreshSettings();
+  }, [isAuthenticated, username, notifyKey, refreshSettings]);
+
+  useEffect(() => {
+    if (isAuthenticated && !username) return;
+    let cached;
+    if (isAuthenticated && username) {
+      try { cached = JSON.parse(localStorage.getItem("tasktide_repeat:" + username.toLowerCase()) ?? "null"); }
+      catch { cached = null; }
+    }
+    setSettings(setRepeatSettings(cached));
+    if (isAuthenticated) void refreshPreference();
+    return stopPreference;
+  }, [isAuthenticated, username, refreshPreference, stopPreference]);
 
   function queueTaskSync(prevTasks: Task[], nextTasks: Task[]) {
     const prevById = new Map(prevTasks.map((task) => [task.id, task]));
@@ -302,13 +593,20 @@ export default function App() {
       .filter((task) => !nextById.has(task.id))
       .map((task) => task.id);
 
-    taskSyncQueue.current = taskSyncQueue.current
-      .then(async () => {
-        await Promise.all([
-          ...createdTasks.map((task) => createTask(task)),
-          ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
-          ...deletedTaskIds.map((taskId) => deleteTask(taskId, prevById.get(taskId))),
-        ]);
+    const deletionId = newDeletionId();
+    const generation = sessionGeneration.current;
+    const saving = Promise.all([
+      ...createdTasks.map((task) => createTask(task)),
+      ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
+      ...deletedTaskIds.map((taskId) => deleteTask(taskId, deletionId)),
+    ]);
+    taskSyncQueue.current = Promise.all([saving, taskSyncQueue.current])
+      .then(([results]) => {
+        if (generation !== sessionGeneration.current) return;
+        if (results.some(result => result !== undefined)) {
+          if (results.some(Boolean)) hasRefusedChanges.current = true;
+          void reloadTasksFromServer().catch(console.error);
+        }
       })
       .catch((error) => {
         console.error(error);
@@ -318,83 +616,128 @@ export default function App() {
       });
   }
 
-  function queueReminderSync(prevReminders: Reminder[], nextReminders: Reminder[]) {
-    const prevById = new Map(prevReminders.map((reminder) => [reminder.id, reminder]));
-    const nextById = new Map(nextReminders.map((reminder) => [reminder.id, reminder]));
-
-    const createdReminders = nextReminders.filter((reminder) => !prevById.has(reminder.id));
-    const updatedReminders = nextReminders.filter((reminder) => {
-      const previousReminder = prevById.get(reminder.id);
-      return previousReminder && !areRemindersEqual(previousReminder, reminder);
-    });
-    const deletedReminderIds = prevReminders
-      .filter((reminder) => !nextById.has(reminder.id))
-      .map((reminder) => reminder.id);
-
-    reminderSyncQueue.current = reminderSyncQueue.current
-      .then(async () => {
-        await Promise.all([
-          ...createdReminders.map((reminder) => createReminder(reminder)),
-          ...updatedReminders.map((reminder) => updateReminder(reminder)),
-          ...deletedReminderIds.map((reminderId) => deleteReminder(reminderId)),
-        ]);
-      })
-      .catch((error) => {
-        console.error(error);
-        void reloadRemindersFromServer().catch((reloadError) => {
-          console.error(reloadError);
-        });
-      });
-  }
-
   function handleSetTasks(nextTasks: Task[]) {
+    if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
+    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
     tasksRef.current = nextTasks;
-    saveCachedTasks(nextTasks);
     setTasks(nextTasks);
     queueTaskSync(previousTasks, nextTasks);
   }
 
   function handleSetReminders(nextReminders: Reminder[]) {
-    const previousReminders = remindersRef.current;
-    remindersRef.current = nextReminders;
-    setReminders(nextReminders);
-    queueReminderSync(previousReminders, nextReminders);
+    if (session !== sessionGeneration.current) return;
+    const previous = new Map(remindersRef.current.map(item => [item.id, item]));
+    const changes: Reminder[] = [];
+    const rows = nextReminders.map(item => {
+      const before = previous.get(item.id);
+      if (before && areRemindersEqual(before, item)) return item;
+      const saved = before && Date.parse(before.updatedAt) > Date.parse(item.updatedAt)
+        ? { ...item, updatedAt: before.updatedAt } : item;
+      changes.push(saved);
+      return saved;
+    });
+    remindersRef.current = rows;
+    setReminders(rows);
+    void Promise.all(changes.map(item => saveReminder(item))).then(() => {
+      if (session === sessionGeneration.current) return reloadRemindersFromServer();
+    }).catch(console.error);
   }
 
   useEffect(() => {
     if (!isAuthenticated) return;
 
     function syncOfflineTaskChanges() {
+      void reloadRemindersFromServer().catch(console.error);
+      void refreshSettings();
+      void refreshPreference();
       void reloadTasksFromServer().catch((error) => {
         console.error(error);
       });
     }
 
-    window.addEventListener("online", syncOfflineTaskChanges);
+    function invalidateReviewRead() {
+      reviewLoadedGeneration.current = -1;
+    }
+
+    function onOnline() {
+      reconnectCount.current++;
+      invalidateReviewRead();
+      syncOfflineTaskChanges();
+    }
+
+    function checkZone() {
+      const previous = here;
+      const current = refreshTimeZone();
+      if (current !== previous) setZone(current);
+      return current !== previous;
+    }
+
+    function onVisible() {
+      checkZone();
+      if (document.visibilityState === "visible") syncOfflineTaskChanges();
+    }
+
+    const timer = setInterval(() => { if (checkZone()) void refreshPreference(); }, 60000);
+
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("offline", invalidateReviewRead);
+    window.addEventListener("online", onOnline);
+    const stopWatchingAccount = onAccountChangedElsewhere(() => window.location.reload(), owner => {
+      setExpiredOwner(owner);
+      if (!owner) syncOfflineTaskChanges();
+    });
 
     return () => {
-      window.removeEventListener("online", syncOfflineTaskChanges);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("offline", invalidateReviewRead);
+      window.removeEventListener("online", onOnline);
+      stopWatchingAccount();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, reloadTasksFromServer, reloadRemindersFromServer, refreshPreference, refreshSettings]);
 
   useEffect(() => {
-    if (!isAuthenticated || !canUseBackgroundPush || Notification.permission !== "granted") {
+    if (!isAuthenticated) {
+      notificationOwner.current = null;
       return;
     }
-
-    void syncPushSubscription(currentLanguage).catch((error) => {
-      console.error(error);
-    });
-  }, [canUseBackgroundPush, currentLanguage, isAuthenticated]);
+    const reason = notificationOwner.current === username ? "sync" : "start";
+    notificationOwner.current = username;
+    void syncPushSubscription(currentLanguage, reason).catch(console.error);
+    function refreshZone() {
+      if (document.visibilityState === "visible" && getUsername() === username) {
+        void syncPushSubscription(currentLanguage, "focus").catch(console.error);
+      }
+    }
+    window.addEventListener("focus", refreshZone);
+    document.addEventListener("visibilitychange", refreshZone);
+    return () => {
+      window.removeEventListener("focus", refreshZone);
+      document.removeEventListener("visibilitychange", refreshZone);
+    };
+  }, [currentLanguage, isAuthenticated, username]);
 
   useEffect(() => {
-    if (canUseBackgroundPush) {
-      return;
-    }
+    if (!isLoaded || !isAuthenticated || answeredZone !== zone) return;
+    const name = travelNotice(tasks, zone, currentLanguage);
+    if (name) showToast(t("notifications.zoneChanged", { zone: name }), "info");
+  }, [answeredZone, currentLanguage, isAuthenticated, isLoaded, showToast, t, tasks, zone]);
+
+  useEffect(() => {
+    lastNotificationCheckRef.current = null;
+    waitingSince.current = undefined;
+    dailySince.current = Date.now();
+  }, [canUseBackgroundPush, isAuthenticated, session, username]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isLoaded || canUseBackgroundPush) return;
 
     function maybeShowNotification(title: string, body: string, firedKey: string, now: Date) {
       if (
+        notificationsOff() || getUsername() !== username ||
         !("Notification" in window) ||
         Notification.permission !== "granted" ||
         hasNotificationFired(firedKey, now)
@@ -405,11 +748,13 @@ export default function App() {
       const notification = new Notification(title, {
         body,
         icon: "/tasktide.svg",
+        tag: firedKey,
       });
 
       notification.onclick = () => {
         window.focus();
         notification.close();
+        navigate("/");
       };
 
       recordNotificationFired(firedKey, now);
@@ -419,59 +764,36 @@ export default function App() {
       const now = new Date();
       const nowTime = now.getTime();
       const previousCheckTime = lastNotificationCheckRef.current ?? nowTime - 60 * 1000;
-      const windowStart = Math.min(previousCheckTime, nowTime);
+      const windowStart = Math.max(Math.min(previousCheckTime, nowTime), nowTime - 86400000);
       lastNotificationCheckRef.current = nowTime;
 
       pruneStoredNotificationHistory(now);
 
-      [10, 21].forEach((hour) => {
-        const scheduledTime = dayjs(now).hour(hour).minute(0).second(0).millisecond(0).valueOf();
-
-        if (scheduledTime > windowStart && scheduledTime <= nowTime) {
-          maybeShowNotification(
-            t("notifications.dailyReminderTitle"),
-            t("notifications.dailyReminderBody"),
-            `daily:${dayjs(now).format("YYYY-MM-DD")}:${hour}`,
-            now
-          );
+      if (notifySettings) {
+        for (const day of [dayjs(now).subtract(1, "day"), dayjs(now)]) {
+          for (const [kind, time] of [["morning", notifySettings.morningTime], ["evening", notifySettings.eveningTime]] as const) {
+            if (time === "off") continue;
+            const scheduled = day.hour(Number(time.slice(0, 2))).minute(Number(time.slice(3))).second(0).millisecond(0);
+            if (!(+scheduled > dailySince.current && +scheduled <= nowTime) || (!day.isSame(now, "day") && nowTime - +scheduled > 2 * 60000)) continue;
+            const date = day.format("YYYY-MM-DD");
+            const message = writeDay(t, collectDay(tasksRef.current, date), kind);
+            if (message) maybeShowNotification(message.title, message.body, `daily:${username}:${date}:${kind}`, now);
+          }
         }
-      });
+        dailySince.current = nowTime;
+      }
 
-      const todayYmd = dayjs(now).format("YYYY-MM-DD");
-      const todayTasks = tasksForDate(tasksRef.current, todayYmd);
-
-      todayTasks.forEach((task) => {
-        if (!task.startTime) {
-          return;
-        }
-
-        if (task.recurrence?.frequency === "NONE" && task.beginDate !== todayYmd) {
-          return;
-        }
-
-        const [startHour, startMinute] = task.startTime.split(":").map(Number);
-        const reminderTime = dayjs(now)
-          .hour(startHour)
-          .minute(startMinute)
-          .second(0)
-          .millisecond(0)
-          .subtract(15, "minute")
-          .valueOf();
-
-        if (reminderTime > windowStart && reminderTime <= nowTime) {
-          maybeShowNotification(
-            t("notifications.taskStartingSoonTitle", { title: toPlainText(task.title) }),
-            t("notifications.taskStartingSoonBody", {
-              time: new Intl.DateTimeFormat(currentLanguage, {
-                hour: "numeric",
-                minute: "2-digit",
-              }).format(new Date(`2000-01-01T${task.startTime}`)),
-            }),
-            `task:${task.id}:${todayYmd}`,
-            now
-          );
-        }
-      });
+      const from = waitingSince.current ?? windowStart;
+      waitingSince.current = notifySettings === undefined ? from : undefined;
+      for (const { task, start, tomorrow, id } of startNotices(tasksRef.current, from, nowTime, notifySettings?.notifyBefore ?? NO_NOTIFICATION)) {
+        const time = new Intl.DateTimeFormat(currentLanguage, {
+          timeZone: here ?? undefined, hour: "numeric", minute: "2-digit",
+        }).format(start);
+        maybeShowNotification(
+          t("notifications.taskStartingSoonTitle", { title: toPlainText(typeof task.title === "string" ? task.title : "") }),
+          t(tomorrow ? "notifications.taskTomorrow" : "notifications.taskStartingSoonBody", { time }), id, now
+        );
+      }
     }
 
     checkNotifications();
@@ -479,19 +801,38 @@ export default function App() {
     const intervalId = setInterval(checkNotifications, 60000);
 
     return () => clearInterval(intervalId);
-  }, [canUseBackgroundPush, currentLanguage, t]);
+  }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, navigate, notifySettings, session, t, username]);
 
   const handleLogout = () => {
-    void disablePushNotifications().catch((error) => {
+    void disablePushNotifications("logout").catch((error) => {
       console.error(error);
     });
     void logoutUser();
+    returnToLogin();
+  };
+
+  function returnToLogin() {
+    setExpiredOwner(null);
+    notifyVersion.current++;
+    savingSettings.current = false;
+    sessionGeneration.current++;
+    setSession(sessionGeneration.current);
+    taskReload.current = undefined;
+    taskSyncQueue.current = Promise.resolve();
+    hasRefusedChanges.current = false;
+    reminderReload.current = undefined;
+    remindersRef.current = [];
+    tasksRef.current = [];
+    setTaskDialogOpen(false);
+    setToast(undefined);
+    setDraftNotices([]);
+    setCopyFallback(undefined);
     setIsAuthenticated(false);
     setTasks([]);
     setReminders([]);
     setIsLoaded(false);
     setAvatarUrl(null);
-  };
+  }
 
   const handleLoginSuccess = () => {
     setIsAuthenticated(true);
@@ -546,7 +887,7 @@ export default function App() {
     );
   }
 
-  if (!isLoaded) {
+  if (!isLoaded && location.pathname !== "/reminders") {
     return (
       <Box
         sx={{
@@ -575,13 +916,12 @@ export default function App() {
   }
 
   const navigationItems = [
-    { to: "/reminders", label: t("nav.reminders"), icon: <NotificationsActiveOutlinedIcon />, id: "nav-reminders", dataOnboarding: undefined as string | undefined },
-    { to: "/", label: t("nav.today"), icon: <TodayOutlinedIcon />, id: "nav-today", dataOnboarding: undefined as string | undefined },
-    { to: "/week", label: t("nav.week"), icon: <ViewWeekOutlinedIcon />, id: "nav-week", dataOnboarding: "week-page-button" },
-    { to: "/month", label: t("nav.month"), icon: <CalendarMonthOutlinedIcon />, id: "nav-month", dataOnboarding: undefined as string | undefined },
-    { to: "/stats", label: t("nav.stats"), icon: <BarChartRoundedIcon />, id: "nav-stats", dataOnboarding: undefined as string | undefined },
+    { to: "/", label: t("plan.title"), icon: <TodayOutlinedIcon />, id: "nav-plan" },
+    { to: "/" + (currentView ?? lastView), label: t("nav.calendar"), icon: <CalendarMonthOutlinedIcon />, id: "nav-calendar" },
+    { to: "/reminders", label: t("nav.reminders"), icon: <NotificationsActiveOutlinedIcon />, id: "nav-reminders" },
+    { to: "/stats", label: t("nav.stats"), icon: <BarChartRoundedIcon />, id: "nav-stats" },
     { to: "/help", label: t("nav.help"), icon: <HelpOutlineIcon />, id: "nav-help", dataOnboarding: "help-center-button" },
-    { to: "/settings", label: t("nav.settings"), icon: <SettingsRoundedIcon />, id: "nav-settings", dataOnboarding: undefined as string | undefined },
+    { to: "/settings", label: t("nav.settings"), icon: <SettingsRoundedIcon />, id: "nav-settings" },
   ];
 
   const activePath = navigationItems.some((item) => item.to === location.pathname)
@@ -591,46 +931,57 @@ export default function App() {
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <Box sx={{ minHeight: "100dvh", overflowX: "hidden" }}>
-      <AppBar position="sticky" sx={{ display: { xs: "flex", md: "none" } }}>
-        <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
-          <Avatar
-            src={avatarUrl || undefined}
-            sx={{
-              width: 36,
-              height: 36,
-              background: "rgba(255,255,255,0.2)",
-              border: "1px solid rgba(255,255,255,0.4)",
-              color: "#fff",
-              fontWeight: 700,
-            }}
-          >
-            {avatarUrl ? null : userInitial}
-          </Avatar>
-          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
-              TaskTide
-            </Typography>
-            <Typography
-              variant="body2"
+    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
+      <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
+        {expiredOwner && (
+          <Stack role="alert" direction={{ xs: "column", sm: "row" }} spacing={1}
+            sx={{ bgcolor: "warning.light", color: "common.black", alignItems: "center", px: 2, py: 1 }}>
+            <Typography>{t("app.signedOut")}</Typography>
+            <Button variant="contained" sx={{ minHeight: 44, flexShrink: 0 }} onClick={returnToLogin}>
+              {t("app.signInAgain")}
+            </Button>
+          </Stack>
+        )}
+        <AppBar position="static" sx={{ display: { xs: "flex", md: "none" } }}>
+          <Toolbar sx={{ minHeight: 64, px: 2, gap: 1 }}>
+            <Avatar
+              src={avatarUrl || undefined}
               sx={{
-                fontSize: "0.75rem",
-                opacity: 0.9,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                width: 36,
+                height: 36,
+                background: "rgba(255,255,255,0.2)",
+                border: "1px solid rgba(255,255,255,0.4)",
+                color: "#fff",
+                fontWeight: 700,
               }}
             >
-              {t("nav.greeting", { name: username })}
-            </Typography>
-          </Box>
-          {username ? (
-            <Suspense fallback={null}>
-              <ReleaseNotesCenter username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-            </Suspense>
-          ) : null}
-        </Toolbar>
-      </AppBar>
+              {avatarUrl ? null : userInitial}
+            </Avatar>
+            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+              <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 700, lineHeight: 1.2 }}>
+                TaskTide
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontSize: "0.75rem",
+                  opacity: 0.9,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {t("nav.greeting", { name: username })}
+              </Typography>
+            </Box>
+            {username ? (
+              <Suspense fallback={null}>
+                <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+              </Suspense>
+            ) : null}
+          </Toolbar>
+        </AppBar>
+      </Box>
 
       <Box sx={{ width: "100%", maxWidth: "100%", overflowX: "hidden", px: { xs: 0, sm: 2, lg: 3 }, py: { xs: 0, md: 3 } }}>
         <Box
@@ -694,8 +1045,9 @@ export default function App() {
                   const isActive = activePath === item.to;
                   return (
                     <Button
-                      key={item.to}
+                      key={item.id}
                       id={`${item.id}-desktop`}
+                      aria-current={isActive ? "page" : undefined}
                       data-onboarding={item.dataOnboarding}
                       component={Link}
                       to={item.to}
@@ -739,7 +1091,7 @@ export default function App() {
               <Stack spacing={1}>
                 {username ? (
                   <Suspense fallback={null}>
-                    <ReleaseNotesCenter username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
+                    <ReleaseNotesCenter onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
                   </Suspense>
                 ) : null}
               </Stack>
@@ -749,25 +1101,64 @@ export default function App() {
           <Box sx={{ width: "100%", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: { xs: 2, md: 0 } }}>
+                {currentView && (
+                  <Stack
+                    component="nav"
+                    aria-label={t("nav.calendarViews")}
+                    direction="row"
+                    spacing={1}
+                    sx={{ maxWidth: "lg", mx: "auto", px: { xs: 2, md: 3 }, pb: { xs: 1, md: 0 }, pt: { md: 3 } }}
+                  >
+                    {calendarViews.map((view) => (
+                      <Button
+                        key={view}
+                        component={Link}
+                        to={"/" + view + location.search}
+                        aria-current={view === currentView ? "page" : undefined}
+                        variant={view === currentView ? "contained" : "outlined"}
+                        disableElevation
+                        sx={{ minHeight: 44, borderRadius: 2.5, flex: { xs: 1, md: "none" } }}
+                      >
+                        {t("nav." + view + "Short")}
+                      </Button>
+                    ))}
+                  </Stack>
+                )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PageLoadingFallback />}>
+                  <NotificationSettingsContext.Provider value={{ ...(notifySettings ?? defaultSettings), ...unsavedSettings, failed: failedSettings, forgetFailure, save: chooseSettings }}>
                   <Routes>
                     <Route
                       path="/reminders"
                       element={
-                        <ReminderPage getReminders={() => remindersRef.current} reminders={reminders} setReminders={handleSetReminders} showToast={showToast} />
+                        <ReminderPage getReminders={() => remindersRef.current} reminders={reminders} setReminders={handleSetReminders} showToast={showSessionToast} />
                       }
                     />
                     <Route
-                      path="/"
+                      path="/day"
                       element={
                         <TodayPage
+                          ensureTasksLoaded={ensureTasksLoaded}
                           getTasks={() => tasksRef.current}
-                          tasks={tasks}
+                          tasks={pageTasks}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
-                          showToast={showToast}
-                          reloadTasks={reloadTasksFromServer}
+                          showToast={showSessionToast}
+                          reloadTasks={reloadChangedTasks}
+                        />
+                      }
+                    />
+                    <Route path="/plan" element={<Navigate replace to="/" />} />
+                    <Route
+                      path="/"
+                      element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
+                        <PlanPage ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
+                          getTasks={() => tasksRef.current}
+                          tasks={pageTasks}
+                          setTasks={handleSetTasks}
+                          onTaskDialogVisibilityChange={setTaskDialogOpen}
+                          showToast={showSessionToast}
+                          reloadTasks={reloadChangedTasks}
                         />
                       }
                     />
@@ -775,28 +1166,36 @@ export default function App() {
                       path="/week"
                       element={
                         <WeekPage
-                          tasks={tasks}
+                          tasks={pageTasks}
+                          getTasks={() => tasksRef.current}
                           setTasks={handleSetTasks}
                           onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
-                          showToast={showToast}
-                          reloadTasks={reloadTasksFromServer}
+                          showToast={showSessionToast}
+                          reloadTasks={reloadChangedTasks}
                         />
                       }
                     />
                     <Route
                       path="/month"
-                      element={<MonthPage tasks={tasks} />}
+                      element={<MonthPage tasks={pageTasks} />}
                     />
-                    <Route path="/stats" element={<StatsPage tasks={tasks} />} />
+                    <Route path="/stats" element={<StatsPage tasks={pageTasks} />} />
                     <Route path="/help" element={<HelpPage />} />
                     <Route path="/admin/email" element={<AdminEmailPage />} />
                     <Route
                       path="/settings"
                       element={
                         <SettingsPage
-                          tasks={tasks}
-                          onImportSuccess={() => void reloadTasksFromServer()}
-                          showToast={showToast}
+                          saveRepeatTimes={saveRepeatTimes}
+                          repeatFailed={repeatFailed}
+                          savingRepeat={savingRepeat}
+                          setTasks={handleSetTasks}
+                          onTaskDialogVisibilityChange={setTaskDialogOpen}
+                          ensureTasksLoaded={ensureTasksLoaded}
+                          getTasks={() => tasksRef.current}
+                          tasks={pageTasks}
+                          onImportSuccess={() => void reloadChangedTasks()}
+                          showToast={showSessionToast}
                           installPrompt={installPrompt}
                           onInstallPromptConsumed={() => setInstallPrompt(null)}
                           onLogout={handleLogout}
@@ -806,6 +1205,7 @@ export default function App() {
                       }
                     />
                   </Routes>
+                  </NotificationSettingsContext.Provider>
                   </Suspense>
                 </ChunkErrorBoundary>
               </Box>
@@ -852,8 +1252,9 @@ export default function App() {
         >
           {navigationItems.map((item) => (
             <BottomNavigationAction
-              key={item.to}
+              key={item.id}
               id={`${item.id}-mobile`}
+              aria-current={activePath === item.to ? "page" : undefined}
               data-onboarding={item.dataOnboarding}
               component={Link}
               to={item.to}
@@ -881,7 +1282,8 @@ export default function App() {
           ))}
         </BottomNavigation>
       </Paper>
-      <OnboardingTooltip steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal} />
+      <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal}
+        completeOnLastStep={location.pathname === "/settings"} />
       {[toast, draftNotices[0]].map(notice => {
         if (!notice) return null;
         const { options } = notice;
