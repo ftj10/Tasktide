@@ -1131,7 +1131,7 @@ export default function App() {
                     <Route
                       path="/reminders"
                       element={
-                        <ReminderPage getReminders={() => remindersRef.current} reminders={reminders} setReminders={handleSetReminders} showToast={showToast} />
+                        <ReminderPage getReminders={() => remindersRef.current} reminders={reminders} setReminders={handleSetReminders} showToast={showSessionToast} />
                       }
                     />
                     <Route

@@ -956,3 +956,9 @@ it("never stores words without an owner", () => {
   fireEvent.change(words(), { target: { value: "Private" } });
   expect(localStorage.getItem("tasktide_text_changes_v1:")).toBeNull();
 });
+
+it("explains which task details the AI sees", async () => {
+  mount([goal], async () => true);
+  openWindow();
+  expect(await screen.findByText(/It sees titles, days, deadlines, repetition, links, your choices for notifications and ticking, and what you finished in the last 7 days\./)).toBeVisible();
+});

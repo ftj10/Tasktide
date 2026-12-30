@@ -136,11 +136,11 @@ export function TodayPage(props: {
   useLayoutEffect(() => { latestTasks.current = props.tasks; }, [props.tasks]);
   const getTasks = props.getTasks ?? (() => latestTasks.current);
   const deletion = useTaskDeletion(getTasks, setTasks, showToast, reloadTasks);
-  const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, submitNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
+  const { noteEvents, editor, scopeRequest, setScopeRequest, toggleCheckbox, openNote } = useTaskNotes(getTasks, setTasks, selectedDay, id => {
     const task = [...allDayTasks, ...timedTasks, ...overdueTasks].find(item => cardId(item) === id);
     const override = task?.occurrenceOverrides?.[task && "originalDay" in task && typeof task.originalDay === "string" ? task.originalDay : selectedDay];
     return !task || !!override?.deleted || (!isScheduleOnly(task) && !!(task.completedAt || override?.completedAt));
-  }, showToast);
+  }, showToast, selectedDay);
 
   const activeCount = overdueTasks.length + [...allDayTasks, ...timedTasks]
     .filter(task => task.look === "open" || task.look === "missed" || task.look === "old").length;
@@ -330,7 +330,7 @@ export function TodayPage(props: {
     return (
       <Card
         key={key}
-        onDoubleClick={event => { if (look !== "done" && !scopeRequest) editor.open(event, key, task.description ?? ""); }}
+        onDoubleClick={event => { if (look !== "done" && !scopeRequest) openNote(event, key, task, task.originalDay); }}
         sx={{
           mb: 1.25,
           position: "relative",
@@ -445,7 +445,6 @@ export function TodayPage(props: {
                     editor={editor}
                     paused={!!scopeRequest}
                     onToggleCheckbox={offset => toggleCheckbox(task, offset, task.originalDay)}
-                    onSave={text => submitNote(task, text, task.originalDay)}
                   />}
                 </Typography>
               )}

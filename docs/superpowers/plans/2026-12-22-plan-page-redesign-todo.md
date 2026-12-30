@@ -168,15 +168,15 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
 - [ ] Open GitHub issues 18 and 22 describe deleting forgotten tasks, which Phase 0 reversed. Close or update them once Phase 0 is committed
 - [x] The result message of deleting a whole syllabus on Plan or Week can still appear after logging out and signing in as someone else. Fixed with Undo (2026-12-25)
 - [ ] Corrections made in the review of a syllabus import are lost when the unfinished import is resumed after a reload. The tasks start again as first read. Reported in review (2026-12-28)
-- [ ] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested
+- [x] Week view may draw a multi-day task that has a start time but no end time as one hour on the first day only. Reported in review, not tested. Fixed: it reaches the end of its last day (2026-12-29)
 - [x] Day page: a start time that cannot be read, such as "9:00 AM" from an import, stops the page from opening. Fixed with the Day changes in step 5 (2026-12-23)
 - [ ] On a very slow connection, the answer to signing out can arrive after the next sign-in and end that new login. The person has to sign in again. Seen in a test with a delay of 4 seconds (2026-12-25)
-- [ ] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24)
+- [x] Stats compares the last 30 days with the 30 days before. Finished tasks are erased after 30 days, so the earlier period always looks like nothing was done (confirmed 2026-12-24). The comparison is removed (Tommy, 2026-12-29)
 - [x] Syllabus window, found in review and fixed together (2026-12-25):
   - Leaving the page with the browser's Back button while a syllabus is analyzed drops the result without a message. Before the grouped imports it was offered again as an unfinished import
   - Closing the window while a large file is still being read: the late text can reach the next window
   - Closing the window while the items are being saved: a failed save shows no message, and a slow one can close the next window
-- [ ] Leaving Day or Plan with the browser's Back button while typing a note loses that text
+- [x] Leaving Day or Plan with the browser's Back button while typing a note loses that text. Fixed, also for Reminders, a reload and closing the tab (2026-12-29)
 - [x] 18 Help Center walkthroughs have no GIF. Solved by the recordings or their removal in F3
 - [ ] When the browser's storage is full, a task edit stops half-way: the page shows it, but it is not saved. Pressing Confirm a second time on the repeating-tasks screen then says it was saved. Found in review (2026-12-24)
 - [ ] A syllabus or calendar import can be saved only in part when the database fails in the middle. ADR 0005 promises all or nothing. Phase 3 makes trying again complete the import; full all-or-nothing saving is still open (found 2026-12-24)
@@ -185,11 +185,12 @@ Tommy's order (2026-12-22): refactor first, except offline saving. Plan: [2026-1
   - A change made offline can stay unsent until the next focus or edit, when the running read had started to send it. Older
   - On a device without saved tasks, a failed first read is not repeated. Plan stays empty until the next focus. Older
 - [x] **Bug, before the release:** a syllabus import can't be saved when the frontend and backend have different addresses. `callBatchImport` in `SyllabusImportDialog.tsx` always uses `/api` and sends no login cookie to another address. Found on 2026-12-29 while checking the documents
-- [ ] The note under "Let the AI see my open tasks" does not mention that the list also holds the settings for notifications and ticking
-- [ ] Week in Chinese still shows English dates and labels, such as "Mon 7/13", "Jul 13 – Jul 16" and "all-day". Seen in the Help videos on 2026-12-29
+- [x] The note under "Let the AI see my open tasks" does not mention that the list also holds the settings for notifications and ticking. Fixed (2026-12-29)
+- [x] Week in Chinese still shows English dates and labels, such as "Mon 7/13", "Jul 13 – Jul 16" and "all-day". Seen in the Help videos on 2026-12-29. Fixed (2026-12-29)
 
 ## At the release of 2.16.0
 
+- [ ] Before the merge into `main`: show Tommy the tokens that Codex and Claude used for the whole version (`node .planning/usage-total.mjs`)
 - [ ] `npm run texts` in `frontend` must end with "All texts are translated."
 - [ ] Tommy opens one Help video on an iPhone, for example "Move a task to another day", also with the installed app. Then check that the server sends no long `max-age` for `/help-walkthroughs/`, or a new recording is not shown
 - [ ] Record the Help videos again if a page in them has changed (`npm run record-help` in `frontend`)
@@ -256,6 +257,10 @@ Add lines here as steps finish. Copy them to `RELEASENOTES.md` and `frontend/src
 - Improved: The Help Center is much shorter and has a search field. Type a word such as “delete” to find the answer.
 - Added: Eight short videos in the Help Center show how to do something, for example how to move a task or bring back a deleted one.
 - Fixed: In Week on a phone, press and hold keeps the day and time you chose.
+- Fixed: Week shows dates in Chinese when you use the app in Chinese.
+- Fixed: Week shows a task that lasts several days until its last day, also without an end time.
+- Fixed: A note you are typing is saved when you leave the page, for example with the Back button of the browser. For a repeating task it is saved for that day only.
+- Improved: Stats no longer compares with the 30 days before, because finished tasks are removed after 30 days and the comparison was wrong.
 - Fixed: The bar at the top no longer jumps away when you open a menu or a window on a page you have scrolled.
 - Improved: Notifications have their own place in Settings, which shows whether this device gets them.
 - Fixed: Notifications you turned off stay off, and a device only gets messages for the account that is signed in.

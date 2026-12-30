@@ -16,6 +16,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import zhCn from "@fullcalendar/core/locales/zh-cn";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -139,7 +140,7 @@ export function WeekPage(props: {
         const givenEndAt = dayjs(`${endDateYmd}T${displayTask.endTime}:00`);
         const endAt = displayTask.endTime && givenEndAt.isValid()
           ? givenEndAt
-          : implicitEndAt.isAfter(dayEndAt)
+          : endDateYmd > dateYmd || implicitEndAt.isAfter(dayEndAt)
           ? dayEndAt
           : implicitEndAt;
 
@@ -222,6 +223,8 @@ export function WeekPage(props: {
   }
 
   const mobilePages = useMemo(() => {
+    const dates = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: "short", day: "numeric" });
+    const label = (start: dayjs.Dayjs, end: dayjs.Dayjs) => `${dates.format(start.toDate())} - ${dates.format(end.toDate())}`;
     const prevWeekStart = mobileWeekStart.subtract(1, "week");
     const nextWeekStart = mobileWeekStart.add(1, "week");
 
@@ -231,25 +234,19 @@ export function WeekPage(props: {
           key: "prev-second",
           start: prevWeekStart.add(4, "day"),
           end: prevWeekStart.add(7, "day"),
-          label: `${prevWeekStart.add(4, "day").format("MMM D")} - ${prevWeekStart
-            .add(6, "day")
-            .format("MMM D")}`,
+          label: label(prevWeekStart.add(4, "day"), prevWeekStart.add(6, "day")),
         },
         {
           key: "current-first",
           start: mobileWeekStart,
           end: mobileWeekStart.add(4, "day"),
-          label: `${mobileWeekStart.format("MMM D")} - ${mobileWeekStart
-            .add(3, "day")
-            .format("MMM D")}`,
+          label: label(mobileWeekStart, mobileWeekStart.add(3, "day")),
         },
         {
           key: "current-second",
           start: mobileWeekStart.add(4, "day"),
           end: mobileWeekStart.add(7, "day"),
-          label: `${mobileWeekStart.add(4, "day").format("MMM D")} - ${mobileWeekStart
-            .add(6, "day")
-            .format("MMM D")}`,
+          label: label(mobileWeekStart.add(4, "day"), mobileWeekStart.add(6, "day")),
         },
       ];
     }
@@ -259,28 +256,22 @@ export function WeekPage(props: {
         key: "current-first",
         start: mobileWeekStart,
         end: mobileWeekStart.add(4, "day"),
-        label: `${mobileWeekStart.format("MMM D")} - ${mobileWeekStart
-          .add(3, "day")
-          .format("MMM D")}`,
+        label: label(mobileWeekStart, mobileWeekStart.add(3, "day")),
       },
       {
         key: "current-second",
         start: mobileWeekStart.add(4, "day"),
         end: mobileWeekStart.add(7, "day"),
-        label: `${mobileWeekStart.add(4, "day").format("MMM D")} - ${mobileWeekStart
-          .add(6, "day")
-          .format("MMM D")}`,
+        label: label(mobileWeekStart.add(4, "day"), mobileWeekStart.add(6, "day")),
       },
       {
         key: "next-first",
         start: nextWeekStart,
         end: nextWeekStart.add(4, "day"),
-        label: `${nextWeekStart.format("MMM D")} - ${nextWeekStart
-          .add(3, "day")
-          .format("MMM D")}`,
+        label: label(nextWeekStart, nextWeekStart.add(3, "day")),
       },
     ];
-  }, [mobilePageKind, mobileWeekStart]);
+  }, [mobilePageKind, mobileWeekStart, i18n.resolvedLanguage]);
 
   const mobilePagesWithEvents = useMemo(
     () =>
@@ -369,6 +360,7 @@ export function WeekPage(props: {
 
     return (
       <FullCalendar
+        locale={i18n.resolvedLanguage?.startsWith("zh") ? zhCn : undefined}
         plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
         initialView={
           isMobileSlice
@@ -403,6 +395,7 @@ export function WeekPage(props: {
                 right: "dayGridWeek,timeGridWeek",
               }
         }
+        buttonHints={{ prev: t("week.previousWeek"), next: t("week.nextWeek") }}
         buttonText={{
           today: t("week.todayButton"),
           dayGridWeek: t("week.listView"),
