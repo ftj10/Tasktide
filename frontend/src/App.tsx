@@ -26,7 +26,6 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
 import translations from "./i18n";
@@ -966,7 +965,7 @@ export default function App() {
                 variant="body2"
                 sx={{
                   fontSize: "0.75rem",
-                  opacity: 0.9,
+                  color: "text.secondary",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -980,34 +979,22 @@ export default function App() {
             ) : null}
           </Toolbar>
         </AppBar>
-      </Box>
-
-      <Box sx={{ width: "100%", maxWidth: "100%", overflowX: "hidden", px: { xs: 0, sm: 2, lg: 3 }, py: { xs: 0, md: 3 } }}>
         <Box
+          component="aside"
           sx={{
-            width: "100%",
-            maxWidth: 1240,
-            mx: "auto",
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "260px minmax(0, 1fr)" },
-            gap: { xs: 0, md: 3 },
-            alignItems: "start",
+            display: { xs: "none", md: "block" },
+            position: "absolute",
+            left: 0,
+            top: "100%",
+            width: 260,
+            height: "calc(100dvh - 100%)",
+            overflowY: "auto",
+            p: 2.5,
+            borderRight: "1px solid",
+            borderColor: "divider",
+            bgcolor: "menu",
           }}
         >
-          <Paper
-            elevation={0}
-            sx={{
-              display: { xs: "none", md: "block" },
-              position: "sticky",
-              top: 24,
-              borderRadius: 2,
-              p: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              bgcolor: "menu",
-              boxShadow: 1,
-            }}
-          >
             <Stack spacing={2.5}>
               <Stack direction="row" spacing={1.5} alignItems="center">
                 <Avatar
@@ -1058,12 +1045,12 @@ export default function App() {
                         px: 1.5,
                         borderRadius: 2.5,
                         fontWeight: 600,
-                        color: isActive ? "primary.main" : "text.primary",
-                        bgcolor: isActive ? "action.selected" : "transparent",
+                        color: isActive ? "menuSelected.contrastText" : "text.primary",
+                        bgcolor: isActive ? "menuSelected.main" : "transparent",
                         border: "1px solid",
-                        borderColor: isActive ? (theme) => alpha(theme.palette.primary.main, 0.25) : "transparent",
+                        borderColor: "transparent",
                         "&:hover": {
-                          bgcolor: isActive ? (theme) => alpha(theme.palette.primary.main, 0.18) : "action.hover",
+                          bgcolor: isActive ? "menuSelected.main" : "action.hover",
                         },
                       }}
                     >
@@ -1081,9 +1068,11 @@ export default function App() {
                 ) : null}
               </Stack>
             </Stack>
-          </Paper>
+        </Box>
+      </Box>
 
-          <Box sx={{ width: "100%", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
+      <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: { xs: 0, sm: 2, md: 0 } }}>
+          <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: { xs: 2, md: 0 } }}>
                 {currentView && (
@@ -1196,7 +1185,6 @@ export default function App() {
               </Box>
             </Container>
           </Box>
-        </Box>
       </Box>
 
       <Paper

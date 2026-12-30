@@ -499,7 +499,7 @@ export function SettingsPage({
   }
 
   return (
-    <Box sx={{ px: { xs: 2, md: 0 }, pb: 3 }}>
+    <Box sx={{ px: { xs: 2, md: 3 }, pt: { md: 3 }, pb: 3 }}>
       {review && <RoutineReviewDialog tasks={review} mode="all" getTasks={getTasks} setTasks={setTasks} showToast={showToast}
         onExited={() => setReview(undefined)}/>}
       <Stack spacing={2.5}>

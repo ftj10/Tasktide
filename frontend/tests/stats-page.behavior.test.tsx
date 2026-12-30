@@ -1,9 +1,11 @@
 // INPUT: task collections with fewer or more than five recent scheduled tasks
 // OUTPUT: behavior coverage for Stats page empty and analytics states
 // EFFECT: Verifies the analytics page gates rich sections until enough task data exists
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "@mui/material/styles";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { StatsPage } from "../src/pages/StatsPage";
 import type { Task } from "../src/types";
@@ -69,6 +71,30 @@ describe("StatsPage behavior", () => {
 
     expect(screen.getByText(i18n.t("stats.subtitle")).nextElementSibling).toHaveTextContent(i18n.t("stats.tickHint"));
     expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
+  });
+
+  it.each(["day", "night"] as const)("uses the %s chart palette for priority bars", look => {
+    const theme = lookThemes[look];
+    renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={makeCompletedTasks()} /></ThemeProvider>);
+    const label = screen.getByText(i18n.t("stats.priorityBreakdown.p5"));
+    const track = label.parentElement?.nextElementSibling;
+    expect(track?.firstElementChild).toHaveStyle({ backgroundColor: theme.palette.chart[4] });
+    expect(track).toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
+  });
+
+  it.each(["day", "night"] as const)("uses the %s trend colors in the bars and legend", look => {
+    const theme = lookThemes[look];
+    const remaining = look === "day" ? "#7f98a3" : "#6f7abb";
+    renderWithProviders(<ThemeProvider theme={theme}><StatsPage tasks={[
+      ...makeCompletedTasks(), makeTask({ date: "2026-05-04", beginDate: "2026-05-04" }),
+    ]} /></ThemeProvider>);
+    const trend = within(screen.getByText(i18n.t("stats.trendTitle")).closest<HTMLElement>(".MuiPaper-root")!);
+    const bar = (label: string) => trend.getByText(label).previousElementSibling!.firstElementChild!;
+    expect.soft(trend.getByText(i18n.t("stats.legendRemaining")).previousElementSibling)
+      .toHaveStyle({ backgroundColor: remaining });
+    expect.soft(bar("5/4").firstElementChild).toHaveStyle({ backgroundColor: remaining });
+    expect.soft(bar("5/4").lastElementChild).toHaveStyle({ backgroundColor: theme.palette.success.main });
+    expect.soft(bar("5/5")).toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
   });
 
   it("renders summary cards with five or more completed tasks", () => {

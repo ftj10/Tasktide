@@ -6,7 +6,8 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
-import { NOTE_COLORS } from "../src/app/noteMarkup";
+import { ThemeProvider } from "@mui/material/styles";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import type { Reminder } from "../src/types";
 import { ReminderPage } from "../src/pages/ReminderPage";
@@ -69,7 +70,7 @@ it("renders the title and note on a reminder card", () => {
   };
   renderWithProviders(<ReminderPage reminders={[reminder]} setReminders={vi.fn()} />);
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
-  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("Friday").closest("[style]")?.getAttribute("style")).toContain("var(--note-red)");
   expect(screen.getByText("pencils").closest("em")).toBeInTheDocument();
 });
 
@@ -82,4 +83,17 @@ it("keeps an edited reminder in its place", async () => {
   await user.click(screen.getAllByRole("button", { name: "Modify" })[0]);
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(setReminders.mock.calls[0][0].map((row: Reminder) => row.id)).toEqual(["First", "Second"]);
+});
+
+it.each(["day", "night"] as const)("uses the %s reminder chip and keeps finished reminders hidden", look => {
+  const theme = lookThemes[look];
+  const reminder = { id: "open", title: "Open", content: "", done: false, emergency: 2, createdAt: "2026-12-01", updatedAt: "2026-12-01" };
+  renderWithProviders(<ThemeProvider theme={theme}><ReminderPage reminders={[reminder, { ...reminder, id: "old", title: "Old", done: true }]} setReminders={vi.fn()} /></ThemeProvider>);
+  expect(screen.queryByText("Old")).toBeNull();
+  expect(screen.getByTestId("NotificationsActiveOutlinedIcon").parentElement).toHaveStyle({
+    backgroundColor: look === "day" ? "#e6f5f7" : "#34407f",
+  });
+  expect(screen.getByText("P2").closest(".MuiChip-root")).toHaveStyle({
+    backgroundColor: theme.palette.urgency[2].fill, color: theme.palette.urgencyText,
+  });
 });

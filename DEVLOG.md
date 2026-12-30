@@ -3,7 +3,7 @@
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30
 
-First of five steps (issue 67). The colors of Plan and the calendar pages, the picture on Plan and the celebration follow.
+The first two of five steps (issues 67 and 68). The new layout of Plan, the celebration, and new Help videos follow.
 
 - **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
 - **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
@@ -12,7 +12,12 @@ First of five steps (issue 67). The colors of Plan and the calendar pages, the p
 - **Font.** Figtree comes with the app (`@fontsource-variable/figtree`) instead of from Google, so it is there offline and Google no longer sees visitors. Chinese keeps the fonts of the device.
 - **Service worker.** Cache version 4 also stores `look.js` and the fonts named in the stylesheet. A font that fails does not stop the installation.
 - **Empty page offline.** After the first visit, or the first one after an update, the next start without a connection stayed empty. The update window was loaded separately and outside the error boundary, and its file was not stored yet. It is now part of the app. Version 2.16.0 has this problem.
-- **No fixed colors.** `tests/fixed-colors.behavior.test.ts` fails when a file other than `theme.ts` contains one. Its list of eight files is what the next step has to do.
+- **No fixed colors.** `tests/fixed-colors.behavior.test.ts` fails when a file other than `theme.ts` contains one, also written as a name, in a gradient or in a template.
+- **Frame.** On a computer the menu stands at the left edge, as high as the window. It is part of the sticky bar at the top, so the notice about being signed out pushes it down. Pages are centered beside it with the width they had before; Plan may use all of it. Settings and the admin email page now have their own padding, because the old frame gave it to them.
+- **Urgency.** `priorities.ts` takes the theme. Each level has a `fill` for calendar tasks with dark text (white on orange was about 2:1), a `line` for strips and a `text` for words. The fills are the same in both looks, so a task keeps its color at night. Month, Week, Day, Reminders and Stats share them.
+- **Missed tasks** keep their outline. It touches the calendar and a white line inside, never the fill, so its contrast is measured against those two.
+- **Notes.** Colored words are written as `color:var(--note-red)`, with six values per look in the theme. Calendar tasks always use the day values, because their ground is light. The saved text is unchanged.
+- **Removed:** two color maps in `taskLogic.ts` that no page used.
 - **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
 
 ## Unreleased: Private notes leave the repository

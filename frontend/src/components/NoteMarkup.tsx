@@ -74,5 +74,5 @@ export function NoteMarkup({ source, mode, onToggleCheckbox }: { source: string;
     }
     offset += line.length + (newline?.length ?? 0);
   }
-  return mode === "title" ? <>{blocks}</> : <div style={{ whiteSpace: "pre-wrap" }}>{blocks}</div>;
+  return mode === "title" ? <>{blocks}</> : <div className="note-markup" style={{ whiteSpace: "pre-wrap" }}>{blocks}</div>;
 }

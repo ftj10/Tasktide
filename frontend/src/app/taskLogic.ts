@@ -73,9 +73,6 @@ export type PlannerCalendarEvent = {
     task?: Task;
     sourceTask?: Task;
   };
-  backgroundColor: string;
-  borderColor: string;
-  textColor: string;
 };
 
 // INPUT: all tasks and selected date
@@ -201,22 +198,6 @@ export function toCalendarEventsForRange(
   const events: PlannerCalendarEvent[] = [];
   const normalizedTasks = all.map(task => shownTask(normalizeTask(task)));
 
-  const permanentColorMap: { [level: number]: { bg: string; border: string; text: string } } = {
-    1: { bg: "#0D47A1", border: "#08306B", text: "#FFFFFF" },
-    2: { bg: "#1565C0", border: "#0D47A1", text: "#FFFFFF" },
-    3: { bg: "#1E88E5", border: "#1565C0", text: "#FFFFFF" },
-    4: { bg: "#90CAF9", border: "#42A5F5", text: "#000000" },
-    5: { bg: "#E3F2FD", border: "#BBDEFB", text: "#000000" },
-  };
-
-  const temporaryColorMap: { [level: number]: { bg: string; border: string; text: string } } = {
-    1: { bg: "#F57F17", border: "#E65100", text: "#000000" },
-    2: { bg: "#F9A825", border: "#F57F17", text: "#000000" },
-    3: { bg: "#FDD835", border: "#FBC02D", text: "#000000" },
-    4: { bg: "#FFF59D", border: "#FDD835", text: "#000000" },
-    5: { bg: "#FFFDE7", border: "#FFF9C4", text: "#000000" },
-  };
-
   for (const task of normalizedTasks) {
     if (task.recurrence?.frequency !== "NONE") continue;
 
@@ -229,9 +210,6 @@ export function toCalendarEventsForRange(
     if (endDay.isBefore(rangeStart, "day")) continue;
     if (d.isAfter(rangeEnd.subtract(1, "day"), "day")) continue;
 
-    const level = occurrence.emergency ?? 5;
-    const col = temporaryColorMap[level] ?? temporaryColorMap[5];
-
     events.push({
       id: task.id,
       title: occurrence.title,
@@ -242,9 +220,6 @@ export function toCalendarEventsForRange(
           : endDay.add(1, "day").format("YYYY-MM-DD"),
       allDay: true,
       extendedProps: { look: occurrence.look, taskId: task.id, task: occurrence },
-      backgroundColor: col.bg,
-      borderColor: col.border,
-      textColor: col.text,
     });
   }
 
@@ -260,18 +235,12 @@ export function toCalendarEventsForRange(
       const occurrence = calendarOccurrence(item, item.shownDay, today);
       if (!occurrence) continue;
 
-      const level = occurrence.emergency ?? 5;
-      const col = permanentColorMap[level] ?? permanentColorMap[5];
-
       events.push({
         id: `${task.id}::${dateStr}`,
         title: occurrence.title,
         start: item.shownDay,
         allDay: true,
         extendedProps: { look: occurrence.look, taskId: task.id, occurrenceDate: dateStr, task: occurrence },
-        backgroundColor: col.bg,
-        borderColor: col.border,
-        textColor: col.text,
       });
     }
   }

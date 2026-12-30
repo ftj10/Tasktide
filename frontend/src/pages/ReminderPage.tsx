@@ -20,7 +20,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import CheckRounded from "@mui/icons-material/CheckRounded";
 import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded";
 import EditIcon from "@mui/icons-material/Edit";
@@ -32,7 +32,7 @@ import { useTranslation } from "react-i18next";
 import type { Reminder } from "../types";
 import { ReminderDialog } from "../components/ReminderDialog";
 import { copyToClipboard, formatReminderForCopy } from "../app/clipboard";
-import { getPriorityAccent } from "../app/priorities";
+import { getPriorityAccent, getPriorityColors } from "../app/priorities";
 
 function ReminderCopyButton({ reminder }: { reminder: Reminder }) {
   const { t } = useTranslation();
@@ -82,6 +82,7 @@ export function ReminderPage(props: {
   const { t } = useTranslation();
   const { showToast } = props;
   const navigate = useNavigate();
+  const theme = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | undefined>();
 
@@ -144,7 +145,7 @@ export function ReminderPage(props: {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
         }}
       >
         <Stack
@@ -163,8 +164,8 @@ export function ReminderPage(props: {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                bgcolor: alpha("#ef4444", 0.1),
-                color: "#ef4444",
+                bgcolor: "inset",
+                color: "error.main",
               }}
             >
               <NotificationsActiveOutlinedIcon />
@@ -206,7 +207,7 @@ export function ReminderPage(props: {
             borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
-            bgcolor: "#ffffff",
+            bgcolor: "background.paper",
           }}
         >
           <Box sx={{ color: "text.disabled", mb: 1.5, display: "flex", justifyContent: "center" }}>
@@ -230,7 +231,8 @@ export function ReminderPage(props: {
       ) : (
         <Box>
           {sortedReminders.map((reminder) => {
-            const color = getPriorityAccent(reminder.emergency);
+            const color = getPriorityAccent(theme, reminder.emergency);
+            const chip = getPriorityColors(theme, reminder);
             return (
               <Card
                 key={reminder.id}
@@ -244,12 +246,12 @@ export function ReminderPage(props: {
                   mb: 1.5,
                   position: "relative",
                   overflow: "hidden",
-                  opacity: reminder.done ? 0.6 : 1,
+                  color: reminder.done ? "past" : "text.primary",
                   borderRadius: 2,
                   transition: "transform 180ms ease, box-shadow 180ms ease",
                   "&:hover": {
                     transform: editor.edit?.id === reminder.id ? "none" : "translateY(-2px)",
-                    boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+                    boxShadow: 1,
                   },
                   "&::before": {
                     content: '""',
@@ -258,9 +260,9 @@ export function ReminderPage(props: {
                     top: 0,
                     bottom: 0,
                     width: 6,
-                    background: `linear-gradient(180deg, ${color}, ${alpha(color, 0.6)})`,
+                    bgcolor: color,
                   },
-                  background: `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
+                  bgcolor: "background.paper",
                 }}
               >
                 <CardContent sx={{ pl: "22px !important" }}>
@@ -285,8 +287,8 @@ export function ReminderPage(props: {
                           label={`P${reminder.emergency}`}
                           size="small"
                           sx={{
-                            bgcolor: alpha(color, 0.9),
-                            color: "#fff",
+                            bgcolor: chip.bg,
+                            color: chip.text,
                             fontWeight: 700,
                             height: 22,
                             fontSize: "0.7rem",

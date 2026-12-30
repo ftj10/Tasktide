@@ -48,14 +48,14 @@ export function AdminEmailPage() {
 
   if (role !== "ADMIN") {
     return (
-      <Box sx={{ px: { xs: 2, md: 0 } }}>
+      <Box sx={{ px: { xs: 2, md: 3 }, pt: { md: 3 } }}>
         <Alert severity="error">{t("adminEmail.accessDenied")}</Alert>
       </Box>
     );
   }
 
   return (
-    <Box sx={{ px: { xs: 2, md: 0 } }}>
+    <Box sx={{ px: { xs: 2, md: 3 }, pt: { md: 3 } }}>
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Box component="form" onSubmit={handleSubmit}>
           <Stack spacing={2}>

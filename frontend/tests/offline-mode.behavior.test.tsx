@@ -91,6 +91,8 @@ describe("offline mode behavior", () => {
 
     expect(screen.getByText("This page isn't available offline. Go back online to load it.")).toBeInTheDocument();
 
+    expect(screen.getByText(/This page isn't available offline/).parentElement).toHaveStyle({ padding: "16px", textAlign: "center" });
+
     shouldThrow = false;
     rerender(
       <ChunkErrorBoundary resetKey="/month">

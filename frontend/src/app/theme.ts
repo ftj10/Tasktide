@@ -1,18 +1,38 @@
-import { alpha, createTheme, type Theme } from "@mui/material/styles";
+import { alpha, createTheme, lighten, type Theme } from "@mui/material/styles";
 import type { Look } from "./look";
 
+const dayNotes = {
+  red: "#b91c1c", orange: "#9a3412", green: "#166534", blue: "#1d4ed8", purple: "#7e22ce", gray: "#4b5563",
+};
+
+function noteVariables(notes: typeof dayNotes) {
+  return Object.fromEntries(Object.entries(notes).map(([name, color]) => ["--note-" + name, color]));
+}
+
 type LookColors = {
-  urgency: Record<1 | 2 | 3 | 4 | 5, { fill: string; line: string; text: string }>;
+  notes: typeof dayNotes;
+  urgency: Record<1 | 2 | 3 | 4 | 5, { fill: string; neighbor: string; line: string; fillLine: string; text: string }>;
   urgencyText: string;
   past: string;
+  separator: string;
+  pastCard: string;
+  pastFill: string;
+  pastChip: string;
+  pastLine: string;
+  pastInk: string;
+  missedLine: string;
+  calendarLine: string;
   missed: string;
   sky: string;
   skyEnd: string;
   sea: string[];
   panel: string;
+  inset: string;
   field: string;
   menu: string;
+  menuSelected: { main: string; contrastText: string };
   chart: string[];
+  trendRemaining: string;
   done: string;
   ring: string;
   flag: string;
@@ -26,18 +46,24 @@ declare module "@mui/material/styles" {
 
 function makeTheme(look: Look) {
   const night = look === "night";
+  const notes = night ? {
+    red: "#ff9d92", orange: "#ffb27a", green: "#86dba9", blue: "#8ccff5", purple: "#d3afff", gray: "#b9c0ea",
+  } : dayNotes;
   const page = night ? "#151c44" : "#ffffff";
   const panel = night ? "#222c62" : "#e6f5f7";
   const paper = night ? panel : page;
+  const inset = night ? "#34407f" : panel;
   const field = night ? "#2a3570" : page;
   const text = night ? "#f1f2ff" : "#08303f";
   const primary = night ? "#ffc9ab" : "#0a5a74";
   const sky = night ? "#1b2457" : "#cdeef3";
   const divider = night ? "#2b3570" : "#dcebee";
+  const urgencyText = "#08303f";
+  const pastFill = night ? "#bfc6d6" : "#e5e7eb";
   const shadow = "0 2px 8px rgba(15,23,42,0.08)";
   const tone = (main: string, light: string, dark: string) => ({ main, light, dark, contrastText: page });
   const level = (fill: string, line: string, label: string) => ({
-    fill, line: night ? fill : line, text: night ? fill : label,
+    fill, neighbor: lighten(fill, 0.55), line: night ? fill : line, fillLine: line, text: night ? fill : label,
   });
   const urgency = {
     1: level("#ff9d92", "#d63f1f", "#ac321e"),
@@ -46,7 +72,7 @@ function makeTheme(look: Look) {
     4: level("#86dba9", "#198259", "#116640"),
     5: level("#8ccff5", "#147da6", "#075e86"),
   };
-  return createTheme({
+  const theme = createTheme({
     palette: {
       mode: night ? "dark" : "light",
       primary: night ? tone(primary, "#ffe0ce", "#f3ab87") : tone(primary, "#146d84", "#06455b"),
@@ -58,16 +84,26 @@ function makeTheme(look: Look) {
       background: { default: page, paper },
       text: { primary: text, secondary: night ? "#b9c0ea" : "#456472" },
       backdrop: "rgba(15, 23, 42, 0.42)",
-      divider, panel, field, sky, skyEnd: night ? "#34418a" : sky,
+      divider, panel, inset, field, sky, skyEnd: night ? "#34418a" : sky,
+      menuSelected: { main: night ? "#34407f" : primary, contrastText: "#ffffff" },
       menu: night ? page : "#eef8f9",
       sea: night ? ["#4a5bab", "#36469a", panel] : ["#6cc7d6", "#1590a8", primary],
       done: night ? primary : "#0f7c94",
       ring: night ? "#8d97d3" : "#6b8b98",
       flag: night ? "#ff9d8a" : "#d63f1f",
       add: { main: night ? primary : "#ff6b4a", contrastText: night ? page : text },
-      urgency, urgencyText: "#08303f",
+      notes, urgency, urgencyText,
       chart: Object.values(urgency).map(level => level.fill),
+      trendRemaining: night ? "#6f7abb" : "#7f98a3",
       past: night ? "#b9c0ea" : "#456472",
+      separator: "#fff",
+      pastCard: night ? "#30395b" : "#e5e7eb",
+      pastFill,
+      pastChip: night ? pastFill : "#cbd5e1",
+      pastLine: "#64748b",
+      pastInk: night ? page : "#374151",
+      calendarLine: night ? "#3a468a" : divider,
+      missedLine: night ? "#e8566e" : "#881337",
       missed: urgency[1].text,
     },
     shape: { borderRadius: 12 },
@@ -84,7 +120,13 @@ function makeTheme(look: Look) {
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          ".calendar-chip, .fc-event": noteVariables(dayNotes),
+          ".note-markup a": { color: primary },
+          ".note-markup code": { color: text, backgroundColor: field },
+          ".note-markup blockquote": { color: text, borderColor: divider },
+          ".note-checklist-box": { accentColor: primary },
           html: {
+            ...noteVariables(notes),
             backgroundColor: page,
           },
           body: {
@@ -209,7 +251,13 @@ function makeTheme(look: Look) {
       },
       MuiChip: {
         styleOverrides: {
-          root: { fontWeight: 600 },
+          root: {
+            fontWeight: 600,
+            variants: [{
+              props: { variant: "filled", color: "warning" },
+              style: { backgroundColor: urgency[3].fill, color: urgencyText },
+            }],
+          },
         },
       },
       MuiDialog: {
@@ -284,6 +332,8 @@ function makeTheme(look: Look) {
       },
     },
   });
+  theme.shadows[1] = shadow;
+  return theme;
 }
 
 export const lookThemes: Record<Look, Theme> = { day: makeTheme("day"), night: makeTheme("night") };

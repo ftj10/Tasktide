@@ -1,14 +1,11 @@
 // INPUT: Note Markup source from a task or reminder
 // OUTPUT: Plain text for surfaces that cannot display styling
 // EFFECT: Preserves the stored source
-export const NOTE_COLORS = {
-  red: "#b91c1c",
-  orange: "#9a3412",
-  green: "#166534",
-  blue: "#1d4ed8",
-  purple: "#7e22ce",
-  gray: "#4b5563",
-} as const;
+export const NOTE_COLORS = ["red", "orange", "green", "blue", "purple", "gray"] as const;
+
+export function isNoteColor(name: string) {
+  return NOTE_COLORS.some(color => color === name);
+}
 
 export function isLiteralListLine(line: string): boolean {
   return /^[-*] \[[xX]\] /.test(line) || /^(?:(?:-\s*){3,}|(?:\*\s*){3,})$/.test(line);
@@ -25,7 +22,7 @@ function stripInline(source: string): string {
   const tokens = /(!?)\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)|:([\w-]+)\[([^\]\n]*)\]|(\*\*|~~|\*)(?!\s)(.+?)(?<!\s)\6/g;
   return source.replace(tokens, (literal, image, label, url, color, content, marker, styled) => {
     if (marker) return stripInline(styled);
-    if (color) return Object.hasOwn(NOTE_COLORS, color) ? stripInline(content) : literal;
+    if (color) return isNoteColor(color) ? stripInline(content) : literal;
     return !image && /^(?:https?:\/\/|mailto:)/i.test(url) ? stripInline(label) : literal;
   });
 }

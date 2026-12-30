@@ -9,7 +9,7 @@ import { alpha } from "@mui/material/styles";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { visuallyHidden } from "@mui/utils";
-import { missedTaskOutline, pastTaskColors } from "../app/priorities";
+import { getPriority, getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 
@@ -71,24 +71,6 @@ export function MonthPage(props: { tasks: Task[] }) {
     t("month.weekdays.sat"),
   ];
 
-  // INPUT: task emergency state
-  // OUTPUT: month task-chip colors
-  // EFFECT: Keeps Month task previews visually grouped by shared urgency styling
-  function taskChipColor(emergency: number | undefined) {
-    switch (emergency) {
-      case 1:
-        return { bg: alpha("#ef4444", 0.95), color: "#fff" };
-      case 2:
-        return { bg: alpha("#f97316", 0.95), color: "#fff" };
-      case 3:
-        return { bg: alpha("#f59e0b", 0.95), color: "#fff" };
-      case 4:
-        return { bg: alpha("#10b981", 0.95), color: "#fff" };
-      default:
-        return { bg: alpha("#0ea5e9", 0.95), color: "#fff" };
-    }
-  }
-
   // INPUT: swipe gesture coordinates on the month task grid
   // OUTPUT: previous or next month selection
   // EFFECT: Lets the reduced month grid keep direct swipe navigation without restoring extra controls
@@ -133,7 +115,7 @@ export function MonthPage(props: { tasks: Task[] }) {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
         }}
       >
         <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
@@ -143,7 +125,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                 aria-label="Previous month"
                 size="small"
                 onClick={() => setCurrentMonth((m) => m.subtract(1, "month"))}
-                sx={{ bgcolor: "rgba(255,255,255,0.8)", border: "1px solid", borderColor: "divider" }}
+                sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
               >
                 <ChevronLeftRoundedIcon />
               </IconButton>
@@ -164,7 +146,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                 aria-label="Next month"
                 size="small"
                 onClick={() => setCurrentMonth((m) => m.add(1, "month"))}
-                sx={{ bgcolor: "rgba(255,255,255,0.8)", border: "1px solid", borderColor: "divider" }}
+                sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
               >
                 <ChevronRightRoundedIcon />
               </IconButton>
@@ -193,8 +175,8 @@ export function MonthPage(props: { tasks: Task[] }) {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          bgcolor: "#ffffff",
-          boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+          bgcolor: "background.paper",
+          boxShadow: 1,
         }}
       >
         <Box
@@ -246,7 +228,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                   letterSpacing: 1,
                   borderRadius: 2,
                   color: isWeekend ? "primary.main" : "text.secondary",
-                  bgcolor: isWeekend ? alpha("#4f46e5", 0.06) : alpha("#0f172a", 0.03),
+                  bgcolor: isWeekend ? "inset" : "background.paper",
                 }}
               >
                 {wd}
@@ -278,28 +260,28 @@ export function MonthPage(props: { tasks: Task[] }) {
                   p: { xs: 0.5, sm: 1 },
                   borderRadius: { xs: 2, sm: 3 },
                   bgcolor: isToday
-                    ? alpha("#4f46e5", 0.08)
+                    ? "sky"
                     : isWeekend
-                      ? alpha("#0ea5e9", 0.03)
+                      ? alpha(theme.palette.info.main, 0.03)
                       : "background.paper",
                   cursor: "pointer",
                   transition: "transform 0.18s, background-color 0.18s, box-shadow 0.18s",
-                  borderColor: isToday ? alpha("#4f46e5", 0.4) : "rgba(15, 23, 42, 0.08)",
+                  borderColor: isToday ? "primary.main" : "divider",
                   borderWidth: isToday ? 2 : 1,
-                  boxShadow: isToday ? "0 2px 8px rgba(15,23,42,0.08)" : "none",
+                  boxShadow: isToday ? 1 : "none",
                   "&:hover": {
-                    bgcolor: alpha("#4f46e5", 0.06),
+                    bgcolor: "inset",
                     transform: "translateY(-1px)",
-                    boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+                    boxShadow: 1,
                   },
                 }}
                 onClick={() => navigate(`/day?date=${dateStr}`)}
               >
-                <Box sx={{ display: "flex", justifyContent: "flex-end", opacity: isCurrentMonth ? 1 : 0.4 }}>
+                <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
                   <Typography
                     variant="body2"
                     fontWeight={isToday ? 800 : 600}
-                    color={isToday ? "primary.main" : isWeekend ? "secondary.main" : "text.primary"}
+                    color={!isCurrentMonth ? "text.secondary" : isToday ? "primary.main" : isWeekend ? "secondary.main" : "text.primary"}
                     align="right"
                     sx={{ fontSize: { xs: "0.75rem", sm: "0.95rem" } }}
                   >
@@ -310,9 +292,10 @@ export function MonthPage(props: { tasks: Task[] }) {
                 <Stack id={"tasks-" + dateStr} spacing={0.35} sx={{ mt: { xs: 0.4, sm: 0.7 } }}>
                   {dayTasks.slice(0, 3).map((task, idx) => {
                     const muted = task.look !== "open" && task.look !== "missed";
-                    const { bg, color } = muted ? { bg: pastTaskColors.bg, color: pastTaskColors.text } : taskChipColor(task.emergency);
+                    const { bg, text } = muted ? pastTaskColors(theme) : getPriorityColors(theme, { emergency: task.emergency });
                     return (
                       <Typography
+                        className="calendar-chip"
                         key={task.originalDay ? task.id + "::" + task.originalDay : task.id || idx}
                         variant="caption"
                         sx={{
@@ -320,10 +303,9 @@ export function MonthPage(props: { tasks: Task[] }) {
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
-                          bgcolor: bg,
-                          ...(task.look === "missed" ? missedTaskOutline : {}),
-                          opacity: !isCurrentMonth && task.look === "open" ? 0.4 : 1,
-                          color,
+                          bgcolor: !isCurrentMonth && task.look === "open" ? getPriority(theme, task.emergency).neighbor : bg,
+                          ...(task.look === "missed" ? missedTaskOutline(theme) : {}),
+                          color: text,
                           px: { xs: 0.5, sm: 0.75 },
                           py: 0.2,
                           borderRadius: 1.2,

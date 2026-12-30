@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
 import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
@@ -35,6 +35,7 @@ const TREND_MIN_TASKS = 5;
 
 export function StatsPage({ tasks }: { tasks: Task[] }) {
   const { t, i18n } = useTranslation();
+  const { palette } = useTheme();
   const isZh = i18n.resolvedLanguage?.startsWith("zh");
   const periodDate = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: "short", day: "numeric" });
   const todayYmd = ymd(dayjs());
@@ -148,8 +149,8 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
     p: { xs: 1.5, sm: 2 },
     borderRadius: 2,
     border: "1px solid",
-    borderColor: alpha("#0f172a", 0.08),
-    background: "rgba(255,255,255,0.9)",
+    borderColor: "divider",
+    bgcolor: "background.paper",
     flex: 1,
     minWidth: 0,
   };
@@ -175,7 +176,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
         }}
       >
         <Stack direction="row" spacing={1.5} alignItems="center">
@@ -186,8 +187,8 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               borderRadius: 3,
               display: "grid",
               placeItems: "center",
-              bgcolor: alpha("#4f46e5", 0.1),
-              color: "#4f46e5",
+              bgcolor: "inset",
+              color: "primary.main",
               flexShrink: 0,
             }}
           >
@@ -216,7 +217,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
-            bgcolor: "#ffffff",
+            bgcolor: "background.paper",
           }}
         >
           <Box sx={{ color: "text.disabled", mb: 1.5, display: "flex", justifyContent: "center" }}>
@@ -239,8 +240,8 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               p: { xs: 1.5, sm: 2 },
               borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
-              borderColor: alpha("#10b981", 0.18),
-              background: "#ffffff",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
             <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
@@ -256,7 +257,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.completed")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "#10b981", mt: 0.5, lineHeight: 1 }}>
+                <Typography variant="h4" fontWeight={800} sx={{ color: "success.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.completedCount}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -268,7 +269,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.created")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "#4f46e5", mt: 0.5, lineHeight: 1 }}>
+                <Typography variant="h4" fontWeight={800} sx={{ color: "primary.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.createdCount}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -280,7 +281,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: "uppercase", letterSpacing: 0.8 }}>
                   {t("stats.completionRate")}
                 </Typography>
-                <Typography variant="h4" fontWeight={800} sx={{ color: "#0ea5e9", mt: 0.5, lineHeight: 1 }}>
+                <Typography variant="h4" fontWeight={800} sx={{ color: "info.main", mt: 0.5, lineHeight: 1 }}>
                   {currentStats.completionRate}%
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -295,7 +296,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 <Typography
                   variant="h4"
                   fontWeight={800}
-                  sx={{ color: currentStats.overdueCount > 0 ? "#ef4444" : "#10b981", mt: 0.5, lineHeight: 1 }}
+                  sx={{ color: currentStats.overdueCount > 0 ? "error.main" : "success.main", mt: 0.5, lineHeight: 1 }}
                 >
                   {currentStats.overdueCount}
                 </Typography>
@@ -312,8 +313,8 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               p: { xs: 1.5, sm: 2 },
               borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
-              borderColor: alpha("#0f172a", 0.08),
-              background: "rgba(255,255,255,0.92)",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
             <Stack spacing={0.5} sx={{ mb: 1.5 }}>
@@ -325,11 +326,11 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               </Typography>
             </Stack>
             <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 1 }}>
-              <Box sx={{ width: 10, height: 10, borderRadius: 999, bgcolor: "#22c55e" }} />
+              <Box sx={{ width: 10, height: 10, borderRadius: 999, bgcolor: "success.main" }} />
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
                 {t("stats.legendCompleted")}
               </Typography>
-              <Box sx={{ width: 10, height: 10, borderRadius: 999, bgcolor: alpha("#94a3b8", 0.48), ml: 1 }} />
+              <Box sx={{ width: 10, height: 10, borderRadius: 999, bgcolor: "trendRemaining", ml: 1 }} />
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
                 {t("stats.legendRemaining")}
               </Typography>
@@ -377,15 +378,16 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                             overflow: "hidden",
                             borderRadius: "4px 4px 2px 2px",
                             border: "1px solid",
-                            borderColor: alpha("#0f172a", 0.06),
-                            bgcolor: alpha("#e2e8f0", 0.6),
+                            borderColor: "divider",
+                            bgcolor: "inset",
                           }}
                         >
                           {remainingPct > 0 && item.totalCount > 0 && (
-                            <Box sx={{ height: `${remainingPct}%`, bgcolor: alpha("#94a3b8", 0.4) }} />
+                            <Box sx={{ height: `${remainingPct}%`, bgcolor: "trendRemaining" }} />
                           )}
                           {completedPct > 0 && (
-                            <Box sx={{ height: `${completedPct}%`, bgcolor: "#22c55e" }} />
+                            <Box sx={{ height: `${completedPct}%`, bgcolor: "success.main",
+                              boxShadow: remainingPct > 0 ? `0 -1px ${palette.background.paper}` : undefined }} />
                           )}
                         </Box>
                       </Box>
@@ -417,12 +419,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 p: { xs: 1.5, sm: 2 },
                 borderRadius: { xs: 0, sm: 2 },
                 border: "1px solid",
-                borderColor: alpha("#f59e0b", 0.2),
-                background: "#ffffff",
+                borderColor: "divider",
+                bgcolor: "background.paper",
               }}
             >
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
-                <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: "#f59e0b" }} />
+                <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: "warning.main" }} />
                 <Typography variant="subtitle1" fontWeight={800}>
                   {t("stats.insightsTitle")}
                 </Typography>
@@ -435,7 +437,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                         width: 6,
                         height: 6,
                         borderRadius: 999,
-                        bgcolor: "#f59e0b",
+                        bgcolor: "warning.main",
                         mt: "7px",
                         flexShrink: 0,
                       }}
@@ -455,12 +457,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               p: { xs: 1.5, sm: 2 },
               borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
-              borderColor: alpha("#0f172a", 0.08),
-              background: "rgba(255,255,255,0.92)",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
-              <EmojiEventsRoundedIcon sx={{ fontSize: 18, color: "#4f46e5" }} />
+              <EmojiEventsRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
               <Typography variant="subtitle1" fontWeight={800}>
                 {t("stats.detailsTitle")}
               </Typography>
@@ -494,7 +496,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                       ? t("stats.backlogShrinking", { count: Math.abs(backlogDelta) })
                       : t("stats.backlogNeutral"),
                   unit: "",
-                  color: backlogDelta > 0 ? "#ef4444" : backlogDelta < 0 ? "#10b981" : undefined,
+                  color: backlogDelta > 0 ? "error.main" : backlogDelta < 0 ? "success.main" : undefined,
                 },
               ].map(({ label, value, unit, color }) => (
                 <Stack
@@ -505,7 +507,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                   sx={{
                     p: 1,
                     borderRadius: 2,
-                    "&:nth-of-type(odd)": { bgcolor: "rgba(248,250,252,0.8)" },
+                    "&:nth-of-type(odd)": { bgcolor: "inset" },
                   }}
                 >
                   <Typography variant="body2" color="text.secondary">
@@ -533,12 +535,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               p: { xs: 1.5, sm: 2 },
               borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
-              borderColor: alpha("#0f172a", 0.08),
-              background: "rgba(255,255,255,0.92)",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-              <CategoryRoundedIcon sx={{ fontSize: 18, color: "#4f46e5" }} />
+              <CategoryRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
               <Typography variant="subtitle1" fontWeight={800}>{t("stats.categoryBreakdown.title")}</Typography>
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
@@ -556,12 +558,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                         {item.completedCount}/{item.totalCount} · {item.completionRate}%
                       </Typography>
                     </Stack>
-                    <Box sx={{ height: 8, borderRadius: 999, bgcolor: alpha("#4f46e5", 0.1), overflow: "hidden" }}>
+                    <Box sx={{ height: 8, borderRadius: 999, bgcolor: "inset", overflow: "hidden" }}>
                       <Box
                         sx={{
                           height: "100%",
                           width: `${item.completionRate}%`,
-                          bgcolor: "#4f46e5",
+                          bgcolor: "primary.main",
                           borderRadius: 999,
                           transition: "width 0.4s ease",
                         }}
@@ -580,12 +582,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
               p: { xs: 1.5, sm: 2 },
               borderRadius: { xs: 0, sm: 2 },
               border: "1px solid",
-              borderColor: alpha("#0f172a", 0.08),
-              background: "rgba(255,255,255,0.92)",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-              <PriorityHighRoundedIcon sx={{ fontSize: 18, color: "#ef4444" }} />
+              <PriorityHighRoundedIcon sx={{ fontSize: 18, color: "error.main" }} />
               <Typography variant="subtitle1" fontWeight={800}>{t("stats.priorityBreakdown.title")}</Typography>
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
@@ -596,14 +598,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
             ) : (
               <Stack spacing={1.25}>
                 {priorityData.map((item) => {
-                  const priorityColors: Record<string, string> = {
-                    "1": "#ef4444",
-                    "2": "#f97316",
-                    "3": "#eab308",
-                    "4": "#22c55e",
-                    "5": "#94a3b8",
-                  };
-                  const color = priorityColors[item.label] ?? "#94a3b8";
+                  const color = palette.chart[Number(item.label) - 1] ?? palette.past;
                   return (
                     <Box key={item.label}>
                       <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.4 }}>
@@ -612,12 +607,13 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                           {item.completedCount}/{item.totalCount} · {item.completionRate}%
                         </Typography>
                       </Stack>
-                      <Box sx={{ height: 8, borderRadius: 999, bgcolor: alpha(color, 0.12), overflow: "hidden" }}>
+                      <Box sx={{ height: 8, borderRadius: 999, bgcolor: "inset", overflow: "hidden" }}>
                         <Box
                           sx={{
                             height: "100%",
                             width: `${item.completionRate}%`,
                             bgcolor: color,
+                            boxShadow: palette.mode === "light" ? `inset 0 0 0 1px ${palette.urgencyText}` : undefined,
                             borderRadius: 999,
                             transition: "width 0.4s ease",
                           }}
@@ -637,7 +633,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 start: periodDate.format(dayjs(todayYmd).subtract(CURRENT_WINDOW - 1, "day").toDate()),
                 end: periodDate.format(dayjs(todayYmd).toDate()),
               })}
-              sx={{ bgcolor: alpha("#10b981", 0.08), color: "#10b981", fontWeight: 700, fontSize: "0.7rem" }}
+              sx={{ bgcolor: "panel", color: "success.main", fontWeight: 700, fontSize: "0.7rem" }}
             />
           </Stack>
         </Stack>
@@ -650,12 +646,12 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
           p: { xs: 1.5, sm: 2 },
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
-          borderColor: alpha("#f97316", 0.2),
-          background: "#ffffff",
+          borderColor: "divider",
+          bgcolor: "background.paper",
         }}
       >
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
-          <LocalFireDepartmentRoundedIcon sx={{ fontSize: 18, color: "#f97316" }} />
+          <LocalFireDepartmentRoundedIcon sx={{ fontSize: 18, color: "urgency.2.text" }} />
           <Typography variant="subtitle1" fontWeight={800}>{t("stats.streak.title")}</Typography>
         </Stack>
         {streak.currentStreak === 0 && streak.longestStreak === 0 ? (
@@ -667,11 +663,11 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 flex: 1,
                 p: 1.5,
                 borderRadius: 2,
-                bgcolor: alpha("#f97316", 0.07),
+                bgcolor: "inset",
                 textAlign: "center",
               }}
             >
-              <Typography variant="h3" fontWeight={800} sx={{ color: "#f97316", lineHeight: 1 }}>
+              <Typography variant="h3" fontWeight={800} sx={{ color: "urgency.2.text", lineHeight: 1 }}>
                 {streak.currentStreak}
               </Typography>
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -686,7 +682,7 @@ export function StatsPage({ tasks }: { tasks: Task[] }) {
                 flex: 1,
                 p: 1.5,
                 borderRadius: 2,
-                bgcolor: alpha("#94a3b8", 0.07),
+                bgcolor: "inset",
                 textAlign: "center",
               }}
             >

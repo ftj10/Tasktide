@@ -28,7 +28,7 @@ export class ChunkErrorBoundary extends Component<
       return (
         <Translation>
           {(t) => (
-            <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ minHeight: 320 }}>
+            <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ minHeight: 320, p: 2, textAlign: "center" }}>
               <Avatar
                 sx={{
                   width: 44,

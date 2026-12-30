@@ -7,7 +7,8 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
-import { NOTE_COLORS } from "../src/app/noteMarkup";
+import { lookThemes } from "../src/app/theme";
+import { ThemeProvider } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import { MonthPage } from "../src/pages/MonthPage";
 import { renderWithProviders } from "./test-utils";
@@ -145,7 +146,7 @@ it("renders title markup in a month calendar cell", () => {
     createdAt: date, updatedAt: date,
   }]} />, "/?date=2026-04-22");
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
-  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("Friday").closest("[style]")?.getAttribute("style")).toContain("var(--note-red)");
 });
 
 it("describes yesterday's missed task before three higher priority tasks still running", () => {
@@ -161,7 +162,7 @@ it("describes yesterday's missed task before three higher priority tasks still r
     const cell = screen.getByRole("button", { name: date });
     expect(cell).toHaveAccessibleDescription(/Missed.*Missed assignment.*A.*B.*\+1 more/);
     const chip = cell.querySelector(".MuiTypography-caption");
-    expect(chip).toHaveStyle({ outline: "2px solid #881337", outlineOffset: "-2px", boxShadow: "inset 0 0 0 3px #fff" });
+    expect(chip).toHaveStyle({ outline: `2px solid ${lookThemes.day.palette.missedLine}`, outlineOffset: "-2px", boxShadow: `inset 0 0 0 3px ${lookThemes.day.palette.common.white}` });
     expect(cell.querySelector("svg")).toBeNull();
     expect(cell.firstElementChild?.childElementCount).toBe(1);
   } finally { vi.useRealTimers(); }
@@ -200,7 +201,7 @@ it.each([["2026-12-02", "done"], ["2026-12-02", "lecture"], ["2026-10-24", "old"
         completedAt: kind === "done" ? date : null, trackCompletion: kind !== "lecture",
         createdAt: date, updatedAt: date }]} />, "/month?date=" + date);
       const chip = screen.getByText(kind, { exact: true, selector: "[data-src-start]" }).closest(".MuiTypography-caption")!;
-      expect(chip).toHaveStyle({ backgroundColor: "#e5e7eb" });
+      expect(chip).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastFill });
       if (kind === "done") {
         expect(chip.querySelector('[aria-hidden=true]')).toHaveTextContent("✓");
         expect(screen.getByText("Done", { exact: true })).toHaveStyle({ position: "absolute", width: "1px" });
@@ -225,4 +226,32 @@ it("lists an overnight repetition only in the starting cell with the local end",
     expect(document.getElementById("tasks-" + date)).toHaveTextContent("11:00 PM – 1:00 AM");
     expect(document.getElementById("tasks-2026-01-15")).not.toHaveTextContent("Lab");
   } finally { vi.useRealTimers(); spy.mockRestore(); refreshTimeZone(); }
+});
+
+it.each(["day", "night"] as const)("keeps neighboring days and open chips readable in %s", look => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  try {
+    const theme = lookThemes[look];
+    const { palette } = theme;
+    const tasks = ["Next", "Open", "Missed", "Finished", "Past"].map((title, index) => ({
+      id: title, type: "ONCE" as const, title, date: ["2027-01-01", "2026-12-04", "2026-12-02", "2026-12-01", "2026-12-01"][index],
+      emergency: 2, completedAt: title === "Finished" ? "2026-12-01" : null, trackCompletion: title !== "Past",
+      createdAt: "2026-11-29", updatedAt: "2026-11-29",
+    }));
+    renderWithProviders(<ThemeProvider theme={theme}><MonthPage tasks={tasks} /></ThemeProvider>, "/month?date=2026-12-15");
+    expect.soft(screen.getByText(i18n.t("month.weekdays.sun"))).toHaveStyle({
+      backgroundColor: look === "day" ? "#e6f5f7" : "#34407f",
+    });
+    const cell = screen.getByRole("button", { name: "2027-01-01" });
+    expect(cell.querySelector(".MuiTypography-body2")).toHaveStyle({ color: palette.text.secondary });
+    const chip = (name: string) => screen.getByText(name, { selector: "[data-src-start]" }).closest(".calendar-chip");
+    expect(chip("Next")).toHaveStyle({ backgroundColor: palette.urgency[2].neighbor, color: palette.urgencyText });
+    expect(chip("Open")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });
+    expect(chip("Missed")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, outline: `2px solid ${palette.missedLine}` });
+    for (const title of ["Finished", "Past"]) {
+      expect(chip(title)).toHaveStyle({ backgroundColor: palette.pastFill, color: palette.pastInk });
+    }
+    expect(chip("Finished")).toHaveTextContent("✓");
+  } finally { vi.useRealTimers(); }
 });

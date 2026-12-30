@@ -5,16 +5,21 @@ import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as renderTree, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOTE_COLORS } from "../src/app/noteMarkup";
+import { lookThemes } from "../src/app/theme";
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
 import { buildPlan } from "../src/app/plan";
 import { TodayPage } from "../src/pages/TodayPage";
 import { readQuestion, renderWithProviders } from "./test-utils";
+
+function render(ui: React.ReactElement) {
+  return renderTree(ui, { wrapper: ({ children }) => <ThemeProvider theme={lookThemes.day}>{children}</ThemeProvider> });
+}
 
 beforeAll(async () => { await loadNoteMarkupParser(); });
 
@@ -247,7 +252,7 @@ it("renders styled titles on the Today card", () => {
     <TodayPage tasks={[task]} setTasks={vi.fn()} />, "/day?date=2026-04-22",
   );
   expect(container.querySelector("strong")).toHaveTextContent("Exam");
-  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("Friday").closest("[style]")?.getAttribute("style")).toContain("var(--note-red)");
   expect(screen.getByRole("checkbox", { name: "Exam Friday" })).toBeEnabled();
 });
 
@@ -599,7 +604,7 @@ it("ticks an overdue task by keyboard, moves the focus on and undoes it", () => 
   const on = (date: string) => ({ date, beginDate: date, endDate: date });
   const day = renderDay([dayTask("late", on(past)), dayTask("now", on(today))], "/day");
   expect(screen.queryByText("Missed")).toBeNull();
-  expect(box("Task late").closest(".MuiCard-root")).not.toHaveStyle({ border: "2px solid #881337" });
+  expect(box("Task late").closest(".MuiCard-root")).not.toHaveStyle({ border: `2px solid ${lookThemes.day.palette.missed}` });
   expect(screen.getByText("Active 2")).toBeVisible();
   box("Task late").focus();
   fireEvent.click(box("Task late"));
@@ -751,9 +756,9 @@ it("retains yesterday's checkbox, focus and position across completion and reope
       dayTask("b", { trackCompletion: false })]);
     const checkbox = box("Task a");
     const card = checkbox.closest(".MuiCard-root") as HTMLElement;
-    expect(screen.getByText("Task b").closest(".MuiCard-root")).toHaveStyle({ backgroundColor: "#e5e7eb" });
+    expect(screen.getByText("Task b").closest(".MuiCard-root")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
     const originalCards = Array.from(document.querySelectorAll(".MuiCard-root"));
-    expect(card).toHaveStyle({ border: "2px solid #881337" });
+    expect(card).toHaveStyle({ border: `2px solid ${lookThemes.day.palette.missed}` });
     checkbox.focus();
     expect(checkbox).toHaveAccessibleDescription("Missed");
     expect(screen.getByText("Missed")).toBeVisible();
@@ -762,7 +767,7 @@ it("retains yesterday's checkbox, focus and position across completion and reope
     fireEvent.click(checkbox, { detail: 2 });
     expect(checkbox).toBeChecked();
     expect(checkbox).toHaveAccessibleDescription("Done");
-    expect(card).toHaveStyle({ backgroundColor: "#e5e7eb" });
+    expect(card).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
     expect(Array.from(document.querySelectorAll(".MuiCard-root"))).toEqual(originalCards);
     expect(within(card).getByRole("button", { name: "Modify" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Map" })).toBeVisible();
@@ -837,7 +842,7 @@ it("shows the 40-day-old assignment in gray and omits expired daily occurrences"
   expect(screen.getAllByRole("checkbox")).toHaveLength(1);
   const assignment = box("Task assignment");
   expect(assignment).not.toBeChecked();
-  expect(assignment.closest(".MuiCard-root")).toHaveStyle({ backgroundColor: "#e5e7eb" });
+  expect(assignment.closest(".MuiCard-root")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastCard });
   expect(screen.queryByText("Exam day")).toBeNull();
   expect(screen.queryByText("Missed")).toBeNull();
   expect(screen.getByText("Active 1")).toBeVisible();
@@ -1035,4 +1040,35 @@ it.each(["Back", "scope dialog", "pagehide"])("saves the original Day occurrence
     description: "Base note", occurrenceOverrides: { [noteDay]: { title: "Exam day", description: "Bring ID" } },
   });
   expect(toast.mock.calls).toEqual([["Note saved for this day only"]]);
+});
+
+it.each(["day", "night"] as const)("uses %s card grounds, outlines and priority chips", look => {
+  const theme = lookThemes[look];
+  const { palette } = theme;
+  const tasks = [dayTask("open", { emergency: 2, endDate: "2026-12-04" }), dayTask("missed"),
+    dayTask("done", { completedAt: noteDay }), dayTask("past", { trackCompletion: false })];
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  renderWithProviders(<ThemeProvider theme={theme}><TodayPage tasks={tasks} setTasks={vi.fn()} /></ThemeProvider>, "/day?date=" + noteDay);
+  const card = (id: string) => screen.getByText("Task " + id).closest(".MuiCard-root");
+  expect(card("open")).toHaveStyle({ backgroundColor: palette.background.paper });
+  expect(screen.getByText("P2").closest(".MuiChip-root")).toHaveStyle({ backgroundColor: palette.urgency[2].fill, color: palette.urgencyText });
+  expect(card("missed")).toHaveStyle({ border: `2px solid ${palette.missed}` });
+  expect.soft(within(card("open") as HTMLElement).getByText(i18n.t("today.taskTypes.once")).closest(".MuiChip-root"))
+    .toHaveStyle({ backgroundColor: look === "day" ? "#e6f5f7" : "#34407f" });
+  for (const id of ["done", "past"]) {
+    expect(card(id)).toHaveStyle({ backgroundColor: palette.pastCard });
+    const chip = within(card(id) as HTMLElement).getByText("P5").closest(".MuiChip-root")!;
+    const { color, backgroundColor } = getComputedStyle(chip);
+    expect.soft(backgroundColor).not.toBe(getComputedStyle(card(id)!).backgroundColor);
+    expect.soft(getContrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+
+it.each(["day", "night"] as const)("uses the %s urgency colors for the Overdue chip", look => {
+  const theme = lookThemes[look];
+  vi.setSystemTime(new Date("2026-12-03T12:00:00"));
+  renderWithProviders(<ThemeProvider theme={theme}><TodayPage tasks={[dayTask("late")]} setTasks={vi.fn()} /></ThemeProvider>, "/day");
+  expect(screen.getAllByText(i18n.t("today.overdue")).map(node => node.closest(".MuiChip-root")).find(Boolean))
+    .toHaveStyle({ backgroundColor: theme.palette.urgency[3].fill, color: theme.palette.urgencyText });
 });

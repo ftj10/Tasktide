@@ -6,7 +6,7 @@ import remarkDirective from "remark-directive";
 import remarkGfm from "remark-gfm";
 import type {} from "remark-parse";
 import type { PluggableList, Processor } from "unified";
-import { NOTE_COLORS } from "../app/noteMarkup";
+import { isNoteColor } from "../app/noteMarkup";
 
 type Mode = "note" | "title";
 
@@ -59,12 +59,12 @@ function inlineHandlers(source: string, offset: number, mode: Mode): Handlers {
     },
     textDirective(state, node) {
       const token = raw(node);
-      if (!Object.hasOwn(NOTE_COLORS, node.name) || !token.startsWith(":" + node.name + "[") || !token.endsWith("]")) {
+      if (!isNoteColor(node.name) || !token.startsWith(":" + node.name + "[") || !token.endsWith("]")) {
         return literal(node);
       }
       return {
         type: "element", tagName: "span",
-        properties: { style: "color:" + NOTE_COLORS[node.name as keyof typeof NOTE_COLORS] },
+        properties: { style: `color:var(--note-${node.name})` },
         children: state.all(node),
       };
     },

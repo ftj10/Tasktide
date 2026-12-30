@@ -7,6 +7,8 @@ import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 
+import { ThemeProvider } from "@mui/material/styles";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
@@ -101,6 +103,29 @@ describe("App behavior", () => {
     storageMocks.logoutUser.mockReset();
     storageMocks.addSavedAccount.mockReset();
     await i18n.changeLanguage("en");
+  });
+
+  it.each(["day", "night"] as const)("keeps the %s desktop menu at the window edge and centers the page", async look => {
+    const theme = lookThemes[look];
+    renderWithProviders(<ThemeProvider theme={theme}><App /></ThemeProvider>, "/reminders");
+    await waitFor(() => expect(document.getElementById("nav-reminders-desktop")).toHaveAttribute("aria-current", "page"));
+    const entry = document.getElementById("nav-reminders-desktop")!;
+    expect(entry).toHaveStyle({ backgroundColor: theme.palette.menuSelected.main, color: theme.palette.menuSelected.contrastText });
+    const menu = entry.closest("aside")!;
+    expect(menu).toHaveStyle({ backgroundColor: theme.palette.menu, overflowY: "auto", left: "0px", height: "calc(100dvh - 100%)" });
+    expect(menu.parentElement).toHaveStyle({ position: "sticky", top: "0px" });
+    expect(document.querySelector("main")).toHaveStyle({ maxWidth: "956px" });
+  });
+
+  it("leaves Plan uncapped and the phone greeting on a plain sky background", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<App />);
+    await waitFor(() => expect(document.getElementById("nav-plan-desktop")).toHaveAttribute("aria-current", "page"));
+    expect(document.querySelector("main")).toHaveStyle({ maxWidth: "none" });
+    const header = document.querySelector(".MuiAppBar-root")!;
+    expect(header).toHaveStyle({ backgroundColor: lookThemes.day.palette.sky });
+    expect(header.querySelector(".MuiTypography-body2")).toHaveStyle({ color: lookThemes.day.palette.text.secondary });
+    expect(document.querySelector(".mobile-bottom-navigation")).toBeInTheDocument();
   });
 
   it("saves the account reminder independently, commits Other on blur or Enter and restores failures", async () => {

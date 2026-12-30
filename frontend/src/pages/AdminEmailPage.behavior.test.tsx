@@ -30,6 +30,21 @@ describe("AdminEmailPage", () => {
     expect(await screen.findByText("Access denied")).toBeInTheDocument();
   });
 
+  it.each(["USER", "ADMIN"] as const)("gives the %s page 24px of space on desktop and keeps the phone padding", async role => {
+    mockProfile(role);
+    const { container } = renderWithProviders(<AdminEmailPage />);
+    await screen.findByText(role === "ADMIN" ? "Admin Email Broadcast" : "Access denied");
+    const page = container.firstElementChild!;
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    const mediaStyles = (query: string) => rules
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === query)
+      .flatMap(rule => [...rule.cssRules] as CSSStyleRule[])
+      .find(rule => page.matches(rule.selectorText))?.style;
+    expect(mediaStyles("(min-width:0px)")?.paddingLeft).toBe("16px");
+    const desktop = mediaStyles("(min-width:900px)");
+    expect([desktop?.paddingTop, desktop?.paddingLeft, desktop?.paddingRight]).toEqual(["24px", "24px", "24px"]);
+  });
+
   it("renders form for admin", async () => {
     mockProfile("ADMIN");
 

@@ -13,7 +13,6 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import zhCn from "@fullcalendar/core/locales/zh-cn";
@@ -42,7 +41,7 @@ import {
 } from "../app/tasks";
 import { findPlace } from "../app/plan";
 import { visuallyHidden } from "@mui/utils";
-import { getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
+import { getPriority, getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
 import type { ShowToast } from "../app/toast";
 import { useTaskDeletion } from "../components/useTaskDeletion";
 
@@ -124,7 +123,7 @@ export function WeekPage(props: {
       const displayTask = occurrenceTask ?? sourceTask;
       const look = ev.extendedProps.look;
       const colors = look === "open" || look === "missed"
-        ? getPriorityColors({ emergency: displayTask?.emergency }) : pastTaskColors;
+        ? getPriorityColors(theme, { emergency: displayTask?.emergency }) : pastTaskColors(theme);
 
       const dateYmd =
         typeof ev.start === "string"
@@ -167,7 +166,7 @@ export function WeekPage(props: {
         extendedProps: { ...ev.extendedProps, sourceTask, task: displayTask },
       };
     });
-  }, [taskById, tasks, today, viewMode]);
+  }, [taskById, tasks, today, viewMode, theme]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),
@@ -436,6 +435,9 @@ export function WeekPage(props: {
           const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
           const item = eventInfo.event.extendedProps.task;
+          const timedLine = isTimed && look !== "missed"
+            ? look === "open" ? getPriority(theme, item?.emergency).fillLine : theme.palette.pastLine
+            : undefined;
           const timeText = viewMode === "dayGrid" && item?.type === "RECURRING" && item.endTime && item.endDate > item.shownDay
             ? formatTaskTime(item.startTime, i18n.resolvedLanguage) + " – " + formatTaskTime(item.endTime, i18n.resolvedLanguage) : eventInfo.timeText;
 
@@ -446,12 +448,13 @@ export function WeekPage(props: {
                 flexDirection: "column",
                 alignItems: "stretch",
                 gap: 0.25,
-                px: 0.6,
+                pl: timedLine ? `calc(${theme.spacing(0.6)} + 3px)` : 0.6,
+                pr: 0.6,
                 py: 0.4,
                 overflow: "hidden",
                 borderRadius: "4px",
                 minHeight: "100%",
-                borderLeft: isTimed && look !== "missed" ? "3px solid rgba(255,255,255,0.45)" : "none",
+                boxShadow: timedLine ? `inset 3px 0 ${timedLine}` : undefined,
               }}
             >
               {isTimed ? (
@@ -522,7 +525,25 @@ export function WeekPage(props: {
     <Box
       sx={{
         width: "100%",
-        "& .fc-event.calendar-missed": missedTaskOutline,
+        "& .fc": {
+          "--fc-page-bg-color": theme.palette.background.paper,
+          "--fc-border-color": theme.palette.calendarLine,
+          "--fc-neutral-bg-color": theme.palette.inset,
+          "--fc-neutral-text-color": theme.palette.text.secondary,
+          "--fc-today-bg-color": theme.palette.sky,
+          "--fc-now-indicator-color": theme.palette.error.main,
+          "--fc-more-link-bg-color": theme.palette.inset,
+          "--fc-more-link-text-color": theme.palette.text.primary,
+          "--fc-button-bg-color": theme.palette.background.paper,
+          "--fc-button-text-color": theme.palette.text.primary,
+          "--fc-button-border-color": theme.palette.divider,
+          "--fc-button-hover-bg-color": theme.palette.inset,
+          "--fc-button-hover-border-color": theme.palette.primary.main,
+          "--fc-button-active-bg-color": theme.palette.primary.main,
+          "--fc-button-active-border-color": theme.palette.primary.main,
+        },
+        "& .fc .fc-daygrid-body, & .fc .fc-popover": { bgcolor: "background.paper" },
+        "& .fc-event.calendar-missed": missedTaskOutline(theme),
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
@@ -540,8 +561,8 @@ export function WeekPage(props: {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
-          boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+          bgcolor: "background.paper",
+          boxShadow: 1,
         }}
       >
         <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.5}>
@@ -592,10 +613,10 @@ export function WeekPage(props: {
               px: 1.5,
               py: 1,
               borderRadius: 2,
-              bgcolor: "rgba(255,255,255,0.95)",
+              bgcolor: "background.paper",
               border: "1px solid",
               borderColor: "divider",
-              boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+              boxShadow: 1,
             }}
           >
             <Typography variant="subtitle2" fontWeight={800}>
@@ -625,18 +646,18 @@ export function WeekPage(props: {
             fullWidth
             sx={{
               mb: 1.25,
-              bgcolor: "rgba(255,255,255,0.95)",
+              bgcolor: "background.paper",
               borderRadius: 2,
               p: 0.5,
-              boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+              boxShadow: 1,
               "& .MuiToggleButton-root": {
                 border: "none !important",
                 borderRadius: "10px !important",
                 "&.Mui-selected": {
-                  background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                  color: "#fff",
+                  bgcolor: "primary.main",
+                  color: "primary.contrastText",
                   "&:hover": {
-                    background: "linear-gradient(135deg, #4338ca, #0284c7)",
+                    bgcolor: "primary.dark",
                   },
                 },
               },
@@ -708,10 +729,10 @@ export function WeekPage(props: {
                   elevation={0}
                   sx={{
                     borderRadius: 2,
-                    bgcolor: "rgba(255,255,255,0.98)",
+                    bgcolor: "background.paper",
                     border: "1px solid",
-                    borderColor: "divider",
-                    boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+                    borderColor: "calendarLine",
+                    boxShadow: 1,
                     p: 1,
                   }}
                 >
@@ -724,15 +745,11 @@ export function WeekPage(props: {
                   <Box
                     sx={{
                       "& .fc": { fontSize: "0.82rem" },
-                      "& .fc-theme-standard td, & .fc-theme-standard th": {
-                        borderColor: alpha("#0f172a", 0.08),
-                      },
                       "& .fc-scrollgrid": {
                         borderRadius: 2,
                         overflow: "hidden",
-                        borderColor: alpha("#0f172a", 0.08),
                       },
-                      "& .fc-col-header-cell": { bgcolor: alpha("#4f46e5", 0.06) },
+                      "& .fc-col-header-cell": { bgcolor: "inset" },
                       "& .fc-timegrid-slot": { height: "2.6rem" },
                       "& .fc-event": {
                         borderRadius: "6px !important",
@@ -754,10 +771,10 @@ export function WeekPage(props: {
             width: "100%",
             overflowX: "auto",
             borderRadius: 2,
-            bgcolor: "rgba(255,255,255,0.98)",
+            bgcolor: "background.paper",
             border: "1px solid",
-            borderColor: "divider",
-            boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+            borderColor: "calendarLine",
+            boxShadow: 1,
             p: 2,
           }}
         >
@@ -770,33 +787,23 @@ export function WeekPage(props: {
                 borderRadius: "10px !important",
                 textTransform: "none",
                 fontWeight: 600,
-                border: "1px solid rgba(15, 23, 42, 0.1) !important",
-                background: "rgba(255,255,255,0.9) !important",
-                color: "#0f172a !important",
                 boxShadow: "none !important",
               },
               "& .fc-button-primary.fc-button-active, & .fc-button-primary:not(:disabled):active": {
-                background: "linear-gradient(135deg, #4f46e5, #0ea5e9) !important",
-                color: "#fff !important",
+                background: `${theme.palette.primary.main} !important`,
+                color: `${theme.palette.primary.contrastText} !important`,
                 border: "none !important",
               },
-              "& .fc-col-header-cell": { bgcolor: alpha("#4f46e5", 0.06) },
-              "& .fc-theme-standard td, & .fc-theme-standard th": {
-                borderColor: alpha("#0f172a", 0.08),
-              },
+              "& .fc-col-header-cell": { bgcolor: "inset" },
               "& .fc-scrollgrid": {
                 borderRadius: 3,
                 overflow: "hidden",
-                borderColor: alpha("#0f172a", 0.08),
               },
               "& .fc-timegrid-slot": { height: "3rem" },
               "& .fc-event": {
                 borderRadius: "8px !important",
                 border: "none !important",
-                boxShadow: "0 4px 10px rgba(15, 23, 42, 0.08)",
-              },
-              "& .fc-today": {
-                background: `${alpha("#4f46e5", 0.04)} !important`,
+                boxShadow: 1,
               },
             }}
           >

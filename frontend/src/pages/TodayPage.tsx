@@ -23,7 +23,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import EditIcon from "@mui/icons-material/Edit";
@@ -64,7 +64,7 @@ import {
   type TaskSaveScope,
 } from "../app/tasks";
 import { visuallyHidden } from "@mui/utils";
-import { getPriorityAccent, pastTaskColors } from "../app/priorities";
+import { getPriority, getPriorityColors } from "../app/priorities";
 import { useCalendarImport } from "../components/useCalendarImport";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
@@ -83,6 +83,7 @@ export function TodayPage(props: {
 }) {
   const { tasks, setTasks, onTaskDialogVisibilityChange, showToast, reloadTasks } = props;
   const { t, i18n } = useTranslation();
+  const theme = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlDate = searchParams.get("date");
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
@@ -324,7 +325,11 @@ export function TodayPage(props: {
     const key = cardId(task);
     const look = task.look ?? "open";
     const muted = look !== "open" && look !== "missed";
-    const color = muted ? pastTaskColors.text : getPriorityAccent(task.emergency ?? 5);
+    const level = getPriority(theme, task.emergency);
+    const color = muted ? theme.palette.past : level.line;
+    const chip = muted
+      ? { bg: theme.palette.pastChip, text: theme.palette.pastInk }
+      : getPriorityColors(theme, { emergency: task.emergency });
     const isTomorrow = selectedDay === ymd(dayjs().add(1, "day"));
 
     return (
@@ -339,7 +344,7 @@ export function TodayPage(props: {
           transition: "transform 180ms ease, box-shadow 180ms ease",
           "&:hover": {
             transform: editor.edit?.id === key ? "none" : "translateY(-2px)",
-            boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+            boxShadow: 1,
           },
           "&::before": {
             content: '""',
@@ -348,10 +353,11 @@ export function TodayPage(props: {
             top: 0,
             bottom: 0,
             width: 6,
-            background: `linear-gradient(180deg, ${color}, ${alpha(color, 0.6)})`,
+            bgcolor: color,
           },
-          border: look === "missed" ? "2px solid #881337" : undefined,
-          background: muted ? pastTaskColors.bg : `linear-gradient(135deg, ${alpha(color, 0.04)}, rgba(255,255,255,1) 60%)`,
+          border: look === "missed" ? `2px solid ${theme.palette.missed}` : undefined,
+          bgcolor: muted ? "pastCard" : "background.paper",
+          color: muted ? "past" : "text.primary",
         }}
       >
         <CardContent sx={{ p: "16px !important", pl: "22px !important" }}>
@@ -382,8 +388,8 @@ export function TodayPage(props: {
                   size="small"
                   sx={{
                     height: 22,
-                    bgcolor: alpha(color, 0.12),
-                    color: color,
+                    bgcolor: muted ? "background.paper" : "inset",
+                    color: muted ? "past" : level.text,
                     fontWeight: 700,
                     fontSize: "0.7rem",
                   }}
@@ -407,8 +413,8 @@ export function TodayPage(props: {
                   size="small"
                   sx={{
                     height: 22,
-                    bgcolor: alpha(color, 0.9),
-                    color: "#fff",
+                    bgcolor: chip.bg,
+                    color: chip.text,
                     fontWeight: 700,
                     fontSize: "0.7rem",
                   }}
@@ -543,7 +549,7 @@ export function TodayPage(props: {
           borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
         }}
       >
         <Stack
@@ -557,10 +563,10 @@ export function TodayPage(props: {
               aria-label={t("today.previousDay")}
               onClick={() => updateSelectedDay(ymd(dayjs(selectedDay).subtract(1, "day")))}
               sx={{
-                bgcolor: "rgba(255,255,255,0.7)",
+                bgcolor: "background.paper",
                 border: "1px solid",
                 borderColor: "divider",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.95)" },
+                "&:hover": { bgcolor: "inset" },
               }}
             >
               <ArrowBackIcon />
@@ -585,10 +591,10 @@ export function TodayPage(props: {
               aria-label={t("today.nextDay")}
               onClick={() => updateSelectedDay(ymd(dayjs(selectedDay).add(1, "day")))}
               sx={{
-                bgcolor: "rgba(255,255,255,0.7)",
+                bgcolor: "background.paper",
                 border: "1px solid",
                 borderColor: "divider",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.95)" },
+                "&:hover": { bgcolor: "inset" },
               }}
             >
               <ArrowForwardIcon />
@@ -655,10 +661,10 @@ export function TodayPage(props: {
           label={t("today.activeCount", { count: activeCount })}
           sx={{
             fontWeight: 700,
-            bgcolor: alpha("#4f46e5", 0.08),
+            bgcolor: "panel",
             color: "primary.main",
             border: "1px solid",
-            borderColor: alpha("#4f46e5", 0.2),
+            borderColor: "primary.main",
           }}
         />
         <Chip
@@ -666,9 +672,9 @@ export function TodayPage(props: {
           variant="outlined"
           sx={{
             fontWeight: 700,
-            color: "#10b981",
-            borderColor: alpha("#10b981", 0.4),
-            bgcolor: alpha("#10b981", 0.06),
+            color: "success.main",
+            borderColor: "success.main",
+            bgcolor: "panel",
           }}
         />
       </Stack>
@@ -684,7 +690,7 @@ export function TodayPage(props: {
             borderRadius: { xs: 0, sm: 2 },
             border: "1px dashed",
             borderColor: "divider",
-            bgcolor: "#ffffff",
+            bgcolor: "background.paper",
           }}
         >
           <Box sx={{ color: "text.disabled", mb: 1.5, display: "flex", justifyContent: "center" }}>
@@ -727,7 +733,7 @@ export function TodayPage(props: {
                   {t("today.overdue")}
                 </Typography>
                 <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
-                <Typography variant="caption" sx={{ color: "text.secondary", opacity: 0.6, fontWeight: 700 }}>
+                <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 700 }}>
                   {overdueTasks.length}
                 </Typography>
               </Box>
@@ -753,7 +759,7 @@ export function TodayPage(props: {
                   {t("today.allDay")}
                 </Typography>
                 <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
-                <Typography variant="caption" sx={{ color: "text.secondary", opacity: 0.6, fontWeight: 700 }}>
+                <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 700 }}>
                   {allDayTasks.length}
                 </Typography>
               </Box>
@@ -779,7 +785,7 @@ export function TodayPage(props: {
                   {t("today.scheduled")}
                 </Typography>
                 <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
-                <Typography variant="caption" sx={{ color: "text.secondary", opacity: 0.6, fontWeight: 700 }}>
+                <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 700 }}>
                   {timedTasks.length}
                 </Typography>
               </Box>

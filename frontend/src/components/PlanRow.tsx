@@ -1,6 +1,6 @@
 import { formatTaskTime, formatPlanDate } from "../app/date";
 import { useId, type MouseEvent, type ReactNode } from "react";
-import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography } from "@mui/material";
+import { Box, Button, Checkbox, IconButton, Paper, Stack, Typography, useTheme } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
@@ -22,6 +22,7 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
   onToggle: () => void; onTick: () => void; onEdit: () => void; onDelete?: () => void; onDoubleClick: (event: MouseEvent) => void; actions: ReactNode; children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
+  const theme = useTheme();
   const id = useId();
   const { task } = row;
   const title = toPlainText(task.title);
@@ -36,7 +37,7 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
     task.mapProvider === "apple" ? "https://maps.apple.com/?q=" : "https://maps.google.com/?q=";
   return <Paper id={"row-" + path} elevation={0} onDoubleClick={event => { event.stopPropagation(); onDoubleClick(event); }} sx={{ border: 1, borderColor: "divider", borderRadius: "10px", mb: 0.75, minWidth: 0,
     position: "relative", overflow: "hidden", "&::before": { content: '""', position: "absolute", left: 0, top: 0, bottom: 0,
-      width: 4, bgcolor: getPriorityAccent(task.emergency ?? 5), opacity: done ? 0.4 : 1 } }}>
+      width: 4, bgcolor: getPriorityAccent(theme, task.emergency), opacity: done ? 0.4 : 1 } }}>
     <Stack direction="row" alignItems="center" sx={{ minHeight: 48, pl: scheduled ? 2 : 1 }}>
       {scheduled ? null : direction ? <Box aria-hidden sx={{ width: 44, flexShrink: 0, textAlign: "center", color: "text.secondary" }}>•</Box> :
         <Checkbox checked={done} onChange={event => { if ((event.nativeEvent as UIEvent).detail <= 1) onTick(); }} inputProps={{ "aria-label": title, id: "check-" + path }} sx={{ width: 44, height: 44 }}/>}

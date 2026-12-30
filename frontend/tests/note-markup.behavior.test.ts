@@ -35,7 +35,7 @@ it("keeps unsupported text literal", () => {
 });
 
 it("defines the six note colors", () => {
-  expect(Object.keys(markup.NOTE_COLORS).sort()).toEqual(["blue", "gray", "green", "orange", "purple", "red"]);
+  expect([...markup.NOTE_COLORS].sort()).toEqual(["blue", "gray", "green", "orange", "purple", "red"]);
 });
 
 it("handles first checklist line removal", () => {

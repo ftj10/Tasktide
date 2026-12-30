@@ -4,8 +4,9 @@ import { runInNewContext } from "node:vm";
 import script from "../public/look.js?raw";
 import html from "../index.html?raw";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { InputBase, TextField } from "@mui/material";
+import { CssBaseline, InputBase, TextField, ThemeProvider } from "@mui/material";
 import { getContrastRatio, hexToRgb } from "@mui/material/styles";
+import { NOTE_COLORS } from "../src/app/noteMarkup";
 import { lookThemes } from "../src/app/theme";
 import { LookProvider } from "../src/components/LookProvider";
 import { AppearanceCard } from "../src/components/AppearanceCard";
@@ -84,6 +85,24 @@ it("keeps status and urgency colors readable on both surfaces", () => {
   }
 });
 
+it.each(["day", "night"] as const)("defines the %s inset, calendar lines, and soft elevation", look => {
+  const { palette, shadows } = lookThemes[look];
+  expect.soft(palette.inset).toBe(look === "day" ? "#e6f5f7" : "#34407f");
+  expect.soft(palette.calendarLine).toBe(look === "day" ? palette.divider : "#3a468a");
+  expect.soft(palette.missedLine).toBe(look === "day" ? "#881337" : "#e8566e");
+  expect.soft(shadows[1]).toBe("0 2px 8px rgba(15,23,42,0.08)");
+});
+
+it.each(["day", "night"] as const)("separates the %s trend pieces from the card and each other", look => {
+  const { palette } = lookThemes[look];
+  const remaining = palette.trendRemaining;
+  for (const color of [palette.success.main, remaining]) {
+    expect.soft(getContrastRatio(color, palette.background.paper)).toBeGreaterThanOrEqual(3);
+  }
+  expect.soft(getContrastRatio(palette.success.main, remaining)).toBeGreaterThanOrEqual(2.2);
+  expect(remaining).toBe(look === "day" ? "#7f98a3" : "#6f7abb");
+});
+
 it("keeps text, actions and marks readable in both looks", () => {
   const failures: string[] = [];
   for (const [look, { palette }] of Object.entries(lookThemes)) {
@@ -117,6 +136,29 @@ it("keeps text, actions and marks readable in both looks", () => {
         check(`${name}.main`, main, surface, 4.5);
       }
       checkPair(`${name}.contrastText`, contrastText, `${name}.main`, main, 4.5);
+    }
+    checkPair("menu selection", palette.menuSelected.contrastText, "selected", palette.menuSelected.main, 4.5);
+    expect(palette.menuSelected.main).toBe(look === "day" ? palette.primary.main : "#34407f");
+    expect(palette.menuSelected.contrastText).toBe(look === "day" ? palette.primary.contrastText : "#ffffff");
+    for (const fill of palette.chart) {
+      const edge = look === "day" ? palette.urgencyText : fill;
+      checkPair("chart", edge, "track", palette.inset, 3);
+      if (look === "day") checkPair("chart", edge, "fill", fill, 3);
+    }
+    for (const ground of [palette.background.paper, palette.panel, palette.sky]) {
+      checkPair("now line", palette.error.main, "calendar", ground, 3);
+      checkPair("calendar text", palette.text.primary, "calendar", ground, 4.5);
+    }
+    for (const ground of [palette.background.paper, palette.sky, palette.separator]) {
+      checkPair("missedLine", palette.missedLine, ground, ground, 3);
+    }
+    checkPair("pastInk", palette.pastInk, "pastFill", palette.pastFill, 4.5);
+    for (const color of [palette.text.primary, palette.text.secondary, palette.past]) {
+      checkPair("quiet text", color, "pastCard", palette.pastCard, 4.5);
+      checkPair("header", color, "sky", palette.sky, 4.5);
+    }
+    for (const level of Object.values(palette.urgency)) {
+      checkPair("neighbor", palette.urgencyText, "neighbor", level.neighbor, 4.5);
     }
     checkPair("add.contrastText", palette.add.contrastText, "add.main", palette.add.main, 4.5);
     for (const name of ["ring", "done", "flag"] as const) {
@@ -230,5 +272,22 @@ it("keeps a focused task draft through sunset and rechecks after sleep", async (
   } finally {
     bar.remove();
     vi.useRealTimers();
+  }
+});
+
+it.each(["day", "night"] as const)("sets readable %s note colors and day ink in calendar chips", look => {
+  const theme = lookThemes[look];
+  const { palette } = theme;
+  const { container } = render(<ThemeProvider theme={theme}><CssBaseline /><div className="calendar-chip" /><div className="fc-event" /></ThemeProvider>);
+  for (const name of NOTE_COLORS) {
+    const key = "--note-" + name;
+    const color = getComputedStyle(document.documentElement).getPropertyValue(key).trim();
+    expect(color).toBe(palette.notes[name]);
+    for (const ground of [palette.background.default, palette.panel, palette.pastCard]) {
+      expect(getContrastRatio(color, ground)).toBeGreaterThanOrEqual(4.5);
+    }
+    const day = lookThemes.day.palette.notes[name];
+    for (const chip of container.children) expect(getComputedStyle(chip).getPropertyValue(key).trim()).toBe(day);
+    for (const ground of [...palette.chart, palette.pastFill]) expect(getContrastRatio(day, ground)).toBeGreaterThanOrEqual(3);
   }
 });

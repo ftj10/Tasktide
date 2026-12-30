@@ -8,7 +8,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
-import { NOTE_COLORS } from "../src/app/noteMarkup";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
 import { refreshTimeZone } from "../src/app/timeZones";
@@ -25,7 +25,7 @@ const navigateMock = vi.fn();
 type MockCalendarProps = {
   locale?: { code: string };
   buttonHints?: { prev: string; next: string };
-  events: PlannerCalendarEvent[];
+  events: (PlannerCalendarEvent & { backgroundColor: string; textColor: string })[];
   slotMinTime?: string;
   eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
   initialView?: string;
@@ -488,7 +488,7 @@ it("renders title markup inside the week calendar event", () => {
     createdAt: date, updatedAt: date,
   }]} setTasks={vi.fn()} />);
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
-  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("Friday").closest("[style]")?.getAttribute("style")).toContain("var(--note-red)");
 });
 
 it("shows a task whose time cannot be read as an all-day task", () => {
@@ -534,8 +534,8 @@ it.each([1280, 390, 320])("renders the look on timed and all-day events at %i px
     }
     expect(screen.getByRole("button", { name: /Done.*Finished/ })).toBeVisible();
     const events = calendarRenderProps.flatMap(calendar => calendar.events);
-    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe("#ef4444");
-    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe("#e5e7eb");
+    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe(lookThemes.day.palette.urgency[1].fill);
+    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe(lookThemes.day.palette.pastFill);
   } finally { vi.useRealTimers(); }
 });
 

@@ -82,6 +82,19 @@ describe("SettingsPage", () => {
     vi.unstubAllGlobals();
   });
 
+  it("gives Settings 24px of space on desktop and keeps the phone padding", async () => {
+    renderSettingsPage();
+    const page = (await screen.findByRole("heading", { name: "Settings" })).parentElement!.parentElement!;
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    const mediaStyles = (query: string) => rules
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === query)
+      .flatMap(rule => [...rule.cssRules] as CSSStyleRule[])
+      .find(rule => page.matches(rule.selectorText))?.style;
+    expect(mediaStyles("(min-width:0px)")?.paddingLeft).toBe("16px");
+    const desktop = mediaStyles("(min-width:900px)");
+    expect([desktop?.paddingTop, desktop?.paddingLeft, desktop?.paddingRight]).toEqual(["24px", "24px", "24px"]);
+  });
+
   it("changes Appearance offline, remembers it after logout and tolerates blocked writes", () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const key = "tasktide_look_v1";
