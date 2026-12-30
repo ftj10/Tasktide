@@ -3,7 +3,7 @@
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30
 
-The first four of five steps (issues 67 to 70). New Help videos follow.
+Built in five steps (issues 67 to 71).
 
 - **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
 - **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
@@ -27,7 +27,8 @@ The first four of five steps (issues 67 to 70). New Help videos follow.
 - **While a row waits,** only its checkbox can be used. The rest is `inert`, which React 18 passes on only as an empty text. The focus goes to the next task at once. After a click the page does not scroll along; with the keyboard it does.
 - **With reduced motion** rows move at once and nothing flies. The test setup answers that question with yes by default, so the older Plan tests stay as they were.
 - **Decided against** showing the whole task as it was before the tick: a rename from another device would have stayed hidden.
-- **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements.
+- **Help videos and pictures.** All 16 videos are recorded again. The recorder always chooses the day look, so a recording in the evening looks the same. `README.md` shows Plan by day and by night.
+- **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements. The flag of the boat is now always drawn and only hidden, so that it can rise; its test looks at the opacity.
 - **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
 
 ## Unreleased: Private notes leave the repository

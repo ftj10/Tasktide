@@ -178,6 +178,8 @@ For a bug, find the cause before changing anything. No fixes on suspicion.
 |---|---|
 | `app/tasks.ts`, `app/taskLogic.ts` | Repeating tasks and changes to tasks |
 | `app/plan.ts` | The three sections of Plan |
+| `app/planProgress.ts`, `app/heldTicks.ts` | The progress in the picture on Plan, and ticked rows that wait before they move |
+| `app/theme.ts`, `app/look.ts` | All colors, and whether the day or the night look applies. `public/look.js` repeats the rule for the first picture |
 | `app/storage.ts` | Saving, and the list of changes waiting for a connection |
 | `app/timeZones.ts` | Converts times for display. Tasks keep the zone they were written in |
 | `app/pushNotifications.ts`, `app/dailyNotices.ts` | Notifications on this device |
