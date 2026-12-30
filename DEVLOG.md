@@ -1,5 +1,14 @@
 # Development Log
 
+## Unreleased: Package updates, and PDF import on older phones
+Update Date: 2026-12-29
+
+- **PDF import.** On browsers without `Uint8Array.prototype.toHex` and other new features, which means iPhones before about iOS 18.2, "Next" never came back after choosing a PDF. `syllabusExtraction.ts` loaded the normal build of `pdfjs-dist`, which expects these features. It now loads the page part and the worker from `pdfjs-dist/legacy/build`, which brings them along. Both must come from the same build. A new test reads a real PDF, because the older one replaces the whole package.
+- **Packages.** `npm audit` listed 6 problems in the backend and 32 in the frontend. All packages with a fix in the same major version have it, and `pdfjs-dist` went from 5 to 6. The backend is at 0.
+- **Decided against:** `react-router-dom` 7. The 2 entries left in the frontend need it. They concern redirects to addresses from outside, rendering on a server, and very long addresses. The app only opens its own fixed pages, so this can wait for a change of its own.
+- **Known limit:** the new PDF reader needs `Promise.withResolvers`, so PDF import still fails before about iOS 17.4, now as before. Pasting the text works there.
+- npm 10 stops with `Cannot read properties of null (reading 'edgesOut')` when it updates `vitest`. npm 11 can do it (`npx npm@11 install`). Installing from the finished lock file works with npm 10, which Render uses.
+
 ## Version 2.16.0: Release
 Update Date: 2026-12-29
 
