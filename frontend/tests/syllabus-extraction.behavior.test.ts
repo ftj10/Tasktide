@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { extract } from "../src/app/syllabusExtraction";
 
-vi.mock("pdfjs-dist", () => ({
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
   GlobalWorkerOptions: { workerSrc: "" },
   getDocument: () => ({
     promise: Promise.resolve({
