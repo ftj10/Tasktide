@@ -32,6 +32,7 @@ export function PlanPicture({ done, total, open, date }: ReturnType<typeof planP
       "& .plan-boat": { animation: "planBob 2.6s ease-in-out infinite alternate" },
       "& .plan-water": { transition: "transform 1s" },
       "& [data-lit] circle": { transition: "opacity .5s" },
+      "& .plan-flag": { transition: "opacity .4s, transform .4s" },
     },
   }}>
     <Box sx={{ px: "var(--plan-edge)", pt: { xs: "2px", md: 4 }, flex: 1 }}>
@@ -67,7 +68,7 @@ export function PlanPicture({ done, total, open, date }: ReturnType<typeof planP
           <path d="M44 8v52H14z" fill={picture.sail}/><path d="M50 18v42h26z" fill={picture.smallSail}/>
           <path d="M8 64h76l-12 18H22z" fill={picture.hull}/><path d="M8 64h76l-4 6H12z" fill={picture.rail}/>
           {night && <g className="plan-lamp" fill={add.main}><circle cx="47" cy="7" r="13" opacity=".3"/><circle cx="47" cy="7" r="4.5"/></g>}
-          {complete && <path className="plan-flag" d="M47 -12v20M48 -12l22 7-22 7z" fill={add.main} stroke={add.main} strokeWidth="2"/>}
+          <path className="plan-flag" style={complete ? undefined : { opacity: 0, transform: "translateY(14px)" }} d="M47 -12v20M48 -12l22 7-22 7z" fill={add.main} stroke={add.main} strokeWidth="2"/>
         </Box>
         {wave(1, -24)}
         {wave(2, 4)}

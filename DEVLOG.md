@@ -3,7 +3,7 @@
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30
 
-The first three of five steps (issues 67 to 69). The celebration and new Help videos follow.
+The first four of five steps (issues 67 to 70). New Help videos follow.
 
 - **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
 - **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
@@ -22,6 +22,11 @@ The first three of five steps (issues 67 to 69). The celebration and new Help vi
 - **Add field on Plan.** The round button is always there, and without text it puts the cursor in the field. While a keyboard is still composing a word, which Android does for every word, the button first leaves the field so that the word is finished, then adds once.
 - **Rows on Plan** have no frame and no colored strip. Only the two highest levels of urgency show a flag, with a name for screen readers.
 - **Folded sections** are stored under `tasktide_plan_open_v2`. The old entry saved all seven sections at every click, so a stored "folded" did not say what someone had chosen. On the Horizon and Long-Term Direction therefore open once for everybody; the other five are taken over. The old entry is only read.
+- **Celebration on Plan.** A ticked row keeps its place, shows a small burst (`TickBurst.tsx`) and moves to Done today 900 ms after the last tick, so the next task does not slide under the finger. The finish is saved at the tick, as before. Only the display waits: `heldTicks.ts` takes our own finish out of the list that Plan shows, and nothing else, so changes from another device appear at once.
+- **Undo and a second tick** compare the saved time of the finish first. They take back only the finish they belong to, never a newer one from another device.
+- **While a row waits,** only its checkbox can be used. The rest is `inert`, which React 18 passes on only as an empty text. The focus goes to the next task at once. After a click the page does not scroll along; with the keyboard it does.
+- **With reduced motion** rows move at once and nothing flies. The test setup answers that question with yes by default, so the older Plan tests stay as they were.
+- **Decided against** showing the whole task as it was before the tick: a rename from another device would have stayed hidden.
 - **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements.
 - **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
 

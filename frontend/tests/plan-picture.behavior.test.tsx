@@ -30,7 +30,7 @@ it("enables the boat animation, water movement and star fades only with no motio
     <PlanPicture date="Wednesday, September 30, 2026" done={1} total={2} open={1}/>
   </ThemeProvider>);
   const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
-  for (const [selector, property] of [[".plan-boat", "animation"], [".plan-water", "transition"], ["[data-lit] circle", "transition"]]) {
+  for (const [selector, property] of [[".plan-boat", "animation"], [".plan-water", "transition"], ["[data-lit] circle", "transition"], [".plan-flag", "transition"]]) {
     const target = container.querySelector(selector)!;
     const moves = (rule: CSSRule) => rule instanceof CSSStyleRule && target.matches(rule.selectorText) &&
       rule.style.getPropertyValue(property);
@@ -64,7 +64,7 @@ it.each([0, 1, 5, 12])("shows each finish for %i tasks without remounting the bo
       expect(container.querySelectorAll("[data-lit=true]")).toHaveLength(look === "night" ? lit : 0);
       expect(container.querySelectorAll("line")).toHaveLength(look === "night" ? Math.max(0, lit - 1) : 0);
       expect(container.querySelectorAll(".plan-lamp")).toHaveLength(look === "night" ? 1 : 0);
-      expect(container.querySelectorAll(".plan-flag")).toHaveLength(done && done === total ? 1 : 0);
+      expect(container.querySelector<SVGElement>(".plan-flag")!.style.opacity).toBe(done && done === total ? "" : "0");
       if (total) expect(screen.getByText(done === total ? "All done for today!" : `${done} of ${total} done today`).closest("[aria-live]")).toBeNull();
       else expect(screen.queryByText(/done/i)).toBeNull();
     }

@@ -5,8 +5,16 @@ import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
 
 let screenWidth = 1024;
+let reducedMotion = true;
+const motionListeners = new Set<() => void>();
+
+export function setReducedMotion(on: boolean) {
+  reducedMotion = on;
+  motionListeners.forEach(listener => listener());
+}
 
 function matchesMediaQuery(query: string) {
+  if (query.includes("prefers-reduced-motion")) return query.includes("no-preference") ? !reducedMotion : reducedMotion;
   const minMatch = query.match(/\(min-width:\s*(\d+(?:\.\d+)?)px\)/);
   const maxMatch = query.match(/\(max-width:\s*(\d+(?:\.\d+)?)px\)/);
   const minWidth = minMatch ? Number(minMatch[1]) : undefined;
@@ -25,13 +33,15 @@ export function setScreenWidth(nextWidth: number) {
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
-    matches: matchesMediaQuery(query),
+    get matches() { return matchesMediaQuery(query); },
     media: query,
     onchange: null,
     addListener: () => {},
     removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (type: string, listener: () => void) => {
+      if (type === "change" && query.includes("prefers-reduced-motion")) motionListeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => { motionListeners.delete(listener); },
     dispatchEvent: () => false,
   }),
 });

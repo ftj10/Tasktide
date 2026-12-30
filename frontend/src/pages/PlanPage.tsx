@@ -3,11 +3,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useLocation, useNavigate } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import { Box, Stack, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
+import { useMediaQuery, Box, Stack, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
 import { buildPlan, dateChoices, findPlace, listParents, moveRestoreFields, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
+import { finishStamp, isOurs, shownTasks, stillOurs, type HeldTick } from "../app/heldTicks";
 import { PlanPicture } from "../components/PlanPicture";
 import { planProgress } from "../app/planProgress";
 import { CaptureField, PlanCapture, type CaptureDraft } from "../components/PlanCapture";
@@ -108,7 +109,21 @@ type Props = {
 export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const [today, time] = useMinute().split(" ");
-  const groups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)", { noSsr: true });
+  const [held, setHeld] = useState<HeldTick[]>([]);
+  const timer = useRef<number | undefined>(undefined);
+  const afterMove = useRef<string[]>([]);
+  const lastActive = useRef<HeldTick[]>([]);
+  const focused = document.activeElement;
+  const active = useMemo(() => reduced ? [] : stillOurs(tasks, held), [tasks, held, reduced]);
+  if (active.length !== held.length) setHeld(active);
+  const holding = active.length > 0;
+  useEffect(() => {
+    if (holding) return () => window.clearTimeout(timer.current);
+  }, [holding]);
+  const shown = useMemo(() => shownTasks(tasks, active), [tasks, active]);
+  const savedGroups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
+  const groups = useMemo(() => shown === tasks ? savedGroups : buildPlan(shown, today), [shown, tasks, savedGroups, today]);
   const [folds, setFolds] = useState(readFolds);
   const [inline, setInline] = useState<Section>();
   const [drafts, setDrafts] = useState({ next: "", horizon: "", direction: "" });
@@ -119,16 +134,23 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   const [menu, setMenu] = useState<Place & { anchor: HTMLElement }>();
   const [picker, setPicker] = useState<Place & { date: string; anchor: HTMLElement }>();
   const focusTargets = useRef<string[]>([]);
+  const keepScroll = useRef(false);
   const focusAfterDialog = useRef<string[]>([]);
-  function focusFirst(targets: string[]) {
+  function focusFirst(targets: string[], preventScroll = false) {
     for (const id of targets) {
       const element = document.getElementById(id);
-      if (element) return element.focus();
+      if (element && !element.closest("[inert]")) return element.focus({ preventScroll });
     }
   }
   useLayoutEffect(() => {
-    focusFirst(focusTargets.current);
+    focusFirst(focusTargets.current, keepScroll.current);
     focusTargets.current = [];
+    keepScroll.current = false;
+  });
+  useLayoutEffect(() => {
+    const moved = lastActive.current.some(tick => !active.includes(tick));
+    lastActive.current = active;
+    if (moved && focused && !focused.isConnected && document.activeElement === document.body) focusFirst(afterMove.current, true);
   });
   const shownPath = (Object.keys(groups) as PlanGroup[]).reduce<string | undefined>((found, group) => {
     if (found || (group !== "horizon" && group !== "direction" && !folds.next) || (group in folds && !folds[group as Fold])) return found;
@@ -142,7 +164,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   const typingStep = useRef<string | undefined>(undefined);
   const drafting = Object.entries(stepDrafts).filter(([, draft]) => draft.text);
   const hasDrafts = drafting.length > 0;
-  const parentIds = useMemo(() => new Set(hasDrafts ? listParents(tasks, today).map(task => task.id) : []), [tasks, today, hasDrafts]);
+  const parentIds = useMemo(() => new Set(hasDrafts ? listParents(shown, today).map(task => task.id) : []), [shown, today, hasDrafts]);
   const alone = Object.entries(stepDrafts).filter(([id, draft]) => aloneFocus === id || (draft.text && !parentIds.has(id)));
   useLayoutEffect(() => {
     const id = typingStep.current;
@@ -212,17 +234,27 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     showToast?.(t("note.changedElsewhere"), "info");
     return true;
   }
-  function reopen(row: PlanRowData) {
+  function reopen(finish: HeldTick, restoreDetails = false) {
     const current = getTasks();
-    if (!current.some(item => item.id === row.task.id)) return missing();
-    setTasks(reopenTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
+    const source = current.find(item => item.id === finish.id);
+    setHeld(previous => previous.includes(finish) ? previous.filter(tick => tick !== finish) : previous);
+    if (!source) return missing();
+    if (!isOurs(current, finish)) {
+      if (finishStamp(source, finish.occurrenceDate)) showToast?.(t("note.changedElsewhere"), "info");
+      return;
+    }
+    setTasks(reopenTaskInCollection(current, finish.id, { occurrenceDateYmd: finish.occurrenceDate }));
+    if (restoreDetails) setDetail(finish.path);
   }
+  function heldTick(row: PlanRowData) { return active.find(tick => tick.id === row.task.id && tick.occurrenceDate === row.occurrenceDate); }
   function focusAfterRow(place: Place) { focusTargets.current = targetsAfterRow(place); }
   function targetsAfterRow({ row, group, siblings, parentPath }: Place) {
+    const disappears = sectionOf(group) === "next" && !(group === "today" && groups.scheduled.length) &&
+      groups[group].every(item => item.key === row.key || heldTick(item));
     const index = siblings.findIndex(item => item.key === row.key);
-    return [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()]
+    return [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()].filter(item => !heldTick(item))
       .map(item => rowPath(item, group, parentPath)).flatMap(path => ["check-" + path, "details-" + path])
-      .concat(parentPath ? "details-" + parentPath : [], "heading-" + group, "heading-next");
+      .concat(parentPath ? "details-" + parentPath : [], disappears ? [] : "heading-" + group, "heading-next");
   }
   function move(place: Place, target: PlanTarget) {
     const { row } = place;
@@ -270,19 +302,31 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     setDetail(place.parentPath);
     deletion.removeDay(source, day);
   }
-  function tick(place: Place) {
+  function tick(place: Place, pending?: HeldTick, byPointer = false) {
     const { row, group, path, parentPath } = place;
     const current = getTasks();
-    if (!current.some(item => item.id === row.task.id)) return missing();
-    if (document.getElementById("row-" + path)?.contains(document.activeElement)) focusAfterRow(place);
-    if (group === "done") return reopen(row);
+    if (pending) return reopen(pending);
+    const source = current.find(item => item.id === row.task.id);
+    if (!source) return missing();
+    if (document.getElementById("row-" + path)?.contains(document.activeElement)) {
+      focusAfterRow(place);
+      keepScroll.current = byPointer && !reduced && group !== "done";
+    }
+    if (group === "done") return setTasks(reopenTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
+    if (finishStamp(source, row.occurrenceDate)) return;
     const wasOpen = contains(path, detail);
-    setTasks(completeTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
-    if (wasOpen) setDetail(parentPath);
-    showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
-      reopen(row);
-      if (wasOpen) setDetail(path);
-    } });
+    const completedAt = new Date().toISOString();
+    const finish = { id: row.task.id, occurrenceDate: row.occurrenceDate, completedAt, path };
+    setTasks(completeTaskInCollection(current, finish.id, { occurrenceDateYmd: finish.occurrenceDate, completedAt }));
+    if (reduced) {
+      if (wasOpen) setDetail(parentPath);
+    } else {
+      afterMove.current = targetsAfterRow(place);
+      setHeld(previous => [...previous, finish]);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setHeld([]), 900);
+    }
+    showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => reopen(finish, wasOpen) });
   }
   function heading(key: Fold, level: "h2" | "h3", count?: number) {
     return <Typography component={level} sx={level === "h2" ? { fontSize: key === "next" ? "1.5rem" : "1.25rem", fontWeight: 700, minWidth: 0 } :
@@ -387,15 +431,16 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       const rowGroup = parentPath ? row.group! : group;
       const path = rowPath(row, group, parentPath);
       const place: Place = { row, group: rowGroup, path, siblings, parentPath };
+      const pending = heldTick(row);
       const open = contains(path, detail);
       const day = row.occurrenceDate ?? today;
       const takesSteps = rowGroup === "horizon" || rowGroup === "direction";
       return <PlanRow key={row.key} path={path} nested={!!parentPath} row={row} today={today} date={row.day} endDate={row.occurrenceDate ? undefined : row.task.endDate}
-        direction={rowGroup === "direction" && !row.task.date} scheduled={rowGroup === "scheduled"} done={rowGroup === "done"} open={open}
+        direction={rowGroup === "direction" && !row.task.date} scheduled={rowGroup === "scheduled"} done={rowGroup === "done"} held={!!pending} burst={pending?.path === path ? pending.completedAt : undefined} open={open}
         onToggle={() => {
           typingStep.current = undefined;
           setDetail(open ? parentPath : path);
-        }} onTick={() => tick(place)}
+        }} onTick={byPointer => tick(place, pending, byPointer)}
         onAddStep={takesSteps ? () => { setDetail(path); focusTargets.current = ["step-" + path + "-input"]; } : undefined}
         steps={(!!row.steps?.length || takesSteps) && <Box sx={depth < 3 ? { pl: 1.5, pr: 0.5 } : { "& > h4, & > :last-child:not(.MuiPaper-root)": { pl: 1.5 } }}>
           {!!row.steps?.length && <><Typography component="h4" sx={{ ...groupHeading, mb: 0.5 }}>{t("plan.steps", { count: row.steps.length })}</Typography>
@@ -403,7 +448,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
           {takesSteps && stepCapture(row, path)}
         </Box>}
         onDoubleClick={event => {
-          if (open && rowGroup !== "done" && !notes.scopeRequest) notes.openNote(event, path, row.task, day);
+          if (open && rowGroup !== "done" && !pending && !notes.scopeRequest) notes.openNote(event, path, row.task, day);
         }}
         actions={rowGroup !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(place)}>{t("plan.skip")}</Button> : rowGroup !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.path === path}
           onClick={event => {
@@ -425,7 +470,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   }
   const batch = deleting && tasks.find(task => task.id === deleting.row.task.id)?.syllabusImportBatchId;
   return <Box {...notes.noteEvents} sx={{ "--plan-edge": { xs: "16px", md: "max(40px, (100% - 1240px) / 2)" }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
-    <PlanPicture {...planProgress(groups)} date={new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}/>
+    <PlanPicture {...planProgress(savedGroups)} date={new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}/>
     <Box sx={{ mx: "var(--plan-edge)", position: "relative", mt: "-30px" }}>
       {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
         showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
