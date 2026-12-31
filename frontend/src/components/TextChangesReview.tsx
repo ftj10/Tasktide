@@ -1,3 +1,4 @@
+import { priorityName } from "../app/priorities";
 import { notifyLabel, NotificationSettingsContext } from "../app/notifyBefore";
 import { useContext, useMemo, useState } from "react";
 import { Alert, Box, Button, Checkbox, Stack, Typography } from "@mui/material";
@@ -92,6 +93,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
     ].filter(Boolean).join(" · ");
   }
   function display(field: keyof Patch, task: Task, full: boolean, day?: string) {
+    if (field === "priority") return priorityName(t, task.emergency);
     if (field === "deadlineNotice") return task.deadline ? t("notifications.deadlineChoice." + (task.deadlineNotice ?? 1)) : t("textChanges.none");
     if (field === "notify") {
       if (!task.startTime) return t("textChanges.none");
@@ -185,7 +187,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
           <Typography key={text} variant="body2" color={problems.length ? "error" : "warning.dark"} sx={{ px: 0.5, pb: 0.5 }}>{text}</Typography>)}
         {open && task && <Box sx={{ px: 0.5, pb: 1 }}>
           {action && <Typography variant="body2">{describe(task, row.change)}</Typography>}
-          <Typography variant="body2" color="text.secondary">{[t("textChanges.priority", { value: task.emergency }), task.location,
+          <Typography variant="body2" color="text.secondary">{[t("priority.label", { value: priorityName(t, task.emergency) }), task.location,
             isScheduleOnly(task) && t("textChanges.notTicked")].filter(Boolean).join(" · ")}</Typography>
           {!after && task.description && <Typography component="div" variant="body2" sx={{ whiteSpace: "pre-wrap", my: 0.5, pl: 1, borderLeft: 2, borderColor: "divider" }}><NoteMarkup source={task.description} mode="note"/></Typography>}
           {(!action || action === "edit") && <Button sx={{ minHeight: 44, px: 0.5 }} aria-label={t("common.edit") + ": " + title} onClick={() => setEditing({ open: true, row, before, version, task: editable(row, after ?? task, before, problems) })}>{t("common.edit")}</Button>}

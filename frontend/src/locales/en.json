@@ -49,6 +49,14 @@
     "taskChangesRefused": "Some task changes could not be saved.",
     "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
   },
+  "priority": {
+    "label": "Priority: {{value}}",
+    "urgent": "Urgent",
+    "high": "High",
+    "normal": "Normal",
+    "low": "Low",
+    "none": "None"
+  },
   "common": {
     "confirm": "Confirm",
     "cancel": "Cancel",
@@ -60,14 +68,12 @@
     "save": "Save",
     "add": "Add",
     "edit": "Edit",
-    "moveToToday": "Move to Today",
-    "moveOccurrenceToToday": "Move occurrence to Today",
     "repeat": "Repeat",
     "beginDate": "Begin date",
     "endDate": "End date",
     "date": "Date",
     "weekday": "Weekday",
-    "emergency": "Emergency",
+    "priority": "Priority",
     "startTimeOptional": "Start Time (Optional)",
     "endTimeOptional": "End Time (Optional)",
     "descriptionOptional": "Description (Optional)",
@@ -117,6 +123,8 @@
     "stepAlone": "\"{{title}}\" can't take new steps any more. You can add this on its own:",
     "title": "Plan",
     "capture": "Quick capture",
+    "progress": "{{done}} of {{count}} done today",
+    "allDone": "All done for today!",
     "captureHint": "Add a task",
     "skippedToday": "Skipped for today.",
     "dates": "Schedule item",
@@ -177,8 +185,12 @@
     }
   },
   "login": {
+    "brand": "TaskTide",
+    "tagline": "Your day and your big plans in one calm place.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "title": {
-      "login": "Welcome Back",
+      "login": "Welcome back",
       "register": "Create an Account"
     },
     "fields": {
@@ -186,11 +198,11 @@
       "password": "Password"
     },
     "actions": {
-      "login": "Login",
+      "login": "Log in",
       "register": "Register",
       "waiting": "Please wait...",
       "switchToLogin": "Already have an account? Log in",
-      "switchToRegister": "Don't have an account? Register"
+      "switchToRegister": "New here? Create an account"
     },
     "status": {
       "registrationSuccess": "Registration successful! Please log in."
@@ -233,6 +245,40 @@
     "failed": "Email broadcast failed"
   },
   "settings": {
+    "topics": {
+      "back": "Back to Settings",
+      "account": "{{username}} · Photo, password, email",
+      "checking": "Notifications on this device",
+      "on": "On",
+      "off": "Off",
+      "denied": "Blocked in the browser",
+      "unsupported": "Not available here",
+      "unconfirmed": "Could not be checked",
+      "look": "Look and language",
+      "tasks": "Tasks",
+      "taskDetail": "Ticking, recently deleted, import, export",
+      "ai": "AI",
+      "aiDetail": "Your Claude key, training examples",
+      "install": "Put it on your home screen",
+      "admin": "Email all users, restore tasks"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "auto": "Automatic",
+      "description": "Day from 7 a.m. to 7 p.m., night after that",
+      "device": "Same as my device",
+      "follow": "Follows the light or dark setting of this device",
+      "day": "Day",
+      "night": "Night"
+    },
+    "size": {
+      "title": "Text size",
+      "normal": "Normal",
+      "large": "Large",
+      "xlarge": "Extra large",
+      "current": "{{size}} right now",
+      "local": "Only on this device."
+    },
     "title": "Settings",
     "notifications": {
       "title": "Notifications",
@@ -380,12 +426,13 @@
   "today": {
     "missed": "Missed",
     "done": "Done",
-    "allDay": "All-Day Tasks",
-    "scheduled": "Scheduled Tasks",
+    "allDay": "Any time",
+    "scheduled": "With a time",
     "overdue": "Overdue",
     "noTasks": "No tasks scheduled for this date.",
     "addTask": "Add Task",
-    "goToToday": "Go to Today",
+    "menu": "Calendar menu",
+    "goToToday": "Go to today",
     "importIcs": "Import ICS",
     "importIcsInput": "Import ICS file",
     "importSuccess": "Imported {{count}} tasks from {{name}}.",
@@ -396,8 +443,6 @@
     "importError": "We couldn't import {{name}}.",
     "importPartly": "Some events in {{name}} were deleted in the meantime, so they were not imported. Choose the file again to bring them back.",
     "importNotLoaded": "Your tasks could not be loaded, so nothing was imported. Try again.",
-    "activeCount": "Active {{count}}",
-    "completedCount": "Completed {{count}}",
     "productivityTitle": "Productivity Stats",
     "productivityPitch": "See your recent completion pattern at a glance. Last 7 days: {{completed}} / {{total}} completed ({{percent}}%).",
     "productivityToday": "Selected Day",
@@ -412,7 +457,6 @@
     "productivityLegendRemaining": "Remaining",
     "taskMeta": "{{type}} • Priority {{priority}}",
     "locationLabel": "Location: {{location}}",
-    "modify": "Modify",
     "toToday": "To Today",
     "toTomorrow": "To Tomorrow",
     "map": "Map",
@@ -442,14 +486,17 @@
     "timeGridView": "Time Grid",
     "previousWeek": "Previous week",
     "nextWeek": "Next week",
-    "todayButton": "Today",
-    "mobileCreateHint": "On phones, press-hold a time range in Time Grid to create a task there, including ranges that cross into the next day."
+    "previousDays": "Previous days",
+    "nextDays": "Next days",
+    "doneCount": "{{count}} done"
   },
   "month": {
-    "jumpToCurrentMonth": "Jump to Current Month",
+    "previous": "Previous month",
+    "next": "Next month",
+    "day": "{{date}}, {{open}} open, {{missed}} missed",
+    "pastDay": "{{date}}, {{open}} open, {{missed}} missed, {{done}} done",
+    "openCount": "{{count}} open",
     "moreTasks": "+{{count}} more",
-    "mobileSwipeHint": "Swipe up or down to change month",
-    "mobileGestureDescription": "Swipe up for previous month or down for next month.",
     "desktopHint": "Arrow navigation on desktop",
     "scanHint": "Scan workload by day",
     "weekdays": {
@@ -465,17 +512,19 @@
   "reminder": {
     "notSaved": "“{{title}}” could not be saved. Copy it to keep it.",
     "copy": "Copy title and note",
+    "capture": "Add a reminder",
+    "gone": "This reminder no longer exists.",
+    "copyLabel": "Copy",
+    "actions": "Actions for {{title}}",
     "copied": "Copied!",
-    "title": "Active Reminders",
+    "openCount_one": "{{count}} open reminder",
+    "openCount_other": "{{count}} open reminders",
     "addReminder": "Add Reminder",
     "empty": "You have no active reminders!",
-    "priority": "Priority: {{value}}",
-    "modify": "Modify",
     "createTitle": "Create Reminder",
     "editTitle": "Edit Reminder",
     "reminderTitle": "Title",
-    "notesOptional": "Notes (Optional)",
-    "emergencyField": "Emergency (1=Highest, 5=Lowest)"
+    "notesOptional": "Notes (Optional)"
   },
   "note": {
     "label": "Note",
@@ -543,12 +592,12 @@
       },
       "add-step": {
         "title": "Add a step to a bigger goal",
-        "steps": "On Plan, open On the Horizon or Long-Term Direction.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it and pick the goal under Supports."
+        "steps": "On Plan, go to On the Horizon or Long-Term Direction, and open it if it is folded.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it, open More and pick the goal under Supports."
       },
       "add-in-week": {
         "title": "Add a task in Week",
-        "phone": "Open Calendar, then Week, then Time Grid.\nPress and hold the time you want.\nType the name and choose Add.",
-        "computer": "Open Calendar, then Week.\nClick an empty space under the day you want.\nChoose Add Task, type the name and choose Add."
+        "phone": "Open Calendar, then Week.\nPress and hold the time you want.\nType the name and choose Save.",
+        "computer": "Open Calendar, then Week.\nClick an empty space under the day you want.\nChoose Add Task, type the name and choose Save."
       },
       "add-with-ai": {
         "title": "Add or change tasks with your AI",
@@ -556,39 +605,39 @@
       },
       "notify-me": {
         "title": "Choose when TaskTide notifies you",
-        "steps": "For one task, choose Edit and pick a time under Notify me; the task needs a start time.\nFor a deadline, pick 1 day, 3 days or 1 week before under Deadline reminder.\nFor all other tasks, open Notifications in Settings and change Before a start.\nThere you also choose the times of the morning and evening message, or switch them off."
+        "steps": "For one task, choose Edit, open More and pick a time under Notify me; the task needs a start time.\nFor a deadline, open More too and pick 1 day, 3 days or 1 week before under Deadline reminder.\nFor all other tasks, open Settings, then Notifications, and change Before a start.\nThere you also choose the times of the morning and evening message, or switch them off."
       },
       "choose-routines": {
         "title": "Choose which repeating tasks need ticking",
-        "steps": "Open Settings and find Tasks I need to tick.\nChoose Review repeating tasks.\nSwitch on what you have to finish, like paying rent, and leave the rest off.\nChoose Confirm."
+        "steps": "Open Settings, then Tasks.\nUnder Tasks I need to tick, choose Review repeating tasks.\nSwitch on what you have to finish, like paying rent, and leave the rest off.\nChoose Confirm."
       },
       "restore-deleted": {
         "title": "Bring back a deleted task",
-        "steps": "Right after deleting, choose Undo in the message.\nWithin an hour, open Recently deleted in Settings.\nChoose Restore beside the task, or Restore all for everything you deleted together.\nAfter an hour, choose Ask the admin there and name the tasks."
+        "steps": "Right after deleting, choose Undo in the message.\nWithin an hour, open Settings, then Tasks, then Recently deleted.\nChoose Restore beside the task, or Restore all for everything you deleted together.\nAfter an hour, choose Ask the admin there and name the tasks."
       },
       "turn-on-notifications": {
         "title": "Turn notifications on",
-        "iphone": "Open TaskTide in Safari, tap Share, then Add to Home Screen.\nOpen it from your Home Screen.\nIn Settings, find Notifications and turn on On this device.\nIf nothing comes, allow TaskTide in the iPhone's own settings under Notifications.",
-        "android": "In Settings, find Notifications and turn on On this device.\nChoose Allow when the browser asks.\nIf nothing comes, allow notifications for your browser in the phone's own settings.",
-        "computer": "In Settings, find Notifications and turn on On this device.\nChoose Allow when the browser asks.\nIf they are blocked, click the icon left of the web address, allow notifications and try again."
+        "iphone": "Open TaskTide in Safari, tap Share, then Add to Home Screen.\nOpen it from your Home Screen.\nOpen Settings, then Notifications, and turn on On this device.\nIf nothing comes, allow TaskTide in the iPhone's own settings under Notifications.",
+        "android": "Open Settings, then Notifications, and turn on On this device.\nChoose Allow when the browser asks.\nIf nothing comes, allow notifications for your browser in the phone's own settings.",
+        "computer": "Open Settings, then Notifications, and turn on On this device.\nChoose Allow when the browser asks.\nIf they are blocked, click the icon left of the web address, allow notifications and try again."
       },
       "install-app": {
         "title": "Install TaskTide",
         "iphone": "Open TaskTide in Safari.\nTap Share, then Add to Home Screen.",
         "android": "Open TaskTide in Chrome or Edge.\nOpen the browser menu and tap Install app or Add to Home screen.",
-        "computer": "Open TaskTide in Chrome or Edge and go to Settings.\nUnder Install App, choose Install TaskTide and confirm."
+        "computer": "Open TaskTide in Chrome or Edge.\nOpen Settings, then Install TaskTide.\nChoose Install TaskTide there and confirm."
       },
       "import": {
         "title": "Import a calendar or a course outline",
-        "steps": "In Day or Settings, choose Import ICS for a calendar file or Import Syllabus for a course outline.\nFor a course outline, copy the prompt to any AI, or let TaskTide ask Claude with your own key.\nIf you are asked about a bigger item, give it a name, so everything that doesn't repeat stays together on Plan.\nLook through the list of a course outline before you add it; importing a calendar file again updates it."
+        "steps": "Open Settings, then Tasks, or the menu ⋮ on Day, and choose Import ICS for a calendar file or Import Syllabus for a course outline.\nFor a course outline, copy the prompt to any AI, or let TaskTide ask Claude with your own key.\nIf you are asked about a bigger item, give it a name, so everything that doesn't repeat stays together on Plan.\nLook through the list of a course outline before you add it; importing a calendar file again updates it."
       },
       "style-note": {
         "title": "Style a note",
-        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Modify on a card or Edit on Plan."
+        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
       },
       "own-key": {
         "title": "Use your own Claude key",
-        "steps": "In Settings, find Your AI key and follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI you now see Ask Claude, so there is nothing to copy."
+        "steps": "Open Settings, then AI, and under Your AI key follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI you now see Ask Claude, so there is nothing to copy."
       }
     },
     "taskNotifications": {
@@ -612,11 +661,11 @@
       },
       "step4": {
         "title": "See your time",
-        "text": "Calendar shows your day, week or month. Reminders keeps notes in view until you finish them."
+        "text": "Calendar shows your day, week or month. Reminders keeps notes in view until you finish them: slide one to the right, or press its arrow, and choose Done."
       },
       "step5": {
         "title": "Make it yours",
-        "text": "In Settings you turn on notifications, install TaskTide and choose the language. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
+        "text": "In Settings you turn on notifications, install TaskTide and choose the language and the text size. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
       }
     },
     "faq": {
@@ -639,15 +688,15 @@
       },
       "getBack": {
         "question": "I deleted something. How do I get it back?",
-        "answer": "Choose Undo in the message, or open Recently deleted in Settings within an hour. After that, only an admin can bring it back, for up to 30 days: choose Ask the admin there. A single day of a repeating task is not listed; only Undo brings it back. If you deleted something without a connection, the hour starts when you are online again."
+        "answer": "Choose Undo in the message, or within an hour open Settings, then Tasks, then Recently deleted. After that, only an admin can bring it back, for up to 30 days: choose Ask the admin there. A single day of a repeating task is not listed; only Undo brings it back. If you deleted something without a connection, the hour starts when you are online again."
       },
       "undoAi": {
         "question": "Can I undo what I confirmed with AI?",
-        "answer": "Only deleted tasks: choose Undo deleting in the message, or restore them in Settings within an hour. Other changes can't be undone together, so check the old and new values before you confirm."
+        "answer": "Only deleted tasks: choose Undo deleting in the message, or restore them within an hour in Settings, under Tasks. Other changes can't be undone together, so check the old and new values before you confirm."
       },
       "noCheckbox": {
         "question": "Why does my repeating task have no checkbox?",
-        "answer": "New repeating tasks only show on the calendar, because most of them, like a weekly call or a birthday, need no tick. Turn on “I need to tick this off” in the task, or change several at once under Tasks I need to tick in Settings."
+        "answer": "New repeating tasks only show on the calendar, because most of them, like a weekly call or a birthday, need no tick. Turn on “I need to tick this off” under More in the task. To change several at once, open Settings, then Tasks, and look for Tasks I need to tick."
       },
       "dateDeadline": {
         "question": "What is the difference between a date and a deadline?",
@@ -659,7 +708,7 @@
       },
       "colors": {
         "question": "What do the red outline and the gray tasks mean?",
-        "answer": "A red outline is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
+        "answer": "A red outline or ring is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
       },
       "timeZone": {
         "question": "Which times change when I travel?",
@@ -675,7 +724,7 @@
       },
       "twoDevices": {
         "question": "I changed something on two devices. Which change stays?",
-        "answer": "The later one, for the whole task or reminder. A change made without a connection counts from the time you made it, not from the time it is sent. A task that is already deleted stays deleted, but you can bring it back under Recently deleted in Settings."
+        "answer": "The later one, for the whole task or reminder. A change made without a connection counts from the time you made it, not from the time it is sent. A task that is already deleted stays deleted, but you can bring it back in Settings, under Tasks."
       },
       "aiSees": {
         "question": "What does the AI see of my tasks?",
@@ -691,7 +740,7 @@
       },
       "training": {
         "question": "What is saved to train TaskTide's own AI?",
-        "answer": "When you confirm changes from Add or change with AI, TaskTide saves your words, the task list you shared, the AI's answer and the changes. Other users can't see it. You can turn it off in the same window or in Settings, and delete everything saved so far."
+        "answer": "When you confirm changes from Add or change with AI, TaskTide saves your words, the task list you shared, the AI's answer and the changes. Other users can't see it. You can turn it off in the same window or in Settings, under AI, and delete everything saved so far."
       },
       "importedTasks": {
         "question": "Where did my imported tasks go?",
@@ -890,7 +939,6 @@
     "include": "Add {{title}}",
     "duplicate": "You may already have this task.",
     "until": "until {{date}}",
-    "priority": "Priority {{value}}",
     "notTicked": "Only shown, not ticked off",
     "listChanged": "Your tasks have changed in the meantime. Please check the list again.",
     "accountChanged": "The account changed, so nothing was saved.",
@@ -982,6 +1030,19 @@
     "saved": "Your choices are saved."
   },
   "dialog": {
+    "when": "When",
+    "more": "More",
+    "moreHint": "Deadline, notifications, place, note, ticking, bigger goal",
+    "details": {
+      "deadline": "Deadline {{date}}",
+      "tick": "tick required",
+      "noTick": "no tick",
+      "notification": "notification",
+      "travel": "travel setting",
+      "place": "place",
+      "note": "note",
+      "parent": "bigger goal"
+    },
     "deleteMessage": "Delete \"{{title}}\"?",
     "deleteSteps_one": "If you delete only this item, its {{count}} step is kept.",
     "deleteSteps_other": "If you delete only this item, its {{count}} steps are kept.",
@@ -1004,7 +1065,6 @@
     "trackCompletion": "I need to tick this off",
     "scheduleOnly": "Only shown on your calendar. Never overdue.",
     "scheduleRetention": "Removed 30 days after its last day.",
-    "editRepeat": "Edit",
     "repeatEvery": "Repeat every",
     "repeatIntervalValue": "Every {{value}} {{unit}}",
     "onDays": "On days",
@@ -1023,7 +1083,7 @@
     "thisDayOnly": "This day only",
     "entireSeries": "Entire series",
     "repeatOptions": {
-      "none": "None (Once)",
+      "none": "Does not repeat",
       "daily": "Daily",
       "weekly": "Weekly",
       "monthly": "Monthly",
@@ -1035,8 +1095,6 @@
       "monthly": "month(s)",
       "yearly": "year(s)"
     },
-    "highest": "{{value}} (Highest)",
-    "lowest": "{{value}} (Lowest)",
     "weekdays": {
       "monday": "Monday",
       "tuesday": "Tuesday",
@@ -1054,66 +1112,28 @@
     "locationHint": "Shows a button that opens the map."
   },
   "stats": {
-    "title": "Analytics",
-    "subtitle": "Your task activity over the past 30 days",
+    "subtitle": "The last 30 days",
     "tickHint": "Tasks that need no ticking count only if you ticked them.",
     "emptyTitle": "Not enough activity yet",
     "emptySubtitle": "Complete more tasks and your 30-day statistics will appear here.",
-    "completed": "Completed",
-    "created": "Created",
-    "completionRate": "Completion Rate",
-    "overdue": "Overdue",
-    "outOf": "of {{total}} scheduled",
-    "tasksAdded": "tasks added",
-    "ofScheduledTasks": "of scheduled tasks",
-    "incompletePastDays": "incomplete on past days",
-    "currentPeriod": "Last 30 Days",
-    "trendTitle": "30-Day Completion Trend",
-    "trendSubtitle": "Each bar shows tasks completed (green) vs remaining (gray) that day",
-    "legendCompleted": "Completed",
-    "legendRemaining": "Remaining",
-    "insightsTitle": "Behaviour Insights",
-    "insightBacklogGrowing": "You created more tasks than you completed, so your task backlog may be growing.",
-    "insightBacklogShrinking": "You completed more tasks than you created — great progress on your backlog.",
-    "insightMostProductiveDay": "Your most productive day was {{day}}.",
-    "insightLeastProductiveDay": "Your least productive day was {{day}}.",
-    "detailsTitle": "Details",
-    "bestDay": "Most Productive Day",
-    "worstDay": "Least Productive Day",
-    "avgDaily": "Avg. Completed Per Day",
-    "tasksPerDay": "tasks/day",
-    "backlogChange": "Backlog Change",
-    "backlogGrowing": "+{{count}} (growing)",
-    "backlogShrinking": "−{{count}} (shrinking)",
-    "backlogNeutral": "Neutral",
-    "currentPeriodRange": "Current: {{start}} – {{end}}",
+    "done": "done",
+    "share": "of what you planned",
+    "overdue": "overdue",
+    "trendTitle": "Done each day",
+    "selectedDay": "{{date}} · {{done}} done · {{left}} left over",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "today": "Today",
+    "legendCompleted": "Done",
+    "legendRemaining": "Left over",
+    "insightMostProductiveDay": "{{day}} is your best day.",
     "streak": {
-      "title": "Activity Streak",
-      "current": "Current Streak",
-      "longest": "Longest Streak",
-      "days_one": "{{count}} day",
-      "days_other": "{{count}} days",
+      "run_one": "{{count}} day in a row",
+      "run_other": "{{count}} days in a row",
+      "best_one": "Longest streak: {{count}} day",
+      "best_other": "Longest streak: {{count}} days",
+      "record": "Your longest streak so far",
       "none": "No streak yet — complete a task today to start one!"
-    },
-    "categoryBreakdown": {
-      "title": "Category Breakdown",
-      "subtitle": "Last 30 days · by task type",
-      "typeONCE": "One-time",
-      "typeRECURRING": "Recurring",
-      "typePERMANENT": "Habit",
-      "typeTEMPORARY": "Temporary",
-      "tasks": "{{count}} tasks",
-      "noData": "Complete tasks to see category data."
-    },
-    "priorityBreakdown": {
-      "title": "Priority Breakdown",
-      "subtitle": "Last 30 days · by priority level",
-      "p1": "P1 · Urgent",
-      "p2": "P2 · High",
-      "p3": "P3 · Normal",
-      "p4": "P4 · Low",
-      "p5": "P5 · No priority",
-      "noData": "Complete tasks to see priority data."
     },
     "weekdays": {
       "0": "Sunday",

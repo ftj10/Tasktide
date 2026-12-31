@@ -2,7 +2,8 @@
 // OUTPUT: public password reset form
 // EFFECT: Completes password reset before the user signs in
 import { type FormEvent, useState } from "react";
-import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField } from "@mui/material";
+import { AuthFrame } from "../components/AuthFrame";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -45,32 +46,30 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <Box sx={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
-      <Paper variant="outlined" sx={{ width: "100%", maxWidth: 420, p: 3 }}>
-        <Box component="form" onSubmit={handleSubmit}>
-          <Stack spacing={2}>
-            <Typography variant="h4" fontWeight={800}>{t("resetPassword.title")}</Typography>
-            {message && <Alert severity="success">{message}</Alert>}
-            {error && <Alert severity="error">{error}</Alert>}
-            <TextField
-              label={t("resetPassword.newPassword")}
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-            />
-            <TextField
-              label={t("resetPassword.confirmPassword")}
-              type="password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-            />
-            <Button type="submit" variant="contained">{t("resetPassword.submit")}</Button>
-            {message && <Button component={Link} to="/" variant="text">{t("resetPassword.loginLink")}</Button>}
-          </Stack>
-        </Box>
-      </Paper>
-    </Box>
+    <AuthFrame title={t("resetPassword.title")} footer={
+      message && <Button component={Link} to="/" variant="text">{t("resetPassword.loginLink")}</Button>
+    }>
+      <Box component="form" onSubmit={handleSubmit}>
+        <Stack spacing={2}>
+          {message && <Alert severity="success">{message}</Alert>}
+          {error && <Alert severity="error">{error}</Alert>}
+          <TextField
+            label={t("resetPassword.newPassword")}
+            type="password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+          />
+          <TextField
+            label={t("resetPassword.confirmPassword")}
+            type="password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+          />
+          <Button type="submit" variant="contained">{t("resetPassword.submit")}</Button>
+        </Stack>
+      </Box>
+    </AuthFrame>
   );
 }

@@ -18,6 +18,10 @@ Just do it, then report what was done.**
 
 The only exception: never read or modify `backend/.env`
 
+## Versions
+
+Follow "Versioning Rules" in `AGENTS.md`. Before offering a pull request or a merge into `main`, say which row of its table applies, and raise the version first when the row asks for one. Never raise it for a push to a branch.
+
 ## When to Ask vs. Act
 
 **Just do it (no confirmation needed):**

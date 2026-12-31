@@ -3,39 +3,37 @@
 // EFFECT: Verifies active and completed task styling stays consistent across planner surfaces
 import { describe, expect, it } from "vitest";
 
-import { getPriorityAccent, getPriorityColors } from "../src/app/priorities";
+import i18n from "../src/i18n";
+import { priorityName, getPriorityAccent, getPriorityColors } from "../src/app/priorities";
+
+import { lookThemes } from "../src/app/theme";
 
 describe("priority color behavior", () => {
-  it("returns the expected accent for every priority level and by default", () => {
-    expect(getPriorityAccent(1)).toBe("#ef4444");
-    expect(getPriorityAccent(2)).toBe("#f97316");
-    expect(getPriorityAccent(3)).toBe("#f59e0b");
-    expect(getPriorityAccent(4)).toBe("#10b981");
-    expect(getPriorityAccent(5)).toBe("#0ea5e9");
-    expect(getPriorityAccent()).toBe("#0ea5e9");
-  });
-
-  it("returns the completed grey palette when completedAt is set", () => {
-    expect(getPriorityColors({ emergency: 1, completedAt: "2026-05-05T10:00:00.000Z" })).toEqual({
-      bg: "#e5e7eb",
-      border: "#cbd5e1",
-      text: "#374151",
+  it("uses night fills, dark ink and the quiet finished pair", () => {
+    const theme = lookThemes.night;
+    const { urgency, urgencyText, pastFill, pastInk } = theme.palette;
+    expect(getPriorityColors(theme, { emergency: 2, completedAt: null })).toEqual({
+      bg: urgency[2].fill, border: urgency[2].fill, text: urgencyText,
+    });
+    expect(getPriorityColors(theme, { emergency: 1, completedAt: "2026-05-05T10:00:00.000Z" })).toEqual({
+      bg: pastFill, border: pastFill, text: pastInk,
     });
   });
 
-  it("returns an accent-colored palette for active items", () => {
-    expect(getPriorityColors({ emergency: 2, completedAt: null })).toEqual({
-      bg: "#f97316",
-      border: "#f97316",
-      text: "#ffffff",
+  it.each(Object.values(lookThemes))("returns each accent and defaults to level five", theme => {
+    for (const level of [1, 2, 3, 4, 5] as const) {
+      expect(getPriorityAccent(theme, level)).toBe(theme.palette.urgency[level].line);
+    }
+    const { urgency, urgencyText } = theme.palette;
+    expect(getPriorityAccent(theme)).toBe(urgency[5].line);
+    expect(getPriorityColors(theme)).toEqual({
+      bg: urgency[5].fill, border: urgency[5].fill, text: urgencyText,
     });
   });
+});
 
-  it("uses the default priority accent when no item is passed", () => {
-    expect(getPriorityColors()).toEqual({
-      bg: "#0ea5e9",
-      border: "#0ea5e9",
-      text: "#ffffff",
-    });
-  });
+it("names priorities and treats missing or unknown levels as None", () => {
+  const t = i18n.getFixedT("en");
+  expect([1, 2, 3, 4, 5, undefined, 0, 6, 1.5].map(value => priorityName(t, value)))
+    .toEqual(["Urgent", "High", "Normal", "Low", "None", "None", "None", "None", "None"]);
 });

@@ -1,6 +1,7 @@
 // INPUT: reminder editing state and reminder callbacks
 // OUTPUT: reminder editor dialog
 // EFFECT: Creates or updates reminder records for the reminder feature
+import { priorityName } from "../app/priorities";
 import { useEffect, useState } from "react";
 import {
     Button,
@@ -79,7 +80,6 @@ export function ReminderDialog({ open, mode, reminder, onClose, onSave }: Props)
             maxWidth="sm"
             PaperProps={{
                 sx: {
-                    borderRadius: { xs: 0, sm: 3 },
                     mx: { xs: 0, sm: 2 },
                 },
             }}
@@ -103,15 +103,15 @@ export function ReminderDialog({ open, mode, reminder, onClose, onSave }: Props)
                         onChange={(e) => setContent(e.target.value)}
                     />
                     <FormControl fullWidth>
-                        <InputLabel>{t("reminder.emergencyField")}</InputLabel>
+                        <InputLabel id="reminder-priority-label">{t("common.priority")}</InputLabel>
                         <Select
-                            value={emergency}
-                            label={t("reminder.emergencyField")}
+                            labelId="reminder-priority-label" value={emergency}
+                            label={t("common.priority")}
                             onChange={(e) => setEmergency(Number(e.target.value))}
                         >
                             {[1, 2, 3, 4, 5].map((val) => (
                                 <MenuItem key={val} value={val}>
-                                    {val}
+                                    {priorityName(t, val)}
                                 </MenuItem>
                             ))}
                         </Select>

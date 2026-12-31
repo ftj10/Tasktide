@@ -41,7 +41,10 @@ async function resume(days = dates) {
     wizardStep: "review", savedAt: Date.now(), pasteText: "", extractedText: "", studyPreferences: "",
     drafts: days.map((date, i) => ({ title: "Exam " + i, type: "once", sourceType: "assignment", sourceText: "Exam", confidence: "high", date })),
   }));
-  fireEvent.click(button("Import Syllabus"));
+  if (screen.queryByRole("button", { name: "Calendar menu" })) {
+    fireEvent.click(button("Calendar menu"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Import Syllabus" }));
+  } else fireEvent.click(button("Import Syllabus"));
   fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
 }
 
@@ -62,7 +65,7 @@ function setup(page: Page, current: Task[] = [], ensureTasksLoaded = async () =>
   const props = { tasks: current, getTasks: () => store.current, setTasks: (items: Task[]) => store.writes.push(items),
     showToast: toast, onTaskDialogVisibilityChange: visibility, ensureTasksLoaded };
   const { unmount } = renderWithProviders(<StrictMode>{page === "Settings" ? <SettingsPage {...props} installPrompt={null} onInstallPromptConsumed={vi.fn()}
-    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={reload} /> : <TodayPage {...props} />}</StrictMode>);
+    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={reload} /> : <TodayPage {...props} />}</StrictMode>, page === "Settings" ? "/settings/tasks" : "/day");
   return { store, toast, visibility, reload, batch, unmount };
 }
 
@@ -142,7 +145,7 @@ it.each(["Day", "Settings"] as const)("cancels all three ways and allows the sam
       fireEvent.click(dialog.parentElement!);
     }
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(button("Import ICS")).toHaveFocus();
+    expect(button(page === "Day" ? "Calendar menu" : "Import ICS")).toHaveFocus();
     expect(visibility).toHaveBeenLastCalledWith(false);
     expect(store.writes).toEqual([]);
   }
@@ -296,7 +299,7 @@ it("follows edits, removals and restores in syllabus review", async () => {
   await resume([today, today]);
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+  await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
   await user.click(screen.getByRole("option", { name: "Weekly" }));
   await user.click(button("Done"));
@@ -309,9 +312,9 @@ it("follows edits, removals and restores in syllabus review", async () => {
   fireEvent.click(button("Restore"));
   expect(screen.getByRole("radiogroup", { name: "Put this item under a bigger one?" })).toBeVisible();
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-  await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+  await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
-  await user.click(screen.getByRole("option", { name: /^None/ }));
+  await user.click(screen.getByRole("option", { name: "Does not repeat" }));
   await user.click(button("Done"));
   await user.click(await screen.findByRole("button", { name: "Save" }));
   await screen.findByRole("radiogroup", { name: "Put these 2 items under one bigger item?" });
@@ -333,7 +336,7 @@ it.each(["Day", "Settings"] as const)("protects the first file while loading and
   let finish!: (loaded: boolean) => void;
   const load = vi.fn(() => new Promise<boolean>(resolve => { finish = resolve; }));
   const { store, toast } = setup(page, [], load);
-  const trigger = button("Import ICS");
+  const trigger = page === "Day" ? screen.getByLabelText("Import ICS file") : button("Import ICS");
   const second = new File([calendar([today, today])], "second.ics");
   upload(calendar([today]));
   await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
@@ -447,4 +450,18 @@ it.each(["Settings", "Syllabus"] as const)("clears a save error when editing the
   await screen.findByRole("alert");
   fireEvent.change(title, { target: { value: "Math assignments" } });
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["once", "repeating", "mixed"])("opens a %s file through the Day menu", async kind => {
+  const { store } = setup("Day");
+  const input = screen.getByLabelText("Import ICS file");
+  const click = vi.spyOn(input, "click");
+  fireEvent.click(button("Calendar menu"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Import ICS" }));
+  expect(click).toHaveBeenCalledOnce();
+  expect(input).toBeInTheDocument();
+  upload(calendar(kind === "repeating" ? [] : [today], kind !== "once"));
+  if (kind !== "repeating") fireEvent.click(await screen.findByRole("button", { name: "Import" }));
+  await waitFor(() => expect(store.writes).toHaveLength(1));
+  expect(store.writes[0]).toHaveLength(kind === "mixed" ? 2 : 1);
 });

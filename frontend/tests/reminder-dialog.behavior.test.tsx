@@ -56,6 +56,7 @@ describe("ReminderDialog behavior", () => {
   it("prefills fields in edit mode", () => {
     renderWithProviders(<ReminderDialog open mode="edit" reminder={reminder} onClose={vi.fn()} onSave={vi.fn()} />);
 
+    expect(screen.getByRole("combobox", { name: "Priority" })).toHaveTextContent("High");
     expect(screen.getByLabelText("Title")).toHaveValue("Existing reminder");
     expect(screen.getByLabelText("Notes (Optional)")).toHaveValue("Existing notes");
   });

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../src/App";
@@ -8,19 +9,23 @@ import { ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
-const release = vi.hoisted(() => {
-  let load!: () => void;
-  const ready = new Promise<void>(resolve => { load = resolve; });
-  return { load, ready };
-});
+const release = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
 vi.mock("../src/components/ReleaseNotesCenter", async importOriginal => {
-  await release.ready;
-  return importOriginal();
+  const { ReleaseNotesCenter } = await importOriginal<typeof import("../src/components/ReleaseNotesCenter")>();
+  return {
+    ReleaseNotesCenter: function DelayedReleaseNotes(props: ComponentProps<typeof ReleaseNotesCenter>) {
+      const [pending] = useState(() => release.pending);
+      const [ready, setReady] = useState(!pending);
+      useEffect(() => { void pending?.then(() => setReady(true)); }, [pending]);
+      return ready ? <ReleaseNotesCenter {...props} /> : null;
+    },
+  };
 });
 
 const title = "Which repeating tasks do you need to tick off?";
 let tasksAvailable = true;
 beforeEach(() => {
+  release.pending = null;
   localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-24T12:00"));
@@ -35,13 +40,16 @@ beforeEach(() => {
     return Response.json(url.endsWith("/tasks") ? [task] : []);
   }));
 });
-afterEach(() => { release.load(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-it("reserves the first dialog for the lazy release announcement before its code arrives", async () => {
+it("reserves the first dialog for the release announcement while it is pending", async () => {
+  let showAnnouncement!: () => void;
+  release.pending = new Promise<void>(resolve => { showAnnouncement = resolve; });
   renderWithProviders(<App/>);
   await screen.findByRole("heading", { name: "Plan" });
   expect(screen.queryByRole("dialog")).toBeNull();
-  await act(async () => release.load());
+  await act(async () => showAnnouncement());
+  expect((await screen.findAllByRole("dialog", { name: "What's New" }))[0]).toBeVisible();
   fireEvent.click((await screen.findAllByRole("button", { name: "Close" }))[0]);
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
 });
@@ -52,7 +60,7 @@ it("retries on return to Plan, remembers dismissal if storage fails and asks the
   localStorage.setItem(getReleaseNotesSeenKey("Bob"), LATEST_RELEASE_ID);
   let go!: ReturnType<typeof useNavigate>;
   function History() { go = useNavigate(); return null; }
-  renderWithProviders(<><History/><App/></>, "/settings");
+  renderWithProviders(<><History/><App/></>, "/settings/tasks");
   expect(await screen.findByRole("button", { name: "Review repeating tasks" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
   await screen.findByRole("dialog", { name: title });
@@ -84,6 +92,7 @@ it("retries on return to Plan, remembers dismissal if storage fails and asks the
   fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "Bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+  fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
   await screen.findByRole("button", { name: "Review repeating tasks" });
   act(() => go("/"));
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
@@ -98,7 +107,7 @@ it("waits for a successful first task load and retries after reconnect", async (
   const cached = { id: "known", title: "Known rental", type: "RECURRING" as const, beginDate: "2026-01-01",
     recurrence: { frequency: "DAILY" as const }, createdAt: "", updatedAt: "" };
   saveCachedTasks([cached], false);
-  renderWithProviders(<App/>, "/settings");
+  renderWithProviders(<App/>, "/settings/tasks");
   expect(await screen.findByRole("button", { name: "Review repeating tasks" })).toBeEnabled();
   saveCachedTasks([cached]);
   fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
@@ -110,7 +119,6 @@ it("waits for a successful first task load and retries after reconnect", async (
 });
 
 it.each([0, 1])("waits for release history from toolbar copy %i", async index => {
-  release.load();
   localStorage.setItem(getReleaseNotesSeenKey(" Tom "), LATEST_RELEASE_ID);
   tasksAvailable = false;
   renderWithProviders(<App/>);
@@ -157,7 +165,6 @@ it.each(["server", "cache"] as const)("uses the %s outcome of a task read spanni
 });
 
 it("shows What's New then review when another tab finished the tour before login", async () => {
-  release.load();
   localStorage.removeItem(ONBOARDING_STORAGE_KEY);
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
   renderWithProviders(<App/>);

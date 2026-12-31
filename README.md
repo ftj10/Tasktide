@@ -1,25 +1,29 @@
 # TaskTide
 
-Current version: `v2.16.0`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
+Current version: `v2.17.0`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
 
 TaskTide is a planner for daily tasks, long-term plans and reminders. It runs in the browser, can be installed on a phone, works without a connection, and speaks English and Simplified Chinese.
 
-![The Plan page with today's tasks and the rest of the week](docs/images/plan.png)
+<p>
+  <img src="docs/images/plan.png" alt="The Plan page by day, with a boat on the water, today's tasks and the longer plans beside them" width="49%">
+  <img src="docs/images/plan-night.png" alt="The same page at night, with a moon and two of five stars lit" width="49%">
+</p>
 
 <p>
   <img src="docs/images/week.png" alt="The Week page with tasks in a time grid" width="70%">
-  <img src="docs/images/phone.png" alt="The Plan page on a phone" width="26%">
+  <img src="docs/images/phone.png" alt="The Plan page on a phone at night" width="26%">
 </p>
 
 ## Main features
 
-- **Plan:** one page for today, the next months and long-term goals. A task needs only a title, and small steps can support a bigger task.
+- **Plan:** one page for today, the next months and long-term goals. A task needs only a title, and small steps can support a bigger task. The picture at the top shows how much of today is done.
 - **Calendar:** Day, Week and Month, with repeating tasks and changes to single days.
 - **Change tasks with AI:** describe what should change, check every change, then save. It works with any AI chat by copy and paste, or directly with your own Claude API key.
 - **Import:** calendar files, and course outlines as text, PDF, CSV or Word. Export to other calendar apps.
 - **Notifications:** before a task starts, and a morning and evening message when there is something to say.
 - **Without a connection:** tasks and reminders can be changed offline and are sent later.
 - **Undo and restore:** Undo right after deleting, and Recently deleted for an hour.
+- **Day and night look:** light from 7:00 to 19:00 and dark at night, like the device, or always one of them. The text size can be changed too.
 - **Several accounts and time zones:** switch accounts with one click, and tasks keep the right time when you travel.
 
 The full list, and notes for running TaskTide, are in [docs/FEATURES.md](docs/FEATURES.md).

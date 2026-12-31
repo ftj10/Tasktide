@@ -276,7 +276,7 @@ describe("HelpPage behavior", () => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);
     const link = await screen.findByRole("link", { name });
-    expect(link).toHaveAttribute("href", "/settings#notifications");
+    expect(link).toHaveAttribute("href", "/settings/notifications");
     expect(link).toHaveAttribute("data-onboarding", "notification-toggle-button");
     const last = getOnboardingSteps(i18n.t).at(-1)!;
     expect(document.querySelector(last.targets[0])).toBe(link);

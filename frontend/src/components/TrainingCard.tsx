@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { canSend, getAuthGeneration, getRecoveryUsername, getUsername } from "../app/storage";
 import { saveTrainingPreference, waitForTrainingUploads } from "../app/training";
 
-export function TrainingCard({ owner, initial }: { owner: string; initial?: boolean | null }) {
+export function TrainingCard({ owner, initial, active = true }: { owner: string; active?: boolean; initial?: boolean | null }) {
   const { t } = useTranslation();
   const [value, setValue] = useState<boolean>();
   const [busy, setBusy] = useState(false);
@@ -44,14 +44,14 @@ export function TrainingCard({ owner, initial }: { owner: string; initial?: bool
 
   return <Card variant="outlined">
     <CardContent>
-      <FormControlLabel label={t("training.title")} control={<Switch checked={enabled === true}
+      <FormControlLabel sx={{ minHeight: 44 }} label={t("training.title")} control={<Switch checked={enabled === true}
         disabled={!current() || busy || enabled == null} slotProps={{ input: { role: "switch" } }}
         onChange={event => void toggle(event.target.checked)}/>}/>
       <Typography variant="body2" color="text.secondary">{t("training.details")}</Typography>
       {initial === null && <Typography color="error">{t("training.loadError")}</Typography>}
       <Button size="small" disabled={!current() || busy} sx={{ minHeight: 44 }} onClick={() => setAsking(true)}>{t("training.remove")}</Button>
       {message && <Typography role="status" color={message === "deleted" ? "success.main" : "error"}>{t("training." + message)}</Typography>}
-      <Dialog open={asking} onClose={() => setAsking(false)} aria-labelledby="delete-training">
+      <Dialog open={asking && active} disableRestoreFocus={!active} onClose={() => setAsking(false)} aria-labelledby="delete-training">
         <DialogTitle id="delete-training">{t("training.ask")}</DialogTitle>
         <DialogActions sx={{ "& button": { minHeight: 44 } }}>
           <Button autoFocus onClick={() => setAsking(false)}>{t("training.keep")}</Button>

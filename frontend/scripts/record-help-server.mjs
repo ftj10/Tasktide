@@ -23,7 +23,7 @@ function seed(id, language) {
   if (id === "add-with-ai") return [task("photos")];
   if (id === "choose-routines") return [task("rent", { type: "RECURRING", date: undefined, beginDate: today,
     trackCompletion: false, recurrence: { frequency: "MONTHLY", interval: 1, monthDays: [15] } })];
-  const call = task("call", { startTime: "11:00", endTime: "11:30", timeZone: "UTC", timeMode: "keep" });
+  const call = task("call", { startTime: "11:00", endTime: "11:30", timeZone: "UTC" });
   return id === "notify-me" ? [call] : [task("water"), task("photos"), call];
 }
 

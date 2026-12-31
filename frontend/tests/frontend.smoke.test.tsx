@@ -82,19 +82,19 @@ describe("frontend smoke", () => {
   });
 
   it("renders the month page", () => {
-    renderWithProviders(<MonthPage tasks={[]} />);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />);
     expect(screen.getByText("Sun")).toBeInTheDocument();
   });
 
   it("renders the reminder page", () => {
     const reminders: Reminder[] = [];
     renderWithProviders(<ReminderPage reminders={reminders} setReminders={vi.fn()} />);
-    expect(screen.getByText("Active Reminders")).toBeInTheDocument();
+    expect(screen.getByText("You have no active reminders!")).toBeInTheDocument();
   });
 
   it("renders the help page", async () => {
     renderWithProviders(<HelpPage />);
-    expect(await screen.findByText("Help Center")).toBeInTheDocument();
+    expect(await screen.findByRole("searchbox")).toBeInTheDocument();
     expect(await screen.findByText("How do I use the planner?")).toBeInTheDocument();
   });
 });

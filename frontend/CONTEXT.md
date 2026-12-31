@@ -44,7 +44,7 @@ Key fields: `title`, `sourceType`, `type` (`"recurring"` | `"once"`), `termStart
 
 `sourceType` enum: `"lecture"` | `"lab"` | `"tutorial"` | `"office_hour"` | `"assignment"` | `"midterm"` | `"final"` | `"quiz"` | `"project"` | `"prep"` | `"reading"` | `"other"`
 
-Default `emergency` mapping during transformation (1 = most urgent, 5 = least urgent):
+Default `emergency` mapping during transformation (shown in the app as priority: 1 = Urgent, 2 = High, 3 = Normal, 4 = Low, 5 = None):
 
 | sourceType | emergency |
 |---|---|
@@ -157,6 +157,10 @@ _Avoid_: Log, history, feedback
 **Own Classes**:
 The section and the weekly lectures, labs and tutorials that the user may enter in the Study Preferences of a syllabus import, so that classes of other sections are left out.
 _Avoid_: Schedule, timetable
+
+**Look**:
+The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); it can also follow the light or dark setting of the device, or stay the same all the time. The choice is kept per device, not per account.
+_Avoid_: Theme (outside code), dark mode, skin
 
 ## Relationships
 

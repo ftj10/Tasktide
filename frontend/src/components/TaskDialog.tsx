@@ -1,6 +1,9 @@
 // INPUT: task editing state, default date, and task callbacks
 // OUTPUT: task editor dialog for create and edit flows
 // EFFECT: Builds or updates one-time and repeating task records, including recurrence setup and recurring edit scope choices
+import CloseIcon from "@mui/icons-material/Close";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { priorityName } from "../app/priorities";
 import dayjs from "dayjs";
 import {
   Box,
@@ -13,6 +16,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  IconButton,
   InputLabel,
   MenuItem,
   Select,
@@ -26,13 +30,13 @@ import {
 } from "@mui/material";
 import { NotifySelect } from "./NotifySelect";
 import { NotificationSettingsContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
-import { useContext, useEffect, useId, useMemo, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { QuestionDialog } from "./QuestionDialog";
 import { RecurringScopeDialog } from "./RecurringScopeDialog";
 import type { RepeatFrequency, TaskHorizon, Task, TaskRecurrence } from "../types";
-import { weekdayISO } from "../app/date";
+import { formatPlanDate, weekdayISO } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { findPlace, listParents } from "../app/plan";
 import { here, nextRepeatStart, repeatSettings, repeatZone, timeHere, zoneName, sameSchedule, shownTask, storedTask } from "../app/timeZones";
@@ -63,11 +67,42 @@ export function TaskDialog(props: {
   onClose: () => void;
   onSave: (task: Task, scope?: TaskSaveScope) => void;
   onDelete?: (id: string, scope?: TaskSaveScope) => void;
-  onMoveOccurrenceToToday?: (task: Task, fromDateYmd: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm") + ", (max-height: 500px)");
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
+  const more = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const moreId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [picked, setPicked] = useState(false);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!props.open || !isMobile || !viewport || !dialog) return;
+    let height = viewport.height;
+    const fit = () => {
+      if (viewport.scale !== 1) return;
+      dialog.style.setProperty("height", viewport.height + "px");
+      dialog.style.setProperty("top", viewport.offsetTop + "px");
+      const field = document.activeElement;
+      if (height > viewport.height && field instanceof HTMLElement && dialog.contains(field)) {
+        field.scrollIntoView?.({ block: "nearest" });
+      }
+      height = viewport.height;
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      dialog.style.removeProperty("height");
+      dialog.style.removeProperty("top");
+    };
+  }, [props.open, isMobile, dialog]);
+
   const base = useMemo(() => {
     if (props.mode === "edit" && props.task) {
       const normalized = normalizeTask(props.task);
@@ -79,7 +114,7 @@ export function TaskDialog(props: {
       };
     }
 
-    const task = newOneTimeTask(dayjs(props.defaultDateYmd || undefined).format("YYYY-MM-DD"));
+    const task = newOneTimeTask(props.open ? dayjs(props.defaultDateYmd || undefined).format("YYYY-MM-DD") : null);
     return { ...task, endDate: props.defaultEndDateYmd || task.endDate,
       startTime: props.defaultStartTime || "", endTime: props.defaultEndTime || "" };
   }, [props.defaultDateYmd, props.defaultEndDateYmd, props.defaultEndTime, props.defaultStartTime, props.mode, props.open, props.task, props.unsaved]);
@@ -151,6 +186,9 @@ export function TaskDialog(props: {
   // EFFECT: Rehydrates the task editor whenever the dialog starts a new create or edit flow
   useEffect(() => {
     if (!props.open) return;
+    setPicked(false);
+    setExpanded(props.mode === "edit" && !!(base.deadline || base.notifyBefore != null || initial != null ||
+      base.timeMode || base.location || base.description || base.parentId || isScheduleOnly(base) !== (base.type === "RECURRING")));
     setChoice(undefined);
     setNotification(undefined);
     setScheduleTouched(false);
@@ -183,7 +221,7 @@ export function TaskDialog(props: {
     setRepeatDialogOpen(false);
     setScopeDialogOpen(false);
     setDeleteScopeDialogOpen(false);
-  }, [base, props.defaultDateYmd, props.open]);
+  }, [base, initial, props.defaultDateYmd, props.mode, props.open]);
 
   const preview = buildPreviewTask();
   const repeating = repeatFrequency !== "NONE";
@@ -214,10 +252,62 @@ export function TaskDialog(props: {
   const badDeadline = problems.includes("deadline");
   const hasInvalidDateRange = problems.includes("endBeforeBegin");
   const hasInvalidEndTime = problems.includes("endBeforeStart");
-  const canSave = !problems.length && (undated || !startTime || !Number.isNaN(lead));
+  const invalidLead = !undated && !!startTime && Number.isNaN(lead);
+  const canSave = !problems.length && !invalidLead;
   const repeatSummary = t(getRepeatLabelKey(preview));
-  const canMoveTempToToday = false;
-  const canMovePermanentOccurrenceToToday = false;
+  const moreError = badDeadline || afterDeadline || invalidLead || (showsParent && parentGone);
+  const moreOpen = expanded || moreError;
+  const now = dayjs();
+  const details = [
+    preview.deadline && !badDeadline && t("dialog.details.deadline", { date: formatPlanDate(i18n.language, now.format("YYYY-MM-DD"), preview.deadline) }),
+    !undated && scheduleOnly !== repeating && t(scheduleOnly ? "dialog.details.noTick" : "dialog.details.tick"),
+    preview.notifyBefore != null && t("dialog.details.notification"),
+    preview.timeMode && t("dialog.details.travel"),
+    preview.location && t("dialog.details.place"),
+    preview.description && t("dialog.details.note"),
+    preview.parentId && t("dialog.details.parent"),
+  ].filter(Boolean).join(", ");
+
+  function revealError(focus = false) {
+    const field = more.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (focus) field?.focus();
+    field?.scrollIntoView?.({ block: "center" });
+  }
+
+  useEffect(() => {
+    if (moreError && wasOpen.current) {
+      setExpanded(true);
+      revealError();
+    }
+    wasOpen.current = props.open;
+  }, [moreError, props.open]);
+
+  function when(at: dayjs.Dayjs) {
+    if (undated) return "noDate";
+    if (!picked && beginDate === endDate) {
+      if (beginDate === at.format("YYYY-MM-DD")) return "today";
+      if (beginDate === at.add(1, "day").format("YYYY-MM-DD")) return "tomorrow";
+    }
+    return "pick";
+  }
+
+  const pressed = when(now);
+
+  function chooseWhen(value: ReturnType<typeof when>) {
+    const at = dayjs();
+    if (value === pressed && value === when(at)) return;
+    setScheduleTouched(true);
+    setPicked(value === "pick");
+    setUndated(value === "noDate");
+    if (value === "today" || value === "tomorrow") {
+      const date = at.add(value === "today" ? 0 : 1, "day").format("YYYY-MM-DD");
+      setBeginDate(date);
+      setEndDate(date);
+    } else if (value === "pick" && undated && !beginDate) {
+      setBeginDate(at.format("YYYY-MM-DD"));
+      if (!endDate) setEndDate(at.format("YYYY-MM-DD"));
+    }
+  }
 
   // INPUT: current repeat editor state
   // OUTPUT: normalized recurrence payload
@@ -346,23 +436,6 @@ export function TaskDialog(props: {
     setRepeatWeekdays([...repeatWeekdays, dayValue].sort((a, b) => a - b));
   }
 
-  function moveTempToToday() {
-    props.onSave({
-      ...buildTask(),
-      beginDate: dayjs().format("YYYY-MM-DD"),
-      endDate: dayjs().add(dayjs(endDate).diff(dayjs(beginDate), "day"), "day").format("YYYY-MM-DD"),
-      date: dayjs().format("YYYY-MM-DD"),
-      completedAt: null,
-    }, "series");
-    props.onClose();
-  }
-
-  function movePermanentOccurrenceToToday() {
-    const fromDateYmd = props.occurrenceDateYmd ?? props.defaultDateYmd;
-    props.onMoveOccurrenceToToday?.(buildTask(), fromDateYmd);
-    props.onClose();
-  }
-
   return (
     <>
       <Dialog
@@ -373,75 +446,67 @@ export function TaskDialog(props: {
         maxWidth="sm"
         PaperProps={{
           "data-task-dialog": "true",
+          ref: setDialog,
           sx: {
-            borderRadius: { xs: 0, sm: 3 },
-            mx: { xs: 0, sm: 2 },
+            mx: { xs: 0, sm: 2 }, overflow: "hidden",
+            ...(isMobile && { position: "absolute", top: 0, height: "100dvh", maxHeight: "none",
+              "& input, & textarea, & select": { fontSize: "1rem", minWidth: 0 } }),
           },
         }}
       >
-        <DialogTitle>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}
-          {shownDay && shownDay !== props.occurrenceDateYmd && " · " + shownDay}</DialogTitle>
-
-        <Box
-          component="form"
-          onSubmit={(event) => {
+        <Box component="form" sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}
+          onKeyDown={event => {
+            if (moreError && event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+              event.preventDefault();
+              revealError(true);
+            }
+          }}
+          onInvalidCapture={event => {
+            const field = event.target;
+            if (moreOpen || !(field instanceof HTMLInputElement) || !more.current?.contains(field)) return;
             event.preventDefault();
-            if (!canSave) return;
-            save();
+            setExpanded(true);
+            setTimeout(() => field.reportValidity());
+          }}
+          onSubmit={event => {
+            event.preventDefault();
+            if (canSave) save();
+            else if (moreError) revealError(true);
           }}
         >
-          <DialogContent sx={{ display: "grid", gap: { xs: 2, sm: 3 }, pt: 2 }}>
-            <TextField
-              label={t("dialog.taskName")}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              autoFocus
-              InputLabelProps={{ shrink: true }}
-              sx={{ mt: 2 }}
-            />
-
-            <Stack spacing={1}>
-              <Typography variant="body2" color="text.secondary">
-                {t("common.repeat")}
-              </Typography>
-              <Button variant="outlined" onClick={() => setRepeatDialogOpen(true)} sx={{ justifyContent: "space-between", py: 1.25 }}>
-                <span>{repeatSummary}</span>
-                <Chip label={t("dialog.editRepeat")} size="small" />
-              </Button>
+          <DialogContent sx={{ px: { xs: 2, sm: 3 }, pt: 1, display: "grid", gap: 2, alignContent: "start",
+            gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: "max-content" }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between">
+              <DialogTitle sx={{ p: 0 }}>{props.mode === "create" ? t("dialog.addTaskTitle") : t("dialog.editTaskTitle")}
+                {shownDay && shownDay !== props.occurrenceDateYmd && " · " + shownDay}</DialogTitle>
+              <IconButton aria-label={t("common.close")} onClick={props.onClose} sx={{ width: 44, height: 44 }}><CloseIcon/></IconButton>
             </Stack>
+            <TextField label={t("dialog.taskName")} value={title} onChange={event => setTitle(event.target.value)}
+              autoFocus InputLabelProps={{ shrink: true }}/>
 
-            {!undated && !finishedOnce && <Box>
-              <FormControlLabel sx={{ minHeight: 44 }} label={t("dialog.trackCompletion")}
-                control={<Checkbox checked={!scheduleOnly} onChange={event => {
-                  setTrackingTouched(true);
-                  setTrackCompletion(event.target.checked);
-                }} />} />
-              {scheduleOnly && <Typography variant="body2" color="text.secondary">
-                {t("dialog.scheduleOnly")} {repeatFrequency === "NONE" && t("dialog.scheduleRetention")}
-              </Typography>}
-            </Box>}
-            {repeatFrequency === "NONE" && <FormControlLabel label={t("plan.noDate")}
-              control={<Checkbox checked={undated} onChange={event => {
-                setScheduleTouched(true);
-                setUndated(event.target.checked);
-                if (!event.target.checked && !beginDate) {
-                  const today = dayjs().format("YYYY-MM-DD");
-                  setBeginDate(today);
-                  if (!endDate) setEndDate(today);
-                }
-              }} />} />}
+            {!repeating && <Stack spacing={0.75}>
+              <Typography variant="body2" fontWeight={700}>{t("dialog.when")}</Typography>
+              <Stack role="group" aria-label={t("dialog.when")} direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+                {(["today", "tomorrow", "pick", "noDate"] as const).map(value =>
+                  <Button key={value} aria-pressed={pressed === value} onClick={() => chooseWhen(value)}
+                    variant={pressed === value ? "contained" : "text"}
+                    sx={{ borderRadius: 8, px: 1.5, ...(pressed !== value && { bgcolor: "inset", color: "text.primary" }) }}>
+                    {t("plan." + value)}
+                  </Button>)}
+              </Stack>
+            </Stack>}
             {undated && deadline && <Typography variant="body2">{t("plan.deadlinePlacement")}</Typography>}
-            {undated && !deadline && <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
+            {undated && !deadline && <ToggleButtonGroup sx={{ "& button": { px: 0.5, fontSize: "0.875rem" } }} exclusive fullWidth color="primary" aria-label={t("plan.placement")} value={horizon} onChange={(_, value) => value && setHorizon(value)}>
               <ToggleButton value="NEXT">{t("plan.anytime")}</ToggleButton>
               <ToggleButton value="HORIZON">{t("plan.horizon")}</ToggleButton>
               <ToggleButton value="DIRECTION">{t("plan.direction")}</ToggleButton>
             </ToggleButtonGroup>}
-            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {(repeating || pressed === "pick") && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 label={t("common.beginDate")}
                 type="date"
                 value={beginDate}
-                onChange={(event) => { setScheduleTouched(true); setBeginDate(event.target.value); }}
+                onChange={(event) => { setScheduleTouched(true); setPicked(!repeating); setBeginDate(event.target.value); }}
                 InputLabelProps={{ shrink: true }}
                 fullWidth
               />
@@ -450,60 +515,16 @@ export function TaskDialog(props: {
                   label={t("common.endDate")}
                   type="date"
                   value={endDate}
-                  onChange={(event) => { setScheduleTouched(true); setEndDate(event.target.value); }}
+                  onChange={(event) => { setScheduleTouched(true); setPicked(true); setEndDate(event.target.value); }}
                   InputLabelProps={{ shrink: true }}
                   error={hasInvalidDateRange}
-                  helperText={hasInvalidDateRange ? t("dialog.endDateError") : " "}
+                  helperText={hasInvalidDateRange ? t("dialog.endDateError") : undefined}
                   fullWidth
                 />
               ) : null}
             </Stack>}
 
-            {repeatFrequency === "NONE" && <Stack direction="row" alignItems="center" spacing={1}>
-              <TextField type="date" fullWidth label={t("plan.deadline")} value={deadline}
-                onChange={event => setDeadline(event.target.value)} InputLabelProps={{ shrink: true }}
-                error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
-              {deadline && <Button sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => { setDeadline(""); setDeadlineNotice(null); }}>{t("plan.clearDeadline")}</Button>}
-            </Stack>}
-
-            {repeatFrequency === "NONE" && deadline && <TextField select id={deadlineId} fullWidth
-              label={t("textChanges.field.deadlineNotice")} helperText={t("notifications.deadlineHint")}
-              SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}
-              sx={{ "& select": { height: 44, boxSizing: "border-box", py: 1 } }}
-              value={deadlineNotice ?? 1} onChange={event => {
-                const days = Number(event.target.value);
-                setDeadlineNotice(days === 3 || days === 7 || days === -1 ? days : null);
-              }}>
-              {[1, 3, 7, -1].map(days => <option key={days} value={days}>{t("notifications.deadlineChoice." + days)}</option>)}
-            </TextField>}
-
-            {showsParent && <TextField select id={parentFieldId} label={t("plan.parent")} value={selectedParent?.id ?? ""} error={parentGone}
-              helperText={t(parentGone ? "plan.parentGone" : "plan.parentHint")} InputLabelProps={{ shrink: true }}
-              SelectProps={{ displayEmpty: true, renderValue: () => selectedParent ? toPlainText(selectedParent.title) : t("plan.noParent") }}
-              onChange={event => {
-                setChosenParent(parentOptions.find(task => task.id === event.target.value) ?? null);
-                setParentGone(false);
-              }}>
-              <MenuItem value="" sx={{ minHeight: 44 }}>{t("plan.noParent")}</MenuItem>
-              {parentOptions.map(task => <MenuItem key={task.id} value={task.id} sx={{ minHeight: 44, whiteSpace: "normal", overflowWrap: "anywhere" }}>{toPlainText(task.title)}</MenuItem>)}
-            </TextField>}
-
-            <FormControl>
-              <InputLabel>{t("common.emergency")}</InputLabel>
-              <Select
-                label={t("common.emergency")}
-                value={emergency}
-                onChange={(event) => setEmergency(Number(event.target.value))}
-              >
-                <MenuItem value={1}>{t("dialog.highest", { value: 1 })}</MenuItem>
-                <MenuItem value={2}>2</MenuItem>
-                <MenuItem value={3}>3</MenuItem>
-                <MenuItem value={4}>4</MenuItem>
-                <MenuItem value={5}>{t("dialog.lowest", { value: 5 })}</MenuItem>
-              </Select>
-            </FormControl>
-
-            {!undated && <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {!undated && <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} sx={{ "& > *": { flex: "1 1 10rem" } }}>
               <TextField
                 label={t("common.startTimeOptional")}
                 type="time"
@@ -519,78 +540,136 @@ export function TaskDialog(props: {
                 onChange={(event) => { setScheduleTouched(true); setEndTime(event.target.value); }}
                 InputLabelProps={{ shrink: true }}
                 error={hasInvalidEndTime}
-                helperText={hasInvalidEndTime ? t("dialog.endTimeError") : " "}
+                helperText={hasInvalidEndTime ? t("dialog.endTimeError") : undefined}
                 fullWidth
               />
+              {hint && <Typography role="status" variant="body2" sx={{ minWidth: "100%", overflowWrap: "anywhere" }}>{hint}</Typography>}
             </Stack>}
 
-            {!undated && startTime && <Stack spacing={2}>
-              <NotifySelect value={!repeating && selected === "series" && series != null ? notifyChoice(series) : selected}
-                onChange={setNotification} series={repeating ? series : undefined}/>
-              {!props.unsaved && <FormControl fullWidth>
-                <InputLabel shrink htmlFor={parentFieldId + "-travel"}>{t("dialog.travel")}</InputLabel>
-                <Select native notched label={t("dialog.travel")} value={travel}
-                  inputProps={{ id: parentFieldId + "-travel" }}
-                  sx={{ minHeight: 44, "& select": { minHeight: 44, boxSizing: "border-box", py: 1 } }}
-                  onChange={event => setChoice(event.target.value === "keep" ? "keep" : event.target.value === "follow" ? "follow" : null)}>
-                  {repeating ? <option value="">{t(repeatSettings.repeatTimes === "follow" ? "dialog.repeatFollow" : "dialog.repeatKeep")}</option>
-                    : <option value="follow">{t("dialog.followZone")}</option>}
-                  <option value="keep">{t("dialog.keepTime")}</option>
-                  {repeating && <option value="follow">{t("dialog.followZone")}</option>}
+            <Stack spacing={0.75}>
+              <Typography variant="body2" fontWeight={700}>{t("common.repeat")}</Typography>
+              <Button variant="outlined" onClick={() => setRepeatDialogOpen(true)} endIcon={<ExpandMoreIcon/>}
+                sx={{ justifyContent: "space-between", minHeight: 48 }}>{repeatSummary}</Button>
+            </Stack>
+
+            <Stack spacing={0.75}>
+              <Typography variant="body2" fontWeight={700}>{t("common.priority")}</Typography>
+              <Box role="group" aria-label={t("common.priority")} sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(3rem, 1fr))", gap: 0.5 }}>
+                {[1, 2, 3, 4, 5].map(value => {
+                  const priority = "urgency." + value;
+                  const active = emergency === value;
+                  const background = active ? priority + ".fill" : "inset";
+                  return <Button key={value} aria-pressed={active} onClick={() => setEmergency(value)}
+                    sx={{ minWidth: 44, minHeight: 56, px: 0, flexDirection: "column", gap: 0.5, fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                      border: active ? "2px solid" : 0, borderColor: priority + ".line", bgcolor: background, "&:hover": { bgcolor: background },
+                      color: active ? "urgencyText" : "text.primary" }}>
+                    <Box component="span" sx={{ borderRadius: "50%", width: 12, height: 12, bgcolor: priority + (active ? ".fillLine" : ".fill") }}/>
+                    {priorityName(t, value)}
+                  </Button>;
+                })}
+              </Box>
+            </Stack>
+
+            <Box sx={{ borderTop: 1, borderBottom: 1, borderColor: "divider", pb: 1 }}>
+              <Button fullWidth aria-expanded={moreOpen} aria-controls={moreId} aria-disabled={moreError}
+                aria-describedby={moreId + "-summary"} onClick={() => !moreError && setExpanded(!expanded)}
+                endIcon={<ExpandMoreIcon sx={{ transform: moreOpen ? "rotate(180deg)" : undefined }}/>}
+                sx={{ justifyContent: "space-between", color: "text.primary", px: 0 }}>{t("dialog.more")}</Button>
+              <Typography id={moreId + "-summary"} variant="body2" color="text.secondary">{details || t("dialog.moreHint")}</Typography>
+            </Box>
+            <Box id={moreId} ref={more} hidden={!moreOpen} sx={{ display: moreOpen ? "grid" : "none", gap: 2, gridTemplateColumns: "minmax(0, 1fr)" }}>
+              {!repeating && <Stack direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={1}>
+                <TextField type="date" sx={{ flex: "1 1 160px" }} label={t("plan.deadline")} value={deadline}
+                  onChange={event => setDeadline(event.target.value)} InputLabelProps={{ shrink: true }}
+                  error={badDeadline || afterDeadline} helperText={badDeadline ? t("plan.badDeadline") : afterDeadline ? t("plan.afterDeadline") : undefined}/>
+                {deadline && <Button sx={{ minHeight: 44, flexShrink: 0, px: 1 }} onClick={() => { setDeadline(""); setDeadlineNotice(null); }}>{t("plan.clearDeadline")}</Button>}
+              </Stack>}
+
+              {repeatFrequency === "NONE" && deadline && <TextField select id={deadlineId} fullWidth
+                label={t("textChanges.field.deadlineNotice")} helperText={t("notifications.deadlineHint")}
+                SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}
+                sx={{ "& select": { height: 44, boxSizing: "border-box", py: 1 } }}
+                value={deadlineNotice ?? 1} onChange={event => {
+                  const days = Number(event.target.value);
+                  setDeadlineNotice(days === 3 || days === 7 || days === -1 ? days : null);
+                }}>
+                {[1, 3, 7, -1].map(days => <option key={days} value={days}>{t("notifications.deadlineChoice." + days)}</option>)}
+              </TextField>}
+
+              {!undated && !finishedOnce && <Box>
+                <FormControlLabel sx={{ minHeight: 44 }} label={t("dialog.trackCompletion")}
+                  control={<Checkbox checked={!scheduleOnly} onChange={event => {
+                    setTrackingTouched(true);
+                    setTrackCompletion(event.target.checked);
+                  }} />} />
+                {scheduleOnly && <Typography variant="body2" color="text.secondary">
+                  {t("dialog.scheduleOnly")} {repeatFrequency === "NONE" && t("dialog.scheduleRetention")}
+                </Typography>}
+              </Box>}
+              {!undated && startTime && <Stack spacing={2}>
+                <NotifySelect value={!repeating && selected === "series" && series != null ? notifyChoice(series) : selected}
+                  onChange={setNotification} series={repeating ? series : undefined}/>
+                {!props.unsaved && <FormControl fullWidth>
+                  <InputLabel shrink htmlFor={parentFieldId + "-travel"}>{t("dialog.travel")}</InputLabel>
+                  <Select native notched label={t("dialog.travel")} value={travel}
+                    inputProps={{ id: parentFieldId + "-travel" }}
+                    sx={{ minHeight: 44, "& select": { minHeight: 44, boxSizing: "border-box", py: 1 } }}
+                    onChange={event => setChoice(event.target.value === "keep" ? "keep" : event.target.value === "follow" ? "follow" : null)}>
+                    {repeating ? <option value="">{t(repeatSettings.repeatTimes === "follow" ? "dialog.repeatFollow" : "dialog.repeatKeep")}</option>
+                      : <option value="follow">{t("dialog.followZone")}</option>}
+                    <option value="keep">{t("dialog.keepTime")}</option>
+                    {repeating && <option value="follow">{t("dialog.followZone")}</option>}
+                  </Select>
+                </FormControl>}
+              </Stack>}
+
+              <TextField
+                label={t("common.locationOptional")}
+                helperText={t("dialog.locationHint")}
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                InputLabelProps={{ shrink: true }}
+              />
+
+              {location.trim() && <FormControl>
+                <InputLabel id={moreId + "-map"}>{t("common.mapProvider")}</InputLabel>
+                <Select
+                  labelId={moreId + "-map"} label={t("common.mapProvider")}
+                  value={mapProvider}
+                  onChange={(event) => setMapProvider(event.target.value)}
+                >
+                  <MenuItem sx={{ minHeight: 44 }} value="google">{t("dialog.mapProviders.google")}</MenuItem>
+                  <MenuItem sx={{ minHeight: 44 }} value="apple">{t("dialog.mapProviders.apple")}</MenuItem>
+                  <MenuItem sx={{ minHeight: 44 }} value="baidu">{t("dialog.mapProviders.baidu")}</MenuItem>
                 </Select>
-                {hint && <Typography role="status" variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>{hint}</Typography>}
               </FormControl>}
-            </Stack>}
 
-            <TextField
-              label={t("common.locationOptional")}
-              helperText={t("dialog.locationHint")}
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-
-            <FormControl>
-              <InputLabel>{t("common.mapProvider")}</InputLabel>
-              <Select
-                label={t("common.mapProvider")}
-                value={mapProvider}
-                onChange={(event) => setMapProvider(event.target.value)}
-              >
-                <MenuItem value="google">{t("dialog.mapProviders.google")}</MenuItem>
-                <MenuItem value="apple">{t("dialog.mapProviders.apple")}</MenuItem>
-                <MenuItem value="baidu">{t("dialog.mapProviders.baidu")}</MenuItem>
-              </Select>
-            </FormControl>
-
-            <TextField
-              label={t("common.descriptionOptional")}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              multiline
-              minRows={3}
-              InputLabelProps={{ shrink: true }}
-            />
-            <small style={{ color: "#595959" }}>{t("note.hint")}</small>
+              <TextField
+                label={t("common.descriptionOptional")}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                multiline
+                minRows={3}
+                InputLabelProps={{ shrink: true }}
+              />
+              <Box component="small" sx={{ color: "text.secondary" }}>{t("note.hint")}</Box>
+              {showsParent && <TextField select id={parentFieldId} label={t("plan.parent")} value={selectedParent?.id ?? ""} error={parentGone}
+                helperText={t(parentGone ? "plan.parentGone" : "plan.parentHint")} InputLabelProps={{ shrink: true }}
+                SelectProps={{ displayEmpty: true, renderValue: () => selectedParent ? toPlainText(selectedParent.title) : t("plan.noParent") }}
+                onChange={event => {
+                  setChosenParent(parentOptions.find(task => task.id === event.target.value) ?? null);
+                  setParentGone(false);
+                }}>
+                <MenuItem value="" sx={{ minHeight: 44 }}>{t("plan.noParent")}</MenuItem>
+                {parentOptions.map(task => <MenuItem key={task.id} value={task.id} sx={{ minHeight: 44, whiteSpace: "normal", overflowWrap: "anywhere" }}>{toPlainText(task.title)}</MenuItem>)}
+              </TextField>}
+            </Box>
+            {props.mode === "edit" && props.onDelete && <Button color="error" onClick={remove}>{t("common.delete")}</Button>}
           </DialogContent>
-
-          <DialogActions sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } }}>
-            {props.mode === "edit" && props.onDelete ? (
-              <Button fullWidth={isMobile} color="error" onClick={remove}>
-                {t("common.delete")}
-              </Button>
-            ) : null}
-            {canMoveTempToToday ? (
-              <Button fullWidth={isMobile} onClick={moveTempToToday}>{t("common.moveToToday")}</Button>
-            ) : null}
-            {canMovePermanentOccurrenceToToday ? (
-              <Button fullWidth={isMobile} onClick={movePermanentOccurrenceToToday}>{t("common.moveOccurrenceToToday")}</Button>
-            ) : null}
-            <Box sx={{ flexGrow: 1, display: { xs: "none", sm: "block" } }} />
-            <Button fullWidth={isMobile} onClick={props.onClose}>{t("common.cancel")}</Button>
-            <Button fullWidth={isMobile} type="submit" variant="contained" disabled={!canSave}>
-              {props.mode === "create" ? t("common.add") : t("common.save")}
-            </Button>
+          <DialogActions disableSpacing sx={{ gap: 1, px: { xs: 2, sm: 3 }, borderTop: 1, borderColor: "divider",
+            pb: "max(8px, env(safe-area-inset-bottom))", "& button": { borderRadius: 8 } }}>
+            <Button sx={{ bgcolor: "inset", color: "text.primary" }} onClick={props.onClose}>{t("common.cancel")}</Button>
+            <Button sx={{ flex: 1 }} type="submit" variant="contained" disabled={!canSave}>{t("common.save")}</Button>
           </DialogActions>
         </Box>
       </Dialog>
@@ -603,7 +682,6 @@ export function TaskDialog(props: {
         maxWidth="sm"
         PaperProps={{
           sx: {
-            borderRadius: { xs: 0, sm: 3 },
             mx: { xs: 0, sm: 2 },
           },
         }}

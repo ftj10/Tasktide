@@ -22,7 +22,6 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
@@ -152,7 +151,7 @@ export function HelpPage() {
       <Avatar sx={{ width: 36, height: 36, bgcolor: alpha(tone, 0.12), color: tone }}>
         {icon}
       </Avatar>
-      <Typography variant="h6" fontWeight={800}>
+      <Typography component="h2" variant="h6" fontWeight={800}>
         {label}
       </Typography>
     </Stack>
@@ -165,7 +164,7 @@ export function HelpPage() {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
@@ -176,32 +175,15 @@ export function HelpPage() {
         sx={{
           mb: 3,
           p: { xs: 2, sm: 3 },
-          borderRadius: { xs: 0, sm: 2 },
           border: "1px solid",
           borderColor: "divider",
-          background: "#ffffff",
+          bgcolor: "background.paper",
           overflow: "hidden",
           position: "relative",
         }}
       >
         <Stack direction="row" spacing={2} alignItems="center">
-          <Avatar
-            sx={{
-              width: 56,
-              height: 56,
-              background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-            }}
-          >
-            <HelpOutlineIcon sx={{ fontSize: 30 }} />
-          </Avatar>
           <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="h4"
-              fontWeight={800}
-              sx={{ mb: 0.5, fontSize: { xs: "1.4rem", sm: "2rem" }, letterSpacing: 0 }}
-            >
-              {t("help.title")}
-            </Typography>
             <Typography
               variant="body1"
               color="text.secondary"
@@ -221,7 +203,7 @@ export function HelpPage() {
             label={t("help.search.field")}
             value={search}
             onChange={event => setSearch(event.target.value)}
-            slotProps={{ input: { sx: { bgcolor: "common.white" } } }}
+            slotProps={{ input: { sx: { bgcolor: "field" } } }}
           />
           <Typography role="status" sx={{ mt: noMatches ? 2 : 0 }}>
             {noMatches && t("help.search.none")}
@@ -243,7 +225,7 @@ export function HelpPage() {
         {!words.length && (
           <Card>
             <CardContent>
-              {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), "#4f46e5")}
+              {sectionHeader(<MenuBookRoundedIcon />, t("help.guides.title"), theme.palette.primary.main)}
               <Stack spacing={1.25}>
                 {guides.map((step, index) => (
                   <Stack key={step.id} direction="row" spacing={1.5} alignItems="flex-start">
@@ -256,8 +238,7 @@ export function HelpPage() {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                        color: "#fff",
+                        bgcolor: "primary.main", color: "primary.contrastText",
                         fontSize: "0.8rem",
                         fontWeight: 800,
                       }}
@@ -278,7 +259,7 @@ export function HelpPage() {
         {results.length > 0 && (
           <Card>
             <CardContent>
-              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), "#2563eb")}
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.walkthroughs.title"), theme.palette.info.main)}
               <Stack spacing={1}>
                 {results.map((item) => (
                   <Button
@@ -310,12 +291,12 @@ export function HelpPage() {
         {!words.length && (
           <Card>
             <CardContent>
-              {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), "#7c3aed")}
+              {sectionHeader(<NotificationsActiveOutlinedIcon />, t("help.taskNotifications.title"), theme.palette.secondary.main)}
               <Stack spacing={2}>
                 <Typography color="text.secondary">
                   {t("help.taskNotifications.body")}
                 </Typography>
-                <Button component={Link} to="/settings#notifications" data-onboarding="notification-toggle-button"
+                <Button component={Link} to="/settings/notifications" data-onboarding="notification-toggle-button"
                   variant="contained" sx={{ borderRadius: 2.5, minHeight: 44 }}>
                   {t("help.taskNotifications.open")}
                 </Button>
@@ -327,7 +308,7 @@ export function HelpPage() {
         {faqItems.length > 0 && (
           <Card>
             <CardContent>
-              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), "#0ea5e9")}
+              {sectionHeader(<QuestionAnswerRoundedIcon />, t("help.faq.title"), theme.palette.info.main)}
               <Stack spacing={0.75}>
                 {faqItems.map((item) => (
                   <Accordion
@@ -337,7 +318,7 @@ export function HelpPage() {
                     sx={{
                       border: "1px solid",
                       borderColor: "divider",
-                      borderRadius: "12px !important",
+                      borderRadius: theme.shape.borderRadius + "px !important",
                       "&:before": { display: "none" },
                       overflow: "hidden",
                     }}
@@ -345,12 +326,12 @@ export function HelpPage() {
                     <AccordionSummary
                       expandIcon={<ExpandMoreIcon />}
                       sx={{
-                        "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                        "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.04) },
                       }}
                     >
                       <Typography fontWeight={700}>{item.question}</Typography>
                     </AccordionSummary>
-                    <AccordionDetails sx={{ bgcolor: alpha("#0f172a", 0.02) }}>
+                    <AccordionDetails sx={{ bgcolor: alpha(theme.palette.text.primary, 0.02) }}>
                       <Typography color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
                         {item.answer}
                       </Typography>
@@ -364,10 +345,10 @@ export function HelpPage() {
 
         <Card>
           <CardContent>
-            {sectionHeader(<ForumRoundedIcon />, t("help.ask.title"), "#10b981")}
+            {sectionHeader(<ForumRoundedIcon />, t("help.ask.title"), theme.palette.success.main)}
             <Stack spacing={2}>
               {submitMessage ? (
-                <Alert severity={submitSeverity} sx={{ borderRadius: 2 }}>
+                <Alert severity={submitSeverity}>
                   {submitMessage}
                 </Alert>
               ) : null}
@@ -398,13 +379,13 @@ export function HelpPage() {
             {sectionHeader(
               <ForumRoundedIcon />,
               t(isAdmin ? "help.community.titleAdmin" : "help.community.titleUser"),
-              "#f59e0b"
+              theme.palette.warning.main
             )}
-            <Alert severity={isAdmin ? "info" : "success"} sx={{ mb: 2, borderRadius: 2 }}>
+            <Alert severity={isAdmin ? "info" : "success"} sx={{ mb: 2 }}>
               {t(isAdmin ? "help.community.scopeAdmin" : "help.community.scopeUser")}
             </Alert>
             {boardMessage ? (
-              <Alert severity={boardSeverity} sx={{ mb: 2, borderRadius: 2 }}>
+              <Alert severity={boardSeverity} sx={{ mb: 2 }}>
                 {boardMessage}
               </Alert>
             ) : null}
@@ -422,9 +403,8 @@ export function HelpPage() {
                     variant="outlined"
                     sx={{
                       p: 2,
-                      borderRadius: 2.5,
-                      bgcolor: alpha("#0f172a", 0.015),
-                      "&:hover": { bgcolor: alpha("#4f46e5", 0.04) },
+                      bgcolor: alpha(theme.palette.text.primary, 0.015),
+                      "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.04) },
                     }}
                   >
                     <Stack direction="row" spacing={2} justifyContent="space-between" alignItems="flex-start">

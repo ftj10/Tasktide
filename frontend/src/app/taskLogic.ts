@@ -69,13 +69,12 @@ export type PlannerCalendarEvent = {
   extendedProps: {
     look: TaskLook;
     taskId: string;
+    doneDay?: string;
+    order?: number;
     occurrenceDate?: string;
     task?: Task;
     sourceTask?: Task;
   };
-  backgroundColor: string;
-  borderColor: string;
-  textColor: string;
 };
 
 // INPUT: all tasks and selected date
@@ -201,22 +200,6 @@ export function toCalendarEventsForRange(
   const events: PlannerCalendarEvent[] = [];
   const normalizedTasks = all.map(task => shownTask(normalizeTask(task)));
 
-  const permanentColorMap: { [level: number]: { bg: string; border: string; text: string } } = {
-    1: { bg: "#0D47A1", border: "#08306B", text: "#FFFFFF" },
-    2: { bg: "#1565C0", border: "#0D47A1", text: "#FFFFFF" },
-    3: { bg: "#1E88E5", border: "#1565C0", text: "#FFFFFF" },
-    4: { bg: "#90CAF9", border: "#42A5F5", text: "#000000" },
-    5: { bg: "#E3F2FD", border: "#BBDEFB", text: "#000000" },
-  };
-
-  const temporaryColorMap: { [level: number]: { bg: string; border: string; text: string } } = {
-    1: { bg: "#F57F17", border: "#E65100", text: "#000000" },
-    2: { bg: "#F9A825", border: "#F57F17", text: "#000000" },
-    3: { bg: "#FDD835", border: "#FBC02D", text: "#000000" },
-    4: { bg: "#FFF59D", border: "#FDD835", text: "#000000" },
-    5: { bg: "#FFFDE7", border: "#FFF9C4", text: "#000000" },
-  };
-
   for (const task of normalizedTasks) {
     if (task.recurrence?.frequency !== "NONE") continue;
 
@@ -229,9 +212,6 @@ export function toCalendarEventsForRange(
     if (endDay.isBefore(rangeStart, "day")) continue;
     if (d.isAfter(rangeEnd.subtract(1, "day"), "day")) continue;
 
-    const level = occurrence.emergency ?? 5;
-    const col = temporaryColorMap[level] ?? temporaryColorMap[5];
-
     events.push({
       id: task.id,
       title: occurrence.title,
@@ -242,9 +222,6 @@ export function toCalendarEventsForRange(
           : endDay.add(1, "day").format("YYYY-MM-DD"),
       allDay: true,
       extendedProps: { look: occurrence.look, taskId: task.id, task: occurrence },
-      backgroundColor: col.bg,
-      borderColor: col.border,
-      textColor: col.text,
     });
   }
 
@@ -260,18 +237,12 @@ export function toCalendarEventsForRange(
       const occurrence = calendarOccurrence(item, item.shownDay, today);
       if (!occurrence) continue;
 
-      const level = occurrence.emergency ?? 5;
-      const col = permanentColorMap[level] ?? permanentColorMap[5];
-
       events.push({
         id: `${task.id}::${dateStr}`,
         title: occurrence.title,
         start: item.shownDay,
         allDay: true,
         extendedProps: { look: occurrence.look, taskId: task.id, occurrenceDate: dateStr, task: occurrence },
-        backgroundColor: col.bg,
-        borderColor: col.border,
-        textColor: col.text,
       });
     }
   }
@@ -283,7 +254,6 @@ export type PeriodStats = {
   completedCount: number;
   totalCount: number;
   completionRate: number;
-  createdCount: number;
   overdueCount: number;
 };
 
@@ -295,13 +265,12 @@ export type WeekdayStats = {
 };
 
 // INPUT: all tasks, inclusive end date, and number of days in the window
-// OUTPUT: aggregated productivity and creation metrics for that period
-// EFFECT: Powers the Stats page period summary and comparison cards
+// OUTPUT: aggregated productivity metrics for that period
+// EFFECT: Powers the Stats page period summary
 export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays: number): PeriodStats {
   all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
   const today = dayjs().format("YYYY-MM-DD");
-  const startDateYmd = dayjs(endDateYmd).subtract(safeWindowDays - 1, "day").format("YYYY-MM-DD");
 
   let completedCount = 0;
   let totalCount = 0;
@@ -315,24 +284,17 @@ export function periodStatsForWindow(all: Task[], endDateYmd: string, windowDays
     if (dateYmd < today) overdueCount += active.length;
   }
 
-  const createdCount = all.filter((task) => {
-    if (isScheduleOnly(normalizeTask(task))) return false;
-    const d = task.createdAt.slice(0, 10);
-    return d >= startDateYmd && d <= endDateYmd;
-  }).length;
-
   return {
     completedCount,
     totalCount,
     completionRate: totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0,
-    createdCount,
     overdueCount,
   };
 }
 
 // INPUT: all tasks, inclusive end date, and number of days to look back
 // OUTPUT: per-weekday productivity totals (Sunday=0 … Saturday=6)
-// EFFECT: Identifies most and least productive days for Stats page insights
+// EFFECT: Identifies weekday completion rates for Stats page insights
 export function weekdayProductivitySeries(all: Task[], endDateYmd: string, windowDays: number): WeekdayStats[] {
   all = all.map(task => shownTask(task));
   const safeWindowDays = Math.max(1, windowDays);
@@ -401,77 +363,4 @@ export function computeStreakStats(all: Task[], todayYmd: string): StreakResult 
   }
 
   return { currentStreak, longestStreak };
-}
-
-export type CategoryBreakdownItem = {
-  label: string;
-  completedCount: number;
-  totalCount: number;
-  completionRate: number;
-};
-
-// INPUT: all tasks, end date, window in days
-// OUTPUT: per-type completion breakdown sorted by total count descending
-// EFFECT: Groups scheduled and completed tasks by task type for the Stats category panel
-export function taskTypeBreakdown(all: Task[], endDateYmd: string, windowDays: number): CategoryBreakdownItem[] {
-  all = all.map(task => shownTask(task));
-  const safeWindowDays = Math.max(1, windowDays);
-  const byType = new Map<string, { completed: number; total: number }>();
-
-  for (let offset = 0; offset < safeWindowDays; offset++) {
-    const dateYmd = dayjs(endDateYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    const { active, completed } = statsTasksForDate(all, dateYmd);
-    for (const task of active) {
-      const k = task.type;
-      const p = byType.get(k) ?? { completed: 0, total: 0 };
-      byType.set(k, { completed: p.completed, total: p.total + 1 });
-    }
-    for (const task of completed) {
-      const k = task.type;
-      const p = byType.get(k) ?? { completed: 0, total: 0 };
-      byType.set(k, { completed: p.completed + 1, total: p.total + 1 });
-    }
-  }
-
-  return Array.from(byType.entries())
-    .map(([type, { completed, total }]) => ({
-      label: type,
-      completedCount: completed,
-      totalCount: total,
-      completionRate: total > 0 ? Math.round((completed / total) * 100) : 0,
-    }))
-    .sort((a, b) => b.totalCount - a.totalCount);
-}
-
-// INPUT: all tasks, end date, window in days
-// OUTPUT: per-priority completion breakdown sorted by priority ascending (1=highest)
-// EFFECT: Groups scheduled and completed tasks by emergency level for the Stats priority panel
-export function priorityBreakdown(all: Task[], endDateYmd: string, windowDays: number): CategoryBreakdownItem[] {
-  all = all.map(task => shownTask(task));
-  const safeWindowDays = Math.max(1, windowDays);
-  const byPriority = new Map<number, { completed: number; total: number }>();
-
-  for (let offset = 0; offset < safeWindowDays; offset++) {
-    const dateYmd = dayjs(endDateYmd).subtract(offset, "day").format("YYYY-MM-DD");
-    const { active, completed } = statsTasksForDate(all, dateYmd);
-    for (const task of active) {
-      const k = task.emergency ?? 5;
-      const p = byPriority.get(k) ?? { completed: 0, total: 0 };
-      byPriority.set(k, { completed: p.completed, total: p.total + 1 });
-    }
-    for (const task of completed) {
-      const k = task.emergency ?? 5;
-      const p = byPriority.get(k) ?? { completed: 0, total: 0 };
-      byPriority.set(k, { completed: p.completed + 1, total: p.total + 1 });
-    }
-  }
-
-  return Array.from(byPriority.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([priority, { completed, total }]) => ({
-      label: String(priority),
-      completedCount: completed,
-      totalCount: total,
-      completionRate: total > 0 ? Math.round((completed / total) * 100) : 0,
-    }));
 }

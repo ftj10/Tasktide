@@ -35,7 +35,7 @@ function RecentList({ username, isAdmin, reload, showToast, open, setOpen }: Pro
   useLayoutEffect(() => {
     if (busy || !pressed.current) return;
     const focus = document.activeElement;
-    if (!pressed.current.isConnected && (!focus || focus === document.body || focus === pressed.current)) summary.current?.focus();
+    if (!summary.current?.closest("[hidden]") && !pressed.current.isConnected && (!focus || focus === document.body || focus === pressed.current)) summary.current?.focus();
     pressed.current = null;
   }, [busy]);
   const anchor = useRef(0);

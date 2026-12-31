@@ -5,6 +5,10 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 ## Plan (`/`)
 
 - The home page, for everything from today's errands to long-term goals. Its three sections are Up Next, On the Horizon (7 to 90 days away) and Long-Term Direction.
+- The picture at the top shows the progress of the day. It counts today's tasks and what was finished today, but not overdue tasks, tasks without a day or scheduled events. The water rises with every finished task, by night a star lights up for each one (up to eight), and the boat gets a flag when all are done. Nothing moves when the device asks for less motion.
+- Ticking a task shows a small burst, drops by day and light by night. The task stays in its place for about a second after the last tick, then moves to Done today. A second tick in that time takes it back.
+- From 1200 px on, Up Next stands on the left and the two farther sections on the right. All sections can be folded, and the device remembers it.
+- Tasks with the priority Urgent or High have a flag. Other levels show no mark here.
 - A task needs only a title. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
 - One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
 - Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished.
@@ -25,7 +29,8 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - Changing or deleting a repeating task asks for `This day only` or `Entire series`, in Plan, Day and Week alike. Changing one day keeps the others, also in tasks from older versions.
 - New repeating tasks and imported classes appear without a checkbox. `Tasks I need to tick` in Settings decides which repeating tasks need one.
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
-- Every task has a priority from 1 to 5.
+- Every task has a priority: Urgent, High, Normal, Low or None.
+- The window for a task shows the name, the day (`Today`, `Tomorrow`, `Pick a date` or `No date`), the times, `Repeat` and the priority. `More` holds the deadline, ticking, notifications, travel, place, note and the bigger item it supports, and its line names what is set. Cancel and Save always stay visible, also above the keyboard of a phone.
 - Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
 - A place opens in a map app.
 - Most changes are confirmed by a short message at the bottom, unless the result is already in view.
@@ -36,21 +41,28 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 
 The Calendar entry opens the last used of Day, Week and Month. Recent missed tasks are outlined in red, finished ones are gray with a check, and past appointments are gray without one.
 
-- **Day (`/day`)** shows one day with overdue tasks at the top of today. Quick buttons move a one-time task to today, or to the day after the one that is shown. It also imports calendar files and syllabuses.
-- **Week (`/week`)** creates a task with Add Task on a computer, and by press and hold over a time range on a phone, also across midnight. On a phone it opens in Time Grid with four days, and a swipe shows the other three. Times changed for a single day are shown at the right place.
-- **Month (`/month`)** has arrow buttons on a computer and vertical swiping on a phone, and a button back to the current month. A click on a day opens it.
+- **Day (`/day`)** shows one day in groups: Overdue (only today), Any time, With a time, and Done. Each task is one row; its arrow opens the note, the place and the buttons, also to move a one-time task to today or to the day after the one that is shown. A tick in Done takes the finish back. From 1200 px the tasks with a time stand in a timeline with a line for now. The menu imports calendar files and syllabuses.
+- **Week (`/week`)** has Add, arrows and a menu with `List View`, `Time Grid` and Help. On a phone it shows four days, and a swipe or an arrow shows the other three. The hours scroll inside the page and open one hour before now. Press and hold over a time range creates a task there, also across midnight. At most two tasks without a time stand above the hours; `+n more` opens the day. Two or more finished tasks of a past day are one entry, such as `3 done`. Times changed for a single day are shown at the right place.
+- **Month (`/month`)** shows names on a computer, and a click on a day opens it. On a phone it shows dots in the color of the priority, a red ring for a missed task, a check for a day with everything done and a gray dot for a day with only past appointments. A tap lists the tasks of that day below, with everything a row can do on Day. Arrows or a swipe to the side change the month.
 
 ## Reminders (`/reminders`)
 
-- Sorted by priority, finished with one click. One click copies title and note.
+- Type into `Add a reminder` and press Enter or +. With an empty field, + opens the window with note and priority.
+- A reminder shows its name, its note and a flag for the two highest priorities, sorted by priority. Boxes in the note can be ticked, and a double-click edits the note on a computer.
+- `Done`, `Add to Plan`, `Copy` and `Edit` appear after sliding the reminder to the right on a phone, or with its arrow on every device. Sliding alone never finishes a reminder. After `Done`, `Undo` stays for 5 seconds.
 - `Add to Plan` starts `Add or change with AI` with the text of the reminder.
 - Reminders are kept on the device: the list opens offline, and changes are sent when the connection is back. The later edit of two devices wins.
 
 ## Stats (`/stats`)
 
-- 30 days of completed, created and overdue tasks and the completion rate, with a bar for each day, the best and worst day, and averages. It also shows how many days in a row something was finished, how the tasks divide by kind and priority, and what stands out.
+- How many days in a row something was finished, and the longest time.
+- The last 30 days: tasks done, the share of what was planned, and overdue tasks.
+- A bar for each day with what was done and what was left over. A tap, the buttons or the arrow keys choose a day and show its numbers. Below it stands the best weekday.
+- With fewer than 5 tasks in 30 days, only the days in a row appear.
 
 ## Settings (`/settings`)
+
+A list of topics: Account, Notifications, Look and language, Time zone, Tasks, AI, Install TaskTide, and Admin for admins. The line below a name tells the current choice, for example whether notifications are on. On a phone each topic opens as its own page with an arrow back, on a computer it opens beside the list. Every topic has an address, such as `/settings/notifications`. What was typed stays when the topic changes.
 
 - **Account.** Set a profile photo, change the password or email address, and add up to 10 accounts to switch with one click. Accounts that belong together stay linked. TaskTide does not store their passwords, so after 30 days it can ask for one again. A changed password signs out every other device and unlinks the accounts. Changing the email address needs the password.
 - **Notifications.** On or off for this device, for every account on it, until the user changes it. The usual time before a start is 15 minutes at first, and the morning and evening messages come at 08:00 and 17:00.
@@ -59,6 +71,8 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 - **Your AI key.** Stores an own Claude API key, encrypted on the server. It is never shown again.
 - **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
+- **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or like the device, or always light or always dark. For this device only.
+- **Text size:** like the device, normal, large (115 %) or extra large (130 %), on all pages. For this device only.
 - **Training examples** on or off, the language, help with installing the app, and logging out.
 
 ## Imports
@@ -85,7 +99,7 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 ## Login and accounts
 
 - Names ignore extra spaces and upper or lower case, so no two look the same. New passwords need at least 8 characters.
-- The app starts in the language of the browser. It can be changed in Settings and on the login page.
+- The app starts in the language of the browser. It can be changed in Settings, on the login page and on the page for a new password.
 - Forgotten passwords are reset by a link in an email, if the server can send emails.
 - A device that was signed out keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
 
@@ -100,7 +114,7 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Layout
 
-- A bar at the side on a computer and at the bottom on a phone, where it hides while a task is being edited. On a phone, forms fill the screen.
+- Five pages: Plan, Calendar, Reminders, Stats and Settings, in a bar at the side on a computer and at the bottom on a phone, where it hides while a task is being edited. Help opens with "?" at the top on a phone, and stands below the pages on a computer. On a phone, forms fill the screen.
 
 # Running TaskTide
 

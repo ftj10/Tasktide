@@ -4,11 +4,12 @@
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
-import { NOTE_COLORS } from "../src/app/noteMarkup";
+import { ThemeProvider } from "@mui/material/styles";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
 import { refreshTimeZone } from "../src/app/timeZones";
@@ -25,8 +26,15 @@ const navigateMock = vi.fn();
 type MockCalendarProps = {
   locale?: { code: string };
   buttonHints?: { prev: string; next: string };
-  events: PlannerCalendarEvent[];
+  events: (PlannerCalendarEvent & { backgroundColor: string; textColor: string })[];
   slotMinTime?: string;
+  scrollTime?: string;
+  scrollTimeReset?: boolean;
+  eventMinHeight?: number;
+  displayEventEnd?: boolean;
+  dayMaxEvents?: number | false;
+  moreLinkClick?: unknown;
+  height?: string;
   eventContent?: (info: { event: PlannerCalendarEvent; timeText: string }) => React.ReactNode;
   initialView?: string;
   visibleRange?: {
@@ -71,6 +79,8 @@ vi.mock("@fullcalendar/react", () => ({
     calendarRenderProps.push(props);
     return (
       <div>
+        <div className="fc-col-header-cell"/>
+        {props.headerToolbar && <button className="fc-button">Previous week</button>}
         <button type="button" onClick={() => props.navLinkDayClick?.(new Date("2026-04-22T00:00:00"))}>
         jump-day
         </button>
@@ -145,6 +155,107 @@ describe("WeekPage behavior", () => {
     navigateMock.mockReset();
     calendarRenderProps.length = 0;
     await i18n.changeLanguage("en");
+  });
+
+  it("opens all hours near now, the first timed task or eight, keeping the selected view across pages", () => {
+    setScreenWidth(390);
+    vi.setSystemTime(new Date("2026-12-02T14:30:00"));
+    const date = "2026-12-05";
+    const tasks = ["11:30", "03:15"].map(startTime => ({ id: startTime, title: startTime, type: "ONCE" as const,
+      date, startTime, createdAt: date, updatedAt: date }));
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    const pages = calendarRenderProps.slice(-3);
+    expect(pages.map(page => page.scrollTime)).toEqual(["08:00:00", "13:30:00", "03:15:00"]);
+    for (const page of pages) expect(page).toMatchObject({ slotMinTime: "00:00:00", height: "100%", scrollTimeReset: false });
+    const pager = screen.getByTestId("mobile-week-pager");
+    vi.spyOn(pager, "getBoundingClientRect").mockReturnValue({ top: window.innerHeight - 240 } as DOMRect);
+    fireEvent(window, new Event("resize"));
+    expect(pager).toHaveStyle({ height: "320px" });
+    fireEvent.click(screen.getByLabelText("Calendar menu"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "List View", checked: false }));
+    fireEvent.click(screen.getByLabelText("Next days"));
+    expect(calendarRenderProps.at(-2)).toMatchObject({ visibleRange: pages[2].visibleRange, initialView: "mobileDayGrid" });
+    fireEvent.click(screen.getByLabelText("Previous days"));
+    expect(calendarRenderProps.at(-2)).toMatchObject({ visibleRange: pages[1].visibleRange, initialView: "mobileDayGrid" });
+  });
+
+  it.each([390, 1280])("limits the all-day tasks above the hours and opens Day for the rest only on a phone, at %i", width => {
+    setScreenWidth(width);
+    calendarRenderProps.length = 0;
+    renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+    const props = calendarRenderProps[0];
+    expect(props).toMatchObject({ eventMinHeight: 44, displayEventEnd: width === 1280 });
+    if (width === 1280) return expect(props).toMatchObject({ dayMaxEvents: false, moreLinkClick: "popover" });
+    expect(props.dayMaxEvents).toBe(2);
+    expect((props.moreLinkClick as (arg: { date: Date }) => unknown)({ date: new Date("2026-12-02T00:00:00Z") })).toBeTruthy();
+    expect(navigateMock).toHaveBeenLastCalledWith("/day?date=2026-12-02");
+    fireEvent.click(screen.getByLabelText("Calendar menu"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "List View" }));
+    expect(calendarRenderProps.at(-1)!.dayMaxEvents).toBe(false);
+  });
+
+  it("starts at midnight in the first hour and measures space above the bottom bar", () => {
+    setScreenWidth(390);
+    vi.setSystemTime(new Date("2026-12-02T00:30:00"));
+    renderWithProviders(<><WeekPage tasks={[]} setTasks={vi.fn()} /><div className="mobile-bottom-navigation" /></>);
+    expect(calendarRenderProps.at(-2)?.scrollTime).toBe("00:00:00");
+    const pager = screen.getByTestId("mobile-week-pager");
+    vi.spyOn(pager, "getBoundingClientRect").mockReturnValue({ top: 160 } as DOMRect);
+    vi.spyOn(document.querySelector(".mobile-bottom-navigation")!, "getBoundingClientRect").mockReturnValue({ height: 65 } as DOMRect);
+    fireEvent(window, new Event("resize"));
+    expect(pager).toHaveStyle({ height: window.innerHeight - 225 + "px" });
+  });
+
+  it("clears held ranges, taps and cancelled edits on phone Add", async () => {
+    setScreenWidth(390);
+    const user = userEvent.setup();
+    const date = "2026-12-03";
+    renderWithProviders(<WeekPage tasks={[{ id: "lab", title: "Lab", type: "ONCE", date, startTime: "09:00",
+      createdAt: date, updatedAt: date }]} setTasks={vi.fn()} />);
+    async function cancel() {
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    async function fresh(day: string) {
+      await user.click(screen.getByRole("button", { name: "Add Task" }));
+      await user.click(screen.getByRole("button", { name: "Pick a date" }));
+      expect(screen.getByLabelText("Begin date")).toHaveValue(day);
+      expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("");
+      expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("");
+      expect(screen.getByLabelText("Task name")).toHaveValue("");
+      await cancel();
+    }
+    await user.click(screen.getAllByText("select-range-cross-day")[1]);
+    await cancel();
+    await fresh("2026-12-02");
+    await user.click(screen.getByText("Lab"));
+    await cancel();
+    await user.click(screen.getAllByText("blank-slot")[1]);
+    await fresh("2026-12-02");
+    await user.click(screen.getByLabelText("Next days"));
+    await fresh("2026-12-04");
+  });
+
+  it.each([390, 1280])("groups only single-day finished all-day entries, including series, at %i", width => {
+    setScreenWidth(width);
+    const date = "2026-12-01";
+    const base = { type: "ONCE" as const, date, completedAt: date, createdAt: date, updatedAt: date };
+    const tasks: Task[] = [
+      { ...base, id: "d", title: "Done once" },
+      { ...base, id: "r", title: "Routine", type: "RECURRING", beginDate: date, completedAt: null,
+        recurrence: { frequency: "DAILY", until: date }, occurrenceOverrides: { [date]: { completedAt: date } } },
+      { ...base, id: "long", title: "Trip", date: "2026-11-30", endDate: date },
+      { ...base, id: "single", title: "Single", date: "2026-11-30" },
+      { ...base, id: "m", title: "Missed one", completedAt: null },
+      { ...base, id: "t", title: "Timed", startTime: "12:00" },
+    ];
+    renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
+    for (const title of ["Trip", "Single", "Missed one", "Timed"]) expect(screen.getByText(title)).toBeVisible();
+    expect(screen.queryByText("Routine")).toBeNull();
+    expect(screen.queryByText("Done once")).toBeNull();
+    fireEvent.click(screen.getByText("2 done"));
+    expect(navigateMock).toHaveBeenCalledWith("/day?date=" + date);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("asks for delete confirmation before removing a task", async () => {
@@ -229,7 +340,8 @@ describe("WeekPage behavior", () => {
 
     renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Help Center" }));
+    await user.click(screen.getByLabelText("Calendar menu"));
+    await user.click(screen.getByRole("menuitem", { name: "Add a task in Week" }));
 
     expect(navigateMock).toHaveBeenCalledWith("/help?topic=add-in-week");
   });
@@ -243,11 +355,27 @@ describe("WeekPage behavior", () => {
     await user.click(screen.getByRole("button", { name: "blank-slot" }));
     await user.click(screen.getByRole("button", { name: "Add Task" }));
     await user.type(screen.getByLabelText("Task name"), "Blank slot task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const savedTasks = setTasks.mock.calls[0][0] as Task[];
     expect(savedTasks[0].date).toBe("2026-04-23");
+  });
+
+  it.each(["day", "night"] as const)("uses %s Week frame and column colors at both widths", look => {
+    const theme = lookThemes[look];
+    for (const width of [390, 1280]) {
+      setScreenWidth(width);
+      const view = renderWithProviders(<ThemeProvider theme={theme}><WeekPage tasks={[]} setTasks={vi.fn()} /></ThemeProvider>);
+      expect(screen.getByLabelText(width === 390 ? "Previous days" : "Previous week")).toHaveStyle({ height: "44px", width: "44px" });
+      const heads = view.container.querySelectorAll(".fc-col-header-cell");
+      expect(heads.length).toBeGreaterThan(0);
+      for (const head of heads) {
+        expect(head).toHaveStyle({ backgroundColor: theme.palette.inset });
+        expect(head.closest(".MuiPaper-root")).toHaveStyle({ borderColor: theme.palette.calendarLine });
+      }
+      view.unmount();
+    }
   });
 
   it("uses time grid as the default week view on desktop and mobile", () => {
@@ -369,15 +497,16 @@ describe("WeekPage behavior", () => {
     expect(latestCalendarProps[1]!.visibleRange).toMatchObject(initialCalendarProps[2]!.visibleRange!);
   });
 
-  it("replaces the mobile add button with time-range creation in the time grid", async () => {
+  it("offers mobile Add alongside time-range creation", async () => {
     setScreenWidth(390);
     const user = userEvent.setup();
 
     renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
 
-    expect(screen.queryByRole("button", { name: "Add Task" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Task" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Time Grid" }));
+    await user.click(screen.getByLabelText("Calendar menu"));
+    await user.click(screen.getByRole("menuitemradio", { name: "Time Grid", checked: true }));
     await user.click(screen.getAllByRole("button", { name: "select-range" })[0]);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -391,7 +520,8 @@ describe("WeekPage behavior", () => {
     setScreenWidth(390);
     const user = userEvent.setup();
     renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Time Grid" }));
+    await user.click(screen.getByLabelText("Calendar menu"));
+    await user.click(screen.getByRole("menuitemradio", { name: "Time Grid", checked: true }));
     const jsEvent = new Event("touchend", { cancelable: true });
     act(() => calendarRenderProps.at(-1)!.select!({
       startStr: "2026-04-24T09:30:00", endStr: "2026-04-24T11:00:00", allDay: false, jsEvent,
@@ -409,7 +539,8 @@ describe("WeekPage behavior", () => {
 
     renderWithProviders(<WeekPage tasks={[]} setTasks={setTasks} />);
 
-    await user.click(screen.getByRole("button", { name: "Time Grid" }));
+    await user.click(screen.getByLabelText("Calendar menu"));
+    await user.click(screen.getByRole("menuitemradio", { name: "Time Grid", checked: true }));
     await user.click(screen.getAllByRole("button", { name: "select-range-cross-day" })[0]);
 
     expect(screen.getByLabelText("Begin date")).toHaveValue("2026-04-24");
@@ -418,7 +549,7 @@ describe("WeekPage behavior", () => {
     expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("01:00");
 
     await user.type(screen.getByLabelText("Task name"), "Overnight work");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const savedTasks = setTasks.mock.calls[0][0] as Task[];
@@ -488,7 +619,7 @@ it("renders title markup inside the week calendar event", () => {
     createdAt: date, updatedAt: date,
   }]} setTasks={vi.fn()} />);
   expect(screen.getByText("Exam").closest("strong")).toBeInTheDocument();
-  expect(screen.getByText("Friday")).toHaveStyle({ color: NOTE_COLORS.red });
+  expect(screen.getByText("Friday").closest("[style]")?.getAttribute("style")).toContain("var(--note-red)");
 });
 
 it("shows a task whose time cannot be read as an all-day task", () => {
@@ -504,7 +635,8 @@ it("shows a task whose time cannot be read as an all-day task", () => {
 it("opens the shared walkthrough from the week header on a phone", () => {
   setScreenWidth(390);
   renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Help Center" }));
+  fireEvent.click(screen.getByLabelText("Calendar menu"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add a task in Week" }));
   expect(navigateMock).toHaveBeenLastCalledWith("/help?topic=add-in-week");
   setScreenWidth(1024);
 });
@@ -534,8 +666,8 @@ it.each([1280, 390, 320])("renders the look on timed and all-day events at %i px
     }
     expect(screen.getByRole("button", { name: /Done.*Finished/ })).toBeVisible();
     const events = calendarRenderProps.flatMap(calendar => calendar.events);
-    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe("#ef4444");
-    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe("#e5e7eb");
+    expect(events.find(event => event.title === "Lecture")?.backgroundColor).toBe(lookThemes.day.palette.urgency[1].fill);
+    expect(events.find(event => event.title === "Finished")?.backgroundColor).toBe(lookThemes.day.palette.pastFill);
   } finally { vi.useRealTimers(); }
 });
 
@@ -798,7 +930,8 @@ it("lists overnight repeats in one day in mobile Week list view", async () => {
       recurrence: { frequency: "DAILY", until: date }, timeMode: "follow", timeZone: "America/Vancouver", startTime: "20:00", endTime: "22:00" },
       { id: "k", type: "RECURRING", title: "Tea", beginDate: date, createdAt: date, updatedAt: date,
         recurrence: { frequency: "DAILY", until: date }, startTime: "09:00", endTime: "10:00" }]} setTasks={vi.fn()}/>);
-    fireEvent.click(screen.getByRole("button", { name: "List View" }));
+    fireEvent.click(screen.getByLabelText("Calendar menu"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "List View", checked: false }));
     expect(screen.getByText("11:00 PM – 1:00 AM")).toBeVisible();
     expect(screen.getAllByText(/ – /)).toHaveLength(1);
     expect(calendarRenderProps.at(-2)?.events.find(event => event.title === "Lab")?.end).toBe("2026-01-14T23:59:59");

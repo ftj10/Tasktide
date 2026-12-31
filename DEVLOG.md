@@ -1,13 +1,97 @@
 # Development Log
 
-## Unreleased: Private notes leave the repository
+## Version 2.17.0: Release
+Update Date: 2026-12-31
+
+- The version is 2.17.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. It covers the new look, the simpler pages, the package updates and the private notes.
+- **A fixed rule for versions** in `AGENTS.md`. A merge into `main` puts the app online, but the old rule only said "at a release". Without a new version, users would have got the new pages without a word in the update window. The version is now the last commit on the branch before the merge.
+- Nothing has to be done when moving to this version.
+
+## Version 2.17.0: Simpler pages
+Update Date: 2026-12-31
+
+Built in steps (issues 73 to 80).
+
+- **One name per page.** `App.tsx` renders the only `h1`: in the bar at the top below 900 px, above the page from 900 px on. The two are never in the document together. Plan keeps its own bar and heading; Login and the page for a new password stand outside the frame and have their own. Pages lose their titles, and the headings below follow without a gap.
+- **Five pages in the bottom bar.** Help is a "?" in the bar at the top on a phone, and stands with Updates below a line on a computer. The marked page follows the start of the address, so `/settings/...` marks Settings. Help and unknown addresses mark nothing; they used to mark Plan.
+- **Sizes that follow the width.** The names in the bottom bar have 13 px and, like the name of the page, stop growing when the text size of the device no longer fits the window.
+- **The rule for 44 px** in `theme.ts` applied to every `ButtonBase`, also to the knob inside a switch, which moved it out of the middle. It now leaves switches out, and the switch itself is 44 px high.
+- **Corners.** Cards and windows take their corner from the theme (`shape.borderRadius` and `windowRadius`). Pages no longer write their own.
+- **Priority instead of urgency.** `priorityName()` in `priorities.ts` gives Urgent, High, Normal, Low or None for 1 to 5; a missing value is None. The fields are still called `emergency`, in the database, in calendar files and in the AI format `priority`, with the same numbers. "Modify" is "Edit" everywhere.
+- **Small text.** `tests/font-sizes.behavior.test.ts` fails on sizes below 12 px in the code. Pages that are still being rebuilt are on its list, which may only get shorter.
+- **Changed tests:** tests that looked for a page title inside a page now look in the app, and tests that named "Modify", "Emergency" or "P1" use the new words.
+- **Day has the rows of Plan.** `useDayTasks.tsx` holds the list, its groups and all changes; `TodayPage.tsx` keeps the date and the bar. Plan and Day share only the round checkbox (`TaskCheckbox.tsx`), because their rows differ in what they show. The details of one row are open at a time and hold the note, the place and the buttons.
+- **Done on Day.** On today it uses the Done list of `buildPlan`, so it is the same as on Plan. A past day shows what was planned for that day and is finished. Undo and a second tick compare the time of the finish, as Plan does. A day whose tasks are all finished no longer says that nothing is planned.
+- **Timeline from 1200 px.** `DayTimeline.tsx` loads after the page. Its own error boundary shows the normal list when the file is missing, for example offline. The blocks come from the builder of Week, now in `app/calendarEvents.ts`. A task past midnight is a block until midnight, and on the next day from midnight on, both with its full times. An end before the start on the same date, which only old data can have, counts as past midnight. A time that cannot be read, or an end at the same minute as the start, stays a row below the timeline. It opens one hour before now, on other days at the first task.
+- **Order of the blocks.** FullCalendar puts overlapping blocks first in the page, so Tab jumped back and forth. A `MutationObserver` sorts them by time and gives the focus back to a block that was moved, because FullCalendar restores its own order at every redraw, also once a minute. This depends on the class `fc-timegrid-event-harness`; check it after an update of FullCalendar.
+- **Calendar bar.** `CalendarBar.tsx` holds date, arrows, menu and Add for Day, Week and Month. The menu has the imports on Day, and the view and the Help topic on Week. FullCalendar's own toolbar is gone; the bar calls its functions.
+- **Reminders without open buttons.** `pages/ReminderCard.tsx` shows name, note, flag and an arrow. Below 900 px a slide to the right or the arrow uncovers the buttons, from 900 px the arrow opens them at the right. A slide only opens and closes; nothing but a press on Done finishes a reminder. It uses pointer events for touch and pen, starts after 10 px sideways, leaves the outer 24 px to the back gesture, and blocks the click that follows. Closed buttons are `inert`.
+- **No finish by a double tap.** On a phone Done appears where the arrow was, so taps on the buttons are ignored for 400 ms after they open. On a computer an open reminder closes on click and not on press, because the page moves when it closes and the click would miss. Nothing closes it while the edit window is open: choosing from the priority list ends in a click on the page itself, and the focus would have no button to return to.
+- **Undo for reminders** sets only `done` back, on the newest version, and keeps the time of the finish. A newer edit from another device therefore still wins, also when this device was offline.
+- **Quick entry for reminders** is the field of Plan (`CaptureField` in `PlanCapture.tsx`) with two optional props. With an empty field, + opens the window.
+- **Month on a phone** shows dots instead of cut-off names and lists the chosen day below. The list is `useDayTasks` with the live functions of `App.tsx`, so ticking, Undo and editing are the code of Day. The chosen day is `?date=` and replaces the address, so Back leaves Month. A date that does not exist becomes today. Swiping sideways changes the month; up and down scrolls the page, which `touch-action: none` used to block.
+- **Week on a phone** fills the space between the bar at the top and the one at the bottom and scrolls inside. `WeekPage.tsx` measures that space, at least 320 px. All 24 hours can be reached. The first position is one hour before now, the first task or 8 a.m., and `scrollTimeReset` is off, so a tick or midnight does not move it.
+- **Room in Week on a phone.** At most two all-day tasks per day stand above the hours, because FullCalendar does not scroll that part and more of them pushed the hours away. Missed tasks come first, then by priority, so the limit never hides those. "+n more" opens Day; FullCalendar gives that link its internal date in UTC, so the day is read with `toISOString()`. Half an hour is 48 px high and the minimum of a block 44 px: a higher minimum made FullCalendar treat tasks that follow each other as overlapping. Two tasks of 15 minutes in a row still stand side by side. Blocks show the name and the start only.
+- **Finished all-day tasks in Week.** Two or more of one past day become one entry that opens Day. Tasks over several days keep their bar and are not counted.
+- **Tests that changed on purpose:** the vertical swipe in Month, the arrows that were hidden on a phone, the toolbar of FullCalendar, and the check mark that now stands beside the name.
+- **Task window.** `TaskDialog.tsx` shows name, When, times, Repeat and Priority; everything else is under More. Only the form changed: the functions that build and save a task are the same, and a table test compares the saved tasks with those of the old window.
+- **When** is read from the dates, so there is nothing new to store. Only "Pick a date" is remembered, once it is pressed or a date is typed. Without that, the fields vanished while a two-digit day was typed, because its first digit already made a valid date of today.
+- **More** is hidden, not removed, so its fields keep what was typed. It opens by itself for an error, for an edited task that uses one of its fields, and when the browser refuses a half-typed deadline. The browser cannot show its own message on a hidden field, and Save would do nothing. The line about the other time zone stays with the times, outside More.
+- **Save above the keyboard.** Phones lay the keyboard over the page, so the window follows `visualViewport`, also on a phone held sideways (below 500 px height). While the page is zoomed it stays as it is.
+- **Large text in the task window.** The time fields and the priority buttons have widths that grow with the text and move to a new row when they no longer fit.
+- **Removed:** two Move to Today buttons of the task window that were never shown. The button now says Save for new tasks too, so many tests press Save instead of Add, open More first, or choose the priority with a button.
+- **Settings in topics.** `/settings` is a list, each topic has an address. `SettingsPage.tsx` stays mounted and hides the other topics, so a typed email, password or key is not lost on the way. Hidden topics ask the server nothing. The old links with `#ai-key` and `#notifications` still work.
+- **Tasks in Settings** (`TaskSettings.tsx`) is the exception and ends when it is left. Its windows hide the bar at the bottom and can finish an import later, and both only work right when leaving ends them.
+- **Back in Settings.** The arrow goes back in the history only when the list itself opened the topic, else it replaces the address. On a wide screen a topic opens the next one, and going back would lead to the wrong place.
+- **One check for notifications.** `useDeviceNotifications.ts` holds the state of this device for the line in the list and for the card.
+- **Look like the device.** A fourth choice follows `prefers-color-scheme`. The time of day stays the default.
+- **Text size** is the font size of the `html` element, stored per device under `tasktide_text_size_v1`. "Same as my device" takes the closest of 100, 115 and 130 percent, on Apple devices from the system text style, because Safari does not report that setting elsewhere. A browser that is set to more than 130 percent keeps its own size. `public/look.js` repeats the rule for the first picture, and a test compares both. Sizes of text are now in rem; icons, lines and the 44 px targets stay in px.
+- **Tour.** Its box measures its own height. It assumed 148 px and lay over the button to tap when the text was large.
+- **Stats** shows each number once: the streak, three totals, one chart, the best weekday. The chart is built from boxes and takes its width from the screen. It is one `slider` for screen readers and the keyboard, because 30 separate buttons would be too narrow to tap. The buttons beside the chosen day are there for fingers. How tasks are counted did not change.
+- **Removed with it:** tasks created, the average, the weakest weekday, the backlog, and the lists by kind and priority, with `taskTypeBreakdown`, `priorityBreakdown`, `createdCount` and their tests. Tests of the old layout now check the new one.
+- **One sea.** The picture of Plan moved from `PlanPicture.tsx` to `Sea.tsx`. `AuthFrame.tsx` puts it above signing in, registering, a forgotten password and the page for a new password. It is left out while the keyboard is open, and shortened on low screens, so the fields stay in view.
+- **Help follows the new places.** The texts name the topic in Settings, More in the task window and Save. The step about Calendar and Reminders says how to finish a reminder, because its button is hidden until the row is opened. `help-center.behavior.test.ts` compares these names with the app.
+- **Help videos and pictures.** All 16 videos and the four pictures in `README.md` are new. The recorder no longer opens the menu of Week, because the time grid is the first view, and it opens More for "Notify me". The invented task for that video lost its travel choice, which opened More by itself and hid the step.
+
+## Version 2.17.0: A look for the day and one for the night
+Update Date: 2026-12-30
+
+Built in five steps (issues 67 to 71).
+
+- **Two complete themes.** `src/app/theme.ts` holds every color of the app. `LookProvider.tsx` passes the day or the night theme to MUI. The device's clock decides: day from 7:00 to 18:59. It is checked every minute, on focus and when the page becomes visible. Only the theme changes and nothing below it is mounted again, so an open task window keeps its text.
+- **Decided against:** the CSS variable mode of MUI. The app computes colors with `alpha()` in many places and would need all of them rewritten.
+- **The choice** (automatic, always day, always night) is in Settings and stays on the device under `tasktide_look_v1`, also after logging out. Other open windows follow. When the storage is blocked, it holds until the page is closed.
+- **First picture.** `public/look.js` runs before the app and colors the page, so a night start never flashes white. It is a file of its own because a script inside `index.html` is not allowed by a strict security rule. It repeats the rule of `look.ts`; a test runs both for all hours and choices.
+- **Font.** Figtree comes with the app (`@fontsource-variable/figtree`) instead of from Google, so it is there offline and Google no longer sees visitors. Chinese keeps the fonts of the device.
+- **Service worker.** Cache version 4 also stores `look.js` and the fonts named in the stylesheet. A font that fails does not stop the installation.
+- **Empty page offline.** After the first visit, or the first one after an update, the next start without a connection stayed empty. The update window was loaded separately and outside the error boundary, and its file was not stored yet. It is now part of the app. Version 2.16.0 has this problem.
+- **No fixed colors.** `tests/fixed-colors.behavior.test.ts` fails when a file other than `theme.ts` contains one, also written as a name, in a gradient or in a template.
+- **Frame.** On a computer the menu stands at the left edge, as high as the window. It is part of the sticky bar at the top, so the notice about being signed out pushes it down. Pages are centered beside it with the width they had before; Plan may use all of it. Settings and the admin email page now have their own padding, because the old frame gave it to them.
+- **Urgency.** `priorities.ts` takes the theme. Each level has a `fill` for calendar tasks with dark text (white on orange was about 2:1), a `line` for strips and a `text` for words. The fills are the same in both looks, so a task keeps its color at night. Month, Week, Day, Reminders and Stats share them.
+- **Missed tasks** keep their outline. It touches the calendar and a white line inside, never the fill, so its contrast is measured against those two.
+- **Notes.** Colored words are written as `color:var(--note-red)`, with six values per look in the theme. Calendar tasks always use the day values, because their ground is light. The saved text is unchanged.
+- **Removed:** two color maps in `taskLogic.ts` that no page used.
+- **Picture on Plan.** `PlanPicture.tsx` draws it with SVG and theme colors, without image files, and hides it from screen readers. It only gets the numbers from `planProgress.ts`: done are the rows in Done today, open are the rows in Today. Overdue, Anytime and scheduled events do not count. The front wave differs from the first sketch, so that the white words always stand on the darkest water. Only the water level and the boat move, by `transform`, and nothing moves with reduced motion.
+- **Add field on Plan.** The round button is always there, and without text it puts the cursor in the field. While a keyboard is still composing a word, which Android does for every word, the button first leaves the field so that the word is finished, then adds once.
+- **Rows on Plan** have no frame and no colored strip. Only the two highest levels of urgency show a flag, with a name for screen readers.
+- **Folded sections** are stored under `tasktide_plan_open_v2`. The old entry saved all seven sections at every click, so a stored "folded" did not say what someone had chosen. On the Horizon and Long-Term Direction therefore open once for everybody; the other five are taken over. The old entry is only read.
+- **Celebration on Plan.** A ticked row keeps its place, shows a small burst (`TickBurst.tsx`) and moves to Done today 900 ms after the last tick, so the next task does not slide under the finger. The finish is saved at the tick, as before. Only the display waits: `heldTicks.ts` takes our own finish out of the list that Plan shows, and nothing else, so changes from another device appear at once.
+- **Undo and a second tick** compare the saved time of the finish first. They take back only the finish they belong to, never a newer one from another device.
+- **While a row waits,** only its checkbox can be used. The rest is `inert`, which React 18 passes on only as an empty text. The focus goes to the next task at once. After a click the page does not scroll along; with the keyboard it does.
+- **With reduced motion** rows move at once and nothing flies. The test setup answers that question with yes by default, so the older Plan tests stay as they were.
+- **Decided against** showing the whole task as it was before the tick: a rename from another device would have stayed hidden.
+- **Help videos and pictures.** All 16 videos are recorded again. The recorder always chooses the day look, so a recording in the evening looks the same. `README.md` shows Plan by day and by night.
+- **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements. The flag of the boat is now always drawn and only hidden, so that it can rise; its test looks at the opacity.
+- **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
+
+## Version 2.17.0: Private notes leave the repository
 Update Date: 2026-12-29
 
 - Ideas, designs, plans and token statistics are working notes, not documentation. They are now in `docs/private/`, which Git ignores, together with `skills-lock.json`. Decisions stay in `docs/adr/`, and what changed stays in this file. Links from older entries to the designs are removed.
 - A test fails when one of these files is added again.
 - These files have no copy on GitHub any more, so a backup of the computer has to include them. `git clean -x` deletes them.
 
-## Unreleased: Package updates, and PDF import on older phones
+## Version 2.17.0: Package updates, and PDF import on older phones
 Update Date: 2026-12-29
 
 - **PDF import.** On browsers without `Uint8Array.prototype.toHex` and other new features, which means iPhones before about iOS 18.2, "Next" never came back after choosing a PDF. `syllabusExtraction.ts` loaded the normal build of `pdfjs-dist`, which expects these features. It now loads the page part and the worker from `pdfjs-dist/legacy/build`, which brings them along. Both must come from the same build. A new test reads a real PDF, because the older one replaces the whole package.

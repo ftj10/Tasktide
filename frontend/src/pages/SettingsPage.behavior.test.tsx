@@ -4,8 +4,14 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
 
-import { beginAccountChange, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { setScreenWidth } from "../../tests/setup";
+import { getOnboardingSteps } from "../app/helpCenter";
+import type { Task } from "../types";
+import { LookProvider } from "../components/LookProvider";
+import { beginAccountChange, clearAuth, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
 import i18n from "../i18n";
 import { renderWithProviders } from "../../tests/test-utils";
 import { SettingsPage } from "./SettingsPage";
@@ -31,6 +37,14 @@ vi.mock("../app/storage", async () => {
   };
 });
 
+let go: ReturnType<typeof useNavigate>;
+function Address() {
+  const navigate = useNavigate();
+  useEffect(() => { go = navigate; }, [navigate]);
+  const location = useLocation();
+  return <output data-testid="address">{useNavigationType()} {location.pathname}{location.hash}</output>;
+}
+
 function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0]> = {}, route = "/settings") {
   localStorage.setItem("tasktide_username", "tom");
   const props = {
@@ -49,7 +63,7 @@ function renderSettingsPage(overrides: Partial<Parameters<typeof SettingsPage>[0
     ...overrides,
   } as Parameters<typeof SettingsPage>[0];
 
-  const { unmount } = renderWithProviders(<SettingsPage {...props} />, route);
+  const { unmount } = renderWithProviders(<LookProvider><Address /><SettingsPage {...props} /></LookProvider>, route);
   return { ...props, unmount };
 }
 
@@ -65,6 +79,7 @@ function mockAccountFetch(path: string, response: { ok: boolean; status?: number
 
 describe("SettingsPage", () => {
   beforeEach(async () => {
+    setScreenWidth(1024);
     storageMocks.isAdminUser.mockReset().mockReturnValue(false);
     storageMocks.getSavedAccounts.mockReset().mockReturnValue([]);
     storageMocks.getSwitchToken.mockReset().mockReturnValue(null);
@@ -79,6 +94,235 @@ describe("SettingsPage", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("places every setting in exactly one topic", async () => {
+    storageMocks.isAdminUser.mockReturnValue(true);
+    setAuth("tom", "ADMIN");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ available: true, key: null, shareTraining: true })));
+    renderSettingsPage({ saveRepeatTimes: vi.fn() });
+    const topics = {
+      account: ["settings.account.avatar.upload", "settings.account.switchAccount", "settings.account.addAccount",
+        "settings.account.changePassword", "settings.email.address", "settings.email.receive"],
+      notifications: ["settings.notifications.device", "settings.notifications.morningTime", "settings.notifications.eveningTime", "notifications.defaultLead"],
+      look: ["settings.appearance.title", "settings.size.title", "settings.language.title"],
+      "time-zone": ["notifications.repeatTravel"],
+      tasks: ["routineReview.review", "restore.recent", "today.importIcs", "syllabus.importButton", "today.exportIcs"],
+      ai: ["aiKey.field", "training.title", "training.remove"],
+      install: ["settings.install.action"],
+      admin: ["settings.admin.emailBroadcast.send", "restore.admin"],
+    };
+    await screen.findByLabelText(i18n.t("aiKey.field"));
+    const links = screen.getAllByRole("link").filter(link => link.getAttribute("href")?.startsWith("/settings/"));
+    expect(links.map(link => link.getAttribute("href"))).toEqual(Object.keys(topics).map(name => "/settings/" + name));
+    for (const [index, keys] of Object.values(topics).entries()) {
+      fireEvent.click(links[index]);
+      expect(links[index]).toHaveAttribute("aria-current", "page");
+      for (const key of keys) {
+        const label = i18n.t(key);
+        const matches = screen.queryAllByLabelText(label);
+        const controls = key === "settings.install.action" ? screen.getAllByRole("button", { name: label }) : matches.length ? matches : screen.getAllByText(label);
+        expect(controls, key).toHaveLength(1);
+        expect(controls[0].closest("[hidden]"), key).toBeNull();
+      }
+    }
+  });
+
+  it.each([["#ai-key", "/ai"], ["#notifications", "/notifications"], ["/unknown", ""], ["/admin", ""]])(
+    "replaces %s on entry and while mounted", (suffix, expected) => {
+      renderSettingsPage({}, "/settings" + suffix);
+      const address = () => screen.getByTestId("address").textContent;
+      expect(address()).toBe("REPLACE /settings" + expected);
+      act(() => go("/settings/tasks"));
+      act(() => go("/settings" + suffix));
+      expect(address()).toBe("REPLACE /settings" + expected);
+    });
+
+  it("ends the windows of Tasks when the phone goes back", async () => {
+    setScreenWidth(390);
+    const visible = vi.fn();
+    const repeat = { id: "r", type: "RECURRING", title: "Water the plants", beginDate: "2026-01-01", startTime: "08:00",
+      recurrence: { frequency: "DAILY" }, createdAt: "", updatedAt: "" } as Task;
+    try {
+      renderSettingsPage({ tasks: [repeat], getTasks: () => [repeat], onTaskDialogVisibilityChange: visible });
+      for (const name of ["Review repeating tasks", "Import Syllabus", "Export ICS"]) {
+        fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
+        fireEvent.click(screen.getByRole("button", { name }));
+        expect(await screen.findByRole("dialog")).toBeVisible();
+        if (name.startsWith("Review")) expect(visible).toHaveBeenLastCalledWith(true);
+        act(() => go(-1));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(visible).toHaveBeenLastCalledWith(false);
+        fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        act(() => go(-1));
+      }
+    } finally { setScreenWidth(1024); }
+  });
+
+  it("leads the arrow to the list after a wide screen became narrow", async () => {
+    setScreenWidth(1024);
+    try {
+      renderSettingsPage();
+      fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
+      fireEvent.click(screen.getByRole("link", { name: /^AI/ }));
+      act(() => setScreenWidth(800));
+      fireEvent.click(await screen.findByRole("button", { name: "Back to Settings" }));
+      expect(screen.getByTestId("address")).toHaveTextContent(/ \/settings$/);
+      expect(screen.getByRole("link", { name: /^AI/ })).toHaveFocus();
+    } finally { setScreenWidth(1024); }
+  });
+
+  it("keeps the list entry, restores focus and scroll, and returns to the previous page", () => {
+    setScreenWidth(899);
+    renderSettingsPage({}, "/day");
+    act(() => go("/settings"));
+    vi.stubGlobal("scrollY", 144);
+    vi.stubGlobal("scrollTo", vi.fn());
+    const link = screen.getByRole("link", { name: /^Tasks/ });
+    for (const arrow of [true, false]) {
+      fireEvent.click(link);
+      expect(screen.getByRole("heading", { name: "Tasks", level: 2 })).toHaveFocus();
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+      if (arrow) fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+      else act(() => go(-1));
+      expect(link).toHaveFocus();
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 144);
+    }
+    act(() => go(-1));
+    expect(screen.getByTestId("address")).toHaveTextContent("POP /day");
+  });
+
+  it("keeps drafts through topic and width changes, reads once and clears secrets on switch", async () => {
+    setAuth("tom", "ADMIN");
+    storageMocks.isAdminUser.mockReturnValue(true);
+    const request = vi.fn(async () => Response.json({ email: "old@example.org", available: true, key: null }));
+    vi.stubGlobal("fetch", request);
+    renderSettingsPage();
+    const email = await screen.findByDisplayValue("old@example.org");
+    fireEvent.change(email, { target: { value: "draft@example.org" } });
+    fireEvent.click(screen.getByText("Change Password"));
+    const password = screen.getAllByLabelText(/Current password/i)[0];
+    fireEvent.change(password, { target: { value: "private" } });
+    act(() => go("/settings/admin"));
+    const subject = screen.getByRole("textbox", { name: /Subject/ });
+    fireEvent.change(subject, { target: { value: "News" } });
+    act(() => go("/settings/ai"));
+    const key = await screen.findByLabelText("Claude API key");
+    fireEvent.change(key, { target: { value: "draft-key" } });
+    act(() => setScreenWidth(899));
+    expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    act(() => setScreenWidth(900));
+    expect(screen.getByRole("link", { name: /^AI/ })).toHaveAttribute("aria-current", "page");
+    expect(key).toHaveValue("draft-key");
+    act(() => go("/settings/admin"));
+    expect(subject).toHaveValue("News");
+    act(() => go("/settings/account"));
+    expect(email).toHaveValue("draft@example.org");
+    expect(password).toHaveValue("private");
+    expect(request).toHaveBeenCalledTimes(2);
+    act(() => { setAuth("bob"); window.dispatchEvent(new Event("storage")); });
+    expect(screen.queryByDisplayValue("private")).toBeNull();
+    expect(screen.queryByDisplayValue("draft-key")).toBeNull();
+  });
+
+  it("keeps a new account draft confined to Account", async () => {
+    renderSettingsPage({}, "/settings/account");
+    fireEvent.click(screen.getByRole("button", { name: "Add Account" }));
+    const dialog = await screen.findByRole("dialog");
+    const username = within(dialog).getByRole("textbox");
+    const password = dialog.querySelector('input[type="password"]')!;
+    fireEvent.change(username, { target: { value: "sam" } });
+    fireEvent.change(password, { target: { value: "draft-password" } });
+    act(() => go("/settings/tasks"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { name: "Tasks" })).toHaveFocus();
+    act(() => go("/settings/account"));
+    expect(await screen.findByDisplayValue("sam")).toBeVisible();
+    expect(screen.getByDisplayValue("draft-password")).toBeVisible();
+    act(() => { setAuth("other"); window.dispatchEvent(new Event("storage")); });
+    expect(screen.queryByDisplayValue("draft-password")).toBeNull();
+  });
+
+  it.each([390, 900])("targets visible tour links or their controls at %i px", width => {
+    setScreenWidth(width);
+    renderSettingsPage();
+    const steps = getOnboardingSteps(i18n.t);
+    for (const [id, topic, control] of [["language-switch", "look", "language-switch-settings"], ["download-app", "install", "install-web-app-settings"]]) {
+      const selectors = steps.find(step => step.id === id)!.targets;
+      const target = () => selectors.map(selector => document.querySelector(selector)).find(node => node && !node.closest("[hidden]"));
+      expect(target()?.id).toBe("settings-" + topic);
+      fireEvent.click(target()!);
+      expect(target()?.id).toBe(control);
+      expect(target()).toBeVisible();
+      act(() => go("/settings"));
+    }
+  });
+
+  it("does not open an AI dialog over another topic when a save finishes late", async () => {
+    setAuth("tom");
+    let finish!: (response: Response) => void;
+    const request = vi.fn().mockImplementation(async () => Response.json({ shareTraining: true }));
+    vi.stubGlobal("fetch", request);
+    renderSettingsPage({}, "/settings/ai");
+    const toggle = screen.getByRole("switch", { name: /Help train/ });
+    await waitFor(() => expect(toggle).toBeChecked());
+    request.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    fireEvent.click(toggle);
+    act(() => go("/settings/tasks"));
+    await act(async () => finish(Response.json({})));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Tasks" })).toHaveFocus();
+    act(() => go("/settings/ai"));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("gives Settings 24px of space on desktop and keeps the phone padding", async () => {
+    renderSettingsPage();
+    const page = (await screen.findByRole("heading", { name: "Account", level: 2 })).closest("[hidden], div:has(> nav)")!;
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    const mediaStyles = (query: string) => rules
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === query)
+      .flatMap(rule => [...rule.cssRules] as CSSStyleRule[])
+      .find(rule => page.matches(rule.selectorText))?.style;
+    expect(mediaStyles("(min-width:0px)")?.paddingLeft).toBe("16px");
+    const desktop = mediaStyles("(min-width:900px)");
+    expect([desktop?.paddingTop, desktop?.paddingLeft, desktop?.paddingRight]).toEqual(["24px", "24px", "24px"]);
+  });
+
+  it("changes Appearance offline, remembers it after logout and tolerates blocked writes", () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const key = "tasktide_look_v1";
+    const radio = (name: string) => screen.getByRole("radio", { name });
+    try {
+      const first = renderSettingsPage({}, "/settings/look");
+      expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeVisible();
+      expect(screen.getByText("Day from 7 a.m. to 7 p.m., night after that")).toBeVisible();
+      const auto = "Automatic";
+      expect(radio(auto)).toBeChecked();
+      fireEvent.click(radio("Day"));
+      expect(document.documentElement.dataset.look).toBe("day");
+      expect(localStorage.getItem(key)).toBe("day");
+      fireEvent.click(radio(auto));
+      expect(localStorage.getItem(key)).toBe("auto");
+      fireEvent.click(radio("Night"));
+      expect(document.documentElement.dataset.look).toBe("night");
+      first.unmount();
+      clearAuth();
+      renderSettingsPage({}, "/settings/look");
+      expect(radio("Night")).toBeChecked();
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+      try {
+        fireEvent.click(radio("Day"));
+        expect(radio("Day")).toBeChecked();
+        expect(document.documentElement.dataset.look).toBe("day");
+      } finally {
+        write.mockRestore();
+      }
+    } finally {
+      online.mockRestore();
+      localStorage.removeItem(key);
+    }
   });
 
   it.each(["/user/password", "/account-switch"])("locks reopened Settings until %s ends, even offline", async path => {
@@ -211,6 +455,7 @@ describe("SettingsPage", () => {
         credentials: "include", body: JSON.stringify({ currentPassword: "old-pass", newPassword: "new-pass", endpoint: "phone" }),
       }));
       expect(permission).not.toHaveBeenCalled();
+      act(() => go("/settings/ai"));
       expect(screen.getByRole("switch", { name: i18n.t("training.title") })).toBeInTheDocument();
       expect(getAuthGeneration()).toBeGreaterThan(generation);
       expect(JSON.parse(localStorage.getItem("savedAccounts")!)).toEqual(modern ? [{ username: "tom", switchToken: "fresh" }] : previous);
@@ -219,7 +464,21 @@ describe("SettingsPage", () => {
       expect(showToast).toHaveBeenCalledWith(modern ? message : zh ? "密码已更新" : "Password updated", "success");
     });
 
-    it("scrolls to the signed-in card and waits for confirmation", async () => {
+    const row = () => document.querySelector('a[href="/settings/notifications"]')!;
+    it("keeps an uncommitted time and shares one check across topic visits", async () => {
+      renderSettingsPage({}, "/settings/notifications");
+      const input = document.querySelector<HTMLInputElement>('input[type="time"]')!;
+      fireEvent.change(input, { target: { value: "06:23" } });
+      act(() => go("/settings/tasks"));
+      act(() => go("/settings/notifications"));
+      expect(input).toBeVisible();
+      expect(input).toHaveValue("06:23");
+      await screen.findByText(on);
+      expect(save).toHaveBeenCalledOnce();
+      expect(getSubscription).toHaveBeenCalledOnce();
+    });
+
+    it("opens the linked topic and waits for confirmation", async () => {
       let finish!: (value: Response) => void;
       save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
       const scroll = vi.fn();
@@ -228,14 +487,17 @@ describe("SettingsPage", () => {
       try {
         renderSettingsPage({}, "/settings#notifications");
         const card = document.getElementById("notifications")!;
-        expect(card).toHaveTextContent(zh ? "通知" : "Notifications");
-        expect(scroll.mock.contexts).toContain(card);
+        expect(screen.getByRole("heading", { name: zh ? "通知" : "Notifications" })).toHaveFocus();
+        expect(card).toBeVisible();
+        if (!zh) expect(row()).toHaveTextContent("Notifications on this device");
+        expect(scroll).not.toHaveBeenCalled();
         expect(toggle()).toBeDisabled();
         expect(toggle()).not.toBeChecked();
         expect(screen.queryByText(on)).toBeNull();
         expect(screen.queryByText(off)).toBeNull();
         finish(new Response());
         expect(await screen.findByText(on)).toBeVisible();
+        if (!zh) expect(row()).toHaveTextContent(/On$/);
         expect(toggle()).toBeChecked();
         await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "unrelated" })); });
         expect(save).toHaveBeenCalledOnce();
@@ -252,7 +514,7 @@ describe("SettingsPage", () => {
       let finish!: (response: Response) => void;
       try {
         save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-        await act(async () => { renderSettingsPage(); });
+        await act(async () => { renderSettingsPage({}, "/settings/notifications"); });
         expect(save).toHaveBeenCalledOnce();
         const name = zh ? "关闭通知" : "Turn off notifications";
         await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
@@ -272,7 +534,7 @@ describe("SettingsPage", () => {
 
     it("picks up permission changes on focus and visibility without re-registering an unchanged device", async () => {
       vi.stubGlobal("Notification", { permission: "denied" });
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(toggle()).toBeDisabled();
       const browser = { permission: "granted" };
       vi.stubGlobal("Notification", browser);
@@ -290,7 +552,7 @@ describe("SettingsPage", () => {
 
     it("clears a connection error after a successful focus retry", async () => {
       save.mockRejectedValueOnce(Error());
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       const message = zh ? /无法连接到 TaskTide/ : /Could not reach TaskTide/;
       await screen.findByText(message);
       fireEvent(window, new Event("focus"));
@@ -304,7 +566,7 @@ describe("SettingsPage", () => {
       let finish!: (value: NotificationPermission) => void;
       vi.stubGlobal("Notification", { permission: "default", requestPermission: permission });
       permission.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       fireEvent.click(toggle());
       await act(async () => { fireEvent(window, new Event("focus")); finish("default"); });
       const message = zh ? /未能开启通知/ : /Could not turn on notifications/;
@@ -317,26 +579,29 @@ describe("SettingsPage", () => {
 
     it("explains denied permission", () => {
       vi.stubGlobal("Notification", { permission: "denied" });
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(toggle()).toBeDisabled();
       expect(toggle()).not.toBeChecked();
+      if (!zh) expect(row()).toHaveTextContent("Blocked in the browser");
       expect(screen.getByText(zh ? /浏览器已阻止 TaskTide/ : /Your browser blocks notifications/)).toBeVisible();
     });
 
     it("explains missing support and Home Screen installation", () => {
       vi.stubGlobal("Notification", { permission: "default" });
       Reflect.deleteProperty(navigator, "serviceWorker");
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(toggle()).toBeDisabled();
+      if (!zh) expect(row()).toHaveTextContent("Not available here");
       expect(screen.getByText(zh ? /这个浏览器无法接收通知.*主屏幕/ : /This browser cannot get notifications.*Home Screen/)).toBeVisible();
     });
 
     it("lets a page-only browser turn notifications off and back on", async () => {
       Reflect.deleteProperty(navigator, "serviceWorker");
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(toggle()).toBeChecked();
       fireEvent.click(toggle());
       expect(await screen.findByText(off)).toBeVisible();
+      if (!zh) expect(row()).toHaveTextContent(/Off$/);
       fireEvent.click(toggle());
       expect(await screen.findByText(on)).toBeVisible();
       expect(save).not.toHaveBeenCalled();
@@ -344,28 +609,31 @@ describe("SettingsPage", () => {
 
     it("does not claim confirmation when offline", async () => {
       save.mockRejectedValueOnce(Error());
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(await screen.findByText(zh ? /无法连接到 TaskTide/ : /Could not reach TaskTide/)).toBeVisible();
       expect(toggle()).not.toBeChecked();
+      if (!zh) expect(row()).toHaveTextContent("Could not be checked");
       fireEvent.click(screen.getByRole("button", { name: zh ? "关闭通知" : "Turn off notifications" }));
       expect(await screen.findByText(off)).toBeVisible();
+      if (!zh) expect(row()).toHaveTextContent(/Off$/);
       expect(unsubscribe).toHaveBeenCalledOnce();
     });
 
     it("keeps the switch on when the browser cannot unsubscribe", async () => {
       unsubscribe.mockRejectedValueOnce(Error());
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       await screen.findByText(on);
       fireEvent.click(toggle());
       expect(await screen.findByText(zh ? /未能关闭通知/ : /Could not turn off notifications/)).toBeVisible();
       expect(toggle()).toBeChecked();
+      if (!zh) expect(row()).toHaveTextContent("Could not be checked");
       await act(async () => { fireEvent(window, new Event("focus")); });
       expect(screen.getByText(zh ? /未能关闭通知/ : /Could not turn off notifications/)).toBeVisible();
     });
 
     it("finishes turning off an existing subscription when opening the card", async () => {
       localStorage.setItem("tasktide_notifications_off", "1");
-      await act(async () => { renderSettingsPage(); });
+      await act(async () => { renderSettingsPage({}, "/settings/notifications"); });
       expect(screen.getByText(off)).toBeVisible();
       expect(toggle()).toBeEnabled();
       expect(toggle()).not.toBeChecked();
@@ -379,7 +647,7 @@ describe("SettingsPage", () => {
       localStorage.setItem("tasktide_notifications_off", "1");
       localStorage.setItem("tasktide_notification_removal", "phone");
       getSubscription.mockResolvedValue(null);
-      await act(async () => { renderSettingsPage(); });
+      await act(async () => { renderSettingsPage({}, "/settings/notifications"); });
       expect(screen.getByText(off)).toBeVisible();
       expect(getSubscription).toHaveBeenCalledOnce();
       expect(unsubscribe).not.toHaveBeenCalled();
@@ -393,7 +661,7 @@ describe("SettingsPage", () => {
       let fail!: (error: Error) => void;
       unsubscribe.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
       if (entry === "returning to") getSubscription.mockResolvedValueOnce(null);
-      await act(async () => { renderSettingsPage(); });
+      await act(async () => { renderSettingsPage({}, "/settings/notifications"); });
       if (entry === "returning to") {
         await act(async () => { fireEvent(document, new Event("visibilitychange")); });
       }
@@ -405,6 +673,7 @@ describe("SettingsPage", () => {
       expect(screen.getByText(disableError)).toBeVisible();
       expect(toggle()).toBeEnabled();
       expect(toggle()).toBeChecked();
+      if (!zh) expect(row()).toHaveTextContent("Could not be checked");
       await act(async () => { fireEvent(window, new Event("focus")); });
       expect(screen.getByText(disableError)).toBeVisible();
       expect(unsubscribe).toHaveBeenCalledOnce();
@@ -416,7 +685,7 @@ describe("SettingsPage", () => {
 
     it("asks immediately and shows failure when permission is dismissed", async () => {
       vi.stubGlobal("Notification", { permission: "default", requestPermission: permission.mockResolvedValue("default") });
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       fireEvent.click(toggle());
       expect(permission).toHaveBeenCalledOnce();
       expect(await screen.findByText(zh ? /未能开启通知/ : /Could not turn on notifications/)).toBeVisible();
@@ -425,7 +694,7 @@ describe("SettingsPage", () => {
 
     it("honors the last of two quick clicks", async () => {
       localStorage.setItem("tasktide_notifications_off", "1");
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       fireEvent.click(toggle());
       fireEvent.click(toggle());
       await waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
@@ -435,16 +704,17 @@ describe("SettingsPage", () => {
     });
 
     it("follows another tab that turned notifications off", async () => {
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       expect(await screen.findByText(on)).toBeVisible();
       localStorage.setItem("tasktide_notifications_off", "1");
       fireEvent(window, new StorageEvent("storage", { key: "tasktide_notifications_off", newValue: "1" }));
       expect(await screen.findByText(off)).toBeVisible();
+      if (!zh) expect(row()).toHaveTextContent(/Off$/);
       expect(toggle()).not.toBeChecked();
     });
 
     it("can turn back on while removal is pending", async () => {
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       await screen.findByText(on);
       save.mockReturnValueOnce(new Promise(() => {}));
       fireEvent.click(toggle());
@@ -457,7 +727,7 @@ describe("SettingsPage", () => {
     it("ignores a late confirmation after switching accounts", async () => {
       let finish!: (value: Response) => void;
       save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-      renderSettingsPage();
+      renderSettingsPage({}, "/settings/notifications");
       await waitFor(() => expect(save).toHaveBeenCalled());
       localStorage.setItem("tasktide_username", "bob");
       localStorage.setItem("tasktide_notifications_off", "1");
@@ -473,7 +743,7 @@ describe("SettingsPage", () => {
     const pending = new Promise(resolve => { finish = resolve; });
     vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(pending)
       .mockResolvedValue({ ok: true, json: async () => ({ username: "bob", shareTraining: false }) }));
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/ai");
     localStorage.setItem("tasktide_username", "bob");
     fireEvent(window, new Event("storage"));
     const toggle = screen.getByRole("switch", { name: /Help train/ });
@@ -485,7 +755,7 @@ describe("SettingsPage", () => {
   it("does not show the training setting of another account", async () => {
     const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ username: "bob", shareTraining: true }) });
     vi.stubGlobal("fetch", request);
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/ai");
     await waitFor(() => expect(request).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.getByRole("switch", { name: /Help train/ })).toBeDisabled();
@@ -494,7 +764,7 @@ describe("SettingsPage", () => {
 
   it("leaves the switch disabled on a failed profile read", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error()));
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/ai");
     expect(await screen.findByText(/could not load the training setting/i)).toBeVisible();
     expect(screen.getByRole("switch", { name: /Help train/ })).toBeDisabled();
   });
@@ -533,15 +803,17 @@ describe("SettingsPage", () => {
   it("keeps the saved training choice across password renewal and expiry", async () => {
     setAuth("tom");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ shareTraining: false })));
-    const { showToast } = renderSettingsPage();
+    const { showToast } = renderSettingsPage({}, "/settings/ai");
     const toggle = () => screen.getByRole("switch", { name: /Help train/ });
     await waitFor(() => expect(toggle()).toBeEnabled());
     fireEvent.click(toggle());
     await waitFor(() => expect(toggle()).toBeEnabled());
     expect(toggle()).toBeChecked();
+    fireEvent.click(screen.getByRole("link", { name: /^Account/ }));
     fireEvent.click(screen.getByText(i18n.t("settings.account.changePassword")));
     fireEvent.submit(screen.getByText(i18n.t("settings.account.updatePassword")).closest("form")!);
     await waitFor(() => expect(showToast).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("link", { name: /^AI/ }));
     expect(toggle()).toBeChecked();
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
     await act(async () => { await loadReminders().catch(() => {}); });
@@ -553,19 +825,19 @@ describe("SettingsPage", () => {
     setAuth("tom", "ADMIN");
     storageMocks.isAdminUser.mockReturnValue(true);
     renderSettingsPage();
-    fireEvent.click(screen.getByRole("button", { name: "Email Broadcast" }));
+    fireEvent.click(screen.getByRole("link", { name: /^Admin/ }));
     fireEvent.change(await screen.findByRole("textbox", { name: /Subject/ }), { target: { value: "News" } });
     storageMocks.isAdminUser.mockReturnValue(false);
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 403 }));
     await act(async () => { await loadReminders().catch(() => {}); });
-    expect(screen.getByText("Admin")).toBeVisible();
+    expect(screen.getByRole("link", { name: /^Admin/ })).toBeVisible();
     expect(screen.getByRole("textbox", { name: /Subject/ })).toHaveValue("News");
   });
 
   it("rolls back a failed save and offers deletion only after saving", async () => {
     const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ shareTraining: true }) });
     vi.stubGlobal("fetch", request);
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/ai");
     const toggle = screen.getByRole("switch", { name: /Help train/ });
     await waitFor(() => expect(toggle).toBeChecked());
     request.mockRejectedValueOnce(new Error());
@@ -590,7 +862,7 @@ describe("SettingsPage", () => {
     await i18n.changeLanguage(lang);
     const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ username: "tom", shareTraining: true }) });
     vi.stubGlobal("fetch", request);
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/ai");
     const toggle = screen.getByRole("switch", { name: lang === "en" ? "Help train TaskTide's own AI" : "帮助训练 TaskTide 自己的 AI" });
     expect(toggle).toBeDisabled();
     await waitFor(() => expect(toggle).toBeChecked());
@@ -605,7 +877,7 @@ describe("SettingsPage", () => {
 
   it.each([["en", "No repeating tasks to show.", "Review repeating tasks"], ["zh", "没有可显示的重复任务。", "查看重复任务"]])("describes the empty review list in %s", async (lang, empty, review) => {
     await i18n.changeLanguage(lang);
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/tasks");
     expect(screen.getByText(empty)).toBeVisible();
     expect(screen.getByRole("button", { name: review })).toBeDisabled();
   });
@@ -614,7 +886,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     const task = { id: "rent", title: "**Rent**", type: "RECURRING" as const, beginDate: "2020-01-01",
       recurrence: { frequency: "MONTHLY" as const, until: "2021-01-01" }, createdAt: "", updatedAt: "" };
-    const props = renderSettingsPage({ tasks: [task], getTasks: () => [task] });
+    const props = renderSettingsPage({ tasks: [task], getTasks: () => [task] }, "/settings/tasks");
     fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
     const toggle = screen.getByRole("switch", { name: /Rent/ });
     expect(toggle).not.toBeChecked();
@@ -637,7 +909,7 @@ describe("SettingsPage", () => {
     const tasks = [base, { ...base, id: "rent", title: "Rent", trackCompletion: true },
       { ...base, id: "walk", title: "Walk", trackCompletion: false }];
     let live = tasks;
-    const props = renderSettingsPage({ tasks, getTasks: () => live });
+    const props = renderSettingsPage({ tasks, getTasks: () => live }, "/settings/tasks");
     fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
     const rent = screen.getByRole("switch", { name: /Rent/ });
     expect(rent).toBeChecked();
@@ -650,19 +922,22 @@ describe("SettingsPage", () => {
     expect(localStorage.getItem("tasktide_routine_review_v1:tom")).toBeNull();
   });
 
-  it("renders all five sections", () => {
+  it("opens the five original sections from the list", () => {
     renderSettingsPage();
 
     expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: /^Look and language/ }));
     expect(screen.getByRole("heading", { name: "Language" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: /^Install TaskTide/ }));
     expect(screen.getByRole("heading", { name: "Install App" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: /^Tasks/ }));
     expect(screen.getByRole("heading", { name: "Import Tasks" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Export Tasks" })).toBeInTheDocument();
   });
 
   it("language toggle calls i18n.changeLanguage", () => {
     const changeLanguage = vi.spyOn(i18n, "changeLanguage").mockResolvedValue((() => "") as never);
-    renderSettingsPage();
+    renderSettingsPage({}, "/settings/look");
 
     fireEvent.click(screen.getByRole("button", { name: "中文" }));
 
@@ -684,7 +959,7 @@ describe("SettingsPage", () => {
 
     renderSettingsPage();
 
-    expect(screen.getByText("Admin")).toBeVisible();
+    expect(screen.getByText("Admin", { selector: ".MuiChip-label" })).toBeVisible();
   });
 
   it("shows the user role badge for non-admin users", () => {
@@ -710,7 +985,7 @@ describe("SettingsPage", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderSettingsPage();
-    await user.click(screen.getByRole("button", { name: "Email Broadcast" }));
+    await user.click(screen.getByRole("link", { name: /^Admin/ }));
     fireEvent.change(await screen.findByRole("textbox", { name: /Subject/ }), { target: { value: "Schedule update" } });
     fireEvent.change(await screen.findByRole("textbox", { name: /Message \(HTML\)/ }), { target: { value: "<p>Hello subscribers</p>" } });
     fireEvent.click(screen.getByRole("button", { name: "Send to All Subscribers" }));
@@ -730,7 +1005,7 @@ describe("SettingsPage", () => {
 
     renderSettingsPage();
 
-    expect(screen.queryByRole("button", { name: "Email Broadcast" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Email Broadcast")).not.toBeInTheDocument();
   });
 
   it("clicking a saved account chip calls /account-switch and reloads session", async () => {

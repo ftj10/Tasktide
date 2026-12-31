@@ -1,3 +1,4 @@
+import { useTheme } from "@mui/material/styles";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { wrapSelection } from "../app/noteMarkup";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ export function InlineNoteEditor({ value, offset, onChange, onSave, onCancel, pa
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const { palette } = useTheme();
   const input = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<{ selectionStart: number; selectionEnd: number } | undefined>(undefined);
   const ended = useRef(false);
@@ -47,7 +49,7 @@ export function InlineNoteEditor({ value, offset, onChange, onSave, onCancel, pa
   }, [offset]);
   return <>
     <textarea ref={input} aria-label={t("note.label")} rows={1}
-      style={{ display: "block", width: "100%", boxSizing: "border-box", border: 0, font: "inherit", resize: "none", overflow: "hidden" }}
+      style={{ display: "block", width: "100%", boxSizing: "border-box", border: 0, color: palette.text.primary, backgroundColor: palette.field, font: "inherit", resize: "none", overflow: "hidden" }}
       onBlur={event => {
         if (document.activeElement !== event.currentTarget) save();
       }} onKeyDown={event => {
@@ -71,6 +73,6 @@ export function InlineNoteEditor({ value, offset, onChange, onSave, onCancel, pa
         }
       }}
       value={value} onChange={event => onChange(event.target.value)} />
-    <small style={{ color: "#595959" }}>{t("note.hint")}</small>
+    <small style={{ fontSize: "0.75rem", color: palette.text.secondary }}>{t("note.hint")}</small>
   </>;
 }

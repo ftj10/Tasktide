@@ -3,11 +3,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useLocation, useNavigate } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import { Box, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
+import { useMediaQuery, Box, Stack, IconButton, Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
 import { buildPlan, dateChoices, findPlace, listParents, moveRestoreFields, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
+import { finishStamp, isOurs, shownTasks, stillOurs, type HeldTick } from "../app/heldTicks";
+import { PlanPicture } from "../components/PlanPicture";
+import { planProgress } from "../app/planProgress";
 import { CaptureField, PlanCapture, type CaptureDraft } from "../components/PlanCapture";
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
@@ -26,23 +29,28 @@ import { TaskDialog } from "../components/TaskDialog";
 import { TextChangesDialog } from "../components/TextChangesDialog";
 import type { SyllabusImportDialog } from "./SyllabusImportDialog";
 
-const storageKey = "tasktide_plan_open_v1";
-const defaults = { next: true, scheduled: false, overdue: true, old: false, done: false, horizon: false, direction: false };
+const storageKey = "tasktide_plan_open_v2";
+const defaults = { next: true, scheduled: false, overdue: true, old: false, done: false, horizon: true, direction: true };
 const horizons = { next: "NEXT", horizon: "HORIZON", direction: "DIRECTION" } as const satisfies Record<string, TaskHorizon>;
 type Section = keyof typeof horizons;
 type Fold = keyof typeof defaults;
-const groupHeading = { fontSize: "0.8rem", fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase", color: "text.secondary" } as const;
+const groupHeading = { fontSize: "0.9375rem", fontWeight: 700, letterSpacing: "normal", textTransform: "none", color: "text.secondary" } as const;
 const nextGroups = ["today", "overdue", "anytime", "later", "old", "done"] as const;
 
 function readFolds(): typeof defaults {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-    const result = { ...defaults };
-    for (const key of Object.keys(result) as Fold[]) {
-      if (typeof saved?.[key] === "boolean") result[key] = saved[key];
-    }
-    return result;
-  } catch { return defaults; }
+  for (const key of [storageKey, "tasktide_plan_open_v1"]) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) continue;
+      const result = { ...defaults };
+      for (const fold of Object.keys(result) as Fold[]) {
+        if (key !== storageKey && (fold === "horizon" || fold === "direction")) continue;
+        if (typeof saved[fold] === "boolean") result[fold] = saved[fold];
+      }
+      return result;
+    } catch { continue; }
+  }
+  return defaults;
 }
 
 type Place = { row: PlanRowData; group: PlanGroup; path: string; siblings: PlanRowData[]; parentPath?: string };
@@ -101,7 +109,21 @@ type Props = {
 export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const [today, time] = useMinute().split(" ");
-  const groups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)", { noSsr: true });
+  const [held, setHeld] = useState<HeldTick[]>([]);
+  const timer = useRef<number | undefined>(undefined);
+  const afterMove = useRef<string[]>([]);
+  const lastActive = useRef<HeldTick[]>([]);
+  const focused = document.activeElement;
+  const active = useMemo(() => reduced ? [] : stillOurs(tasks, held), [tasks, held, reduced]);
+  if (active.length !== held.length) setHeld(active);
+  const holding = active.length > 0;
+  useEffect(() => {
+    if (holding) return () => window.clearTimeout(timer.current);
+  }, [holding]);
+  const shown = useMemo(() => shownTasks(tasks, active), [tasks, active]);
+  const savedGroups = useMemo(() => buildPlan(tasks, today), [tasks, today]);
+  const groups = useMemo(() => shown === tasks ? savedGroups : buildPlan(shown, today), [shown, tasks, savedGroups, today]);
   const [folds, setFolds] = useState(readFolds);
   const [inline, setInline] = useState<Section>();
   const [drafts, setDrafts] = useState({ next: "", horizon: "", direction: "" });
@@ -112,16 +134,23 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   const [menu, setMenu] = useState<Place & { anchor: HTMLElement }>();
   const [picker, setPicker] = useState<Place & { date: string; anchor: HTMLElement }>();
   const focusTargets = useRef<string[]>([]);
+  const keepScroll = useRef(false);
   const focusAfterDialog = useRef<string[]>([]);
-  function focusFirst(targets: string[]) {
+  function focusFirst(targets: string[], preventScroll = false) {
     for (const id of targets) {
       const element = document.getElementById(id);
-      if (element) return element.focus();
+      if (element && !element.closest("[inert]")) return element.focus({ preventScroll });
     }
   }
   useLayoutEffect(() => {
-    focusFirst(focusTargets.current);
+    focusFirst(focusTargets.current, keepScroll.current);
     focusTargets.current = [];
+    keepScroll.current = false;
+  });
+  useLayoutEffect(() => {
+    const moved = lastActive.current.some(tick => !active.includes(tick));
+    lastActive.current = active;
+    if (moved && focused && !focused.isConnected && document.activeElement === document.body) focusFirst(afterMove.current, true);
   });
   const shownPath = (Object.keys(groups) as PlanGroup[]).reduce<string | undefined>((found, group) => {
     if (found || (group !== "horizon" && group !== "direction" && !folds.next) || (group in folds && !folds[group as Fold])) return found;
@@ -135,7 +164,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   const typingStep = useRef<string | undefined>(undefined);
   const drafting = Object.entries(stepDrafts).filter(([, draft]) => draft.text);
   const hasDrafts = drafting.length > 0;
-  const parentIds = useMemo(() => new Set(hasDrafts ? listParents(tasks, today).map(task => task.id) : []), [tasks, today, hasDrafts]);
+  const parentIds = useMemo(() => new Set(hasDrafts ? listParents(shown, today).map(task => task.id) : []), [shown, today, hasDrafts]);
   const alone = Object.entries(stepDrafts).filter(([id, draft]) => aloneFocus === id || (draft.text && !parentIds.has(id)));
   useLayoutEffect(() => {
     const id = typingStep.current;
@@ -205,17 +234,27 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     showToast?.(t("note.changedElsewhere"), "info");
     return true;
   }
-  function reopen(row: PlanRowData) {
+  function reopen(finish: HeldTick, restoreDetails = false) {
     const current = getTasks();
-    if (!current.some(item => item.id === row.task.id)) return missing();
-    setTasks(reopenTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
+    const source = current.find(item => item.id === finish.id);
+    setHeld(previous => previous.includes(finish) ? previous.filter(tick => tick !== finish) : previous);
+    if (!source) return missing();
+    if (!isOurs(current, finish)) {
+      if (finishStamp(source, finish.occurrenceDate)) showToast?.(t("note.changedElsewhere"), "info");
+      return;
+    }
+    setTasks(reopenTaskInCollection(current, finish.id, { occurrenceDateYmd: finish.occurrenceDate }));
+    if (restoreDetails) setDetail(finish.path);
   }
+  function heldTick(row: PlanRowData) { return active.find(tick => tick.id === row.task.id && tick.occurrenceDate === row.occurrenceDate); }
   function focusAfterRow(place: Place) { focusTargets.current = targetsAfterRow(place); }
   function targetsAfterRow({ row, group, siblings, parentPath }: Place) {
+    const disappears = sectionOf(group) === "next" && !(group === "today" && groups.scheduled.length) &&
+      groups[group].every(item => item.key === row.key || heldTick(item));
     const index = siblings.findIndex(item => item.key === row.key);
-    return [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()]
+    return [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()].filter(item => !heldTick(item))
       .map(item => rowPath(item, group, parentPath)).flatMap(path => ["check-" + path, "details-" + path])
-      .concat(parentPath ? "details-" + parentPath : [], "heading-" + group, "heading-next");
+      .concat(parentPath ? "details-" + parentPath : [], disappears ? [] : "heading-" + group, "heading-next");
   }
   function move(place: Place, target: PlanTarget) {
     const { row } = place;
@@ -263,27 +302,40 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     setDetail(place.parentPath);
     deletion.removeDay(source, day);
   }
-  function tick(place: Place) {
+  function tick(place: Place, pending?: HeldTick, byPointer = false) {
     const { row, group, path, parentPath } = place;
     const current = getTasks();
-    if (!current.some(item => item.id === row.task.id)) return missing();
-    if (document.getElementById("row-" + path)?.contains(document.activeElement)) focusAfterRow(place);
-    if (group === "done") return reopen(row);
+    if (pending) return reopen(pending);
+    const source = current.find(item => item.id === row.task.id);
+    if (!source) return missing();
+    if (document.getElementById("row-" + path)?.contains(document.activeElement)) {
+      focusAfterRow(place);
+      keepScroll.current = byPointer && !reduced && group !== "done";
+    }
+    if (group === "done") return setTasks(reopenTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
+    if (finishStamp(source, row.occurrenceDate)) return;
     const wasOpen = contains(path, detail);
-    setTasks(completeTaskInCollection(current, row.task.id, { occurrenceDateYmd: row.occurrenceDate }));
-    if (wasOpen) setDetail(parentPath);
-    showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => {
-      reopen(row);
-      if (wasOpen) setDetail(path);
-    } });
+    const completedAt = new Date().toISOString();
+    const finish = { id: row.task.id, occurrenceDate: row.occurrenceDate, completedAt, path };
+    setTasks(completeTaskInCollection(current, finish.id, { occurrenceDateYmd: finish.occurrenceDate, completedAt }));
+    if (reduced) {
+      if (wasOpen) setDetail(parentPath);
+    } else {
+      afterMove.current = targetsAfterRow(place);
+      setHeld(previous => [...previous, finish]);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setHeld([]), 900);
+    }
+    showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => reopen(finish, wasOpen) });
   }
   function heading(key: Fold, level: "h2" | "h3", count?: number) {
-    return <Typography component={level} sx={level === "h2" ? { fontSize: "1.25rem", fontWeight: 800 } :
+    return <Typography component={level} sx={level === "h2" ? { fontSize: key === "next" ? "1.5rem" : "1.25rem", fontWeight: 700, minWidth: 0 } :
       { ...groupHeading, mt: 1, color: key === "overdue" ? "warning.dark" : "text.secondary" }}>
       <Button id={"heading-" + key} aria-expanded={folds[key]} onClick={() => toggle(key)} color="inherit"
         startIcon={<ExpandMoreIcon sx={{ transform: folds[key] ? undefined : "rotate(-90deg)" }}/>}
-        sx={{ font: "inherit", letterSpacing: "inherit", textTransform: "inherit", textAlign: "left", minHeight: 44, px: 0.5, ml: -0.5 }}>
-        {t("plan."+key)}{count !== undefined && ' ('+count+')'}</Button>
+        sx={{ font: "inherit", maxWidth: "calc(100% + 4px)", letterSpacing: "inherit", textTransform: "inherit", textAlign: "left", minHeight: 44, px: 0.5, ml: -0.5 }}>
+        <Box component="span" sx={{ minWidth: 0, overflowWrap: "break-word" }}>{t("plan."+key)}{count !== undefined && ' ('+count+')'}</Box>
+      </Button>
     </Typography>;
   }
   function scheduledLine() {
@@ -291,7 +343,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       day === today && /^([01]\d|2[0-3]):[0-5]\d/.test(task.startTime ?? "") && task.startTime!.slice(0, 5) > time)?.task;
     return <Button id="heading-scheduled" aria-expanded={folds.scheduled} onClick={() => toggle("scheduled")} color="inherit"
       startIcon={<ExpandMoreIcon sx={{ transform: folds.scheduled ? undefined : "rotate(-90deg)" }}/>}
-      sx={{ minHeight: 44, maxWidth: "100%", px: 0.5, ml: -0.5, mb: 0.75, color: "text.secondary", textTransform: "none", textAlign: "left", overflowWrap: "anywhere" }}>
+      sx={{ minHeight: 44, maxWidth: "100%", px: 0.5, ml: -0.5, mb: 0.75, color: "text.secondary", textTransform: "none", textAlign: "left", overflowWrap: next ? "anywhere" : "break-word" }}>
       {[t("plan.scheduled", { count: groups.scheduled.length }), next && t("plan.scheduledNext", {
         time: formatTaskTime(next.startTime!, i18n.resolvedLanguage), title: toPlainText(next.title) })].filter(Boolean).join(" · ")}
     </Button>;
@@ -341,9 +393,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   function sectionHeading(section: Section, count?: number) {
     const label = t("plan.sectionAdd", { section: t("plan." + section) });
     return <>
-      <Box sx={{ display: "flex", alignItems: "center", mt: 2, gap: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
         {heading(section, "h2", count)}
-        <IconButton id={"add-" + section} aria-label={label} sx={{ width: 44, height: 44, color: "text.secondary" }} onClick={() => {
+        <IconButton id={"add-" + section} aria-label={label} sx={{ width: 44, height: 44, flexShrink: 0, color: "text.secondary" }} onClick={() => {
           if (!folds[section]) toggle(section);
           setInline(section);
           document.getElementById("capture-" + section)?.querySelector("input")?.focus();
@@ -379,15 +431,16 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       const rowGroup = parentPath ? row.group! : group;
       const path = rowPath(row, group, parentPath);
       const place: Place = { row, group: rowGroup, path, siblings, parentPath };
+      const pending = heldTick(row);
       const open = contains(path, detail);
       const day = row.occurrenceDate ?? today;
       const takesSteps = rowGroup === "horizon" || rowGroup === "direction";
       return <PlanRow key={row.key} path={path} nested={!!parentPath} row={row} today={today} date={row.day} endDate={row.occurrenceDate ? undefined : row.task.endDate}
-        direction={rowGroup === "direction" && !row.task.date} scheduled={rowGroup === "scheduled"} done={rowGroup === "done"} open={open}
+        direction={rowGroup === "direction" && !row.task.date} scheduled={rowGroup === "scheduled"} done={rowGroup === "done"} held={!!pending} burst={pending?.path === path ? pending.completedAt : undefined} open={open}
         onToggle={() => {
           typingStep.current = undefined;
           setDetail(open ? parentPath : path);
-        }} onTick={() => tick(place)}
+        }} onTick={byPointer => tick(place, pending, byPointer)}
         onAddStep={takesSteps ? () => { setDetail(path); focusTargets.current = ["step-" + path + "-input"]; } : undefined}
         steps={(!!row.steps?.length || takesSteps) && <Box sx={depth < 3 ? { pl: 1.5, pr: 0.5 } : { "& > h4, & > :last-child:not(.MuiPaper-root)": { pl: 1.5 } }}>
           {!!row.steps?.length && <><Typography component="h4" sx={{ ...groupHeading, mb: 0.5 }}>{t("plan.steps", { count: row.steps.length })}</Typography>
@@ -395,7 +448,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
           {takesSteps && stepCapture(row, path)}
         </Box>}
         onDoubleClick={event => {
-          if (open && rowGroup !== "done" && !notes.scopeRequest) notes.openNote(event, path, row.task, day);
+          if (open && rowGroup !== "done" && !pending && !notes.scopeRequest) notes.openNote(event, path, row.task, day);
         }}
         actions={rowGroup !== "done" && (row.occurrenceDate ? <Button onClick={() => skip(place)}>{t("plan.skip")}</Button> : rowGroup !== "scheduled" && <Button aria-haspopup="menu" aria-expanded={menu?.path === path}
           onClick={event => {
@@ -416,54 +469,64 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     });
   }
   const batch = deleting && tasks.find(task => task.id === deleting.row.task.id)?.syllabusImportBatchId;
-  return <Box {...notes.noteEvents} sx={{ maxWidth: "lg", mx: "auto", px: { xs: 1, sm: 2, md: 3 }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
-    <Typography component="h1" sx={{ fontSize: { xs: "1.5rem", sm: "1.9rem" }, fontWeight: 800, pt: { md: 3 } }}>{t("plan.title")}</Typography>
-    <Typography color="text.secondary">{new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}</Typography>
-    {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
-      showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
-    <PlanCapture add={add} onBusyChange={setCaptureBusy}/>
-    <Button id="ai-changes" aria-haspopup="menu" aria-expanded={!!aiMenu} startIcon={<AutoAwesomeIcon/>} sx={{ minHeight: 44, mt: 0.5, textTransform: "none" }}
-      onClick={event => setAiMenu(event.currentTarget)}>{t("textChanges.open")}</Button>
-    {aiMenu && <Menu open anchorEl={aiMenu} onClose={() => setAiMenu(undefined)} MenuListProps={{ "aria-labelledby": "ai-changes" }}>
-      <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); void openSyllabus(); }}>{t("textChanges.syllabus")}</MenuItem>
-      <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); setTexting({}); }}>{t("textChanges.anything")}</MenuItem>
-    </Menu>}
-    {texting && <TextChangesDialog words={texting.words} tasks={tasks} getTasks={getTasks} setTasks={setTasks} today={today}
-      ensureTasksLoaded={ensureTasksLoaded} showToast={showToast} onExited={() => {
-        setTexting(undefined);
-        focusFirst(["ai-changes"]);
-      }}/>}
-    {Syllabus && <Syllabus stayOnPage open={syllabusOpen} getTasks={getTasks} onClose={() => {
-      setSyllabusOpen(false);
-      focusTargets.current = ["ai-changes"];
-    }} onImportSuccess={() => void reloadTasks?.()} showToast={(...notice) => showToast?.(...notice)}/>}
-    {alone.map(([id, { title, ...value }]) => <Box key={id} sx={{ mt: 2 }} onFocus={() => setAloneFocus(id)} onBlur={event => {
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAloneFocus(undefined);
-    }}>
-      <Typography color="text.secondary">{t("plan.stepAlone", { title: toPlainText(title) })}</Typography>
-      <PlanCapture id={"alone-" + id} label={t("plan.captureHint")} add={(name, target) => {
-        setAloneFocus(undefined);
-        focusTargets.current = ["plan-capture-input"];
-        return add(name, target);
-      }} draft={{ value, change: next => setStepDrafts(previous => ({ ...previous, [id]: { ...next, title } })) }}/>
-    </Box>)}
-    {sectionHeading("next")}
-    {folds.next && <>
-      {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}
-      {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
-        {group === "overdue" || group === "old" || group === "done" ? <>
-          {heading(group, "h3", groups[group].length)}{folds[group] && <>
-            {group === "old" && <Button id="clear-old" color="error" sx={{ minHeight: 44 }} onClick={listOld}>{t("plan.clear")}</Button>}
-            {renderRows(group)}
-          </>}
-        </> : <>
-          <Typography id={"heading-" + group} component="h3" tabIndex={-1} sx={{ ...groupHeading, mt: 1.5, mb: 1, outline: 0 }}>{t("plan."+group)}</Typography>
-          {group === "today" && groups.scheduled.length > 0 && <>{scheduledLine()}{folds.scheduled && renderRows("scheduled")}</>}
-          {renderRows(group)}
-        </>}
+  return <Box {...notes.noteEvents} sx={{ "--plan-edge": { xs: "16px", md: "max(40px, (100% - 1240px) / 2)" }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
+    <PlanPicture {...planProgress(savedGroups)} date={new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}/>
+    <Box sx={{ mx: "var(--plan-edge)", position: "relative", mt: "-30px" }}>
+      {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
+        showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
+      <PlanCapture add={add} onBusyChange={setCaptureBusy} permanent>
+        <Button id="ai-changes" aria-haspopup="menu" aria-expanded={!!aiMenu} startIcon={<AutoAwesomeIcon/>} sx={{ minHeight: 44, textTransform: "none" }}
+          onClick={event => setAiMenu(event.currentTarget)}>{t("textChanges.open")}</Button>
+      </PlanCapture>
+      {aiMenu && <Menu open anchorEl={aiMenu} onClose={() => setAiMenu(undefined)} MenuListProps={{ "aria-labelledby": "ai-changes" }}>
+        <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); void openSyllabus(); }}>{t("textChanges.syllabus")}</MenuItem>
+        <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); setTexting({}); }}>{t("textChanges.anything")}</MenuItem>
+      </Menu>}
+      {texting && <TextChangesDialog words={texting.words} tasks={tasks} getTasks={getTasks} setTasks={setTasks} today={today}
+        ensureTasksLoaded={ensureTasksLoaded} showToast={showToast} onExited={() => {
+          setTexting(undefined);
+          focusFirst(["ai-changes"]);
+        }}/>}
+      {Syllabus && <Syllabus stayOnPage open={syllabusOpen} getTasks={getTasks} onClose={() => {
+        setSyllabusOpen(false);
+        focusTargets.current = ["ai-changes"];
+      }} onImportSuccess={() => void reloadTasks?.()} showToast={(...notice) => showToast?.(...notice)}/>}
+      {alone.map(([id, { title, ...value }]) => <Box key={id} sx={{ mt: 2 }} onFocus={() => setAloneFocus(id)} onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAloneFocus(undefined);
+      }}>
+        <Typography color="text.secondary">{t("plan.stepAlone", { title: toPlainText(title) })}</Typography>
+        <PlanCapture id={"alone-" + id} label={t("plan.captureHint")} add={(name, target) => {
+          setAloneFocus(undefined);
+          focusTargets.current = ["plan-capture-input"];
+          return add(name, target);
+        }} draft={{ value, change: next => setStepDrafts(previous => ({ ...previous, [id]: { ...next, title } })) }}/>
       </Box>)}
-    </>}
-    {(["horizon","direction"] as const).map(group => <Box key={group}>{sectionHeading(group, groups[group].length)}{folds[group] && renderRows(group)}</Box>)}
+      <Box className="plan-columns" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" },
+        alignItems: "start", columnGap: "48px", rowGap: 2, mt: 2 }}>
+        <Box component="section">
+          {sectionHeading("next")}
+          {folds.next && <>
+            {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}
+            {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
+              {group === "overdue" || group === "old" || group === "done" ? <>
+                {heading(group, "h3", groups[group].length)}{folds[group] && <>
+                  {group === "old" && <Button id="clear-old" color="error" sx={{ minHeight: 44 }} onClick={listOld}>{t("plan.clear")}</Button>}
+                  {renderRows(group)}
+                </>}
+              </> : <>
+                <Typography id={"heading-" + group} component="h3" tabIndex={-1} sx={{ ...groupHeading, mt: 1.5, mb: 1, outline: 0 }}>{t("plan."+group)}</Typography>
+                {group === "today" && groups.scheduled.length > 0 && <>{scheduledLine()}{folds.scheduled && renderRows("scheduled")}</>}
+                {renderRows(group)}
+              </>}
+            </Box>)}
+          </>}
+        </Box>
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
+          {(["horizon","direction"] as const).map(group => <Box component="section" key={group} sx={{ bgcolor: "panel", borderRadius: 1, p: "10px 14px 16px 18px",
+            "& .MuiPaper-root[id^='row-']": { borderBottom: 0 } }}>{sectionHeading(group, groups[group].length)}{folds[group] && renderRows(group)}</Box>)}
+        </Stack>
+      </Box>
+    </Box>
     {clearing && <Dialog open aria-labelledby="clear-old-title" onClose={() => setClearing(undefined)}>
       <DialogTitle id="clear-old-title">{t("plan.confirmClear", { count: clearing.length })}</DialogTitle>
       <DialogActions sx={{ "& button": { minHeight: 44 } }}>
@@ -486,7 +549,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     </Menu>}
     {picker && <Dialog open aria-labelledby="move-date-title" onClose={() => { picker.anchor.focus(); setPicker(undefined); }}>
       <DialogTitle id="move-date-title">{t("plan.pick")}</DialogTitle><DialogContent>
-        <input autoFocus type="date" style={{ minHeight: 44, fontSize: 16 }} aria-label={t("plan.pick")} value={picker.date}
+        <input autoFocus type="date" style={{ minHeight: 44, fontSize: "1rem" }} aria-label={t("plan.pick")} value={picker.date}
           onChange={event => setPicker({ ...picker, date: event.target.value })}/>
       </DialogContent><DialogActions sx={{ "& button": { minHeight: 44 } }}>
         <Button onClick={() => { picker.anchor.focus(); setPicker(undefined); }}>{t("common.cancel")}</Button>

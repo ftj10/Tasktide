@@ -1,5 +1,29 @@
 # Release Notes
 
+## Version 2.17.0 – Update Released (2026-12-31)
+
+### What's New
+- Added: TaskTide has a new look: light by day and dark at night. It changes at 7:00 and 19:00, or you choose always day, always night or the same as your device in Settings.
+- Added: A picture on Plan shows how much of today is done. The boat moves on with every task, stars light up at night, and each finished task gets a small celebration.
+- Added: Choose a larger text size in Settings, or let TaskTide use the size of your device.
+- Added: Reminders have a quick field at the top, and you can undo a finished reminder for five seconds.
+- Added: On a wide screen, Day shows a timeline of the tasks with a time.
+
+### Improvements
+- Improved: The task window shows the name, the day, the time, repeating and the priority first. Everything else is under More, and Save stays above the keyboard.
+- Improved: Reminders are calmer. Slide one to the right, or press its arrow, to see Copy, Edit, Add to Plan and Done, so nothing is finished by accident.
+- Improved: Settings is a short list of topics, and each line shows your current choice.
+- Improved: Month on a phone shows dots for tasks and the list of the chosen day below. Week on a phone fills the screen and shows all 24 hours.
+- Improved: Day groups your tasks like Plan, and finished tasks stay there under Done, where you can take the tick back.
+- Improved: Priorities have names: Urgent, High, Normal, Low and None.
+- Improved: Stats shows your streak, three totals, one chart you can tap and your best weekday.
+- Improved: The bar at the bottom has five pages. Help is the ? at the top on a phone.
+- Improved: Help describes the new pages, and its videos are recorded again.
+
+### Fixes
+- Fixed: TaskTide no longer opens as an empty page without a connection after your first visit or after an update.
+- Fixed: Importing a course outline as a PDF works on more iPhones that have not been updated for a while.
+
 ## Version 2.16.0 – Update Released (2026-12-29)
 
 ### What's New

@@ -28,13 +28,13 @@ export class ChunkErrorBoundary extends Component<
       return (
         <Translation>
           {(t) => (
-            <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ minHeight: 320 }}>
+            <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ minHeight: 320, p: 2, textAlign: "center" }}>
               <Avatar
                 sx={{
                   width: 44,
                   height: 44,
-                  background: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
-                  boxShadow: "0 10px 24px rgba(79, 70, 229, 0.24)",
+                  bgcolor: "primary.main", color: "primary.contrastText",
+                  boxShadow: 1,
                 }}
               >
                 <TaskAltRoundedIcon fontSize="small" />

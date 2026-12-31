@@ -320,3 +320,29 @@ it("limits Chrome's proxy bypass to the exact recording origin", async () => {
   expect(options.proxyBypassList).toBe("<-loopback>;http://127.0.0.1:45001");
   expect(options.proxyServer).toContain(".invalid");
 });
+
+it.each(["en", "zh"])("finds Week in the joined calendar navigation with a date in %s", async language => {
+  const { controls } = await import(script);
+  const { week, t } = controls({}, language);
+  const main = document.createElement("main");
+  main.innerHTML = '<nav><a href="/day"></a><a href="/week?date=2026-12-30"></a><a href="/month"></a></nav>';
+  expect(main.querySelector(week.selector)).toBe(main.querySelectorAll("a")[1]);
+  expect(week.text).toBe(t("nav.weekShort"));
+});
+
+it.each(["en", "zh"])("uses Save for Week and opens More for the notification in %s", async language => {
+  const { controls } = await import(script);
+  const { createApi } = await import(server);
+  const { saveTask, t } = controls({}, language);
+  expect(saveTask).toEqual({ selector: '[data-task-dialog] button[type="submit"]', text: t("common.save"), counted: false });
+  expect(createApi("notify-me", language)("GET", "/api/tasks")[0]).toMatchObject({ startTime: "11:00" });
+  expect(readFileSync("scripts/record-help.mjs", "utf8")).toMatch(/tap\("dialog.more"\);\s+await choose\("notifications.notify"/);
+});
+
+it.each([["notify-me", "notifications"], ["choose-routines", "tasks"], ["restore-deleted", "tasks"]])(
+  "opens the Settings topic before recording %s", (id, topic) => {
+    const source = readFileSync("scripts/record-help.mjs", "utf8");
+    const actions = source.split('case "' + id + '":').at(-1).split("break;")[0];
+    expect(actions).toContain('await settings("' + topic + '")');
+    expect(source).toContain('a[href="/settings/${topic}"]');
+  });

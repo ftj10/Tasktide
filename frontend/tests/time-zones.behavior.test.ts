@@ -138,8 +138,7 @@ it("converts once for a whole statistics window and skips Intl for local tasks",
   expect(parts).not.toHaveBeenCalled();
   logic.computeStreakStats([meeting], today);
   expect(parts.mock.calls.length).toBeLessThan(6);
-  for (const result of [logic.periodStatsForWindow([meeting], today, 1), logic.productivityStatsForRollingWindow([meeting], today, 1),
-    ...logic.taskTypeBreakdown([meeting], today, 1), ...logic.priorityBreakdown([meeting], today, 1)]) expect(result.totalCount).toBe(1);
+  for (const result of [logic.periodStatsForWindow([meeting], today, 1), logic.productivityStatsForRollingWindow([meeting], today, 1)]) expect(result.totalCount).toBe(1);
   expect(logic.weekdayProductivitySeries([meeting], today, 1)[dayjs(today).day()].totalCount).toBe(1);
 });
 

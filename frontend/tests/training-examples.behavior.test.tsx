@@ -346,7 +346,7 @@ it.each([["", ""], ["11:00", "12:00"]])("shares corrected times (%s, %s) and ser
 
 it("saves an edit that only changes the map provider without sharing an empty edit", async () => {
   await review([{ action: "edit", task: "T1", set: { priority: 1 } }], [
-    { ...newOneTimeTask(null, "Book"), emergency: 1, mapProvider: "google" },
+    { ...newOneTimeTask(null, "Book"), emergency: 1, location: "Hall", mapProvider: "google" },
   ]);
   click(/^Book Change/);
   click("Edit: Book");
@@ -365,6 +365,7 @@ it("saves all rows without sharing when one link cannot be expressed in the exam
   await review([{ ...add, title: "Read" }, add, { ...add, title: "Write" }], [parent], false);
   click(/^Study/);
   click("Edit: Study");
+  click("More");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Supports (optional)" }));
   fireEvent.click(screen.getByRole("option", { name: "Term" }));
   click("Save");
@@ -597,6 +598,7 @@ it("does not share when an existing task is linked to one that was not copied", 
   click("Apply 1 change");
   click(/^Book Change/);
   click("Edit: Book");
+  click("More");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Supports (optional)" }));
   fireEvent.click(screen.getByRole("option", { name: "Term" }));
   click("Save");

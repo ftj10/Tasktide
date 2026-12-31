@@ -121,8 +121,8 @@ it("uses every English Help text in the expected order and within the word limit
   expect(guides.map(step => step.id)).toEqual(["step1", "step2", "step3", "step4", "step5"]);
   expect(walkthroughs.map(item => item.id)).toEqual(walkthroughIds);
   expect(faq.map(item => item.id)).toEqual(faqIds);
-  const source = import.meta.glob("../src/pages/HelpPage.tsx", { query: "?raw", import: "default", eager: true });
-  for (const match of String(Object.values(source)[0]).matchAll(/"(help\.[\w.-]+)"/g)) used.add(match[1]);
+  const source = import.meta.glob(["../src/pages/HelpPage.tsx", "../src/App.tsx"], { query: "?raw", import: "default", eager: true });
+  for (const match of Object.values(source).join("\n").matchAll(/"(help\.[\w.-]+)"/g)) used.add(match[1]);
   const help = i18n.getResourceBundle("en", "translation").help;
   expect(keys(help).sort()).toEqual([...used].sort());
   const words = [...used].map(key => readText(key)).join(" ").trim().split(/\s+/);
@@ -188,22 +188,24 @@ it("uses the exact app labels in English Help", () => {
     ["help.faq.getBack.answer", ["restore.recent", "common.undo", "restore.ask"]],
     ["help.walkthroughs.tick-undo.steps", ["common.undo", "plan.done"]],
     ["help.walkthroughs.choose-routines.steps", ["routineReview.card", "routineReview.review", "common.confirm"]],
-    ["help.faq.noCheckbox.answer", ["routineReview.card", "dialog.trackCompletion"]],
+    ["help.faq.noCheckbox.answer", ["routineReview.card", "dialog.trackCompletion", "dialog.more"]],
     ["help.walkthroughs.import.steps", ["today.importIcs", "syllabus.importButton"]],
     ["help.walkthroughs.add-with-ai.steps", ["textChanges.open", "textChanges.anything", "common.next",
       "textChanges.copyInstead", "textChanges.copy", "textChanges.havePrompt"]],
     ["help.guides.step1.text", ["textChanges.open"]],
+    ["help.guides.step4.text", ["common.done"]],
     ["help.faq.reminders.answer", ["textChanges.addToPlan"]],
     ["help.walkthroughs.own-key.steps", ["textChanges.ask", "aiKey.title", "common.save"]],
     ["help.walkthroughs.move-item.steps", ["plan.moveTo", "plan.skip"]],
     ["help.faq.aiSees.answer", ["textChanges.ask", "textChanges.withTasks"]],
     ["help.faq.importedTasks.answer", ["syllabus.resume"]],
-    ["help.walkthroughs.add-step.steps", ["plan.addStepHint"]],
-    ["help.walkthroughs.add-in-week.phone", ["week.timeGridView"]],
-    ["help.walkthroughs.add-in-week.computer", ["today.addTask"]],
+    ["help.walkthroughs.add-step.steps", ["plan.addStepHint", "common.edit", "dialog.more"]],
+    ["help.walkthroughs.add-in-week.phone", ["common.save"]],
+    ["help.walkthroughs.add-in-week.computer", ["today.addTask", "common.save"]],
+    ["help.walkthroughs.notify-me.steps", ["common.edit", "dialog.more", "notifications.notify"]],
     ["help.walkthroughs.turn-on-notifications.computer", ["settings.notifications.device"]],
     ["help.walkthroughs.install-app.computer", ["settings.install.action"]],
-    ["help.walkthroughs.style-note.steps", ["today.modify", "common.edit"]],
+    ["help.walkthroughs.style-note.steps", ["common.edit"]],
   ];
   for (const [helpKey, labelKeys] of labels) {
     for (const labelKey of labelKeys) {
@@ -212,6 +214,21 @@ it("uses the exact app labels in English Help", () => {
     }
   }
   expect(readText("help.walkthroughs.add-step.steps")).toContain(readText("plan.parent").replace(/ ?\(.*/, ""));
+});
+
+it.each([
+  ["walkthroughs.choose-routines.steps", "settings.topics.tasks"], ["walkthroughs.restore-deleted.steps", "settings.topics.tasks"],
+  ["walkthroughs.import.steps", "settings.topics.tasks"], ["faq.getBack.answer", "settings.topics.tasks"],
+  ["faq.noCheckbox.answer", "settings.topics.tasks"], ["faq.undoAi.answer", "settings.topics.tasks"],
+  ["faq.twoDevices.answer", "settings.topics.tasks"], ["faq.training.answer", "settings.topics.ai"],
+  ["walkthroughs.own-key.steps", "settings.topics.ai"], ["walkthroughs.notify-me.steps", "settings.notifications.title"],
+  ["walkthroughs.turn-on-notifications.iphone", "settings.notifications.title"],
+  ["walkthroughs.turn-on-notifications.android", "settings.notifications.title"],
+  ["walkthroughs.turn-on-notifications.computer", "settings.notifications.title"],
+  ["walkthroughs.install-app.computer", "settings.install.action"],
+])("names the topic in Settings in %s", (key, topic) => {
+  expect(readText("help." + key)).toMatch(new RegExp("Settings, (then|under) " + readText(topic) + "\\b"));
+  expect(readText("help." + key, "zh")).toMatch(new RegExp("「" + readText("nav.settings", "zh") + "」[^。]{0,6}「" + readText(topic, "zh") + "」"));
 });
 
 it.each([

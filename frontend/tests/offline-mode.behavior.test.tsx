@@ -91,6 +91,8 @@ describe("offline mode behavior", () => {
 
     expect(screen.getByText("This page isn't available offline. Go back online to load it.")).toBeInTheDocument();
 
+    expect(screen.getByText(/This page isn't available offline/).parentElement).toHaveStyle({ padding: "16px", textAlign: "center" });
+
     shouldThrow = false;
     rerender(
       <ChunkErrorBoundary resetKey="/month">
@@ -135,7 +137,7 @@ describe("offline mode behavior", () => {
     expect(document.querySelector("[data-testid='blank']")).toBeNull();
   });
 
-  it.each([["/day", true], ["/day", false], ["/settings", true], ["/settings", false]] as const)(
+  it.each([["/day", true], ["/day", false], ["/settings/tasks", true], ["/settings/tasks", false]] as const)(
     "retries a failed initial task read before importing on %s, recovery=%s", async (route, recovers) => {
       setupBaseAuth();
       storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
@@ -166,7 +168,7 @@ describe("offline mode behavior", () => {
       }
     });
 
-  it.each(["/day", "/settings"])("reads the newest ticks before importing on %s", async route => {
+  it.each(["/day", "/settings/tasks"])("reads the newest ticks before importing on %s", async route => {
     setupBaseAuth();
     storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
     storageMocks.loadReminders.mockResolvedValue([]);
@@ -187,7 +189,7 @@ describe("offline mode behavior", () => {
     await waitFor(() => expect(writes[0]).toMatchObject({ title: "Imported", trackCompletion: false, completedAt: tick }));
   });
 
-  it.each(["/day", "/settings"])("reimports calendar tasks from %s and reloads the saved decisions and ticks", async route => {
+  it.each(["/day", "/settings/tasks"])("reimports calendar tasks from %s and reloads the saved decisions and ticks", async route => {
     setupBaseAuth();
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
@@ -371,6 +373,7 @@ describe("offline mode behavior", () => {
     await screen.findByRole("heading", { name: "Plan" });
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Review repeating tasks" }));
     expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
     expect(screen.getByRole("switch", { name: "I need to tick this off: Lesson" })).toBeEnabled();
@@ -433,6 +436,7 @@ describe("offline mode behavior", () => {
     await screen.findByText("Travel");
     online = false;
     if (hanging === "both") await act(async () => { fireEvent(window, new Event("focus")); });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Travel" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(fail).toHaveLength(hanging === "both" ? 2 : 1));
     online = true;
@@ -462,7 +466,7 @@ describe("offline mode behavior", () => {
       return Response.json([]);
     }));
     const app = renderWithProviders(<App />, "/reminders");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Add Reminder" }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Travel" } });
     fireEvent.change(screen.getByLabelText("Notes (Optional)"), { target: { value: "- [ ] ID" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -479,6 +483,7 @@ describe("offline mode behavior", () => {
     await act(async () => { fireEvent(window, new Event("focus")); });
     await waitFor(() => expect(sent.map(item => JSON.parse(item).content)).toEqual(["Packed"]));
     online = false;
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Travel" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Done" })); });
     expect(actual.loadCachedReminders()[0].done).toBe(true);
     online = true;
@@ -529,7 +534,7 @@ describe("offline mode behavior", () => {
     expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Another offline task" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Another offline task")).toBeVisible();
     expect(loadCachedTasks().map(task => task.title).sort()).toEqual(["Another offline task", "Offline cached task"]);
     const added = screen.getByText("Another offline task");
@@ -573,19 +578,25 @@ describe("offline mode behavior", () => {
       return new Response();
     }));
     renderWithProviders(<App />, "/day?date=2026-05-03");
+    fireEvent.click(await screen.findByRole("button", { name: "Details for Task first" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "first" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task second" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "second" }));
     const queueKey = "tasktide_tasks_sync_queue_v1:tom";
     await waitFor(() => expect(JSON.parse(localStorage.getItem(queueKey) ?? "[]")).toHaveLength(2));
     online = true;
     fireEvent(window, new Event("online"));
     await waitFor(() => expect(finishSecond).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task third" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "third" }));
     await act(async () => finishSecond());
     await waitFor(() => expect(server[2].description).toBe(""));
     expect(await screen.findAllByText("Some task changes could not be saved.")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task first" }));
     expect(screen.getByRole("checkbox", { name: "first" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task second" }));
     expect(screen.queryByRole("checkbox", { name: "second" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Details for Task third" }));
     expect(screen.queryByRole("checkbox", { name: "third" })).toBeNull();
     expect(server.map(row => row.description)).toEqual(["- [ ] first", "", ""]);
     expect(localStorage.getItem(queueKey)).toBeNull();
@@ -607,6 +618,7 @@ describe("offline mode behavior", () => {
       return Response.json([{ ...task, title: "Remote title", updatedAt: "2100-01-01" }]);
     }));
     renderWithProviders(<App />, "/day?date=2026-05-03");
+    fireEvent.click(await screen.findByRole("button", { name: "Details for Cached title" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "One" }));
     await waitFor(() => expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain(task.id));
     online = true;

@@ -1,6 +1,7 @@
 // INPUT: open state, current tasks, navigation choice, close, import and toast callbacks
 // OUTPUT: syllabus import by copied prompt or Claude with the account's own key, followed by review
 // EFFECT: Sends approved prompts through askClaude, keeps unfinished imports per account for 24 hours and saves confirmed tasks in one batch
+import { priorityName } from "../app/priorities";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -640,7 +641,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                 sx={{ justifyContent: "flex-start", textAlign: "left", p: 2 }}
               >
                 <Stack spacing={0.5} alignItems="flex-start">
-                  <Typography variant="subtitle2">
+                  <Typography component="h3" variant="subtitle2">
                     {t("syllabus.methodManual")}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -657,7 +658,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
               >
                 <Stack spacing={0.5} alignItems="flex-start">
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                    <Typography variant="subtitle2">
+                    <Typography component="h3" variant="subtitle2">
                       {t("syllabus.methodAuto")}
                     </Typography>
                     {offered && <Chip
@@ -685,7 +686,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                   slotProps={{ htmlInput: { maxLength: 1000 } }} onChange={event => setWeeklyClasses(event.target.value.slice(0, 1000))}/>
               </Stack>
               <Stack spacing={0.75}>
-                <Typography variant="subtitle2">
+                <Typography component="h3" variant="subtitle2">
                   {t("syllabus.preferencesExamDaysLabel")}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -700,7 +701,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                 />
               </Stack>
               <Stack spacing={0.75}>
-                <Typography variant="subtitle2">
+                <Typography component="h3" variant="subtitle2">
                   {t("syllabus.preferencesAssignDaysLabel")}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -715,7 +716,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                 />
               </Stack>
               <Stack spacing={1}>
-                <Typography variant="subtitle2">
+                <Typography component="h3" variant="subtitle2">
                   {t("syllabus.preferencesSkipLabel")}
                 </Typography>
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
@@ -744,7 +745,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                 </Typography>
               </Stack>
               <Stack spacing={0.75}>
-                <Typography variant="subtitle2">
+                <Typography component="h3" variant="subtitle2">
                   {t("syllabus.preferencesFreeTextLabel")}
                 </Typography>
                 <TextField
@@ -801,9 +802,9 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
               <Typography variant="body2">
                 {offered ? t("syllabus.consentBody", { last4: stored.last4 }) : t("syllabus.unavailable")}
               </Typography>
-              <Typography variant="subtitle2">{t("syllabus.first")}</Typography>
+              <Typography component="h3" variant="subtitle2">{t("syllabus.first")}</Typography>
               {preview(first)}
-              <Typography variant="subtitle2">{t("syllabus.second")}</Typography>
+              <Typography component="h3" variant="subtitle2">{t("syllabus.second")}</Typography>
               {preview(second)}
             </Stack>
           ) : wizardStep === "clarify" ? (
@@ -872,6 +873,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                             "default"
                           }
                         />
+                        <Chip size="small" label={t("priority.label", { value: priorityName(t, item.task.emergency) })} />
                         {item.draft.confidence === "low" && (
                           <Chip
                             label={t("syllabus.confidenceLow")}
@@ -943,10 +945,10 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
             </Stack>
           )}
         </DialogContent>
-        {failure && <Alert severity="error" sx={{ mx: 3, borderRadius: 2 }}>{failure.message}</Alert>}
-        {cancelled && <Alert severity="info" sx={{ mx: 3, borderRadius: 2 }}>{t("syllabus.cancelled")}</Alert>}
+        {failure && <Alert severity="error" sx={{ mx: 3 }}>{failure.message}</Alert>}
+        {cancelled && <Alert severity="info" sx={{ mx: 3 }}>{t("syllabus.cancelled")}</Alert>}
         {wizardStep === "review" && confirmError && (
-          <Alert severity="error" sx={{ mx: 3, borderRadius: 2 }}>{confirmError}</Alert>
+          <Alert severity="error" sx={{ mx: 3 }}>{confirmError}</Alert>
         )}
         <DialogActions
           sx={{

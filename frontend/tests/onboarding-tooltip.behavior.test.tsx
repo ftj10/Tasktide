@@ -1,7 +1,7 @@
 // INPUT: onboarding steps, target elements, and local storage state
 // OUTPUT: behavior coverage for one-time onboarding tooltip flow
 // EFFECT: Verifies onboarding can be skipped, advanced, completed, and hidden after completion
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -89,6 +89,22 @@ describe("OnboardingTooltip behavior", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Quick tour" })).not.toBeInTheDocument();
     });
+  });
+
+  it("stays clear of the target when large text makes the box higher", async () => {
+    vi.stubGlobal("innerHeight", 640);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(230);
+    try {
+      renderTooltip();
+      const target = document.querySelector("#onboarding-target") as HTMLElement;
+      target.scrollIntoView = vi.fn();
+      target.getBoundingClientRect = () => new DOMRect(100, 580, 100, 40);
+      const box = await screen.findByRole("dialog", { name: "Quick tour" });
+      fireEvent(window, new Event("resize"));
+      expect(box).toHaveStyle({ top: 580 - 230 - 16 + "px" });
+    } finally {
+      height.mockRestore();
+    }
   });
 
   it("advances to the next step from Next", async () => {

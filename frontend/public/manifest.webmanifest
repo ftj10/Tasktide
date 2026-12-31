@@ -4,8 +4,8 @@
   "description": "Planner with task scheduling, reminders, and background push notifications.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f4f6fb",
-  "theme_color": "#4f46e5",
+  "background_color": "#ffffff",
+  "theme_color": "#cdeef3",
   "icons": [
     {
       "src": "/tasktide.svg",

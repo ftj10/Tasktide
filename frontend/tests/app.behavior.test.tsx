@@ -5,13 +5,17 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 
+import { ThemeProvider } from "@mui/material/styles";
+import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
 import App from "../src/App";
+import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
@@ -60,6 +64,28 @@ function storedLead() {
   return JSON.parse(localStorage.getItem("tasktide_notify:tom") ?? "{}").notifyBefore;
 }
 
+it("renders lazy components inside a chunk error boundary", () => {
+  const source = ts.createSourceFile("App.tsx", appSource, ts.ScriptTarget.Latest, true);
+  const lazyComponents = new Set<string>();
+  const unprotected: string[] = [];
+
+  function visit(node: ts.Node, insideBoundary = false) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
+      ts.isCallExpression(node.initializer) && node.initializer.expression.getText(source) === "lazy") {
+      lazyComponents.add(node.name.text);
+    }
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = (ts.isJsxElement(node) ? node.openingElement : node).tagName.getText(source);
+      insideBoundary ||= tag === "ChunkErrorBoundary";
+      if (!insideBoundary && lazyComponents.has(tag)) unprotected.push(tag);
+    }
+    ts.forEachChild(node, child => visit(child, insideBoundary));
+  }
+
+  visit(source);
+  expect(unprotected).toEqual([]);
+});
+
 describe("App behavior", () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -79,6 +105,105 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each([true, false])("waits for the admin role on a direct link, online = %s", async online => {
+    let finish!: (profile: object) => void;
+    storageMocks.loadSession.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+    if (!online) localStorage.setItem("tasktide_user_role", "ADMIN");
+    function Address() { return <output data-testid="path">{useLocation().pathname}</output>; }
+    try {
+      renderWithProviders(<><Address /><App /></>, "/settings/admin");
+      expect(screen.getByTestId("path")).toHaveTextContent("/settings/admin");
+      expect(screen.queryByRole("heading", { name: "Admin" })).toBeNull();
+      localStorage.setItem("tasktide_user_role", "ADMIN");
+      await act(async () => finish({ username: "tom", role: "ADMIN" }));
+      expect(await screen.findByRole("heading", { name: "Admin", level: 2 })).toBeVisible();
+      expect(screen.getByTestId("path")).toHaveTextContent("/settings/admin");
+    } finally {
+      connection.mockRestore();
+    }
+  });
+
+  it("opens Notifications directly and returns to just the Settings list", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<App />, "/settings/notifications");
+    expect(await screen.findByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Switch Account" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(screen.getByRole("link", { name: /^Notifications/ })).toHaveFocus();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
+  });
+
+  it.each([
+    [899, "/settings/notifications", "Settings", "settings"],
+    [900, "/help", "Help Center", null],
+    [390, "/stats", "Stats", "stats"],
+    [320, "/day", "Calendar", "calendar"],
+    [390, "/week", "Calendar", "calendar"],
+    [390, "/month", "Calendar", "calendar"],
+    [390, "/help", "Help Center", null],
+    [390, "/reminders", "Reminders", "reminders"],
+    [1024, "/reminders", "Reminders", "reminders"],
+    [1024, "/admin/email", "Admin Email Broadcast", null],
+    [390, "/unknown", "TaskTide", null],
+  ] as const)("marks the right page and shows one heading at %i on %s", async (width, path, title, active) => {
+    setScreenWidth(width);
+    renderWithProviders(<App />, path);
+    await waitFor(() => expect(document.querySelector("main")).toBeInTheDocument());
+    for (const device of ["desktop", "mobile"]) {
+      expect(Array.from(document.querySelectorAll(`[id^="nav-"][id$="-${device}"][aria-current="page"]`), el => el.id))
+        .toEqual(active ? [`nav-${active}-${device}`] : []);
+      expect(document.getElementById(`nav-help-${device}`)).toHaveAttribute("data-onboarding", "help-center-button");
+    }
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(document.querySelector(width < 900 ? "header h1" : "main h1")).toHaveTextContent(title);
+    expect(document.querySelectorAll(".mobile-bottom-navigation a")).toHaveLength(5);
+    if (width <= 390 && path !== "/unknown") {
+      await waitFor(() => expect(document.querySelector("main .MuiPaper-root")).toBeInTheDocument());
+      const page = path === "/day" || path === "/week"
+        ? document.getElementById(path === "/day" ? "today-add-task-button" : "week-add-task-button")!.parentElement!.parentElement!
+        : document.querySelector("main .MuiPaper-root")!.parentElement!;
+      const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+        .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "(min-width:0px)")
+        .flatMap(rule => [...rule.cssRules] as CSSStyleRule[]);
+      expect(rules.some(rule => page.matches(rule.selectorText) && rule.style.paddingLeft === "16px" && rule.style.paddingRight === "16px")).toBe(true);
+    }
+    if (active === "stats") expect(screen.getByText("The last 30 days")).toBeVisible();
+    if (active === "reminders") expect(screen.getByText("0 open reminders")).toBeVisible();
+  });
+
+  it("shows one main heading outside the frame on reset", async () => {
+    renderWithProviders(<App />, "/reset-password");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("TaskTide");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Reset Password");
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it.each(["day", "night"] as const)("keeps the %s desktop menu at the window edge and centers the page", async look => {
+    const theme = lookThemes[look];
+    renderWithProviders(<ThemeProvider theme={theme}><App /></ThemeProvider>, "/reminders");
+    await waitFor(() => expect(document.getElementById("nav-reminders-desktop")).toHaveAttribute("aria-current", "page"));
+    const entry = document.getElementById("nav-reminders-desktop")!;
+    expect(entry).toHaveStyle({ backgroundColor: theme.palette.menuSelected.main, color: theme.palette.menuSelected.contrastText });
+    const menu = entry.closest("aside")!;
+    expect(menu).toHaveStyle({ backgroundColor: theme.palette.menu, overflowY: "auto", left: "0px", height: "calc(100dvh - 100%)" });
+    expect(menu.parentElement).toHaveStyle({ position: "sticky", top: "0px" });
+    expect(document.querySelector("main")).toHaveStyle({ maxWidth: "956px" });
+  });
+
+  it("leaves Plan uncapped and the phone greeting on a plain sky background", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<App />);
+    await waitFor(() => expect(document.getElementById("nav-plan-desktop")).toHaveAttribute("aria-current", "page"));
+    expect(document.querySelector("main")).toHaveStyle({ maxWidth: "none" });
+    const header = document.querySelector(".MuiAppBar-root")!;
+    expect(header).toHaveStyle({ backgroundColor: lookThemes.day.palette.sky, boxShadow: "none" });
+    expect(document.querySelector("main")!.parentElement).toHaveStyle({ paddingLeft: "0px", paddingRight: "0px" });
+    expect(header.querySelector(".MuiTypography-body2")).toHaveStyle({ color: lookThemes.day.palette.text.secondary });
+    expect(document.querySelector(".mobile-bottom-navigation")).toBeInTheDocument();
+  });
+
   it("saves the account reminder independently, commits Other on blur or Enter and restores failures", async () => {
     const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
     const saves: number[] = [];
@@ -95,7 +220,7 @@ describe("App behavior", () => {
       return Response.json(body);
     }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       const select = await screen.findByLabelText(/Before a start, for tasks/);
       await waitFor(() => expect(select).toHaveDisplayValue("At the start"));
       expect(select).toBeEnabled();
@@ -129,7 +254,7 @@ describe("App behavior", () => {
       if (url.endsWith("/user/notifications")) return Response.json(JSON.parse(String(init?.body)));
       return Response.json({});
     }));
-    const view = renderWithProviders(<App/>, "/settings");
+    const view = renderWithProviders(<App/>, "/settings/notifications");
     const select = await screen.findByLabelText(/Before a start, for tasks/);
     expect(select).toHaveDisplayValue("15 minutes before");
     fireEvent.change(select, { target: { value: "-1" } });
@@ -139,7 +264,7 @@ describe("App behavior", () => {
     view.unmount();
     const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       await waitFor(() => expect(screen.getByLabelText(/Before a start, for tasks/)).toHaveDisplayValue("Don't notify me"));
     } finally { network.mockRestore(); }
   });
@@ -158,7 +283,7 @@ describe("App behavior", () => {
       return new Response(null, { status: 503 });
     }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       const select = await screen.findByLabelText(/Before a start, for tasks/);
       expect(select).toHaveDisplayValue("15 minutes before");
       network.mockReturnValue(true);
@@ -191,7 +316,7 @@ describe("App behavior", () => {
       if (!url.endsWith("/user/notifications")) return Response.json({});
       return init?.method ? new Response(null, { status: 500 }) : new Promise<Response>(resolve => reads.push(resolve));
     }));
-    renderWithProviders(<App/>, "/settings");
+    renderWithProviders(<App/>, "/settings/notifications");
     const select = await screen.findByLabelText(/Before a start, for tasks/);
     const known = reads.length;
     fireEvent.change(select, { target: { value: "0" } });
@@ -218,6 +343,7 @@ describe("App behavior", () => {
       fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
       fireEvent.click(await screen.findByRole("button", { name: "Details for Call" }));
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      fireEvent.click(await screen.findByRole("button", { name: "More" }));
       expect(await screen.findByLabelText("Notify me")).toHaveDisplayValue("As in Settings (1 hour before)");
     } finally { owner.mockRestore(); }
   });
@@ -234,7 +360,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "14:00" }]);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-10T13:45:10"));
-    await act(async () => { renderWithProviders(<App/>, "/settings"); });
+    await act(async () => { renderWithProviders(<App/>, "/settings/notifications"); });
     expect(notify).not.toHaveBeenCalled();
     await act(async () => pending.forEach(resolve => resolve(Response.json({ notifyBefore: -1 }))));
     expect(notify).not.toHaveBeenCalled();
@@ -295,7 +421,7 @@ describe("App behavior", () => {
     });
     vi.stubGlobal("fetch", request);
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       const follow = await screen.findByRole("radio", { name: "Follow my time zone" });
       const keep = screen.getByRole("radio", { name: "Keep the same clock time" });
       expect(keep).toBeChecked();
@@ -337,9 +463,10 @@ describe("App behavior", () => {
     }));
     localStorage.setItem("tasktide_repeat:tom", JSON.stringify({ repeatTimes: "follow", repeatTimeZone: "UTC" }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       expect(await screen.findByRole("radio", { name: "Follow my time zone" })).toBeChecked();
       await act(async () => window.dispatchEvent(new Event("focus")));
+      fireEvent.click(screen.getByRole("link", { name: /^Notifications/ }));
       fireEvent.change(screen.getByLabelText(/Before a start, for tasks/), { target: { value: "0" } });
       fireEvent.click(screen.getByRole("button", { name: "Logout" }));
       fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
@@ -432,7 +559,7 @@ describe("App behavior", () => {
       const storage = await import("../src/app/storage");
       const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
       try {
-        renderWithProviders(<App/>, "/settings");
+        renderWithProviders(<App/>, "/settings/time-zone");
         await radio("Follow my time zone");
         await calls[0].answer(keep);
         owner.mockReturnValue("bob");
@@ -442,7 +569,7 @@ describe("App behavior", () => {
     });
 
     it("lets a new choice win over older answers and refreshes, on, off and on again", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       fireEvent.click(await radio("Follow my time zone"));
       await focus();
       expect(calls.map(call => call.method)).toEqual(["GET", "PUT"]);
@@ -455,17 +582,19 @@ describe("App behavior", () => {
         fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
         expect(await screen.findByText(time)).toBeVisible();
         fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+        fireEvent.click(await screen.findByRole("link", { name: /^Time zone/ }));
       }
     });
 
     it("stays disabled while saving, also after leaving Settings", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       await radio("Follow my time zone");
       await calls[0].answer(keep);
       fireEvent.click(await radio("Follow my time zone"));
       fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
       await screen.findByRole("button", { name: "Details for Lab" });
       fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      fireEvent.click(await screen.findByRole("link", { name: /^Time zone/ }));
       expect(await radio("Follow my time zone")).toBeChecked();
       expect(await radio("Follow my time zone")).toBeDisabled();
       await calls[1].answer({}, 500);
@@ -479,7 +608,7 @@ describe("App behavior", () => {
     });
 
     it("takes the message away once the setting was read again", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       await radio("Follow my time zone");
       await calls[0].answer(keep);
       fireEvent.click(await radio("Follow my time zone"));
@@ -673,7 +802,8 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "22:00", timeZone: "America/Vancouver" }]);
     try {
       await act(async () => { renderWithProviders(<App />, "/day"); });
-      fireEvent.click(screen.getByRole("button", { name: "Modify" }));
+      fireEvent.click(screen.getByRole("button", { name: "Details for Call" }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Draft" } });
       spy.mockReturnValue({ ...options, timeZone: "America/Toronto" });
       await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
@@ -799,7 +929,7 @@ describe("App behavior", () => {
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     expect(screen.queryByText("Private to A")).toBeNull();
     fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
-    await screen.findByRole("heading", { name: "Active Reminders" });
+    await screen.findByRole("heading", { name: "Reminders", level: 1 });
     expect(screen.queryByText("Private reminder")).toBeNull();
   });
 
@@ -835,7 +965,7 @@ describe("App behavior", () => {
     for (const title of ["First", "Second"]) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText(title)).toBeVisible();
     }
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -854,12 +984,13 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const cached = { id: "r", title: "Cached", content: "", emergency: 1, done: false,
       createdAt: "2025-01-01", updatedAt: "2025-01-01" };
-    storageMocks.loadCachedReminders.mockReturnValue([cached]);
+    storageMocks.loadCachedReminders.mockReturnValue([cached, { ...cached, id: "old", done: true }]);
     storageMocks.loadTasks.mockReturnValue(new Promise(() => {}));
     let finish!: () => void;
     storageMocks.loadReminders.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve([cached]); }));
     renderWithProviders(<App />, "/reminders");
     expect(await screen.findByText("Cached")).toBeVisible();
+    expect(screen.getByText("1 open reminder")).toBeVisible();
     fireEvent(window, new Event("focus"));
     fireEvent(window, new Event("focus"));
     expect(storageMocks.loadReminders).toHaveBeenCalledTimes(1);
@@ -885,11 +1016,13 @@ describe("App behavior", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
       renderWithProviders(<App />, "/reminders");
-      fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Actions for Trip" }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
       expect(storageMocks.saveReminder).toHaveBeenCalledWith({ ...row, done: true });
       const warning = "“Trip” could not be saved. Copy it to keep it.";
       expect(await screen.findByText(warning)).toBeVisible();
       await waitFor(() => expect(screen.queryByText("Reminder completed")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Actions for Trip" }));
       expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
       fireEvent.click(screen.getByRole("button", { name: "Copy my text" }));
       expect(writeText).toHaveBeenCalledWith("**Trip**\n\nTickets");
@@ -1051,6 +1184,7 @@ describe("App behavior", () => {
     });
     await user.click(screen.getAllByRole("link", { name: "Settings" })[0]);
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("link", { name: /^Look and language/ }));
     await user.click(screen.getByRole("button", { name: "中文" }));
 
     await waitFor(() => {
@@ -1110,14 +1244,48 @@ describe("App behavior", () => {
     afterEach(() => vi.restoreAllMocks());
 
     it.each([
-      ["en", ["Plan", "Calendar", "Reminders", "Stats", "Help", "Settings"]],
-      ["zh", ["计划", "日历", "提醒", "统计", "帮助", "设置"]],
-    ])("shows six entries in order in %s", async (language, names) => {
+      ["en", ["Plan", "Calendar", "Reminders", "Stats", "Settings"], "Help"],
+      ["zh", ["计划", "日历", "提醒", "统计", "设置"], "帮助"],
+    ] as const)("shows five entries and separate Help in %s", async (language, names, help) => {
       await i18n.changeLanguage(language);
       renderWithProviders(<App />);
       await screen.findByRole("heading", { level: 1 });
       expect([...document.querySelectorAll(".mobile-bottom-navigation a")].map(link => link.textContent)).toEqual(names);
-      expect([...document.querySelectorAll("a[id$=-desktop]")].map(link => link.textContent)).toEqual(names);
+      expect([...document.querySelectorAll("a[id$=-desktop]")].map(link => link.textContent)).toEqual([...names, help]);
+      expect(document.querySelector("header #nav-help-mobile")).toHaveAccessibleName(String(help));
+      expect(document.querySelector("aside hr + * #nav-help-desktop")).toHaveAccessibleName(String(help));
+      for (const label of document.querySelectorAll(".mobile-bottom-navigation .MuiBottomNavigationAction-label")) {
+        const style = getComputedStyle(label);
+        expect(style.fontSize).toBe("var(--nav-label-size)");
+        expect(style.getPropertyValue("--nav-label-size").replaceAll(" ", "")).toBe("clamp(13px,0.8125rem,4.0625vw)");
+      }
+    });
+
+    it.each([[320, "en"], [900, "zh"]] as const)("caps the Calendar heading at %i in %s", async (width, language) => {
+      setScreenWidth(width);
+      await i18n.changeLanguage(language);
+      renderWithProviders(<App />, "/day");
+      const heading = await screen.findByRole("heading", { level: 1, name: i18n.t("nav.calendar") });
+      const style = getComputedStyle(heading);
+      expect(style.overflowWrap).toBe("normal");
+      expect(style.fontSize).toBe("var(--page-heading-size)");
+      expect(style.getPropertyValue("--page-heading-size").replaceAll(" ", ""))
+        .toBe(width === 320 ? "min(1.25rem,5.5vw)" : "min(2.125rem,3vw)");
+    });
+
+    it("aligns the desktop Updates label with Help and keeps the phone button centered", async () => {
+      renderWithProviders(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      const help = document.getElementById("nav-help-desktop");
+      const desktop = within(document.querySelector("aside")!).getByRole("button", { name: "Updates" });
+      const mobile = within(document.querySelector("header")!).getByRole("button", { name: "Updates" });
+      const helpIcon = help!.querySelector(".MuiButton-startIcon")!;
+      const helpTextInset = parseFloat(getComputedStyle(help!).paddingLeft)
+        + parseFloat(getComputedStyle(helpIcon.firstElementChild!).fontSize)
+        + parseFloat(getComputedStyle(helpIcon).marginRight)
+        + parseFloat(getComputedStyle(helpIcon).marginLeft);
+      expect(desktop).toHaveStyle({ justifyContent: "flex-start", paddingLeft: helpTextInset + "px" });
+      expect(mobile).toHaveStyle({ justifyContent: "center" });
     });
 
     it.each([["/", "Plan"], ["/day", "Calendar"], ["/week", "Calendar"], ["/month", "Calendar"], ["/reminders", "Reminders"]])("marks the entry for %s", async (route, name) => {
@@ -1134,10 +1302,63 @@ describe("App behavior", () => {
       expect(calendar()).toHaveAttribute("href", href);
     });
 
+    it("replaces an impossible Month date before switching to Day", async () => {
+      setScreenWidth(390);
+      renderWithProviders(<App />, "/month?date=2026-02-30");
+      const today = dayjs().format("YYYY-MM-DD");
+      const chosen = await screen.findByRole("button", { pressed: true, name: new RegExp("^" + today) });
+      expect(chosen).toHaveAttribute("aria-current", "date");
+      await waitFor(() => expect(within(views()).getByRole("link", { name: "Day" })).toHaveAttribute("href", "/day?date=" + today));
+    });
+
+    it("keeps live arrivals while adding on the selected Month day", async () => {
+      setScreenWidth(390);
+      const date = dayjs().add(2, "day").format("YYYY-MM-DD");
+      storageMocks.loadTasks.mockResolvedValueOnce([]).mockResolvedValue([{ ...milk, date }]);
+      renderWithProviders(<App />, "/month?date=" + date);
+      fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
+      expect(screen.getByLabelText("Begin date")).toHaveValue(date);
+      fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Bread" } });
+      fireEvent(window, new Event("focus"));
+      await screen.findByText("Milk");
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Bread")).toBeVisible();
+      expect(screen.getByText("Milk")).toBeVisible();
+      expect(storageMocks.deleteTask).not.toHaveBeenCalled();
+    });
+
+    it("ticks a chosen phone Month day and carries it into Day", async () => {
+      setScreenWidth(390);
+      const date = dayjs().add(1, "month").date(10).format("YYYY-MM-DD");
+      storageMocks.loadTasks.mockResolvedValue([{ ...milk, date }]);
+      function Navigation() {
+        return <output>{useNavigationType()}</output>;
+      }
+      renderWithProviders(<><App /><Navigation /></>, "/month?date=" + date.slice(0, 8) + "01");
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp("^" + date) }));
+      expect(screen.getByText("REPLACE")).toBeInTheDocument();
+      expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
+      const box = await screen.findByRole("checkbox", { name: "Milk" });
+      box.focus();
+      fireEvent.click(box);
+      await waitFor(() => expect(document.activeElement).toHaveAccessibleName("Add Task"));
+      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: "milk", completedAt: expect.any(String) }), expect.objectContaining({ id: "milk" })));
+      const day = within(views()).getByRole("link", { name: "Day" });
+      expect(day).toHaveAttribute("href", "/day?date=" + date);
+      fireEvent.click(day);
+      expect(await screen.findByText(dayjs(date).format("MMM D"))).toBeVisible();
+      fireEvent.click(screen.getByText("Undo"));
+      expect(await screen.findByRole("checkbox", { name: "Milk" })).not.toBeChecked();
+    });
+
     it("remembers the last view and keeps the day when switching", async () => {
       renderWithProviders(<App />, "/day?date=2026-02-10");
       await screen.findByText("Tuesday, Feb 10");
       expect(calendar()).toHaveAttribute("href", "/day");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Calendar");
+      expect(within(views()).getAllByRole("link").map(link => link.getAttribute("href")))
+        .toEqual(["/day?date=2026-02-10", "/week?date=2026-02-10", "/month?date=2026-02-10"]);
+      expect(within(views()).getByRole("link", { name: "Week" })).toHaveStyle({ borderRadius: "0" });
       fireEvent.click(within(views()).getByRole("link", { name: "Month" }));
       expect(await screen.findByText(/February 2026/)).toBeVisible();
       expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
@@ -1169,10 +1390,10 @@ describe("App behavior", () => {
     await i18n.changeLanguage(language);
     setScreenWidth(width);
     localStorage.setItem("tasktide_calendar_view_v1", view);
-    const phone = width < 768;
+    const phone = width < 900;
     const device = phone ? "mobile" : "desktop";
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      return this.closest(phone ? "[id$=-desktop]" : ".mobile-bottom-navigation") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
+      return this.closest(phone ? "[id$=-desktop]" : "[id$=-mobile]") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
     });
     const seen: string[] = [];
     const original = Element.prototype.scrollIntoView;
@@ -1190,7 +1411,7 @@ describe("App behavior", () => {
       fireEvent.click(document.getElementById("nav-help-" + device)!);
       await screen.findByText("7 / 7", {}, { timeout: 4000 });
       await target("notification-toggle-button");
-      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings#notifications");
+      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings/notifications");
       if (language === "en") {
         fireEvent.click(screen.getByRole("link", { name: "Open notification settings" }));
         await screen.findByRole("heading", { name: "Settings" });
@@ -1300,7 +1521,7 @@ describe("App behavior", () => {
     async function add(title: string) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText(title)).toBeVisible();
     }
     await add("First save");
@@ -1321,7 +1542,7 @@ describe("App behavior", () => {
     renderWithProviders(<App />, "/day");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Refused task" } });
-    const submit = screen.getByRole("button", { name: "Add" });
+    const submit = screen.getByRole("button", { name: "Save" });
     await act(async () => { await i18n.changeLanguage(language); });
     fireEvent.click(submit);
     const message = language === "en" ? "Some task changes could not be saved." : "部分任务更改未能保存。";
@@ -1341,7 +1562,7 @@ describe("App behavior", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     await user.type(screen.getByLabelText("Task name"), "Unsaved task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(screen.getByText("Unsaved task")).toBeInTheDocument();
@@ -1446,6 +1667,7 @@ describe("App behavior", () => {
       renderWithProviders(<App />);
       await waitFor(() => expect(requests).toHaveBeenCalledOnce());
       fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
       const toggle = await screen.findByRole("switch", { name: "On this device" });
       expect(toggle).toBeDisabled();
       fireEvent.click(await screen.findByRole("button", { name: "Turn off notifications" }, { timeout: 4500 }));
@@ -1479,7 +1701,7 @@ describe("App behavior", () => {
     Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register: worker, getRegistration: worker } });
     const reportError = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      renderWithProviders(<App />, "/settings");
+      renderWithProviders(<App />, "/settings/notifications");
       await screen.findByText("This device gets notifications.");
       const logout = screen.getByRole("button", { name: "Logout" });
       await act(async () => { fireEvent.click(logout); });
@@ -1575,7 +1797,7 @@ describe("App behavior", () => {
     const essay = { ...milk, id: "essay", title: "**Essay**", deadline: "2026-04-26" };
     const shown = stubPage({ notifyBefore: 15, morningTime: "06:30", eveningTime: "06:32" }, "2026-04-26T06:29:20",
       [milk, essay, { ...milk, id: "tax", title: "Tax form", date: null, deadline: "2026-04-27" }]);
-    await act(async () => { renderWithProviders(<App />, "/settings"); });
+    await act(async () => { renderWithProviders(<App />, "/settings/notifications"); });
     expect(shown).toEqual([]);
     await wait(60000);
     expect(shown.map(({ title, body, tag }) => ({ title, body, tag }))).toEqual([
@@ -1647,7 +1869,7 @@ describe("App behavior", () => {
       }
       return Response.json(stored);
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     const evening = await screen.findByRole("switch", { name: "Evening message" });
     await waitFor(() => expect(evening).not.toBeChecked());
     expect(screen.queryByLabelText("Evening message: time")).toBeNull();
@@ -1687,7 +1909,7 @@ describe("App behavior", () => {
         resolve(Response.json(stored));
       }));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     const time = await screen.findByLabelText("Morning message: time");
     const evening = screen.getByRole("switch", { name: "Evening message" });
     await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toContain("08:00"));
@@ -1725,7 +1947,7 @@ describe("App behavior", () => {
         await act(async () => resolve(ok ? Response.json(stored) : new Response(null, { status: 500 })));
       }));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     await screen.findByLabelText("Morning message: time");
     const type = (name: string, value: string) => {
       fireEvent.change(screen.getByLabelText(name), { target: { value } });
@@ -1736,6 +1958,7 @@ describe("App behavior", () => {
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     await waitFor(() => expect(screen.queryByLabelText("Morning message: time")).toBeNull());
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByLabelText("Morning message: time")).toHaveValue("06:45");
     expect(screen.getByRole("switch", { name: "Evening message" })).not.toBeChecked();
     fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
@@ -1784,12 +2007,13 @@ describe("App behavior", () => {
       saves.push(JSON.parse(String(init.body)));
       return new Promise<Response>(resolve => answers.push(resolve));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     fireEvent.click(await screen.findByRole("switch", { name: "Morning message" }));
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     await waitFor(() => expect(answers).toHaveLength(1));
     await act(async () => answers[0](new Response(null, { status: 500 })));
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByText(/previous choice/i)).toBeVisible();
     expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
 
@@ -1809,6 +2033,7 @@ describe("App behavior", () => {
     await act(async () => {});
     expect(saves).toEqual([{ morningTime: "off" }, { morningTime: "off" }]);
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByRole("switch", { name: "Evening message" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
     expect(screen.queryByText(/previous choice/i)).toBeNull();
@@ -1944,7 +2169,7 @@ describe("App behavior", () => {
 });
 
 it("keeps horizontal clipping on the app root and off the document during scroll lock", async () => {
-  const { default: source } = await import("../src/main.tsx?raw");
+  const { default: source } = await import("../src/app/theme.ts?raw");
   for (const selector of ["html", "body"]) {
     expect(source.match(new RegExp(selector + ": \\{([^}]*)\\}"))?.[1]).not.toContain("overflowX");
   }

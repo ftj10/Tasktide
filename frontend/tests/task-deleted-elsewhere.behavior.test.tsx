@@ -44,8 +44,8 @@ it.each([["Today", TodayPage], ["Week", WeekPage]] as const)("%s keeps a task de
     return <Page tasks={tasks} setTasks={setTasks} showToast={showToast} />;
   }
   renderWithProviders(<Host />);
-  if (name === "Today") fireEvent.click(await screen.findByRole("button", { name: "Modify" }));
-  else fireEvent.click(await screen.findByRole("button", { name: "Deleted elsewhere" }));
+  if (name === "Today") fireEvent.click(await screen.findByRole("button", { name: "Details for Deleted elsewhere" }));
+  fireEvent.click(await screen.findByRole("button", { name: name === "Today" ? "Edit" : "Deleted elsewhere" }));
   fireEvent.change(await screen.findByLabelText("Task name"), { target: { value: "Edited" } });
   act(() => deleteElsewhere());
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -58,7 +58,9 @@ it.each([["Today", TodayPage], ["Week", WeekPage]] as const)("%s offers a parent
   const step: Task = { ...task, id: "step", title: "Step", date: "2099-01-01", beginDate: "2099-01-01", parentId: "gone" };
   const setTasks = vi.fn();
   renderWithProviders(<Page tasks={[task, goal, step]} setTasks={setTasks} />);
-  fireEvent.click(await screen.findByRole("button", { name: name === "Today" ? "Modify" : "Deleted elsewhere" }));
+  if (name === "Today") fireEvent.click(await screen.findByRole("button", { name: "Details for Deleted elsewhere" }));
+  fireEvent.click(await screen.findByRole("button", { name: name === "Today" ? "Edit" : "Deleted elsewhere" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Supports (optional)" }));
   fireEvent.click(await screen.findByRole("option", { name: "Goal" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete", hidden: false }));

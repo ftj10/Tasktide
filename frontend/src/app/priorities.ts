@@ -1,42 +1,46 @@
-// INPUT: planner items with emergency and completion state
+// INPUT: theme and planner items with emergency and completion state
 // OUTPUT: shared accent colors and calendar-ready priority colors
 // EFFECT: Keeps urgency-based styling aligned across task, reminder, and calendar surfaces
+import type { TFunction } from "i18next";
+import type { Theme } from "@mui/material/styles";
+
 type PriorityItem = {
   emergency?: number;
   completedAt?: string | null;
 };
 
-export function getPriorityAccent(emergency = 5) {
-  switch (emergency) {
-    case 1:
-      return "#ef4444";
-    case 2:
-      return "#f97316";
-    case 3:
-      return "#f59e0b";
-    case 4:
-      return "#10b981";
-    case 5:
-    default:
-      return "#0ea5e9";
+export function priorityName(t: TFunction, value?: number) {
+  switch (value) {
+    case 1: return t("priority.urgent");
+    case 2: return t("priority.high");
+    case 3: return t("priority.normal");
+    case 4: return t("priority.low");
+    default: return t("priority.none");
   }
 }
 
-export const pastTaskColors = { bg: "#e5e7eb", border: "#cbd5e1", text: "#374151" };
-export const missedTaskOutline = {
-  outline: "2px solid #881337", outlineOffset: "-2px", boxShadow: "inset 0 0 0 3px #fff",
-};
+export function getPriority(theme: Theme, emergency = 5) {
+  const { urgency } = theme.palette;
+  return urgency[emergency as keyof typeof urgency] ?? urgency[5];
+}
 
-export function getPriorityColors(item?: PriorityItem) {
-  if (item?.completedAt) {
-    return pastTaskColors;
-  }
+export function getPriorityAccent(theme: Theme, emergency = 5) {
+  return getPriority(theme, emergency).line;
+}
 
-  const accent = getPriorityAccent(item?.emergency ?? 5);
+export function pastTaskColors({ palette }: Theme) {
+  return { bg: palette.pastFill, border: palette.pastFill, text: palette.pastInk };
+}
 
+export function missedTaskOutline({ palette }: Theme) {
   return {
-    bg: accent,
-    border: accent,
-    text: "#ffffff",
+    outline: `2px solid ${palette.missedLine}`, outlineOffset: "-2px",
+    boxShadow: `inset 0 0 0 3px ${palette.separator}`,
   };
+}
+
+export function getPriorityColors(theme: Theme, item?: PriorityItem) {
+  if (item?.completedAt) return pastTaskColors(theme);
+  const { fill } = getPriority(theme, item?.emergency);
+  return { bg: fill, border: fill, text: theme.palette.urgencyText };
 }

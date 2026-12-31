@@ -159,6 +159,7 @@ function prepare(language, user, release, clock) {
     static now() { return RealDate.now() + offset; }
   };
   delete Navigator.prototype.serviceWorker;
+  localStorage.setItem("tasktide_look_v1", "day");
   localStorage.setItem("i18nextLng", language);
   localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
   localStorage.setItem("tasktide_routine_review_v1:" + user.toLowerCase(), "1");
@@ -199,7 +200,7 @@ async function openPage(send, browserContextId, origin, language) {
 function startVideo() {
   const dot = document.createElement("div");
   dot.id = "rec-dot";
-  dot.style.cssText = "position:fixed;left:0;top:0;width:32px;height:32px;margin:-16px;border:2px solid #4f46e5;border-radius:50%;background:#4f46e544;pointer-events:none;z-index:99999;transform:translate(340px,540px);transition:transform .48s ease-in-out";
+  dot.style.cssText = "position:fixed;left:0;top:0;width:32px;height:32px;margin:-16px;border:2px solid #0a5a74;border-radius:50%;background:#0a5a7444;pointer-events:none;z-index:99999;transform:translate(340px,540px);transition:transform .48s ease-in-out";
   document.body.append(dot);
   const canvas = document.createElement("canvas");
   canvas.width = 780;
@@ -315,7 +316,7 @@ export function controls({ run, cmd }, language, check) {
       await sleep(520);
     });
     await run(() => {
-      document.getElementById("rec-dot").style.boxShadow = "0 0 0 12px #4f46e544, inset 0 0 0 20px #4f46e588";
+      document.getElementById("rec-dot").style.boxShadow = "0 0 0 12px #0a5a7444, inset 0 0 0 20px #0a5a7488";
     });
     await cmd("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await sleep(hold);
@@ -352,18 +353,23 @@ export function controls({ run, cmd }, language, check) {
     await wait(label + " " + minutes, () => run(value => document.activeElement.value === value, String(minutes)));
   }
   const unwanted = () => ({ selector: '[role="dialog"] input[type="checkbox"]:checked', label: t("textChanges.include", titles(language).call) });
-  return { wait, tap, key, type, choose, button, t, unwanted };
+  const week = button("nav.weekShort", 'nav a[href="/week"], nav a[href^="/week?"]');
+  const saveTask = button("common.save", '[data-task-dialog] button[type="submit"]');
+  return { wait, tap, key, type, choose, button, t, unwanted, week, saveTask };
 }
 
 async function play(id, language, page, { api, check }) {
   const { run } = page;
-  const { wait, tap, key, type, choose, button, t, unwanted } = controls(page, language, check);
+  const { wait, tap, key, type, choose, button, t, unwanted, week, saveTask } = controls(page, language, check);
   const text = titles(language);
   const tasks = () => api("GET", "/api/tasks");
   const task = id => tasks().find(item => item.id === id);
   const open = title => tap({ selector: 'button[id^="details-"]', label: t("plan.details", title) });
   const tick = { selector: 'input[id^="check-open:"]:not(:checked)', label: text.water };
-  const settings = () => tap(button("nav.settings", "#nav-settings-mobile"));
+  const settings = async topic => {
+    await tap(button("nav.settings", "#nav-settings-mobile"));
+    await tap({ selector: `a[href="/settings/${topic}"]` });
+  };
   const show = async (selector, title) => {
     await wait(title, () => run((selector, title) => {
       const row = [...document.querySelectorAll(selector)].find(node => node.textContent.includes(title) && node.checkVisibility());
@@ -391,7 +397,6 @@ async function play(id, language, page, { api, check }) {
       await show('#heading-later ~ [id^="row-"]', text.photos);
       break;
     case "add-step":
-      await tap(button("plan.horizon", "#heading-horizon", true));
       await open(text.goal);
       await type("plan.addStepHint", text.step);
       await key("Enter", 13);
@@ -400,11 +405,10 @@ async function play(id, language, page, { api, check }) {
       break;
     case "add-in-week":
       await tap(button("nav.calendar", "#nav-calendar-mobile"));
-      await tap(button("nav.weekShort", 'nav a[href="/week"]'));
-      await tap("week.timeGridView");
+      await tap(week);
       await tap({ selector: '[data-testid="mobile-week-pager"] > :nth-child(2) .fc-timegrid-slot-lane[data-time="10:00:00"]', day: today }, 850);
       await type("dialog.taskName", text.water);
-      await tap(button("common.add", '[role="dialog"] button'));
+      await tap(saveTask);
       await wait("10:00 task", () => tasks().some(item => item.startTime === "10:00" && item.date === today && item.title === text.water));
       await show(".fc-timegrid-event", text.water);
       break;
@@ -430,15 +434,16 @@ async function play(id, language, page, { api, check }) {
     case "notify-me":
       await open(text.call);
       await tap("common.edit");
+      await tap("dialog.more");
       await choose("notifications.notify", 10);
-      await tap(button("common.save", '[role="dialog"] button'));
+      await tap(saveTask);
       await wait("task reminder", () => task("call")?.notifyBefore === 10);
-      await settings();
+      await settings("notifications");
       await choose("notifications.defaultLead", 30);
       await wait("default reminder", () => api("GET", "/api/user/notifications").notifyBefore === 30);
       break;
     case "choose-routines":
-      await settings();
+      await settings("tasks");
       await tap("routineReview.review");
       await tap({ selector: '[role="switch"]', label: t("dialog.trackCompletion") + ": " + text.rent });
       await tap(button("common.confirm", '[role="dialog"] button'));
@@ -450,7 +455,7 @@ async function play(id, language, page, { api, check }) {
       await tap(button("common.delete", '[role="dialog"] button'));
       await wait("deleted task", () => !task("water"));
       await wait("Undo message to close", () => run(() => !document.querySelector(".MuiSnackbar-root")));
-      await settings();
+      await settings("tasks");
       await tap("restore.recent");
       await tap("restore.single");
       await wait("restored task", () => task("water"));

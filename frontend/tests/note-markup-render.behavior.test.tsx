@@ -27,9 +27,9 @@ it("renders bold, italic and double-tilde strike", () => {
 });
 
 it("renders the six named colors", () => {
-  for (const [name, color] of Object.entries(NOTE_COLORS)) {
+  for (const name of NOTE_COLORS) {
     const { getByText, unmount } = render(<NoteMarkup source={`:${name}[sample]`} mode="note" />);
-    expect(getByText("sample")).toHaveStyle({ color });
+    expect(getByText("sample").closest("[style]")?.getAttribute("style")).toContain(`var(--note-${name})`);
     unmount();
   }
 });

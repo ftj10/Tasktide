@@ -3,45 +3,47 @@
 // EFFECT: Supports monthly schedule scanning and day-level navigation into the Today feature
 import { NoteMarkup } from "../components/NoteMarkup";
 import dayjs from "dayjs";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, IconButton, Paper, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Box, ButtonBase, Paper, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { visuallyHidden } from "@mui/utils";
-import { missedTaskOutline, pastTaskColors } from "../app/priorities";
-import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
-import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import { getPriority, getPriorityColors, missedTaskOutline, pastTaskColors } from "../app/priorities";
+import { CalendarBar } from "../components/CalendarBar";
 
-import type { Task } from "../types";
+import { useDayTasks, type DayTaskProps } from "../components/useDayTasks";
 import { calendarTasksForDate } from "../app/taskLogic";
-import { formatTaskTime, ymd } from "../app/date";
-
-function resolveMonthSeed(routeDate: string | null) {
-  const parsedDate = routeDate ? dayjs(routeDate) : dayjs();
-  return parsedDate.isValid() ? parsedDate.startOf("month") : dayjs().startOf("month");
-}
+import { formatTaskTime, isYmd, ymd } from "../app/date";
 
 // INPUT: task collection
 // OUTPUT: month calendar page
 // EFFECT: Builds the month overview feature from planner tasks and retained completion-aware filtering
-export function MonthPage(props: { tasks: Task[] }) {
+export function MonthPage(props: DayTaskProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const routeDate = searchParams.get("date");
-  const [currentMonth, setCurrentMonth] = useState(() => resolveMonthSeed(routeDate));
-  const monthTouchStartXRef = useRef<number | null>(null);
-  const monthTouchStartYRef = useRef<number | null>(null);
-  const monthTouchCurrentXRef = useRef<number | null>(null);
-  const monthTouchCurrentYRef = useRef<number | null>(null);
-
+  const today = ymd(dayjs());
+  const selected = isYmd(routeDate) ? routeDate : today;
+  const currentMonth = useMemo(() => dayjs(selected).startOf("month"), [selected]);
+  const { list, windows, add, openCount } = useDayTasks(selected, props);
+  const choose = useCallback((date: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("date", date);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   useEffect(() => {
-    if (routeDate) setCurrentMonth(resolveMonthSeed(routeDate));
-  }, [routeDate]);
+    if (isMobile && routeDate !== null && routeDate !== selected) choose(selected);
+  }, [isMobile, routeDate, selected, choose]);
 
+  function move(offset: number) {
+    const month = currentMonth.add(offset, "month");
+    choose(month.isSame(dayjs(), "month") ? today : ymd(month));
+  }
+  const touch = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const monthLabel = new Intl.DateTimeFormat(currentLanguage, {
     month: "long",
@@ -60,7 +62,6 @@ export function MonthPage(props: { tasks: Task[] }) {
     return days;
   }, [currentMonth]);
 
-  const today = ymd(dayjs());
   const weekDays = [
     t("month.weekdays.sun"),
     t("month.weekdays.mon"),
@@ -71,47 +72,6 @@ export function MonthPage(props: { tasks: Task[] }) {
     t("month.weekdays.sat"),
   ];
 
-  // INPUT: task emergency state
-  // OUTPUT: month task-chip colors
-  // EFFECT: Keeps Month task previews visually grouped by shared urgency styling
-  function taskChipColor(emergency: number | undefined) {
-    switch (emergency) {
-      case 1:
-        return { bg: alpha("#ef4444", 0.95), color: "#fff" };
-      case 2:
-        return { bg: alpha("#f97316", 0.95), color: "#fff" };
-      case 3:
-        return { bg: alpha("#f59e0b", 0.95), color: "#fff" };
-      case 4:
-        return { bg: alpha("#10b981", 0.95), color: "#fff" };
-      default:
-        return { bg: alpha("#0ea5e9", 0.95), color: "#fff" };
-    }
-  }
-
-  // INPUT: swipe gesture coordinates on the month task grid
-  // OUTPUT: previous or next month selection
-  // EFFECT: Lets the reduced month grid keep direct swipe navigation without restoring extra controls
-  function handleMonthGridSwipeEnd() {
-    const startX = monthTouchStartXRef.current;
-    const startY = monthTouchStartYRef.current;
-    const currentX = monthTouchCurrentXRef.current;
-    const currentY = monthTouchCurrentYRef.current;
-    monthTouchStartXRef.current = null;
-    monthTouchStartYRef.current = null;
-    monthTouchCurrentXRef.current = null;
-    monthTouchCurrentYRef.current = null;
-    if (startX === null || startY === null || currentX === null || currentY === null) return;
-    const deltaX = currentX - startX;
-    const deltaY = currentY - startY;
-    if (Math.abs(deltaY) < 42 || Math.abs(deltaY) <= Math.abs(deltaX)) return;
-    if (deltaY < 0) {
-      setCurrentMonth((current) => current.add(1, "month"));
-      return;
-    }
-    setCurrentMonth((current) => current.subtract(1, "month"));
-  }
-
   return (
     <Box
       sx={{
@@ -119,116 +79,54 @@ export function MonthPage(props: { tasks: Task[] }) {
         maxWidth: "lg",
         minHeight: "100dvh",
         mx: "auto",
-        px: { xs: 0, sm: 2, md: 3 },
+        px: { xs: 2, md: 3 },
         pt: { xs: 0.75, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
       }}
     >
-      <Paper
-        elevation={0}
-        sx={{
-          mb: 2,
-          p: { xs: 2, sm: 2 },
-          borderRadius: { xs: 0, sm: 2 },
-          border: "1px solid",
-          borderColor: "divider",
-          background: "#ffffff",
-        }}
-      >
-        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
-          <Stack direction="row" alignItems="center" spacing={1}>
-            {!isMobile ? (
-              <IconButton
-                aria-label="Previous month"
-                size="small"
-                onClick={() => setCurrentMonth((m) => m.subtract(1, "month"))}
-                sx={{ bgcolor: "rgba(255,255,255,0.8)", border: "1px solid", borderColor: "divider" }}
-              >
-                <ChevronLeftRoundedIcon />
-              </IconButton>
-            ) : null}
-            <Typography
-              variant="subtitle1"
-              sx={{
-                fontSize: { xs: "0.95rem", sm: "1.1rem" },
-                fontWeight: 800,
-                minWidth: { xs: 110, sm: 160 },
-                textAlign: "center",
-              }}
-            >
-              {monthLabel}
-            </Typography>
-            {!isMobile ? (
-              <IconButton
-                aria-label="Next month"
-                size="small"
-                onClick={() => setCurrentMonth((m) => m.add(1, "month"))}
-                sx={{ bgcolor: "rgba(255,255,255,0.8)", border: "1px solid", borderColor: "divider" }}
-              >
-                <ChevronRightRoundedIcon />
-              </IconButton>
-            ) : null}
-          </Stack>
-          <Button
-            variant="outlined"
-            onClick={() => setCurrentMonth(dayjs().startOf("month"))}
-            sx={{
-              borderRadius: 999,
-              whiteSpace: "nowrap",
-              px: { xs: 1.5, sm: 2 },
-              py: 0.5,
-              fontSize: { xs: "0.75rem", sm: "0.85rem" },
-            }}
-          >
-            {t("month.jumpToCurrentMonth")}
-          </Button>
-        </Stack>
-      </Paper>
+      <CalendarBar
+        previous={{ label: t("month.previous"), go: () => move(-1) }}
+        next={{ label: t("month.next"), go: () => move(1) }}
+        current={currentMonth.isSame(dayjs(), "month")} goToday={() => choose(today)}
+        add={add} addId="today-add-task-button"
+        date={<Typography component="h2" fontWeight={700} sx={{ fontSize: { xs: "0.95rem", sm: "1.1rem" } }}>{monthLabel}</Typography>}
+      />
 
       <Paper
         elevation={0}
         sx={{
-          p: { xs: 1, sm: 1.25 },
-          borderRadius: { xs: 0, sm: 2 },
-          border: "1px solid",
+          p: { xs: 0, sm: 1.25 },
+          mx: { xs: "min(0px, (100vw - 340px) / 2)", sm: 0 },
+          border: { xs: 0, sm: "1px solid" },
           borderColor: "divider",
-          bgcolor: "#ffffff",
-          boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+          bgcolor: "background.paper",
+          boxShadow: 1,
         }}
       >
         <Box
           data-testid="month-grid-surface"
-          onTouchStart={(event) => {
-            monthTouchStartXRef.current = event.touches[0]?.clientX ?? null;
-            monthTouchStartYRef.current = event.touches[0]?.clientY ?? null;
-            monthTouchCurrentXRef.current = event.touches[0]?.clientX ?? null;
-            monthTouchCurrentYRef.current = event.touches[0]?.clientY ?? null;
+          onTouchStart={({ touches }) => {
+            const point = touches[0];
+            touch.current = isMobile && touches.length === 1 ? { x: point.clientX, y: point.clientY, dx: 0, dy: 0 } : null;
           }}
-          onTouchMove={(event) => {
-            const nextX = event.touches[0]?.clientX ?? null;
-            const nextY = event.touches[0]?.clientY ?? null;
-            monthTouchCurrentXRef.current = nextX;
-            monthTouchCurrentYRef.current = nextY;
-            const startX = monthTouchStartXRef.current;
-            const startY = monthTouchStartYRef.current;
-            if (startX === null || startY === null || nextX === null || nextY === null) return;
-            const deltaX = nextX - startX;
-            const deltaY = nextY - startY;
-            if (isMobile && Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(deltaY) > 10) {
-              event.preventDefault();
-            }
+          onTouchMove={({ touches }) => {
+            if (!touch.current || !touches[0]) return;
+            touch.current.dx = touches[0].clientX - touch.current.x;
+            touch.current.dy = touches[0].clientY - touch.current.y;
           }}
           onTouchEnd={() => {
-            if (isMobile) handleMonthGridSwipeEnd();
+            const swipe = touch.current;
+            touch.current = null;
+            if (swipe && Math.abs(swipe.dx) >= 42 && Math.abs(swipe.dx) > Math.abs(swipe.dy)) move(swipe.dx < 0 ? 1 : -1);
           }}
+          onTouchCancel={() => { touch.current = null; }}
           sx={{
             display: "grid",
             gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-            gap: { xs: 0.45, sm: 0.85 },
+            gap: { xs: 0, sm: 0.85 },
             minWidth: 0,
-            touchAction: isMobile ? "none" : "auto",
-            overscrollBehaviorY: isMobile ? "contain" : "auto",
+            touchAction: isMobile ? "pan-y pinch-zoom" : "auto",
           }}
         >
           {weekDays.map((wd, idx) => {
@@ -240,13 +138,13 @@ export function MonthPage(props: { tasks: Task[] }) {
                 sx={{
                   mb: 0.15,
                   py: { xs: 0.55, sm: 0.8 },
-                  fontSize: { xs: "0.62rem", sm: "0.78rem" },
+                  fontSize: { xs: "0.75rem", sm: "0.78rem" },
                   fontWeight: 800,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
+                  textTransform: { sm: "uppercase" },
+                  letterSpacing: { sm: 1 },
                   borderRadius: 2,
-                  color: isWeekend ? "primary.main" : "text.secondary",
-                  bgcolor: isWeekend ? alpha("#4f46e5", 0.06) : alpha("#0f172a", 0.03),
+                  color: isWeekend && !isMobile ? "primary.main" : "text.secondary",
+                  bgcolor: isMobile ? undefined : isWeekend ? "inset" : "background.paper",
                 }}
               >
                 {wd}
@@ -260,6 +158,34 @@ export function MonthPage(props: { tasks: Task[] }) {
             const isToday = dateStr === today;
             const isWeekend = d.day() === 0 || d.day() === 6;
             const dayTasks = calendarTasksForDate(props.tasks, dateStr, today);
+            if (isMobile) {
+              const active = dayTasks.filter(task => task.look === "open" || task.look === "missed");
+              const missed = active.filter(task => task.look === "missed").length;
+              const done = dayTasks.filter(task => task.look === "done").length;
+              const chosen = selected === dateStr;
+              return (
+                <ButtonBase key={dateStr} aria-current={isToday ? "date" : undefined} aria-pressed={chosen}
+                  aria-label={t(dateStr < today ? "month.pastDay" : "month.day", { date: dateStr, open: active.length - missed, missed, done })}
+                  onClick={() => choose(dateStr)}
+                  sx={{ typography: "body2", flexDirection: "column", minHeight: 50, borderRadius: 1,
+                    color: isCurrentMonth ? "text.primary" : "text.secondary", fontWeight: isToday || chosen ? 800 : 500,
+                    "&:focus-visible": { outline: "3px solid", outlineColor: "text.primary" } }}>
+                  <Box component="span" sx={{ width: "min(2.15em, 100%)", height: "2.15em", borderRadius: "2em", boxSizing: "border-box", display: "grid", placeItems: "center",
+                    border: isToday ? "2px solid" : 0, borderColor: "primary.main",
+                    ...(chosen && { bgcolor: "primary.main", color: "primary.contrastText" }) }}>{d.date()}</Box>
+                  <Box aria-hidden="true" sx={{ height: "1em", lineHeight: 1, display: "flex", alignItems: "center", gap: "3px" }}>
+                    {active.slice(0, 3).map((task, index) => (
+                      <Box key={index} data-marker={task.look} sx={{ width: 8, height: 8, borderRadius: "50%", boxSizing: "border-box",
+                        ...(task.look === "missed" ? { border: "2px solid", borderColor: theme.palette.missedLine }
+                          : { bgcolor: getPriority(theme, task.emergency).line }) }} />
+                    ))}
+                    {!active.length && done > 0 && "✓"}
+                    {!active.length && !done && dayTasks.length > 0 &&
+                      <Box data-marker="past" sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: "text.secondary" }} />}
+                  </Box>
+                </ButtonBase>
+              );
+            }
             if (dateStr < today) {
               const order = { missed: 0, open: 1, done: 2, scheduled: 3, old: 4 };
               dayTasks.sort((a, b) => order[a.look] - order[b.look]);
@@ -276,30 +202,29 @@ export function MonthPage(props: { tasks: Task[] }) {
                 sx={{
                   minHeight: { xs: 78, sm: 120 },
                   p: { xs: 0.5, sm: 1 },
-                  borderRadius: { xs: 2, sm: 3 },
                   bgcolor: isToday
-                    ? alpha("#4f46e5", 0.08)
+                    ? "sky"
                     : isWeekend
-                      ? alpha("#0ea5e9", 0.03)
+                      ? alpha(theme.palette.info.main, 0.03)
                       : "background.paper",
                   cursor: "pointer",
                   transition: "transform 0.18s, background-color 0.18s, box-shadow 0.18s",
-                  borderColor: isToday ? alpha("#4f46e5", 0.4) : "rgba(15, 23, 42, 0.08)",
+                  borderColor: isToday ? "primary.main" : "divider",
                   borderWidth: isToday ? 2 : 1,
-                  boxShadow: isToday ? "0 2px 8px rgba(15,23,42,0.08)" : "none",
+                  boxShadow: isToday ? 1 : "none",
                   "&:hover": {
-                    bgcolor: alpha("#4f46e5", 0.06),
+                    bgcolor: "inset",
                     transform: "translateY(-1px)",
-                    boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+                    boxShadow: 1,
                   },
                 }}
                 onClick={() => navigate(`/day?date=${dateStr}`)}
               >
-                <Box sx={{ display: "flex", justifyContent: "flex-end", opacity: isCurrentMonth ? 1 : 0.4 }}>
+                <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
                   <Typography
                     variant="body2"
                     fontWeight={isToday ? 800 : 600}
-                    color={isToday ? "primary.main" : isWeekend ? "secondary.main" : "text.primary"}
+                    color={!isCurrentMonth ? "text.secondary" : isToday ? "primary.main" : isWeekend ? "secondary.main" : "text.primary"}
                     align="right"
                     sx={{ fontSize: { xs: "0.75rem", sm: "0.95rem" } }}
                   >
@@ -310,9 +235,10 @@ export function MonthPage(props: { tasks: Task[] }) {
                 <Stack id={"tasks-" + dateStr} spacing={0.35} sx={{ mt: { xs: 0.4, sm: 0.7 } }}>
                   {dayTasks.slice(0, 3).map((task, idx) => {
                     const muted = task.look !== "open" && task.look !== "missed";
-                    const { bg, color } = muted ? { bg: pastTaskColors.bg, color: pastTaskColors.text } : taskChipColor(task.emergency);
+                    const { bg, text } = muted ? pastTaskColors(theme) : getPriorityColors(theme, { emergency: task.emergency });
                     return (
                       <Typography
+                        className="calendar-chip"
                         key={task.originalDay ? task.id + "::" + task.originalDay : task.id || idx}
                         variant="caption"
                         sx={{
@@ -320,14 +246,13 @@ export function MonthPage(props: { tasks: Task[] }) {
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
-                          bgcolor: bg,
-                          ...(task.look === "missed" ? missedTaskOutline : {}),
-                          opacity: !isCurrentMonth && task.look === "open" ? 0.4 : 1,
-                          color,
+                          bgcolor: !isCurrentMonth && task.look === "open" ? getPriority(theme, task.emergency).neighbor : bg,
+                          ...(task.look === "missed" ? missedTaskOutline(theme) : {}),
+                          color: text,
                           px: { xs: 0.5, sm: 0.75 },
                           py: 0.2,
                           borderRadius: 1.2,
-                          fontSize: { xs: "0.55rem", sm: "0.72rem" },
+                          fontSize: "0.75rem",
                           fontWeight: 700,
                         }}
                       >
@@ -345,7 +270,7 @@ export function MonthPage(props: { tasks: Task[] }) {
                       variant="caption"
                       color="text.secondary"
                       align="center"
-                      sx={{ fontSize: { xs: 9, sm: 11 }, fontWeight: 600 }}
+                      sx={{ fontSize: "0.75rem", fontWeight: 600 }}
                     >
                       {t("month.moreTasks", { count: dayTasks.length - 3 })}
                     </Typography>
@@ -356,6 +281,19 @@ export function MonthPage(props: { tasks: Task[] }) {
           })}
         </Box>
       </Paper>
+      {isMobile && <Box sx={{ bgcolor: "inset", mx: -2, mt: 1, px: 2, pb: 2, borderRadius: "24px 24px 0 0" }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+        <Typography component="h2" fontWeight={700}><Box component={Link} to={"/day?date=" + selected}
+          sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: "primary.main" }}>{selected === today && t("nav.today") + " · "}{new Intl.DateTimeFormat(currentLanguage, {
+            weekday: "long", month: "short", day: "numeric",
+          }).format(dayjs(selected).toDate())}</Box></Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t("month.openCount", { count: openCount })}
+        </Typography>
+        </Stack>
+        {list}
+      </Box>}
+      {windows}
     </Box>
   );
 }

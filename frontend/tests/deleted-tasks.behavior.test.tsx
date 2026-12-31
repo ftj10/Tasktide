@@ -102,7 +102,6 @@ it('selects a folded admin group and reports a partially completed restore', asy
     .mockResolvedValueOnce(Response.json({ restored: 200 })).mockResolvedValueOnce(Response.json({}, { status: 403 }))
     .mockResolvedValueOnce(Response.json({ now, username: 'Ann', total: 1, tasks: [row(200)] }));
   renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click('Restore for a user');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ann' } });
   click('Show deleted tasks');
   await screen.findByText('Only the newest 1000 are shown.');
@@ -179,7 +178,6 @@ it('discards admin results when the name changes and distinguishes unknown and e
     .mockResolvedValueOnce(Response.json({}, { status: 404 }))
     .mockResolvedValueOnce(Response.json({ username: 'bob', now, total: 0, tasks: [] }));
   renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click('Restore for a user');
   const change = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
   change('first');
   click('Show deleted tasks');
@@ -260,7 +258,6 @@ it.each(['field', 'body'])('restores selected admin tasks and leaves %s focus al
     .mockResolvedValueOnce(Response.json({ restored: 1 }))
     .mockResolvedValueOnce(Response.json({ username: 'Bob', now, total: 1, tasks: [row(1)] }));
   renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click('Restore for a user');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'bob' } });
   click('Show deleted tasks');
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Report 0' }));
@@ -291,17 +288,17 @@ it('Settings drops open recovery results when another tab changes accounts', asy
   expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/tasks/deleted'))).toHaveLength(1);
 });
 
-function settings() {
+function settings(route = "/settings/tasks") {
   return renderWithProviders(<SettingsPage tasks={[]} setTasks={vi.fn()} getTasks={() => []} ensureTasksLoaded={async () => true}
     onImportSuccess={reload} showToast={toast} installPrompt={null} onInstallPromptConsumed={vi.fn()}
-    onLogout={vi.fn()} avatarUrl={null} onAvatarChange={vi.fn()}/>);
+    onLogout={vi.fn()} avatarUrl={null} onAvatarChange={vi.fn()}/>, route);
 }
 
 it.each(['USER','ADMIN'] as const)('Settings shows admin restore according to the %s role', role => {
   setAuth('ann', role);
   fetcher.mockImplementation(async () => Response.json({}));
-  settings();
-  expect(Boolean(screen.queryByRole('button', { name: 'Restore for a user' }))).toBe(role === 'ADMIN');
+  settings('/settings/admin');
+  expect(Boolean(screen.queryByRole('heading', { name: 'Restore for a user' }))).toBe(role === 'ADMIN');
 });
 
 it('shows loading, rounds down and updates the countdown while open', async () => {
@@ -375,7 +372,6 @@ it('reports refused queued writes when listing and together with the restore res
 
 function adminSearch(target = 'ann') {
   const view = renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click('Restore for a user');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: target } });
   click('Show deleted tasks');
   return view;
@@ -419,7 +415,7 @@ it('sorts dated tasks naturally, with undated tasks last', async () => {
     .toEqual(['Restore Earlier','Restore Unit 9','Restore Unit 10','Restore Undated']);
 });
 
-it('refreshes the open recent list after an admin restores an own task and focuses the admin header', async () => {
+it('shows the new recent list after an admin restores an own task and focuses the admin header', async () => {
   setAuth('ann', 'ADMIN');
   let restored = false;
   const recentRequests = vi.fn();
@@ -432,7 +428,7 @@ it('refreshes the open recent list after an admin restores an own task and focus
   settings();
   click('Recently deleted');
   await screen.findByText('Report 0');
-  click('Restore for a user');
+  fireEvent.click(screen.getByRole("link", { name: /^Admin/ }));
   const field = screen.getByRole('textbox', { name: 'Username' });
   fireEvent.change(field, { target: { value: 'ann' } });
   fireEvent.keyDown(field, { key: 'Enter' });
@@ -441,10 +437,14 @@ it('refreshes the open recent list after an admin restores an own task and focus
   const deletedAt = new Date(now);
   expect(screen.getByText('Deleted ' + deletedAt.toLocaleDateString('en') + ', ' + deletedAt.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }))).toBeVisible();
   fireEvent.click(box);
+  screen.getByRole('button', { name: 'Restore 1 task' }).focus();
   click('Restore 1 task');
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Restore for a user' })).toHaveFocus());
+  expect(recentRequests).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('link', { name: /^Tasks/ }));
+  click('Recently deleted');
   await screen.findByText('Nothing was deleted in the last hour.');
   expect(recentRequests).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole('button', { name: 'Restore for a user' })).toHaveFocus();
 });
 
 it('uses the Chinese partial restore message', () => {
@@ -531,7 +531,6 @@ it.each(['recent', 'admin'])('preserves another field’s focus after a %s resto
     await screen.findByText('Report 0');
     click('Restore Report 0');
   } else {
-    click('Restore for a user');
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ann' } });
     click('Show deleted tasks');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Report 0' }));
@@ -561,7 +560,7 @@ it.each(['before search', 'during search', 'on profile refresh', 'while idle'])(
     return Response.json({});
   });
   settings();
-  click('Restore for a user');
+  fireEvent.click(screen.getByRole("link", { name: /^Admin/ }));
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'bob' } });
   if (timing === 'during search') click('Show deleted tasks');
   await act(async () => { await expect(deletedTaskRequest('/tasks/deleted')).rejects.toThrow(); });
@@ -573,13 +572,12 @@ it.each(['before search', 'during search', 'on profile refresh', 'while idle'])(
   expect(screen.getByRole('button', { name: 'Show deleted tasks' })).toBeEnabled();
   expect(screen.queryByText('Report 0')).toBeNull();
   act(() => clearAuth());
-  expect(screen.queryByRole('button', { name: 'Restore for a user' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Restore for a user' })).toBeNull();
 });
 
 it.each([{ isComposing: true }, { keyCode: 229 }])('ignores Enter during composition %j', async guard => {
   fetcher.mockResolvedValue(Response.json({ username: 'bob', total: 0, tasks: [] }));
   renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click('Restore for a user');
   const field = screen.getByRole('textbox');
   fireEvent.change(field, { target: { value: 'bob' } });
   fireEvent.keyDown(field, { key: 'Enter', ...guard });
@@ -653,16 +651,15 @@ it.each(['ADMIN', 'USER'] as const)('discards the previous admin search on a swi
   setAuth('ann', 'ADMIN');
   fetcher.mockImplementation(async () => Response.json({ username: 'alice', total: 1, tasks: rows(1) }));
   settings();
-  click('Restore for a user');
+  fireEvent.click(screen.getByRole("link", { name: /^Admin/ }));
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
   click('Show deleted tasks');
   await screen.findByText('Report 0');
   act(() => { setAuth('bob', role); window.dispatchEvent(new StorageEvent('storage')); });
   expect(screen.queryByText('Report 0')).toBeNull();
   if (role === 'ADMIN') {
-    click('Restore for a user');
     expect(screen.getByLabelText('Username')).toHaveValue('');
-  } else expect(screen.queryByRole('button', { name: 'Restore for a user' })).toBeNull();
+  } else expect(screen.queryByRole('heading', { name: 'Restore for a user' })).toBeNull();
 });
 
 it('asks for a new sign-in when a listed task is restored after another request ended the session', async () => {
@@ -692,7 +689,7 @@ it('forgets an earlier expiry after signing in again, so a later sign-out leaves
     localStorage.setItem('tasktide_user_role', 'ADMIN');
     window.dispatchEvent(new StorageEvent('storage'));
   });
-  click('Restore for a user');
+  fireEvent.click(screen.getByRole("link", { name: /^Admin/ }));
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'bob' } });
   click('Show deleted tasks');
   await screen.findByText('Report 0');
@@ -702,7 +699,7 @@ it('forgets an earlier expiry after signing in again, so a later sign-out leaves
     window.dispatchEvent(new StorageEvent('storage'));
   });
   expect(screen.queryByText('Report 0')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Restore for a user' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Restore for a user' })).toBeNull();
 });
 
 it("shows the local day for a deleted one-time task that follows", async () => {
@@ -733,7 +730,6 @@ it("keeps the session when an admin action is forbidden", async () => {
   await expect(deleteHelpQuestion("one")).rejects.toThrow("Admin access required");
   expect(getUsername()).toBe("ann");
   renderWithProviders(<AdminRestore username="ann" reload={reload}/>);
-  click("Restore for a user");
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ann" } });
   click("Show deleted tasks");
   expect(await screen.findByText(i18n.t("restore.forbidden"))).toBeVisible();

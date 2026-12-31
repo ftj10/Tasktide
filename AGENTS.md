@@ -46,11 +46,19 @@ Do not add explanation comments, and no notes about the change itself such as "u
 
 # Versioning Rules
 
-Do not give every change its own version. Collect fixes and features, then release them together when a meaningful batch is ready.
+A merge into `main` puts the app online. What goes into `main` decides the version:
 
-- **Patch** (`x.y.Z`) for a release with a batch of bug fixes
-- **Minor** (`x.Y.0`) for a release with new features
-- A small fix, a refactor, or a change to texts or documents alone never gets a version
+| What goes into `main` | Version |
+|---|---|
+| Something new that users can see or do, however many features | **Minor** (`x.Y.0`) |
+| Only fixes: at least 3 that users notice, or 1 serious one (lost data, login, security) | **Patch** (`x.y.Z`) |
+| Fewer small fixes, or only documents, texts, tests, packages or a refactor | None. It stays under "Unreleased" and is named in the next release |
+| A completely new start | **Major** (`X.0.0`), only when the user decides it |
+
+- One version for one merge, never one for each feature or step
+- Raise it in the last commit on the branch, after all checks and before the merge. Never merge something new for users without it
+- Pushing a branch never changes the version
+- If a branch gets more changes after that commit, add them to the same version
 - A version number is used once. A test checks this, and that `README.md`, the app and the release notes name the same version
 
 # Required Update Areas
@@ -178,6 +186,9 @@ For a bug, find the cause before changing anything. No fixes on suspicion.
 |---|---|
 | `app/tasks.ts`, `app/taskLogic.ts` | Repeating tasks and changes to tasks |
 | `app/plan.ts` | The three sections of Plan |
+| `app/planProgress.ts`, `app/heldTicks.ts` | The progress in the picture on Plan, and ticked rows that wait before they move |
+| `app/theme.ts`, `app/look.ts` | All colors, the text size, and whether the day or the night look applies. `public/look.js` repeats the rule for the first picture |
+| `app/calendarEvents.ts` | The blocks in Week and in the timeline of Day |
 | `app/storage.ts` | Saving, and the list of changes waiting for a connection |
 | `app/timeZones.ts` | Converts times for display. Tasks keep the zone they were written in |
 | `app/pushNotifications.ts`, `app/dailyNotices.ts` | Notifications on this device |
