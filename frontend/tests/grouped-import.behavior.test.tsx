@@ -299,7 +299,7 @@ it("follows edits, removals and restores in syllabus review", async () => {
   await resume([today, today]);
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+  await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
   await user.click(screen.getByRole("option", { name: "Weekly" }));
   await user.click(button("Done"));
@@ -312,9 +312,9 @@ it("follows edits, removals and restores in syllabus review", async () => {
   fireEvent.click(button("Restore"));
   expect(screen.getByRole("radiogroup", { name: "Put this item under a bigger one?" })).toBeVisible();
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-  await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+  await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
-  await user.click(screen.getByRole("option", { name: /^None/ }));
+  await user.click(screen.getByRole("option", { name: "Does not repeat" }));
   await user.click(button("Done"));
   await user.click(await screen.findByRole("button", { name: "Save" }));
   await screen.findByRole("radiogroup", { name: "Put these 2 items under one bigger item?" });

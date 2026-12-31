@@ -312,6 +312,7 @@ describe("App behavior", () => {
       fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
       fireEvent.click(await screen.findByRole("button", { name: "Details for Call" }));
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      fireEvent.click(await screen.findByRole("button", { name: "More" }));
       expect(await screen.findByLabelText("Notify me")).toHaveDisplayValue("As in Settings (1 hour before)");
     } finally { owner.mockRestore(); }
   });
@@ -930,7 +931,7 @@ describe("App behavior", () => {
     for (const title of ["First", "Second"]) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText(title)).toBeVisible();
     }
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -1285,7 +1286,7 @@ describe("App behavior", () => {
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Bread" } });
       fireEvent(window, new Event("focus"));
       await screen.findByText("Milk");
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText("Bread")).toBeVisible();
       expect(screen.getByText("Milk")).toBeVisible();
       expect(storageMocks.deleteTask).not.toHaveBeenCalled();
@@ -1485,7 +1486,7 @@ describe("App behavior", () => {
     async function add(title: string) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText(title)).toBeVisible();
     }
     await add("First save");
@@ -1506,7 +1507,7 @@ describe("App behavior", () => {
     renderWithProviders(<App />, "/day");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Refused task" } });
-    const submit = screen.getByRole("button", { name: "Add" });
+    const submit = screen.getByRole("button", { name: "Save" });
     await act(async () => { await i18n.changeLanguage(language); });
     fireEvent.click(submit);
     const message = language === "en" ? "Some task changes could not be saved." : "部分任务更改未能保存。";
@@ -1526,7 +1527,7 @@ describe("App behavior", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     await user.type(screen.getByLabelText("Task name"), "Unsaved task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(screen.getByText("Unsaved task")).toBeInTheDocument();

@@ -30,6 +30,7 @@ it.each([["en","When I travel","Follow my time zone","Keep the same clock time",
   await i18n.changeLanguage(lang);
   const dialog = (open: boolean) => <TaskDialog {...props} open={open} task={task}/>;
   const view = render(dialog(true));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
   const select = screen.getByRole("combobox", { name: label });
   expect(select).toHaveDisplayValue(follow);
   expect(screen.getByDisplayValue("17:00")).toBeVisible();
@@ -126,7 +127,7 @@ it.each([
 ] as const)("defaults %s %s to the displayed day with keep=%s", (frequency, field, keep, day) => {
   render(<TaskDialog {...props} task={{ ...task, startTime: "22:00" }}/>);
   if (keep) fireEvent.change(screen.getByLabelText("When I travel"), { target: { value: "keep" } });
-  fireEvent.click(screen.getByRole("button", { name: /None \(Once\) Edit/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Does not repeat" }));
   fireEvent.mouseDown(screen.getByRole("combobox"));
   fireEvent.click(screen.getByRole("option", { name: frequency }));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -148,7 +149,7 @@ it.each([task, { ...task, timeZone: undefined, timeMode: "keep" as const }])(
 
 it("keeps weekdays chosen by the user after the displayed date changes", () => {
   render(<TaskDialog {...props} task={{ ...task, startTime: "22:00" }}/>);
-  fireEvent.click(screen.getByRole("button", { name: /None \(Once\) Edit/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Does not repeat" }));
   fireEvent.mouseDown(screen.getByRole("combobox"));
   fireEvent.click(screen.getByRole("option", { name: "Weekly" }));
   fireEvent.click(screen.getByRole("button", { name: "Tuesday" }));
@@ -193,13 +194,24 @@ it.each(["en","zh"])("labels a shifted day and inherits follow in %s", async lan
   } finally { setRepeatSettings(); }
 });
 
+it("names the other time zone beside the times while More is closed", () => {
+  setRepeatSettings({ repeatTimes: "follow" });
+  try {
+    render(<TaskDialog {...props} occurrenceDateYmd={date} task={{ ...task, type: "RECURRING", beginDate: date, startTime: "22:00",
+      trackCompletion: false, recurrence: { frequency: "DAILY" } }}/>);
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Here it is 01:00 on the next day.");
+  } finally { setRepeatSettings(); }
+});
+
 it("keeps the day reminder and announced zone when turning a shifted repeat into a single task", () => {
   const series: Task = { ...task, notifyBefore: 60, occurrenceOverrides: { [date]: { notifyBefore: 0 } }, type: "RECURRING", beginDate: date, startTime: "22:00", timeMode: "follow", recurrence: { frequency: "DAILY" } };
   render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
   expect(screen.getByRole("heading", { name: /Edit task.*2026-01-11/ })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /Daily Edit/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Daily" }));
   fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
-  fireEvent.click(screen.getByRole("option", { name: "None (Once)" }));
+  fireEvent.click(screen.getByRole("option", { name: "Does not repeat" }));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.getByLabelText("When I travel")).toHaveValue("follow");
   expect(screen.getByText(/^Pacific Time.*\. Here it is 01:00 on the next day\.$/)).toBeInTheDocument();
@@ -259,6 +271,7 @@ it("shows no second time when the other zone has the same clock", () => {
 
 it("offers reminders for timed tasks and validates custom whole minutes", () => {
   render(<TaskDialog {...props} task={task}/>);
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
   const select = screen.getByLabelText("Notify me") as HTMLSelectElement;
   expect(Array.from(select.options, option => option.text)).toEqual(["As in Settings (15 minutes before)", "Don't notify me",
     "At the start", "5 minutes before", "10 minutes before", "15 minutes before", "30 minutes before",
@@ -281,9 +294,10 @@ it("offers reminders for timed tasks and validates custom whole minutes", () => 
 
 it("saves zero for a new task and opens custom minutes in Chinese", async () => {
   const view = render(<TaskDialog {...props} mode="create" defaultStartTime="09:00"/>);
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Call" } });
   fireEvent.change(screen.getByLabelText("Notify me"), { target: { value: "0" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(props.onSave.mock.lastCall![0].notifyBefore).toBe(0);
   await i18n.changeLanguage("zh");
   view.rerender(<TaskDialog {...props} task={{ ...task, notifyBefore: 23 }}/>);
@@ -318,15 +332,16 @@ it("shows inherited minutes when turning an unchanged day into its own task", ()
   const series = normalizeTask({ ...task, beginDate: date, recurrence: { frequency: "DAILY" }, notifyBefore: 60 });
   render(<TaskDialog {...props} task={series} occurrenceDateYmd={date}/>);
   expect(screen.getByLabelText("Notify me")).toHaveDisplayValue("Same as the other days (1 hour before)");
-  fireEvent.click(screen.getByRole("button", { name: /Daily Edit/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Daily" }));
   fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
-  fireEvent.click(screen.getByRole("option", { name: "None (Once)" }));
+  fireEvent.click(screen.getByRole("option", { name: "Does not repeat" }));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.getByLabelText("Notify me")).toHaveDisplayValue("1 hour before");
 });
 
 it("offers deadline choices only with a deadline", async () => {
   render(<TaskDialog {...props} task={task}/>);
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
   expect(screen.queryByLabelText("Deadline reminder")).toBeNull();
   fireEvent.change(screen.getByLabelText("Deadline (optional)"), { target: { value: "2028-01-01" } });
   const select = screen.getByLabelText("Deadline reminder") as HTMLSelectElement;
@@ -348,4 +363,25 @@ it("offers deadline choices only with a deadline", async () => {
   expect(screen.getByLabelText("截止日期提醒")).toHaveDisplayValue("提前 1 天");
   fireEvent.change(document.querySelectorAll('input[type="date"]').item(document.querySelectorAll('input[type="date"]').length - 1), { target: { value: "" } });
   expect(screen.queryByLabelText("截止日期提醒")).toBeNull();
+});
+
+it.each([
+  ["2026-01-10", "Today", "14:00"],
+  ["2026-01-09", "Tomorrow", "14:00"],
+  ["2026-01-08", "Pick a date", "14:00"],
+  ["2026-01-10", "Pick a date", "17:00"],
+  ["2026-01-10", "Tomorrow", "17:00"],
+  ["2026-01-09", "Today", "17:00"],
+])("only touches the schedule on %s if %s changes the selection", (today, name, time) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(today + "T12:00"));
+    render(<TaskDialog {...props} task={task}/>);
+    fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.change(screen.getByLabelText("When I travel"), { target: { value: "keep" } });
+    expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue(time);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -30,6 +30,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - New repeating tasks and imported classes appear without a checkbox. `Tasks I need to tick` in Settings decides which repeating tasks need one.
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
 - Every task has a priority: Urgent, High, Normal, Low or None.
+- The window for a task shows the name, the day (`Today`, `Tomorrow`, `Pick a date` or `No date`), the times, `Repeat` and the priority. `More` holds the deadline, ticking, notifications, travel, place, note and the bigger item it supports, and its line names what is set. Cancel and Save always stay visible, also above the keyboard of a phone.
 - Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
 - A place opens in a map app.
 - Most changes are confirmed by a short message at the bottom, unless the result is already in view.

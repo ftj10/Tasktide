@@ -68,8 +68,6 @@
     "save": "Save",
     "add": "Add",
     "edit": "Edit",
-    "moveToToday": "Move to Today",
-    "moveOccurrenceToToday": "Move occurrence to Today",
     "repeat": "Repeat",
     "beginDate": "Begin date",
     "endDate": "End date",
@@ -1003,6 +1001,19 @@
     "saved": "Your choices are saved."
   },
   "dialog": {
+    "when": "When",
+    "more": "More",
+    "moreHint": "Deadline, notifications, place, note, ticking, bigger goal",
+    "details": {
+      "deadline": "Deadline {{date}}",
+      "tick": "tick required",
+      "noTick": "no tick",
+      "notification": "notification",
+      "travel": "travel setting",
+      "place": "place",
+      "note": "note",
+      "parent": "bigger goal"
+    },
     "deleteMessage": "Delete \"{{title}}\"?",
     "deleteSteps_one": "If you delete only this item, its {{count}} step is kept.",
     "deleteSteps_other": "If you delete only this item, its {{count}} steps are kept.",
@@ -1025,7 +1036,6 @@
     "trackCompletion": "I need to tick this off",
     "scheduleOnly": "Only shown on your calendar. Never overdue.",
     "scheduleRetention": "Removed 30 days after its last day.",
-    "editRepeat": "Edit",
     "repeatEvery": "Repeat every",
     "repeatIntervalValue": "Every {{value}} {{unit}}",
     "onDays": "On days",
@@ -1044,7 +1054,7 @@
     "thisDayOnly": "This day only",
     "entireSeries": "Entire series",
     "repeatOptions": {
-      "none": "None (Once)",
+      "none": "Does not repeat",
       "daily": "Daily",
       "weekly": "Weekly",
       "monthly": "Monthly",

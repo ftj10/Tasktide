@@ -27,6 +27,12 @@ Built in steps (issues 73 to 80).
 - **Room in Week on a phone.** At most two all-day tasks per day stand above the hours, because FullCalendar does not scroll that part and more of them pushed the hours away. Missed tasks come first, then by priority, so the limit never hides those. "+n more" opens Day; FullCalendar gives that link its internal date in UTC, so the day is read with `toISOString()`. Half an hour is 48 px high and the minimum of a block 44 px: a higher minimum made FullCalendar treat tasks that follow each other as overlapping. Two tasks of 15 minutes in a row still stand side by side. Blocks show the name and the start only.
 - **Finished all-day tasks in Week.** Two or more of one past day become one entry that opens Day. Tasks over several days keep their bar and are not counted.
 - **Tests that changed on purpose:** the vertical swipe in Month, the arrows that were hidden on a phone, the toolbar of FullCalendar, and the check mark that now stands beside the name.
+- **Task window.** `TaskDialog.tsx` shows name, When, times, Repeat and Priority; everything else is under More. Only the form changed: the functions that build and save a task are the same, and a table test compares the saved tasks with those of the old window.
+- **When** is read from the dates, so there is nothing new to store. Only "Pick a date" is remembered, once it is pressed or a date is typed. Without that, the fields vanished while a two-digit day was typed, because its first digit already made a valid date of today.
+- **More** is hidden, not removed, so its fields keep what was typed. It opens by itself for an error, for an edited task that uses one of its fields, and when the browser refuses a half-typed deadline. The browser cannot show its own message on a hidden field, and Save would do nothing. The line about the other time zone stays with the times, outside More.
+- **Save above the keyboard.** Phones lay the keyboard over the page, so the window follows `visualViewport`, also on a phone held sideways (below 500 px height). While the page is zoomed it stays as it is.
+- **Large text in the task window.** The time fields and the priority buttons have widths that grow with the text and move to a new row when they no longer fit.
+- **Removed:** two Move to Today buttons of the task window that were never shown. The button now says Save for new tasks too, so many tests press Save instead of Add, open More first, or choose the priority with a button.
 
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30

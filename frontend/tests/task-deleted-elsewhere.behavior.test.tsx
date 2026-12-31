@@ -60,6 +60,7 @@ it.each([["Today", TodayPage], ["Week", WeekPage]] as const)("%s offers a parent
   renderWithProviders(<Page tasks={[task, goal, step]} setTasks={setTasks} />);
   if (name === "Today") fireEvent.click(await screen.findByRole("button", { name: "Details for Deleted elsewhere" }));
   fireEvent.click(await screen.findByRole("button", { name: name === "Today" ? "Edit" : "Deleted elsewhere" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Supports (optional)" }));
   fireEvent.click(await screen.findByRole("option", { name: "Goal" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete", hidden: false }));

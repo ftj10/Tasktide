@@ -21,6 +21,7 @@ describe("TaskDialog behavior", () => {
   it.each(["en", "zh"])("explains Location and note styles in %s", async language => {
     await i18n.changeLanguage(language);
     renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
     expect(screen.getByLabelText(i18n.t("common.locationOptional"))).toHaveAccessibleDescription(i18n.t("dialog.locationHint"));
     expect(screen.getByText(i18n.t("note.hint"), { normalizer: text => text })).toBeVisible();
   });
@@ -39,23 +40,22 @@ describe("TaskDialog behavior", () => {
       />
     );
 
-    const priority = screen.getByRole("combobox", { name: "Priority" });
-    expect(priority).toHaveTextContent("None");
-    await user.click(priority);
-    expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Urgent", "High", "Normal", "Low", "None"]);
-    await user.click(screen.getByRole("option", { name: "High" }));
+    const priority = within(screen.getByRole("group", { name: "Priority" }));
+    expect(priority.getByRole("button", { pressed: true })).toHaveTextContent("None");
+    expect(priority.getAllByRole("button").map(button => button.textContent)).toEqual(["Urgent", "High", "Normal", "Low", "None"]);
+    await user.click(priority.getByRole("button", { name: "High" }));
     await user.type(screen.getByLabelText("Task name"), "Late task");
     await user.type(screen.getByLabelText("Start Time (Optional)"), "1800");
     await user.type(screen.getByLabelText("End Time (Optional)"), "1700");
 
     expect(screen.getByText("End time must be equal to or later than start time.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
 
     const endTime = screen.getByLabelText("End Time (Optional)");
     await user.clear(endTime);
     await user.type(endTime, "1900");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave.mock.calls[0]?.[0]).toMatchObject({ emergency: 2 });
   });
 
@@ -78,7 +78,7 @@ describe("TaskDialog behavior", () => {
     await user.type(screen.getByLabelText("End date"), "2026-04-19");
 
     expect(screen.getByText("End date must be the same as or later than begin date.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -141,7 +141,7 @@ describe("TaskDialog behavior", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /None \(Once\)/i }));
+    await user.click(screen.getByRole("button", { name: "Does not repeat" }));
 
     expect(document.querySelectorAll(".MuiDialog-paperFullScreen")).toHaveLength(2);
   });
@@ -153,7 +153,7 @@ describe("TaskDialog behavior", () => {
     renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onClose={vi.fn()} onSave={vi.fn()}
       task={{ id: "test", title: "Test", type: "RECURRING", beginDate: "2026-04-20", createdAt: "", updatedAt: "",
         recurrence: { frequency, interval: 2 } }}/>);
-    fireEvent.click(screen.getByRole("button", { name: /编辑/ }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.repeatOptions." + frequency.toLowerCase()) }));
     expect(screen.getByText(interval, { selector: '[role="combobox"]' })).toBeVisible();
     await i18n.changeLanguage("en");
   });
@@ -171,7 +171,7 @@ describe("TaskDialog behavior", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /None \(Once\)/i }));
+    await user.click(screen.getByRole("button", { name: "Does not repeat" }));
 
     expect(screen.getAllByText("Repeat")[0]).toBeInTheDocument();
   });
@@ -268,7 +268,7 @@ describe("TaskDialog behavior", () => {
     );
 
     await user.type(screen.getByLabelText("Task name"), "First task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     rerender(
       <TaskDialog
@@ -291,7 +291,7 @@ describe("TaskDialog behavior", () => {
     );
 
     await user.type(screen.getByLabelText("Task name"), "Second task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(savedTasks).toHaveLength(2);
     expect(savedTasks[0].id).not.toBe(savedTasks[1].id);
@@ -303,16 +303,16 @@ it("keeps typed dates while switching modes and clears scheduling fields when sa
   renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={save} onClose={vi.fn()}/>);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read" } });
   fireEvent.change(screen.getByLabelText("Start Time (Optional)"), { target: { value: "10:15" } });
-  const toggle = screen.getByLabelText("No date");
+  const toggle = screen.getByRole("button", { name: "No date" });
   fireEvent.click(toggle);
   expect(screen.queryByLabelText("Begin date")).toBeNull();
   expect(screen.queryByLabelText("End Time (Optional)")).toBeNull();
   expect(screen.getByRole("button", { name: "Anytime" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "Pick a date" }));
   expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("10:15");
   fireEvent.click(toggle);
   fireEvent.click(screen.getByRole("button", { name: "On the Horizon" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save.mock.calls[0][0]).toMatchObject({ date: null, horizon: "HORIZON", beginDate: undefined, endDate: undefined, startTime: "", endTime: "" });
 });
 
@@ -327,8 +327,8 @@ it.each([["Weekly", null], ["Monthly", null], ["Weekly", "2026-04-21"], ["Monthl
     renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
       id: "undated", type: "ONCE", date: dated, title: "Study", horizon: "DIRECTION", createdAt: "2025-01-01", updatedAt: "2025-01-01",
     }} onSave={save} onClose={vi.fn()}/>);
-    if (dated) await user.click(screen.getByLabelText("No date"));
-    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    if (dated) await user.click(screen.getByRole("button", { name: "No date" }));
+    await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name: frequency }));
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -350,12 +350,12 @@ it("starts with today when an undated task gets a date again", () => {
     renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2025-01-01" task={{
       id: "undated", type: "ONCE", date: null, title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
     }} onSave={vi.fn()} onClose={vi.fn()}/>);
-    const toggle = screen.getByLabelText("No date");
-    fireEvent.click(toggle);
+    const toggle = screen.getByRole("button", { name: "No date" });
+    fireEvent.click(screen.getByRole("button", { name: "Pick a date" }));
     expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
     fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
     fireEvent.click(toggle);
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Pick a date" }));
     expect(screen.getByLabelText("Begin date")).toHaveValue("2026-05-04");
   } finally {
     vi.useRealTimers();
@@ -371,7 +371,7 @@ it("falls back to today's month day when the begin date is empty", async () => {
       id: "dated", type: "ONCE", date: "2026-04-21", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
     }} onSave={vi.fn()} onClose={vi.fn()}/>);
     fireEvent.change(screen.getByLabelText("Begin date"), { target: { value: "" } });
-    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name: "Monthly" }));
     await user.click(screen.getAllByRole("combobox")[2]);
@@ -389,8 +389,8 @@ it("stays undated in its section when a repeat is tried and set back to none", a
   renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-21" task={{
     id: "undated", type: "ONCE", date: null, horizon: "DIRECTION", title: "Study", createdAt: "2025-01-01", updatedAt: "2025-01-01",
   }} onSave={save} onClose={vi.fn()}/>);
-  await user.click(screen.getByRole("button", { name: /Edit$/ }));
-  for (const name of ["Weekly", "Monthly", /^None/]) {
+  await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
+  for (const name of ["Weekly", "Monthly", "Does not repeat"]) {
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name }));
   }
@@ -401,6 +401,7 @@ it("stays undated in its section when a repeat is tried and set back to none", a
 
 it("normalizes a loose default day when creating a task", () => {
   const { container } = renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-5-1" onClose={vi.fn()} onSave={vi.fn()}/>);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
   const dates = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')];
   expect(dates.map(field => field.value)).toEqual(["2026-05-01","2026-05-01", ""]);
 });
@@ -422,9 +423,10 @@ it.each(["create", "edit"] as const)("follows repeat defaults until the checkbox
   const user = userEvent.setup();
   const task = { id: "a", type: "ONCE" as const, date: "2026-04-20", title: "Study", createdAt: "", updatedAt: "" };
   renderWithProviders(<TaskDialog open mode={mode} defaultDateYmd={task.date} task={task} onSave={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
   const check = () => screen.getByRole("checkbox", { name: "I need to tick this off" });
   async function repeat(name: string | RegExp) {
-    await user.click(screen.getByRole("button", { name: /Edit$/ }));
+    await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name }));
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -434,7 +436,7 @@ it.each(["create", "edit"] as const)("follows repeat defaults until the checkbox
   await repeat("Weekly");
   await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
   expect(check()).not.toBeChecked();
-  await repeat(/^None/);
+  await repeat("Does not repeat");
   expect(check()).toBeChecked();
   check().focus();
   await user.keyboard("  ");
@@ -451,6 +453,7 @@ it.each([
   try {
     setScreenWidth(320);
     renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
     const check = screen.getByRole("checkbox", { name: label });
     expect(check.closest("label")).toHaveStyle({ minHeight: "44px" });
     check.focus();
@@ -466,6 +469,7 @@ it.each([
 it.each([null, "2026-04-20"])("hides tracking for an undated or finished one-time task dated %s", date => {
   renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()}
     task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: "", updatedAt: "" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.queryByRole("checkbox", { name: "I need to tick this off" })).toBeNull();
 });
 
@@ -476,9 +480,9 @@ it.each([true, false])("saves the displayed setting when converting a task with 
   renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={day} onSave={save} onClose={vi.fn()}
     task={{ id: "task", type: recurring ? "RECURRING" : "ONCE", recurrence: { frequency: recurring ? "DAILY" : "NONE" },
       beginDate: day, title: "Study", trackCompletion: false, createdAt: day, updatedAt: day }} />);
-  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
-  await user.click(screen.getByRole("option", { name: recurring ? /^None/ : "Weekly" }));
+  await user.click(screen.getByRole("option", { name: recurring ? "Does not repeat" : "Weekly" }));
   await user.click(screen.getByRole("button", { name: "Done" }));
   await user.click(await screen.findByRole("button", { name: "Save" }));
   expect(save.mock.calls[0][0]).toMatchObject({ type: recurring ? "ONCE" : "RECURRING", trackCompletion: recurring });
@@ -489,18 +493,27 @@ it("shows tracking after choosing a repeat for a finished one-time task", async 
   const date = "2026-04-20";
   renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={vi.fn()} onClose={vi.fn()}
     task={{ id: "old", type: "ONCE", title: "Old", date, completedAt: date, createdAt: date, updatedAt: date }} />);
-  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
   await user.click(screen.getByRole("option", { name: "Weekly" }));
   await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(await screen.findByRole("button", { name: "More" }));
   expect(await screen.findByLabelText("I need to tick this off")).not.toBeChecked();
 });
 
-it("aligns both task checkboxes at 320px", () => {
+it.each(["en", "zh"])("keeps all five named priorities together at 320px in %s", async language => {
+  await i18n.changeLanguage(language);
   setScreenWidth(320);
   renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-04-20" onSave={vi.fn()} onClose={vi.fn()} />);
-  const margin = (label: string) => getComputedStyle(screen.getByLabelText(label).closest("label")!).marginLeft;
-  expect(margin("I need to tick this off")).toBe(margin("No date"));
+  const group = screen.getByRole("group", { name: i18n.t("common.priority") });
+  expect(group).toHaveStyle({ gridTemplateColumns: "repeat(auto-fit, minmax(3rem, 1fr))" });
+  for (const level of ["urgent", "high", "normal", "low", "none"]) {
+    const button = within(group).getByRole("button", { name: i18n.t("priority." + level) });
+    fireEvent.click(button);
+    expect(within(group).getByRole("button", { pressed: true })).toBe(button);
+    expect(button).toHaveStyle({ borderWidth: "2px" });
+  }
+  await i18n.changeLanguage("en");
 });
 
 it.each([undefined, false])("keeps the setting %s of a finished task whose repeat was chosen and removed again", async original => {
@@ -510,15 +523,16 @@ it.each([undefined, false])("keeps the setting %s of a finished task whose repea
   renderWithProviders(<TaskDialog open mode="edit" defaultDateYmd={date} onSave={onSave} onClose={vi.fn()}
     task={{ id: "old", type: "ONCE", title: "Old", date, trackCompletion: original, completedAt: date, createdAt: date, updatedAt: date }} />);
   const repeat = async (name: string) => {
-    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name }));
     await user.click(screen.getByRole("button", { name: "Done" }));
   };
   await repeat("Weekly");
+  if (original === undefined) await user.click(await screen.findByRole("button", { name: "More" }));
   await user.click(await screen.findByLabelText("I need to tick this off"));
   if (original === undefined) await user.click(screen.getByLabelText("I need to tick this off"));
-  await repeat("None (Once)");
+  await repeat("Does not repeat");
   await user.click(await screen.findByRole("button", { name: "Save" }));
   expect(screen.queryByLabelText("I need to tick this off")).not.toBeInTheDocument();
   expect(onSave.mock.calls[0][0]).toMatchObject({ type: "ONCE", completedAt: date });
@@ -530,7 +544,7 @@ const onceTask = { id: "a", title: "Report", type: "ONCE" as const, date: dialog
 const dailyTask = { ...onceTask, type: "RECURRING" as const, date: undefined, recurrence: { frequency: "DAILY" as const } };
 
 it.each([
-  ["Add for a new task", undefined, ["Add"], "save"],
+  ["Save for a new task", undefined, ["Save"], "save"],
   ["Save for a one-time task", onceTask, ["Save"], "save"],
   ["Entire series after Save", dailyTask, ["Save", "Entire series"], "save"],
   ["This day only after Save", dailyTask, ["Save", "This day only"], "save"],
@@ -598,7 +612,7 @@ it("hides the deadline while a repeat is chosen, brings it back for a one-time t
     id: "a", type: "ONCE", date: "2026-04-20", title: "Paper", deadline: "2026-04-24", parentId: "goal", createdAt: "", updatedAt: "",
   }} onSave={save} onClose={vi.fn()} />);
   async function repeat(name: string | RegExp) {
-    await user.click(await screen.findByRole("button", { name: /Edit$/ }));
+    await user.click(await screen.findByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
     await user.click(screen.getAllByRole("combobox")[0]);
     await user.click(screen.getByRole("option", { name }));
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -608,7 +622,7 @@ it("hides the deadline while a repeat is chosen, brings it back for a one-time t
   expect(screen.queryByLabelText("Deadline (optional)")).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(save.mock.lastCall?.[0]).toMatchObject({ type: "RECURRING", deadline: null, parentId: null });
-  await repeat(/^None/);
+  await repeat("Does not repeat");
   expect(screen.getByLabelText("Deadline (optional)")).toHaveValue("2026-04-24");
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(save.mock.lastCall?.[0]).toMatchObject({ type: "ONCE", deadline: "2026-04-24", parentId: "goal" });
@@ -637,6 +651,7 @@ describe("Supports", () => {
     let current = tasks;
     const onSave = vi.fn(), onClose = vi.fn();
     renderWithProviders(<TaskDialog open mode={task ? "edit" : "create"} task={task} defaultDateYmd="2026-05-04" getTasks={() => current} onSave={onSave} onClose={onClose}/>);
+    if (!task?.parentId) fireEvent.click(screen.getByRole("button", { name: "More" }));
     return { onSave, onClose, store: (next: Task[]) => { current = next; } };
   }
   const pick = async (name: string) => {
@@ -699,11 +714,14 @@ describe("Supports", () => {
     const child = item("Child");
     const { onSave, onClose, store } = mountDialog([goal, project, child], child);
     await pick("Goal");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     store([...change, project, child]);
     save();
     expect(onSave).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("This item can't be chosen any more. Please choose again.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(field()).toBeVisible();
     await pick("Project");
     save();
     expect(onSave.mock.calls[0][0].parentId).toBe("Project");
@@ -719,4 +737,339 @@ describe("Supports", () => {
     renderWithProviders(<TaskDialog open mode="create" defaultDateYmd="2026-05-04" onSave={vi.fn()} onClose={vi.fn()}/>);
     expect(screen.queryByLabelText("Supports (optional)")).toBeNull();
   });
+});
+
+it("saves tomorrow with high priority without opening More", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-04-20T12:00"));
+    const save = vi.fn();
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onClose={vi.fn()} onSave={save}/>);
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Report" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    expect(screen.getByLabelText("Deadline (optional)")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Report", date: "2026-04-21", beginDate: "2026-04-21", endDate: "2026-04-21", emergency: 2,
+    }), "series");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const saveCases: [string, Partial<Task>][] = [
+  ["one day", {}],
+  ["several days", { endDate: "2026-04-24" }],
+  ["anytime", { date: null, horizon: "NEXT" }],
+  ["horizon", { date: null, horizon: "HORIZON" }],
+  ["direction", { date: null, horizon: "DIRECTION" }],
+  ["deadline", { date: null, horizon: "NEXT", deadline: "2026-07-20", deadlineNotice: 3 }],
+  ["finished", { completedAt: "2026-04-21" }],
+  ["without a tick", { trackCompletion: false }],
+  ["daily", { recurrence: { frequency: "DAILY" } }],
+  ["weekly", { recurrence: { frequency: "WEEKLY", weekdays: [1, 3] } }],
+  ["monthly", { recurrence: { frequency: "MONTHLY", monthDays: [20] } }],
+  ["yearly", { recurrence: { frequency: "YEARLY", interval: 2 } }],
+  ["single", { recurrence: { frequency: "DAILY" }, trackCompletion: true, startTime: "10:00", notifyBefore: 15 }],
+  ["imported", { syllabusImportBatchId: "batch", location: "Room 2", description: "Bring notes", mapProvider: "apple" }],
+  ["parent", { parentId: "goal" }],
+  ["travel", { startTime: "09:00", endTime: "10:00", timeZone: "Asia/Tokyo", timeMode: "follow" }],
+  ["AI", { startTime: "11:00", notifyBefore: 0, timeMode: "keep", timeZone: "America/Toronto" }],
+];
+
+it.each(saveCases)("preserves saved values for %s untouched and renamed", (kind, fields) => {
+  const single = kind === "single";
+  const repeat = fields.recurrence;
+  const undated = fields.date === null;
+  const task: Task = { ...onceTask, endDate: dialogDay, startTime: "", endTime: "", ...fields,
+    ...(undated && { beginDate: undefined, endDate: undefined }),
+    ...(repeat && { type: "RECURRING", date: undefined, endDate: undefined }) };
+  for (const title of ["Report", "Renamed"]) {
+    const save = vi.fn();
+    const view = renderWithProviders(<TaskDialog open mode="edit" task={task} defaultDateYmd={dialogDay}
+      unsaved={kind === "AI"} occurrenceDateYmd={single ? dialogDay : undefined}
+      getTasks={() => [task, { ...onceTask, id: "goal", date: null, horizon: "DIRECTION" }]} onClose={vi.fn()} onSave={save}/>);
+    if (title !== task.title) fireEvent.change(screen.getByLabelText("Task name"), { target: { value: title } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    if (repeat) fireEvent.click(screen.getByRole("button", { name: single ? "This day only" : "Entire series" }));
+    expect(save.mock.calls).toStrictEqual([[{
+      timeMode: null, timeZone: null, deadline: null, deadlineNotice: null, notifyBefore: null, horizon: null, parentId: null,
+      trackCompletion: undated ? true : undefined, emergency: 5, location: "", description: "", mapProvider: "google",
+      done: undefined, completedAt: null, occurrenceOverrides: {}, weekday: undefined,
+      ...task, title, updatedAt: expect.any(String),
+      recurrence: repeat ? { interval: 1, until: null, weekdays: undefined, monthDays: undefined, ...repeat }
+        : { frequency: "NONE", interval: 1, until: null },
+      ...(single && { trackCompletion: undefined, timeMode: undefined, notifyBefore: undefined }),
+    }, single ? "single" : "series"]]);
+    view.unmount();
+  }
+});
+
+const button = (name: string) => screen.getByRole("button", { name });
+const press = (name: string) => fireEvent.click(button(name));
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe("When", () => {
+  it("derives the choice from both days, remembers an explicit pick and resets it on reopen", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(dialogDay + "T12:00"));
+      const dialog = (open: boolean) => <TaskDialog open={open} mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>;
+      const view = renderWithProviders(dialog(true));
+      const selected = () => within(screen.getByRole("group", { name: "When" })).getByRole("button", { pressed: true }).textContent;
+      expect(selected()).toBe("Today");
+      expect(screen.queryByLabelText("Begin date")).toBeNull();
+      press("Tomorrow");
+      expect(selected()).toBe("Tomorrow");
+      press("Pick a date");
+      expect(screen.getByLabelText("Begin date")).toHaveValue("2026-04-21");
+      expect(screen.getByLabelText("End date")).toHaveValue("2026-04-21");
+      change("End date", "");
+      expect(selected()).toBe("Pick a date");
+      change("End date", dialogDay);
+      change("Begin date", dialogDay);
+      expect(selected()).toBe("Pick a date");
+      press("No date");
+      press("No date");
+      expect(selected()).toBe("No date");
+      expect(screen.queryByLabelText("Start Time (Optional)")).toBeNull();
+      press("Today");
+      expect(selected()).toBe("Today");
+      press("Pick a date");
+      view.rerender(dialog(false));
+      view.rerender(dialog(true));
+      expect(selected()).toBe("Today");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([["Today", "2026-04-21"], ["Tomorrow", "2026-04-22"]])("sets both days at the moment %s is pressed", (name, date) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(dialogDay + "T23:59"));
+      const save = vi.fn();
+      renderWithProviders(<TaskDialog open mode="edit" task={onceTask} defaultDateYmd={dialogDay} onSave={save} onClose={vi.fn()}/>);
+      vi.setSystemTime(new Date("2026-04-21T00:01"));
+      press(name);
+      press("Save");
+      expect(save.mock.calls[0][0]).toMatchObject({ date, beginDate: date, endDate: date });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens Pick a date on the first press after Today becomes yesterday", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(dialogDay + "T23:59"));
+      renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+      vi.setSystemTime(new Date("2026-04-21T00:01"));
+      press("Pick a date");
+      expect(screen.getByLabelText("Begin date")).toHaveValue(dialogDay);
+      expect(screen.getByLabelText("End date")).toHaveValue(dialogDay);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the date fields while a range is typed, also when it passes today", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(dialogDay + "T12:00"));
+      renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} defaultEndDateYmd="2026-04-21"
+        onSave={vi.fn()} onClose={vi.fn()}/>);
+      expect(button("Pick a date")).toHaveAttribute("aria-pressed", "true");
+      press("Pick a date");
+      change("End date", "20260-04-21");
+      expect(button("Pick a date")).toHaveAttribute("aria-pressed", "true");
+      change("End date", dialogDay);
+      expect(button("Pick a date")).toHaveAttribute("aria-pressed", "true");
+      change("End date", "2026-04-25");
+      expect(screen.getByLabelText("End date")).toHaveValue("2026-04-25");
+      press("Today");
+      expect(screen.queryByLabelText("Begin date")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows only the first day for a repeat", () => {
+    renderWithProviders(<TaskDialog open mode="edit" task={dailyTask} defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+    expect(screen.queryByRole("group", { name: "When" })).toBeNull();
+    expect(screen.getByLabelText("Begin date")).toBeVisible();
+    expect(screen.queryByLabelText("End date")).toBeNull();
+  });
+});
+
+it.each(["Close", "Escape", "Cancel"])("discards the draft with %s", action => {
+  const save = vi.fn(), close = vi.fn();
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={save} onClose={close}/>);
+  change("Task name", "Draft");
+  if (action === "Escape") fireEvent.keyDown(screen.getByLabelText("Task name"), { key: "Escape" });
+  else press(action);
+  expect(close).toHaveBeenCalledOnce();
+  expect(save).not.toHaveBeenCalled();
+});
+
+const moreCases: [Partial<Task>, string][] = [
+  [{ deadline: "2026-07-20" }, "Deadline Jul 20"],
+  [{ trackCompletion: false }, "no tick"],
+  [{ ...dailyTask, trackCompletion: true }, "tick required"],
+  [{ startTime: "10:00", notifyBefore: 0 }, "notification"],
+  [{ startTime: "10:00", timeMode: "keep" }, "travel setting"],
+  [{ location: "Gym" }, "place"],
+  [{ description: "Read" }, "note"],
+  [{ parentId: "goal" }, "bigger goal"],
+];
+
+it.each(moreCases)("opens More for %j and describes the setting when closed", (fields, text) => {
+  const task = { ...onceTask, ...fields };
+  renderWithProviders(<TaskDialog open mode="edit" task={task} unsaved getTasks={() => [task]} defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+  const more = button("More");
+  expect(more).toHaveAttribute("aria-expanded", "true");
+  press("More");
+  expect(document.getElementById(more.getAttribute("aria-controls")!)).not.toBeVisible();
+  expect(more).toHaveAccessibleDescription(expect.stringContaining(text));
+});
+
+it("keeps a hidden map provider and saves the collapsed draft", () => {
+  const save = vi.fn();
+  localStorage.setItem("defaultMapProvider", "apple");
+  try {
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={save} onClose={vi.fn()}/>);
+    expect(button("More")).toHaveAccessibleDescription(i18n.t("dialog.moreHint"));
+    press("More");
+    expect(screen.queryByLabelText("Map Provider")).toBeNull();
+    change("Task name", "Report");
+    change("Deadline (optional)", "2026-07-20");
+    change("Description (Optional)", "Read");
+    change("Location (Optional)", "Hall");
+    expect(screen.getByRole("combobox", { name: "Map Provider" })).toHaveTextContent("Apple Maps");
+    change("Location (Optional)", "");
+    expect(screen.queryByLabelText("Map Provider")).toBeNull();
+    press("More");
+    expect(button("More")).toHaveAccessibleDescription(/Deadline Jul 20.*?, note/);
+    press("More");
+    expect(screen.getByLabelText("Description (Optional)")).toHaveValue("Read");
+    press("More");
+    press("Save");
+    expect(save.mock.calls[0][0]).toMatchObject({ deadline: "2026-07-20", description: "Read", location: "", mapProvider: "apple" });
+    expect(localStorage.getItem("defaultMapProvider")).toBe("apple");
+  } finally {
+    localStorage.removeItem("defaultMapProvider");
+  }
+});
+
+it.each(["deadline", "afterDeadline", "lead"])("keeps More open and directs Enter to the %s error", error => {
+  const save = vi.fn();
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} defaultStartTime="09:00" onSave={save} onClose={vi.fn()}/>);
+  change("Task name", "Report");
+  press("More");
+  if (error === "lead") {
+    change("Notify me", "other");
+    change("Start Time (Optional)", "");
+    press("More");
+    change("Start Time (Optional)", "09:00");
+  } else if (error === "afterDeadline") {
+    change("Deadline (optional)", dialogDay);
+    press("More");
+    change("End date", "2026-04-21");
+  } else change("Deadline (optional)", "20260-07-20");
+  press("More");
+  expect(button("More")).toHaveAttribute("aria-expanded", "true");
+  const title = screen.getByLabelText("Task name");
+  title.focus();
+  fireEvent.keyDown(title, { key: "Enter" });
+  expect(screen.getByLabelText(error === "lead" ? /Minutes before/ : "Deadline (optional)")).toHaveFocus();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("opens More for a half-typed deadline that the browser refuses", async () => {
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+  const field = document.querySelector<HTMLInputElement>('[id] input[type="date"]')!;
+  const report = vi.spyOn(field, "reportValidity");
+  expect(button("More")).toHaveAttribute("aria-expanded", "false");
+  expect(fireEvent(field, new Event("invalid", { cancelable: true }))).toBe(false);
+  expect(button("More")).toHaveAttribute("aria-expanded", "true");
+  await waitFor(() => expect(report).toHaveBeenCalled());
+  expect(fireEvent(field, new Event("invalid", { cancelable: true }))).toBe(true);
+});
+
+it("forgets an error under More when the window opens for the next task", () => {
+  const dialog = (open: boolean) => <TaskDialog open={open} mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>;
+  const view = renderWithProviders(dialog(true));
+  press("More");
+  change("Deadline (optional)", "2026-01-01");
+  expect(button("More")).toHaveAttribute("aria-disabled", "true");
+  view.rerender(dialog(false));
+  view.rerender(dialog(true));
+  expect(button("More")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("leaves the focus in the name when Enter confirms Chinese input", () => {
+  renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+  press("More");
+  change("Deadline (optional)", "2026-01-01");
+  const name = screen.getByLabelText("Task name");
+  name.focus();
+  fireEvent.keyDown(name, { key: "Enter", keyCode: 229 });
+  expect(name).toHaveFocus();
+  fireEvent.keyDown(name, { key: "Enter", keyCode: 13 });
+  expect(screen.getByLabelText("Deadline (optional)")).toHaveFocus();
+});
+
+it("fits a phone held sideways above its keyboard", () => {
+  setScreenWidth(844);
+  const viewport = Object.assign(new EventTarget(), { height: 390, offsetTop: 0, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  vi.stubGlobal("innerHeight", 390);
+  try {
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+    viewport.height = 190;
+    fireEvent(viewport as unknown as Window, new Event("resize"));
+    expect(screen.getByRole("dialog")).toHaveStyle({ height: "190px" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([true, false])("keeps Save outside the phone scroller with visualViewport=%s", available => {
+  setScreenWidth(390);
+  const viewport = Object.assign(new EventTarget(), { height: 720, offsetTop: 0, scale: 1 });
+  const remove = vi.spyOn(viewport, "removeEventListener");
+  vi.stubGlobal("visualViewport", available ? viewport : undefined);
+  try {
+    const dialog = (open: boolean) => <TaskDialog open={open} mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>;
+    const view = renderWithProviders(dialog(true));
+    const paper = screen.getByRole("dialog");
+    const field = screen.getByLabelText("Task name");
+    expect(field.closest(".MuiDialogContent-root")).not.toContainElement(button("Save"));
+    if (!available) {
+      expect(paper).toHaveStyle({ height: "100dvh" });
+      return;
+    }
+    expect(paper).toHaveStyle({ height: "720px" });
+    field.focus();
+    field.scrollIntoView = vi.fn();
+    viewport.height = 180;
+    viewport.dispatchEvent(new Event("resize"));
+    expect(paper).toHaveStyle({ height: "180px" });
+    expect(field.scrollIntoView).toHaveBeenCalledOnce();
+    viewport.offsetTop = 100;
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(paper).toHaveStyle({ top: "100px" });
+    viewport.scale = 2;
+    viewport.height = 80;
+    viewport.offsetTop = 200;
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(paper).toHaveStyle({ top: "100px", height: "180px" });
+    view.rerender(dialog(false));
+    for (const event of ["scroll", "resize"]) expect(remove).toHaveBeenCalledWith(event, expect.any(Function));
+  } finally {
+    vi.unstubAllGlobals();
+    setScreenWidth(1024);
+  }
 });

@@ -533,7 +533,7 @@ describe("offline mode behavior", () => {
     expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Another offline task" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Another offline task")).toBeVisible();
     expect(loadCachedTasks().map(task => task.title).sort()).toEqual(["Another offline task", "Offline cached task"]);
     const added = screen.getByText("Another offline task");

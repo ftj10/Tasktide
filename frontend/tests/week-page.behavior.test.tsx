@@ -218,6 +218,7 @@ describe("WeekPage behavior", () => {
     }
     async function fresh(day: string) {
       await user.click(screen.getByRole("button", { name: "Add Task" }));
+      await user.click(screen.getByRole("button", { name: "Pick a date" }));
       expect(screen.getByLabelText("Begin date")).toHaveValue(day);
       expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("");
       expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("");
@@ -354,7 +355,7 @@ describe("WeekPage behavior", () => {
     await user.click(screen.getByRole("button", { name: "blank-slot" }));
     await user.click(screen.getByRole("button", { name: "Add Task" }));
     await user.type(screen.getByLabelText("Task name"), "Blank slot task");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const savedTasks = setTasks.mock.calls[0][0] as Task[];
@@ -548,7 +549,7 @@ describe("WeekPage behavior", () => {
     expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("01:00");
 
     await user.type(screen.getByLabelText("Task name"), "Overnight work");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(setTasks).toHaveBeenCalledTimes(1);
     const savedTasks = setTasks.mock.calls[0][0] as Task[];

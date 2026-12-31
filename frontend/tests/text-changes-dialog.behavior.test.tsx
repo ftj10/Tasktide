@@ -246,6 +246,7 @@ it("blocks a step while its bigger task is unticked and lets the editor choose a
   fireEvent.click(box("Big"));
   click(/^Step/);
   click("Edit: Step");
+  click("More");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Supports (optional)" }));
   expect(screen.queryByRole("option", { name: "Big" })).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "Get a job" }));
@@ -371,7 +372,7 @@ it("keeps a time without a day until the day is added", async () => {
   expect(screen.getByRole("button", { name: /^Call/ })).toHaveTextContent("6:00 PM");
   click(/^Call/);
   click("Edit: Call");
-  fireEvent.click(screen.getByRole("checkbox", { name: "No date" }));
+  click("Today");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(box("Call")).toBeChecked());
   click("Add 1 task");
@@ -409,7 +410,7 @@ it("keeps the bigger task when another problem is corrected", async () => {
   paste([add("Big", { ref: "N1", section: "horizon" }), add("Call", { startTime: "18:00", parent: "N1" })]);
   click(/^Call/);
   click("Edit: Call");
-  fireEvent.click(screen.getByRole("checkbox", { name: "No date" }));
+  click("Today");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(box("Call")).toBeChecked());
   click("Add 2 tasks");
@@ -723,7 +724,7 @@ it("does not count steps moved to another parent as left behind by a deletion", 
 });
 
 it("keeps the checkbox and map provider shown by the series editor", async () => {
-  mount([newOneTimeTask("2027-01-04", "Gym")]);
+  mount([{ ...newOneTimeTask("2027-01-04", "Gym"), location: "Hall" }]);
   await toAnswer(true);
   paste([{ action: "edit", task: "T1", set: { repeat: { every: "day" }, needsTicking: true } }], code());
   click(/^Gym Change/);
@@ -938,7 +939,7 @@ it("keeps the answer's times in the editor when its date cannot be read", async 
   paste([{ action: "edit", task: "T1", set: { date: "2027-02-30", startTime: "09:00", endTime: "10:00" } }], code());
   click(/^Dentist Change/);
   click("Edit: Dentist");
-  fireEvent.click(screen.getByRole("checkbox", { name: "No date" }));
+  click("Today");
   expect(screen.getByLabelText("Start Time (Optional)")).toHaveValue("09:00");
   expect(screen.getByLabelText("End Time (Optional)")).toHaveValue("10:00");
 });

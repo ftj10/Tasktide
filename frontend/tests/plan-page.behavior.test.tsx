@@ -92,7 +92,7 @@ it("edits an undated direction and offers achievement with Undo", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Details for Learn" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(view.visibility).toHaveBeenLastCalledWith(true);
-  expect(screen.getByLabelText("No date")).toBeChecked();
+  expect(screen.getByRole("button", { name: "No date", pressed: true })).toBeVisible();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
   expect(view.visibility).toHaveBeenLastCalledWith(false);
   expect(view.current()[0]).toMatchObject({ date: null, horizon: "DIRECTION" });
@@ -351,7 +351,7 @@ it("saves a note after a finished item was changed to repeat", async () => {
   await user.click(screen.getByRole("button", { name: "Done today (1)" }));
   await user.click(screen.getByRole("button", { name: "Details for Read" }));
   await user.click(screen.getByRole("button", { name: "Edit" }));
-  await user.click(screen.getByRole("button", { name: /Edit$/ }));
+  await user.click(screen.getByRole("button", { name: /^(Does not repeat|Daily|Weekly|Monthly|Yearly)$/ }));
   await user.click(screen.getAllByRole("combobox")[0]);
   await user.click(screen.getByRole("option", { name: "Daily" }));
   await user.click(screen.getByRole("button", { name: "Done" }));
@@ -1192,10 +1192,11 @@ it("validates the last planned day and restores the earlier placement after clea
   const view = mount([task("Paper", { horizon: "DIRECTION", deadline: date })]);
   clickButton("Details for Paper");
   clickButton("Edit");
+  clickButton("Pick a date");
   fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-05-05" } });
   expect(screen.getByText("The plan is after the deadline.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  fireEvent.click(screen.getByLabelText("No date"));
+  clickButton("No date");
   expect(screen.getByText("The deadline decides where this appears on Plan.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Long-Term Direction", pressed: true })).toBeNull();
   clickButton("Clear deadline");
@@ -1536,6 +1537,7 @@ it("links a task from its editor", async () => {
   const view = mount([project, task("Essay")]);
   openDetails("Essay");
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Supports (optional)" }));
   fireEvent.click(await screen.findByRole("option", { name: "Project" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

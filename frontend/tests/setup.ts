@@ -15,6 +15,9 @@ export function setReducedMotion(on: boolean) {
 
 function matchesMediaQuery(query: string) {
   if (query.includes("prefers-reduced-motion")) return query.includes("no-preference") ? !reducedMotion : reducedMotion;
+  if (query.includes(",")) return query.split(",").some(matchesMediaQuery);
+  const maxHeight = query.match(/\(max-height:\s*(\d+(?:\.\d+)?)px\)/);
+  if (maxHeight) return window.innerHeight <= Number(maxHeight[1]);
   const minMatch = query.match(/\(min-width:\s*(\d+(?:\.\d+)?)px\)/);
   const maxMatch = query.match(/\(max-width:\s*(\d+(?:\.\d+)?)px\)/);
   const minWidth = minMatch ? Number(minMatch[1]) : undefined;

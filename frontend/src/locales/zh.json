@@ -61,8 +61,6 @@
     "save": "保存",
     "add": "添加",
     "edit": "编辑",
-    "moveToToday": "移到今天",
-    "moveOccurrenceToToday": "将本次移到今天",
     "repeat": "重复",
     "beginDate": "开始日期",
     "endDate": "结束日期",
@@ -979,6 +977,19 @@
     "saved": "您的选择已保存。"
   },
   "dialog": {
+    "when": "日期",
+    "more": "更多",
+    "moreHint": "截止日期、通知、地点、备注、勾选、所属的大任务",
+    "details": {
+      "deadline": "截止日期 {{date}}",
+      "tick": "需要勾选",
+      "noTick": "不用勾选",
+      "notification": "通知",
+      "travel": "旅行时",
+      "place": "地点",
+      "note": "备注",
+      "parent": "所属的大任务"
+    },
     "deleteMessage": "删除“{{title}}”？",
     "deleteSteps_other": "只删除它时，它的 {{count}} 个步骤会保留。",
     "deleteSyllabusHint": "此任务由课程大纲批量导入。",
@@ -1000,7 +1011,6 @@
     "trackCompletion": "我需要勾选完成",
     "scheduleOnly": "只显示在日历中，不会逾期。",
     "scheduleRetention": "最后一天过后 30 天自动删除。",
-    "editRepeat": "编辑",
     "repeatEvery": "重复间隔",
     "repeatIntervalValue": "每 {{value}} {{unit}}",
     "onDays": "在这些星期",
@@ -1019,7 +1029,7 @@
     "thisDayOnly": "只改这一天",
     "entireSeries": "整个系列",
     "repeatOptions": {
-      "none": "不重复（一次）",
+      "none": "不重复",
       "daily": "每天",
       "weekly": "每周",
       "monthly": "每月",
