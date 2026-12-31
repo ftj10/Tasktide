@@ -3,7 +3,16 @@
 ## Unreleased: Explanations in notes
 Update Date: 2026-12-31
 
-- **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md`.
+- **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md` (issue 83).
+- **Folded lines.** `NoteMarkup.tsx` groups lines that start with `> ` with the line above them. `lastExplanationLine` in `app/noteMarkup.ts` decides what belongs together, also for `removeChecklistLine`, so ticking a box removes exactly what was shown as one. A list stays one `<ul>`. A lone `>` between such lines belongs to them and is shown as an empty line, because mail programs write quoted paragraphs that way.
+- **What is open** is kept by the text of the group and its count, not by its position, because ticking off a line moves all lines below it. Two equal groups can therefore swap if the first is removed. Nothing is saved.
+- **Touch and mouse.** The line opens on a click only where `(hover: hover) and (pointer: fine)` does not match, the same rule as in `useNoteEditor.ts`. In a test with a mouse, opening by the whole line flickered at every double click. `ReminderCard.tsx` already blocks the click after a slide, so sliding needed no change. The second click of a quick double tap is ignored.
+- **Cursor.** Beside the arrow the browser names the line and not a text as the place of a double click. `useNoteEditor.ts` then takes the end of the text before it, not the end of the note.
+- **Size for fingers.** The 44 px come from the line and from an invisible area around the arrow. A button of that height would push the last row of a longer line down.
+- **The review of changes with AI** passes `foldExplanations={false}` and shows such lines as before.
+- **Changed test:** the fixture for unsupported Markdown has an empty line before `> quote`. Directly under a text it is an explanation now, which a new test covers.
+- **Known limits.** Editing a note in place closes its open explanations. Every arrow has the same name for screen readers, "Explanation". Checked in Chrome and in Safari on the iPhone simulator, not on Android and not with VoiceOver.
+- The reminder window shows the line with the signs under its note, like the task window.
 - **Rules for agents.** The general coding guidelines are no longer copied into `AGENTS.md`, because Claude Code and Codex both load them from their own global file. `CLAUDE.md` allows commits and pushes to the feature branch of an approved design; merging, releasing and force-pushing still need a yes.
 
 ## Unreleased: Short slides in Reminders, and the page bar on iPhones

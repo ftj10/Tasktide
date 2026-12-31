@@ -376,3 +376,26 @@ it.each([true, false])("clamps the moving surface and honors reduced motion %s",
     setReducedMotion(true);
   }
 });
+
+it("slides from an explanation arrow without toggling it or saving", () => {
+  setScreenWidth(390);
+  const save = vi.fn();
+  renderWithProviders(<ReminderPage reminders={[{ ...milk, content: "Buy\n> Why" }]} setReminders={save} />);
+  const target = button("Explanation");
+  pointer(target, "pointerdown", 40);
+  pointer(target, "pointermove", 350);
+  pointer(target, "pointerup", 350);
+  fireEvent.click(target);
+  expect(arrow()).toHaveAttribute("aria-expanded", "true");
+  expect(target).toHaveAttribute("aria-expanded", "false");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("copies the original reminder including closed explanations", async () => {
+  const user = userEvent.setup();
+  const content = "- Buy\n> **Why**\n> More";
+  renderWithProviders(<ReminderPage reminders={[{ ...milk, content }]} setReminders={vi.fn()} />);
+  await user.click(arrow());
+  await user.click(screen.getByTestId("reminder-copy-button"));
+  expect(await navigator.clipboard.readText()).toBe("Milk\n\n" + content);
+});

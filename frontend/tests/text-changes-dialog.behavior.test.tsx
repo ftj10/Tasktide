@@ -976,3 +976,13 @@ it("explains which task details the AI sees", async () => {
   openWindow();
   expect(await screen.findByText(/It sees titles, days, deadlines, repetition, links, your choices for notifications and ticking, and what you finished in the last 7 days\./)).toBeVisible();
 });
+
+it("shows every explanation line with its sign in AI review", async () => {
+  mount();
+  await toAnswer();
+  paste([add("Lesson", { note: "- Read\n> Why\n> More" })]);
+  click("Lesson Anytime");
+  expect(screen.getByText("> Why")).toBeVisible();
+  expect(screen.getByText("> More")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Explanation" })).toBeNull();
+});

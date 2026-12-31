@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 
 import i18n from "../src/i18n";
+import en from "../src/locales/en.json";
 import { getHelpCenterData, getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 
 const t = ((key: string) => key) as TFunction;
@@ -270,4 +271,8 @@ it("ships exactly one MP4 for each walkthrough video", () => {
   const directory = "public/help-walkthroughs";
   expect(readdirSync(directory).filter(file => !file.startsWith(".")).sort()).toEqual(files.sort());
   for (const file of files) expect(readFileSync(directory + "/" + file).toString("utf8", 4, 8), file).toBe("ftyp");
+});
+
+it("names the explanation marker in the English Style a note walkthrough", () => {
+  expect(en.help.walkthroughs["style-note"].steps).toMatch(/> and a space[^\n]*explanation/);
 });

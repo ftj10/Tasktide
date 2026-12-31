@@ -15,7 +15,7 @@ In a Note, one or more lines that start with `> ` directly under a line with tex
 
 ## Consequences
 
-- The rule is narrow: a sign and a space, directly under a line with text. `>50 people`, a `> ` line at the beginning or after an empty line, and titles look as before.
+- The rule is narrow: a sign and a space, directly under a line with text. `>50 people`, a `> ` line at the beginning or after an empty line, and titles look as before. A lone `>` between two such lines is an empty line of the Explanation.
 - Text that was not typed in TaskTide can be folded too: calendar files, a syllabus, or an answer of an AI. The review of changes with AI therefore hides nothing.
 - Copies and calendar files carry the text as typed.
 - Ticking off a checkbox line removes its Explanation with it. Undo brings both back.

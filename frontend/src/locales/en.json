@@ -527,6 +527,7 @@
     "notesOptional": "Notes (Optional)"
   },
   "note": {
+    "explanation": "Explanation",
     "label": "Note",
     "changedElsewhere": "This item was changed on another device. Your edit wasn't saved.",
     "copyDraft": "Copy my text",
@@ -534,7 +535,7 @@
     "unsaved": "Unsaved note",
     "itemRemoved": "Item removed",
     "undo": "Undo",
-    "hint": "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox · red, orange, green, blue, purple, gray"
+    "hint": "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox  > explanation · red, orange, green, blue, purple, gray"
   },
   "toast": {
     "taskCreated": "Task created",
@@ -633,7 +634,7 @@
       },
       "style-note": {
         "title": "Style a note",
-        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
+        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, with - [ ] for a box to tick, or with > and a space to hide an explanation under the line above.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
       },
       "own-key": {
         "title": "Use your own Claude key",
