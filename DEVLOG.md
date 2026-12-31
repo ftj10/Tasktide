@@ -1,6 +1,13 @@
 # Development Log
 
-## Unreleased: Simpler pages
+## Version 2.17.0: Release
+Update Date: 2026-12-31
+
+- The version is 2.17.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. It covers the new look, the simpler pages, the package updates and the private notes.
+- **A fixed rule for versions** in `AGENTS.md`. A merge into `main` puts the app online, but the old rule only said "at a release". Without a new version, users would have got the new pages without a word in the update window. The version is now the last commit on the branch before the merge.
+- Nothing has to be done when moving to this version.
+
+## Version 2.17.0: Simpler pages
 Update Date: 2026-12-31
 
 Built in steps (issues 73 to 80).
@@ -46,7 +53,7 @@ Built in steps (issues 73 to 80).
 - **Help follows the new places.** The texts name the topic in Settings, More in the task window and Save. The step about Calendar and Reminders says how to finish a reminder, because its button is hidden until the row is opened. `help-center.behavior.test.ts` compares these names with the app.
 - **Help videos and pictures.** All 16 videos and the four pictures in `README.md` are new. The recorder no longer opens the menu of Week, because the time grid is the first view, and it opens More for "Notify me". The invented task for that video lost its travel choice, which opened More by itself and hid the step.
 
-## Unreleased: A look for the day and one for the night
+## Version 2.17.0: A look for the day and one for the night
 Update Date: 2026-12-30
 
 Built in five steps (issues 67 to 71).
@@ -77,14 +84,14 @@ Built in five steps (issues 67 to 71).
 - **Changed tests:** the Plan tests that open a section first now start with the sections folded, because they are open by default. Tests for the frame, the strip and the old Add button describe their replacements. The flag of the boat is now always drawn and only hidden, so that it can rise; its test looks at the opacity.
 - **Known limit:** the start screen that Android draws for an installed app is always light, because the manifest has only one color.
 
-## Unreleased: Private notes leave the repository
+## Version 2.17.0: Private notes leave the repository
 Update Date: 2026-12-29
 
 - Ideas, designs, plans and token statistics are working notes, not documentation. They are now in `docs/private/`, which Git ignores, together with `skills-lock.json`. Decisions stay in `docs/adr/`, and what changed stays in this file. Links from older entries to the designs are removed.
 - A test fails when one of these files is added again.
 - These files have no copy on GitHub any more, so a backup of the computer has to include them. `git clean -x` deletes them.
 
-## Unreleased: Package updates, and PDF import on older phones
+## Version 2.17.0: Package updates, and PDF import on older phones
 Update Date: 2026-12-29
 
 - **PDF import.** On browsers without `Uint8Array.prototype.toHex` and other new features, which means iPhones before about iOS 18.2, "Next" never came back after choosing a PDF. `syllabusExtraction.ts` loaded the normal build of `pdfjs-dist`, which expects these features. It now loads the page part and the worker from `pdfjs-dist/legacy/build`, which brings them along. Both must come from the same build. A new test reads a real PDF, because the older one replaces the whole package.
