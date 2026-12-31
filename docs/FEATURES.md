@@ -55,7 +55,10 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Stats (`/stats`)
 
-- 30 days of completed, created and overdue tasks and the completion rate, with a bar for each day, the best and worst day, and averages. It also shows how many days in a row something was finished, how the tasks divide by kind and priority, and what stands out.
+- How many days in a row something was finished, and the longest time.
+- The last 30 days: tasks done, the share of what was planned, and overdue tasks.
+- A bar for each day with what was done and what was left over. A tap, the buttons or the arrow keys choose a day and show its numbers. Below it stands the best weekday.
+- With fewer than 5 tasks in 30 days, only the days in a row appear.
 
 ## Settings (`/settings`)
 
@@ -96,7 +99,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 ## Login and accounts
 
 - Names ignore extra spaces and upper or lower case, so no two look the same. New passwords need at least 8 characters.
-- The app starts in the language of the browser. It can be changed in Settings and on the login page.
+- The app starts in the language of the browser. It can be changed in Settings, on the login page and on the page for a new password.
 - Forgotten passwords are reset by a link in an email, if the server can send emails.
 - A device that was signed out keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
 

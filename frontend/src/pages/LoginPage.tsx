@@ -4,20 +4,16 @@
 import { useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   IconButton,
   InputAdornment,
-  Paper,
   Stack,
   TextField,
-  Typography,
 } from "@mui/material";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
-import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
-import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
+import { AuthFrame } from "../components/AuthFrame";
 import { useTranslation } from "react-i18next";
 import { addSavedAccount, getAuthGeneration, setAuth } from "../app/storage";
 
@@ -27,7 +23,7 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 // OUTPUT: authentication form UI
 // EFFECT: Switches between sign-in and registration flows for the planner shell
 export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [isRegistering, setIsRegistering] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -40,7 +36,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotMessage, setForgotMessage] = useState("");
-  const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
+
 
   function translateAuthMessage(message: string) {
     const authMessages: Record<string, string> = {
@@ -55,10 +51,6 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     };
 
     return authMessages[message] ?? message;
-  }
-
-  function handleLanguageToggle() {
-    void i18n.changeLanguage(currentLanguage === "en" ? "zh" : "en");
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -128,59 +120,46 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     );
   }
 
+  function switchMode() {
+    if (forgotOpen) {
+      setForgotOpen(false);
+      return;
+    }
+    setIsRegistering(!isRegistering);
+    setFeedback(null);
+    setUsername("");
+    setPassword("");
+    setShowPassword(false);
+  }
+
   return (
-    <Box
-      sx={{
-        minHeight: "100dvh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        py: { xs: 4, sm: 8 },
-        px: 2,
-      }}
+    <AuthFrame
+      title={forgotOpen ? t("login.forgot.link") : isRegistering ? t("login.title.register") : t("login.title.login")}
+      footer={
+        <Button fullWidth onClick={switchMode}>
+          {isRegistering || forgotOpen ? t("login.actions.switchToLogin") : t("login.actions.switchToRegister")}
+        </Button>
+      }
     >
-      <Paper
-        elevation={0}
-        sx={{
-          p: { xs: 3, sm: 5 },
-          width: "100%",
-          maxWidth: 400,
-          border: "1px solid",
-          borderColor: "divider",
-          bgcolor: "background.paper",
-          boxShadow: 1,
-        }}
-      >
-        <Stack spacing={3}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Avatar
-              sx={{
-                width: 48,
-                height: 48,
-                bgcolor: "primary.main", color: "primary.contrastText",
-              }}
-            >
-              <TaskAltRoundedIcon />
-            </Avatar>
-            <Button
-              variant="text"
-              startIcon={<LanguageRoundedIcon />}
-              onClick={handleLanguageToggle}
-              sx={{ color: "text.secondary", borderRadius: 2 }}
-            >
-              {currentLanguage === "en" ? "中文" : "English"}
+      {forgotOpen ? (
+        <Box component="form" onSubmit={handleForgotPassword}>
+          <Stack spacing={1.5}>
+            <TextField
+              label={t("login.forgot.email")}
+              type="email"
+              value={forgotEmail}
+              onChange={(event) => setForgotEmail(event.target.value)}
+              required
+              autoFocus
+            />
+            <Button type="submit" variant="outlined">
+              {t("login.forgot.send")}
             </Button>
+            {forgotMessage && <Alert severity="info">{forgotMessage}</Alert>}
           </Stack>
-
-          <Box>
-            <Typography component="h1" variant="h4" fontWeight={800} sx={{ mb: 0.5 }}>
-              {isRegistering ? t("login.title.register") : t("login.title.login")}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              TaskTide · {t("nav.reminders")} · {t("nav.week")} · {t("nav.month")}
-            </Typography>
-          </Box>
-
+        </Box>
+      ) : (
+        <Stack spacing={1.5}>
           {feedback && (
             <Alert severity={feedback.severity}>
               {feedback.message}
@@ -243,48 +222,10 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
           </Box>
 
           {!isRegistering && (
-            <Stack spacing={1.5}>
-              <Button variant="text" onClick={() => setForgotOpen((open) => !open)} sx={{ color: "text.secondary" }}>
-                {t("login.forgot.link")}
-              </Button>
-              {forgotOpen && (
-                <Box component="form" onSubmit={handleForgotPassword}>
-                  <Stack spacing={1.5}>
-                    <TextField
-                      label={t("login.forgot.email")}
-                      type="email"
-                      value={forgotEmail}
-                      onChange={(event) => setForgotEmail(event.target.value)}
-                      required
-                    />
-                    <Button type="submit" variant="outlined">
-                      {t("login.forgot.send")}
-                    </Button>
-                    {forgotMessage && <Alert severity="info">{forgotMessage}</Alert>}
-                  </Stack>
-                </Box>
-              )}
-            </Stack>
+            <Button onClick={() => setForgotOpen(true)}>{t("login.forgot.link")}</Button>
           )}
-
-          <Button
-            fullWidth
-            variant="text"
-            onClick={() => {
-              setIsRegistering(!isRegistering);
-              setFeedback(null);
-              setUsername("");
-              setPassword("");
-              setShowPassword(false);
-            }}
-            sx={{ color: "text.secondary" }}
-          >
-            {isRegistering
-              ? t("login.actions.switchToLogin")
-              : t("login.actions.switchToRegister")}
-          </Button>
         </Stack>
-      </Paper>
-    </Box>
+      )}
+    </AuthFrame>
   );
 }

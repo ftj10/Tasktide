@@ -60,7 +60,6 @@ describe("periodStatsForWindow", () => {
     expect(stats.completedCount).toBe(0);
     expect(stats.totalCount).toBe(0);
     expect(stats.completionRate).toBe(0);
-    expect(stats.createdCount).toBe(0);
     expect(stats.overdueCount).toBe(0);
   });
 
@@ -128,20 +127,6 @@ describe("periodStatsForWindow", () => {
     expect(stats.completedCount).toBe(1);
     expect(stats.totalCount).toBe(2);
     expect(stats.completionRate).toBe(50);
-  });
-
-  it("counts tasks created within the window by createdAt date", () => {
-    const tasks: Task[] = [
-      makeTask({ id: "t1", createdAt: "2026-04-25T08:00:00.000Z", updatedAt: "2026-04-25T08:00:00.000Z" }),
-      makeTask({ id: "t2", createdAt: "2026-04-20T08:00:00.000Z", updatedAt: "2026-04-20T08:00:00.000Z" }),
-      makeTask({ id: "t3", createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z" }),
-    ];
-
-    const stats = periodStatsForWindow(tasks, "2026-04-30", 30);
-    expect(stats.createdCount).toBe(3);
-
-    const narrowStats = periodStatsForWindow(tasks, "2026-04-30", 7);
-    expect(narrowStats.createdCount).toBe(1);
   });
 
   it("handles window of 1 day without crashing", () => {
@@ -283,7 +268,7 @@ it.each(["2026-04-01", "2026-04-05"])("counts a finished three-day task only on 
 });
 
 it("keeps a perfect day and its streak when a lecture is added and when its previous tick is retained", async () => {
-  const { computeStreakStats, taskTypeBreakdown, priorityBreakdown } = await import("../src/app/taskLogic");
+  const { computeStreakStats } = await import("../src/app/taskLogic");
   const day = "2026-04-02";
   const tracked = makeTask({ id: "reading", date: day, completedAt: day + "T10:00:00" });
   const lecture = makeTask({ id: "lecture", type: "RECURRING", beginDate: "2026-04-01",
@@ -293,13 +278,11 @@ it("keeps a perfect day and its streak when a lecture is added and when its prev
     const collection = [...tasks];
     expect(productivityStatsForDate(collection, day)).toEqual({ completedCount: 1, totalCount: 1, completionRate: 100 });
     expect(periodStatsForWindow(collection, day, 2)).toEqual({
-      completedCount: count, totalCount: count, completionRate: 100, createdCount: 1, overdueCount: 0,
+      completedCount: count, totalCount: count, completionRate: 100, overdueCount: 0,
     });
     expect(computeStreakStats(collection, day)).toEqual({ currentStreak: count, longestStreak: count });
-    for (const breakdown of [taskTypeBreakdown, priorityBreakdown, weekdayProductivitySeries]) {
-      const rows = breakdown(collection, day, 2);
-      expect(rows.reduce((sum, row) => sum + row.totalCount, 0)).toBe(count);
-      expect(rows.reduce((sum, row) => sum + row.completedCount, 0)).toBe(count);
-    }
+    const rows = weekdayProductivitySeries(collection, day, 2);
+    expect(rows.reduce((sum, row) => sum + row.totalCount, 0)).toBe(count);
+    expect(rows.reduce((sum, row) => sum + row.completedCount, 0)).toBe(count);
   }
 });

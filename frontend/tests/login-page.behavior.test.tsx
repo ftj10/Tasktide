@@ -1,10 +1,13 @@
 // INPUT: login page UI with i18n state
 // OUTPUT: behavior coverage for pre-login localization
 // EFFECT: Verifies users can switch the authentication screen between English and Chinese before signing in
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "@mui/material";
+import { lookThemes } from "../src/app/theme";
+import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
 import { saveSwitchedProfile } from "../src/app/storage";
 import i18n from "../src/i18n";
 import { LoginPage } from "../src/pages/LoginPage";
@@ -29,12 +32,139 @@ describe("LoginPage behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  function expectFrame(title: string) {
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("TaskTide");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title);
+    expect(screen.getByRole("banner").querySelector(".plan-boat")).toBeInTheDocument();
+  }
+
+  it.each(["day", "night"] as const)("shows the %s sea without any progress", look => {
+    const theme = lookThemes[look];
+    renderWithProviders(<ThemeProvider theme={theme}><LoginPage onLoginSuccess={vi.fn()} /></ThemeProvider>);
+    expectFrame("Welcome back");
+    const sea = screen.getByRole("banner");
+    expect(screen.getByText("Your day and your big plans in one calm place.")).toBeVisible();
+    expect(sea.querySelector(".plan-lamp") !== null).toBe(look === "night");
+    expect(sea.querySelector("[data-lit], .plan-flag")).toBeNull();
+    expect(sea.querySelector<HTMLElement>(".plan-water")!.style.transform).toBe("");
+    const boat = sea.querySelector(".plan-boat")!;
+    const moves = (rule: CSSRule) => rule instanceof CSSStyleRule && rule.style.getPropertyValue("animation") && boat.matches(rule.selectorText);
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    expect(rules.some(moves)).toBe(false);
+    expect(rules.filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && [...rule.cssRules].some(moves))
+      .map(rule => rule.conditionText)).toEqual(["(prefers-reduced-motion: no-preference)"]);
+  });
+
+  it.each(["en", "zh"])("keeps register and recovery in the same frame in %s", async language => {
+    await i18n.changeLanguage(language);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    expectFrame(i18n.t("login.title.login"));
+    const button = (key: string) => screen.getByRole("button", { name: i18n.t(key) });
+    fireEvent.click(button("login.actions.switchToRegister"));
+    expectFrame(i18n.t("login.title.register"));
+    fireEvent.click(button("login.actions.switchToLogin"));
+    fireEvent.click(button("login.forgot.link"));
+    expectFrame(i18n.t("login.forgot.link"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "test@example.com" } });
+    fireEvent.click(button("login.forgot.send"));
+    expect(await screen.findByText(i18n.t("login.forgot.emailNotConfigured"))).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/forgot-password", expect.objectContaining({
+      method: "POST", credentials: "include", body: JSON.stringify({ email: "test@example.com" }),
+    }));
+    fireEvent.click(button("login.actions.switchToLogin"));
+    expectFrame(i18n.t("login.title.login"));
+  });
+
+  it.each(["en", "zh"])("validates and submits a new password in %s", async language => {
+    await i18n.changeLanguage(language);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = location.href;
+    history.replaceState(null, "", "/reset-password?email=test%40example.com&token=example");
+    try {
+      const { container } = renderWithProviders(<ResetPasswordPage />);
+      expectFrame(i18n.t("resetPassword.title"));
+      const fields = container.querySelectorAll("input");
+      fireEvent.change(fields[0], { target: { value: "new test password" } });
+      fireEvent.change(fields[1], { target: { value: "different" } });
+      const submit = screen.getByRole("button", { name: i18n.t("resetPassword.submit") });
+      fireEvent.click(submit);
+      expect(screen.getByText(i18n.t("resetPassword.mismatch"))).toBeVisible();
+      expect(fetchMock).not.toHaveBeenCalled();
+      fireEvent.change(fields[1], { target: { value: "new test password" } });
+      fireEvent.click(submit);
+      expect(await screen.findByText(i18n.t("resetPassword.success"))).toBeVisible();
+      expect(fetchMock).toHaveBeenCalledWith("/api/auth/reset-password", expect.objectContaining({
+        method: "POST", credentials: "include",
+        body: JSON.stringify({ email: "test@example.com", token: "example", newPassword: "new test password" }),
+      }));
+      expect(screen.getByRole("link", { name: i18n.t("resetPassword.loginLink") })).toHaveAttribute("href", "/");
+    } finally {
+      history.replaceState(null, "", url);
+    }
+  });
+
+  it("hides only the picture when the keyboard shrinks the viewport", () => {
+    const viewport = Object.assign(new EventTarget(), { height: innerHeight - 300, scale: 1 });
+    vi.stubGlobal("visualViewport", viewport);
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    const picture = screen.getByRole("banner");
+    expect(picture).toBeVisible();
+    const field = screen.getByLabelText(/Username/);
+    act(() => field.focus());
+    expect(picture).not.toBeVisible();
+    expect(field).toHaveFocus();
+    viewport.height = innerHeight - 20;
+    act(() => { viewport.dispatchEvent(new Event("resize")); });
+    expect(picture).toBeVisible();
+    expect(field).toHaveFocus();
+  });
+
+  it("keeps the picture while the page is zoomed with two fingers", () => {
+    const viewport = Object.assign(new EventTarget(), { height: innerHeight, scale: 1 });
+    vi.stubGlobal("visualViewport", viewport);
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    const picture = screen.getByRole("banner");
+    act(() => screen.getByLabelText(/Username/).focus());
+    Object.assign(viewport, { height: innerHeight / 1.5, scale: 1.5 });
+    act(() => { viewport.dispatchEvent(new Event("resize")); });
+    expect(picture).toBeVisible();
+    viewport.height = (innerHeight - 300) / 1.5;
+    act(() => { viewport.dispatchEvent(new Event("resize")); });
+    expect(picture).not.toBeVisible();
+  });
+
+  it("moves the focus to the email field for a forgotten password", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    screen.getByRole("button", { name: "Forgot password?" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText(/Email/)).toHaveFocus();
+  });
+
+  it("focuses an empty field by its label", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    await user.click(screen.getByText("Username"));
+    expect(screen.getByLabelText(/Username/)).toHaveFocus();
+  });
+
+  it("works without visualViewport", () => {
+    vi.stubGlobal("visualViewport", undefined);
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    act(() => screen.getByLabelText(/Username/).focus());
+    expect(screen.getByRole("banner")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Log in" })).toBeVisible();
+  });
+
   it("switches the login screen copy to Chinese from the language button", async () => {
     const user = userEvent.setup();
 
     renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Welcome Back" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Welcome back" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show password" }));
     await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(screen.getByRole("button", { name: "中文" })).toBeInTheDocument();
@@ -53,11 +183,27 @@ describe("LoginPage behavior", () => {
     renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "中文" }));
-    await user.click(await screen.findByRole("button", { name: "还没有账号？去注册" }));
+    await user.click(await screen.findByRole("button", { name: "第一次来？创建账号" }));
 
     expect(screen.getByRole("heading", { name: "创建账号" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "注册" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "已有账号？去登录" })).toBeInTheDocument();
+  });
+
+  it.each(["en", "zh"])("keeps the username and clears a rejected password in %s", async language => {
+    await i18n.changeLanguage(language);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ error: "Invalid credentials" }, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
+    const user = screen.getByRole("textbox");
+    const password = screen.getByLabelText(new RegExp(i18n.t("login.fields.password")), { selector: "input" });
+    fireEvent.change(user, { target: { value: "tom" } });
+    fireEvent.change(password, { target: { value: "incorrect" } });
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("login.actions.login") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("login.errors.invalidCredentials"));
+    expect(user).toHaveValue("tom");
+    expect(password).toHaveValue("");
+    expect(storageMocks.setAuth).not.toHaveBeenCalled();
   });
 
   it("ignores a login response that arrives after a switch", async () => {
@@ -68,7 +214,7 @@ describe("LoginPage behavior", () => {
     renderWithProviders(<LoginPage onLoginSuccess={success} />);
     await user.type(screen.getByLabelText(/Username/i), "tom");
     await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "secret");
-    await user.click(screen.getByRole("button", { name: "Login" }));
+    await user.click(screen.getByRole("button", { name: "Log in" }));
     saveSwitchedProfile("sam");
     await act(async () => finish(Response.json({ username: "tom", role: "USER" })));
     expect(storageMocks.setAuth).not.toHaveBeenCalled();
@@ -89,7 +235,7 @@ describe("LoginPage behavior", () => {
 
     await user.type(screen.getByLabelText(/Username/i), "tom");
     await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "secret");
-    await user.click(screen.getByRole("button", { name: "Login" }));
+    await user.click(screen.getByRole("button", { name: "Log in" }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/login", expect.objectContaining({
@@ -112,7 +258,7 @@ describe("LoginPage behavior", () => {
 
     renderWithProviders(<LoginPage onLoginSuccess={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Don't have an account? Register" }));
+    await user.click(screen.getByRole("button", { name: "New here? Create an account" }));
     await user.type(screen.getByLabelText(/Username/i), " FTJ ");
     await user.type(screen.getByLabelText(/Password/i, { selector: "input" }), "123");
     await user.click(screen.getByRole("button", { name: "Register" }));

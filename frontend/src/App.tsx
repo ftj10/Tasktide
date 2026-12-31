@@ -882,11 +882,7 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return (
-      <Container maxWidth="sm">
-        <LoginPage onLoginSuccess={handleLoginSuccess} />
-      </Container>
-    );
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
   if (!isLoaded && location.pathname !== "/reminders") {

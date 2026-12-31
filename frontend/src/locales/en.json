@@ -185,10 +185,12 @@
     }
   },
   "login": {
+    "brand": "TaskTide",
+    "tagline": "Your day and your big plans in one calm place.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "title": {
-      "login": "Welcome Back",
+      "login": "Welcome back",
       "register": "Create an Account"
     },
     "fields": {
@@ -196,11 +198,11 @@
       "password": "Password"
     },
     "actions": {
-      "login": "Login",
+      "login": "Log in",
       "register": "Register",
       "waiting": "Please wait...",
       "switchToLogin": "Already have an account? Log in",
-      "switchToRegister": "Don't have an account? Register"
+      "switchToRegister": "New here? Create an account"
     },
     "status": {
       "registrationSuccess": "Registration successful! Please log in."
@@ -1110,61 +1112,28 @@
     "locationHint": "Shows a button that opens the map."
   },
   "stats": {
-    "title": "Analytics",
     "subtitle": "The last 30 days",
     "tickHint": "Tasks that need no ticking count only if you ticked them.",
     "emptyTitle": "Not enough activity yet",
     "emptySubtitle": "Complete more tasks and your 30-day statistics will appear here.",
-    "completed": "Completed",
-    "created": "Created",
-    "completionRate": "Completion Rate",
-    "overdue": "Overdue",
-    "outOf": "of {{total}} scheduled",
-    "tasksAdded": "tasks added",
-    "ofScheduledTasks": "of scheduled tasks",
-    "incompletePastDays": "incomplete on past days",
-    "currentPeriod": "Last 30 Days",
-    "trendTitle": "30-Day Completion Trend",
-    "trendSubtitle": "Each bar shows tasks completed (green) vs remaining (gray) that day",
-    "legendCompleted": "Completed",
-    "legendRemaining": "Remaining",
-    "insightsTitle": "Behaviour Insights",
-    "insightBacklogGrowing": "You created more tasks than you completed, so your task backlog may be growing.",
-    "insightBacklogShrinking": "You completed more tasks than you created — great progress on your backlog.",
-    "insightMostProductiveDay": "Your most productive day was {{day}}.",
-    "insightLeastProductiveDay": "Your least productive day was {{day}}.",
-    "detailsTitle": "Details",
-    "bestDay": "Most Productive Day",
-    "worstDay": "Least Productive Day",
-    "avgDaily": "Avg. Completed Per Day",
-    "tasksPerDay": "tasks/day",
-    "backlogChange": "Backlog Change",
-    "backlogGrowing": "+{{count}} (growing)",
-    "backlogShrinking": "−{{count}} (shrinking)",
-    "backlogNeutral": "Neutral",
-    "currentPeriodRange": "Current: {{start}} – {{end}}",
+    "done": "done",
+    "share": "of what you planned",
+    "overdue": "overdue",
+    "trendTitle": "Done each day",
+    "selectedDay": "{{date}} · {{done}} done · {{left}} left over",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "today": "Today",
+    "legendCompleted": "Done",
+    "legendRemaining": "Left over",
+    "insightMostProductiveDay": "{{day}} is your best day.",
     "streak": {
-      "title": "Activity Streak",
-      "current": "Current Streak",
-      "longest": "Longest Streak",
-      "days_one": "{{count}} day",
-      "days_other": "{{count}} days",
+      "run_one": "{{count}} day in a row",
+      "run_other": "{{count}} days in a row",
+      "best_one": "Longest streak: {{count}} day",
+      "best_other": "Longest streak: {{count}} days",
+      "record": "Your longest streak so far",
       "none": "No streak yet — complete a task today to start one!"
-    },
-    "categoryBreakdown": {
-      "title": "Category Breakdown",
-      "subtitle": "Last 30 days · by task type",
-      "typeONCE": "One-time",
-      "typeRECURRING": "Recurring",
-      "typePERMANENT": "Habit",
-      "typeTEMPORARY": "Temporary",
-      "tasks": "{{count}} tasks",
-      "noData": "Complete tasks to see category data."
-    },
-    "priorityBreakdown": {
-      "title": "Priority Breakdown",
-      "subtitle": "Last 30 days · by priority level",
-      "noData": "Complete tasks to see priority data."
     },
     "weekdays": {
       "0": "Sunday",

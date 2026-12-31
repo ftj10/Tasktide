@@ -23,12 +23,12 @@ it("allows the minimum in pixels, rem and em, including styled small text", () =
   expect(hasSmallText('<small style={{ fontSize: "1em" }}>Hint</small>')).toBe(false);
 });
 
-it("keeps small text confined to the remaining chart page", () => {
+it("keeps all text at least 12px", () => {
   const files = readdirSync("src", { recursive: true, withFileTypes: true })
     .filter(file => file.isFile())
     .map(file => `${file.parentPath}/${file.name}`)
     .filter(path => hasSmallText(readFileSync(path, "utf8")));
-  expect(files.sort()).toEqual(["src/pages/StatsPage.tsx"]);
+  expect(files.sort()).toEqual([]);
 });
 
 it("scales calendar text, form fields and task counts with the root font", () => {

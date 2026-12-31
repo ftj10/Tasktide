@@ -175,6 +175,8 @@
     }
   },
   "login": {
+    "brand": "TaskTide",
+    "tagline": "把每天的事和大计划，都放在一个安心的地方。",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "title": {
@@ -190,7 +192,7 @@
       "register": "注册",
       "waiting": "请稍候...",
       "switchToLogin": "已有账号？去登录",
-      "switchToRegister": "还没有账号？去注册"
+      "switchToRegister": "第一次来？创建账号"
     },
     "status": {
       "registrationSuccess": "注册成功，请登录。"
@@ -1085,60 +1087,26 @@
     "locationHint": "会显示一个打开地图的按钮。"
   },
   "stats": {
-    "title": "数据分析",
     "subtitle": "最近 30 天",
     "tickHint": "不需要勾选的任务，只有勾选过才会计入。",
     "emptyTitle": "暂无足够数据",
     "emptySubtitle": "完成更多任务后，你的 30 天统计数据将显示在这里。",
-    "completed": "已完成",
-    "created": "已创建",
-    "completionRate": "完成率",
+    "done": "已完成",
+    "share": "计划完成率",
     "overdue": "逾期",
-    "outOf": "共 {{total}} 个任务",
-    "tasksAdded": "个任务已添加",
-    "ofScheduledTasks": "已安排任务",
-    "incompletePastDays": "过去天数未完成",
-    "currentPeriod": "最近 30 天",
-    "trendTitle": "30 天完成趋势",
-    "trendSubtitle": "每条柱表示当天已完成（绿色）与未完成（灰色）任务",
+    "trendTitle": "每天完成的任务",
+    "selectedDay": "{{date}} · 完成 {{done}} 个 · 剩下 {{left}} 个",
+    "previousDay": "前一天",
+    "nextDay": "后一天",
+    "today": "今天",
     "legendCompleted": "已完成",
-    "legendRemaining": "未完成",
-    "insightsTitle": "行为洞察",
-    "insightBacklogGrowing": "你创建的任务多于完成的任务，任务积压可能在增加。",
-    "insightBacklogShrinking": "你完成的任务多于创建的任务，积压在减少，保持下去！",
-    "insightMostProductiveDay": "你效率最高的一天是{{day}}。",
-    "insightLeastProductiveDay": "你效率最低的一天是{{day}}。",
-    "detailsTitle": "详情",
-    "bestDay": "效率最高的一天",
-    "worstDay": "效率最低的一天",
-    "avgDaily": "日均完成任务数",
-    "tasksPerDay": "个/天",
-    "backlogChange": "积压变化",
-    "backlogGrowing": "+{{count}}（在增加）",
-    "backlogShrinking": "−{{count}}（在减少）",
-    "backlogNeutral": "基本持平",
-    "currentPeriodRange": "当前：{{start}} – {{end}}",
+    "legendRemaining": "剩下",
+    "insightMostProductiveDay": "{{day}}是你完成得最好的一天。",
     "streak": {
-      "title": "连续打卡",
-      "current": "当前连续天数",
-      "longest": "最长连续天数",
-      "days_other": "{{count}} 天",
+      "run_other": "连续 {{count}} 天",
+      "best_other": "最长连续：{{count}} 天",
+      "record": "这是你最长的一次",
       "none": "还没有连续记录，今天完成一个任务开始打卡吧！"
-    },
-    "categoryBreakdown": {
-      "title": "分类统计",
-      "subtitle": "近 30 天 · 按任务类型",
-      "typeONCE": "一次性",
-      "typeRECURRING": "重复任务",
-      "typePERMANENT": "习惯",
-      "typeTEMPORARY": "临时",
-      "tasks": "{{count}} 个任务",
-      "noData": "完成任务后即可查看分类统计。"
-    },
-    "priorityBreakdown": {
-      "title": "优先级统计",
-      "subtitle": "近 30 天 · 按优先级",
-      "noData": "完成任务后即可查看优先级统计。"
     },
     "weekdays": {
       "0": "周日",

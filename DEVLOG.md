@@ -40,6 +40,9 @@ Built in steps (issues 73 to 80).
 - **Look like the device.** A fourth choice follows `prefers-color-scheme`. The time of day stays the default.
 - **Text size** is the font size of the `html` element, stored per device under `tasktide_text_size_v1`. "Same as my device" takes the closest of 100, 115 and 130 percent, on Apple devices from the system text style, because Safari does not report that setting elsewhere. A browser that is set to more than 130 percent keeps its own size. `public/look.js` repeats the rule for the first picture, and a test compares both. Sizes of text are now in rem; icons, lines and the 44 px targets stay in px.
 - **Tour.** Its box measures its own height. It assumed 148 px and lay over the button to tap when the text was large.
+- **Stats** shows each number once: the streak, three totals, one chart, the best weekday. The chart is built from boxes and takes its width from the screen. It is one `slider` for screen readers and the keyboard, because 30 separate buttons would be too narrow to tap. The buttons beside the chosen day are there for fingers. How tasks are counted did not change.
+- **Removed with it:** tasks created, the average, the weakest weekday, the backlog, and the lists by kind and priority, with `taskTypeBreakdown`, `priorityBreakdown`, `createdCount` and their tests. Tests of the old layout now check the new one.
+- **One sea.** The picture of Plan moved from `PlanPicture.tsx` to `Sea.tsx`. `AuthFrame.tsx` puts it above signing in, registering, a forgotten password and the page for a new password. It is left out while the keyboard is open, and shortened on low screens, so the fields stay in view.
 
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30

@@ -175,7 +175,8 @@ describe("App behavior", () => {
 
   it("shows one main heading outside the frame on reset", async () => {
     renderWithProviders(<App />, "/reset-password");
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Reset Password");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("TaskTide");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Reset Password");
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 
