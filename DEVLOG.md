@@ -1,5 +1,11 @@
 # Development Log
 
+## Unreleased: Explanations in notes
+Update Date: 2026-12-31
+
+- **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md`.
+- **Rules for agents.** The general coding guidelines are no longer copied into `AGENTS.md`, because Claude Code and Codex both load them from their own global file. `CLAUDE.md` allows commits and pushes to the feature branch of an approved design; merging, releasing and force-pushing still need a yes.
+
 ## Unreleased: Short slides in Reminders, and the page bar on iPhones
 Update Date: 2026-12-31
 
