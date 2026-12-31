@@ -592,12 +592,12 @@
       },
       "add-step": {
         "title": "Add a step to a bigger goal",
-        "steps": "On Plan, go to On the Horizon or Long-Term Direction, and open it if it is folded.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it and pick the goal under Supports."
+        "steps": "On Plan, go to On the Horizon or Long-Term Direction, and open it if it is folded.\nOpen the goal with the arrow on its right.\nType the step under Add a step and press Enter.\nTo link a task you already have, choose Edit on it, open More and pick the goal under Supports."
       },
       "add-in-week": {
         "title": "Add a task in Week",
-        "phone": "Open Calendar, then Week, then Time Grid.\nPress and hold the time you want.\nType the name and choose Add.",
-        "computer": "Open Calendar, then Week.\nClick an empty space under the day you want.\nChoose Add Task, type the name and choose Add."
+        "phone": "Open Calendar, then Week.\nPress and hold the time you want.\nType the name and choose Save.",
+        "computer": "Open Calendar, then Week.\nClick an empty space under the day you want.\nChoose Add Task, type the name and choose Save."
       },
       "add-with-ai": {
         "title": "Add or change tasks with your AI",
@@ -605,31 +605,31 @@
       },
       "notify-me": {
         "title": "Choose when TaskTide notifies you",
-        "steps": "For one task, choose Edit and pick a time under Notify me; the task needs a start time.\nFor a deadline, pick 1 day, 3 days or 1 week before under Deadline reminder.\nFor all other tasks, open Notifications in Settings and change Before a start.\nThere you also choose the times of the morning and evening message, or switch them off."
+        "steps": "For one task, choose Edit, open More and pick a time under Notify me; the task needs a start time.\nFor a deadline, open More too and pick 1 day, 3 days or 1 week before under Deadline reminder.\nFor all other tasks, open Settings, then Notifications, and change Before a start.\nThere you also choose the times of the morning and evening message, or switch them off."
       },
       "choose-routines": {
         "title": "Choose which repeating tasks need ticking",
-        "steps": "Open Settings and find Tasks I need to tick.\nChoose Review repeating tasks.\nSwitch on what you have to finish, like paying rent, and leave the rest off.\nChoose Confirm."
+        "steps": "Open Settings, then Tasks.\nUnder Tasks I need to tick, choose Review repeating tasks.\nSwitch on what you have to finish, like paying rent, and leave the rest off.\nChoose Confirm."
       },
       "restore-deleted": {
         "title": "Bring back a deleted task",
-        "steps": "Right after deleting, choose Undo in the message.\nWithin an hour, open Recently deleted in Settings.\nChoose Restore beside the task, or Restore all for everything you deleted together.\nAfter an hour, choose Ask the admin there and name the tasks."
+        "steps": "Right after deleting, choose Undo in the message.\nWithin an hour, open Settings, then Tasks, then Recently deleted.\nChoose Restore beside the task, or Restore all for everything you deleted together.\nAfter an hour, choose Ask the admin there and name the tasks."
       },
       "turn-on-notifications": {
         "title": "Turn notifications on",
-        "iphone": "Open TaskTide in Safari, tap Share, then Add to Home Screen.\nOpen it from your Home Screen.\nIn Settings, find Notifications and turn on On this device.\nIf nothing comes, allow TaskTide in the iPhone's own settings under Notifications.",
-        "android": "In Settings, find Notifications and turn on On this device.\nChoose Allow when the browser asks.\nIf nothing comes, allow notifications for your browser in the phone's own settings.",
-        "computer": "In Settings, find Notifications and turn on On this device.\nChoose Allow when the browser asks.\nIf they are blocked, click the icon left of the web address, allow notifications and try again."
+        "iphone": "Open TaskTide in Safari, tap Share, then Add to Home Screen.\nOpen it from your Home Screen.\nOpen Settings, then Notifications, and turn on On this device.\nIf nothing comes, allow TaskTide in the iPhone's own settings under Notifications.",
+        "android": "Open Settings, then Notifications, and turn on On this device.\nChoose Allow when the browser asks.\nIf nothing comes, allow notifications for your browser in the phone's own settings.",
+        "computer": "Open Settings, then Notifications, and turn on On this device.\nChoose Allow when the browser asks.\nIf they are blocked, click the icon left of the web address, allow notifications and try again."
       },
       "install-app": {
         "title": "Install TaskTide",
         "iphone": "Open TaskTide in Safari.\nTap Share, then Add to Home Screen.",
         "android": "Open TaskTide in Chrome or Edge.\nOpen the browser menu and tap Install app or Add to Home screen.",
-        "computer": "Open TaskTide in Chrome or Edge and go to Settings.\nUnder Install App, choose Install TaskTide and confirm."
+        "computer": "Open TaskTide in Chrome or Edge.\nOpen Settings, then Install TaskTide.\nChoose Install TaskTide there and confirm."
       },
       "import": {
         "title": "Import a calendar or a course outline",
-        "steps": "In Day or Settings, choose Import ICS for a calendar file or Import Syllabus for a course outline.\nFor a course outline, copy the prompt to any AI, or let TaskTide ask Claude with your own key.\nIf you are asked about a bigger item, give it a name, so everything that doesn't repeat stays together on Plan.\nLook through the list of a course outline before you add it; importing a calendar file again updates it."
+        "steps": "Open Settings, then Tasks, or the menu ⋮ on Day, and choose Import ICS for a calendar file or Import Syllabus for a course outline.\nFor a course outline, copy the prompt to any AI, or let TaskTide ask Claude with your own key.\nIf you are asked about a bigger item, give it a name, so everything that doesn't repeat stays together on Plan.\nLook through the list of a course outline before you add it; importing a calendar file again updates it."
       },
       "style-note": {
         "title": "Style a note",
@@ -637,7 +637,7 @@
       },
       "own-key": {
         "title": "Use your own Claude key",
-        "steps": "In Settings, find Your AI key and follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI you now see Ask Claude, so there is nothing to copy."
+        "steps": "Open Settings, then AI, and under Your AI key follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI you now see Ask Claude, so there is nothing to copy."
       }
     },
     "taskNotifications": {
@@ -661,11 +661,11 @@
       },
       "step4": {
         "title": "See your time",
-        "text": "Calendar shows your day, week or month. Reminders keeps notes in view until you finish them."
+        "text": "Calendar shows your day, week or month. Reminders keeps notes in view until you finish them: slide one to the right, or press its arrow, and choose Done."
       },
       "step5": {
         "title": "Make it yours",
-        "text": "In Settings you turn on notifications, install TaskTide and choose the language. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
+        "text": "In Settings you turn on notifications, install TaskTide and choose the language and the text size. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
       }
     },
     "faq": {
@@ -688,15 +688,15 @@
       },
       "getBack": {
         "question": "I deleted something. How do I get it back?",
-        "answer": "Choose Undo in the message, or open Recently deleted in Settings within an hour. After that, only an admin can bring it back, for up to 30 days: choose Ask the admin there. A single day of a repeating task is not listed; only Undo brings it back. If you deleted something without a connection, the hour starts when you are online again."
+        "answer": "Choose Undo in the message, or within an hour open Settings, then Tasks, then Recently deleted. After that, only an admin can bring it back, for up to 30 days: choose Ask the admin there. A single day of a repeating task is not listed; only Undo brings it back. If you deleted something without a connection, the hour starts when you are online again."
       },
       "undoAi": {
         "question": "Can I undo what I confirmed with AI?",
-        "answer": "Only deleted tasks: choose Undo deleting in the message, or restore them in Settings within an hour. Other changes can't be undone together, so check the old and new values before you confirm."
+        "answer": "Only deleted tasks: choose Undo deleting in the message, or restore them within an hour in Settings, under Tasks. Other changes can't be undone together, so check the old and new values before you confirm."
       },
       "noCheckbox": {
         "question": "Why does my repeating task have no checkbox?",
-        "answer": "New repeating tasks only show on the calendar, because most of them, like a weekly call or a birthday, need no tick. Turn on “I need to tick this off” in the task, or change several at once under Tasks I need to tick in Settings."
+        "answer": "New repeating tasks only show on the calendar, because most of them, like a weekly call or a birthday, need no tick. Turn on “I need to tick this off” under More in the task. To change several at once, open Settings, then Tasks, and look for Tasks I need to tick."
       },
       "dateDeadline": {
         "question": "What is the difference between a date and a deadline?",
@@ -708,7 +708,7 @@
       },
       "colors": {
         "question": "What do the red outline and the gray tasks mean?",
-        "answer": "A red outline is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
+        "answer": "A red outline or ring is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
       },
       "timeZone": {
         "question": "Which times change when I travel?",
@@ -724,7 +724,7 @@
       },
       "twoDevices": {
         "question": "I changed something on two devices. Which change stays?",
-        "answer": "The later one, for the whole task or reminder. A change made without a connection counts from the time you made it, not from the time it is sent. A task that is already deleted stays deleted, but you can bring it back under Recently deleted in Settings."
+        "answer": "The later one, for the whole task or reminder. A change made without a connection counts from the time you made it, not from the time it is sent. A task that is already deleted stays deleted, but you can bring it back in Settings, under Tasks."
       },
       "aiSees": {
         "question": "What does the AI see of my tasks?",
@@ -740,7 +740,7 @@
       },
       "training": {
         "question": "What is saved to train TaskTide's own AI?",
-        "answer": "When you confirm changes from Add or change with AI, TaskTide saves your words, the task list you shared, the AI's answer and the changes. Other users can't see it. You can turn it off in the same window or in Settings, and delete everything saved so far."
+        "answer": "When you confirm changes from Add or change with AI, TaskTide saves your words, the task list you shared, the AI's answer and the changes. Other users can't see it. You can turn it off in the same window or in Settings, under AI, and delete everything saved so far."
       },
       "importedTasks": {
         "question": "Where did my imported tasks go?",

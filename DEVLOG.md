@@ -1,7 +1,7 @@
 # Development Log
 
 ## Unreleased: Simpler pages
-Update Date: 2026-12-30
+Update Date: 2026-12-31
 
 Built in steps (issues 73 to 80).
 
@@ -43,6 +43,8 @@ Built in steps (issues 73 to 80).
 - **Stats** shows each number once: the streak, three totals, one chart, the best weekday. The chart is built from boxes and takes its width from the screen. It is one `slider` for screen readers and the keyboard, because 30 separate buttons would be too narrow to tap. The buttons beside the chosen day are there for fingers. How tasks are counted did not change.
 - **Removed with it:** tasks created, the average, the weakest weekday, the backlog, and the lists by kind and priority, with `taskTypeBreakdown`, `priorityBreakdown`, `createdCount` and their tests. Tests of the old layout now check the new one.
 - **One sea.** The picture of Plan moved from `PlanPicture.tsx` to `Sea.tsx`. `AuthFrame.tsx` puts it above signing in, registering, a forgotten password and the page for a new password. It is left out while the keyboard is open, and shortened on low screens, so the fields stay in view.
+- **Help follows the new places.** The texts name the topic in Settings, More in the task window and Save. The step about Calendar and Reminders says how to finish a reminder, because its button is hidden until the row is opened. `help-center.behavior.test.ts` compares these names with the app.
+- **Help videos and pictures.** All 16 videos and the four pictures in `README.md` are new. The recorder no longer opens the menu of Week, because the time grid is the first view, and it opens More for "Notify me". The invented task for that video lost its travel choice, which opened More by itself and hid the step.
 
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30

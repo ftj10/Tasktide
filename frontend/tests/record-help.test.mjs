@@ -323,21 +323,20 @@ it("limits Chrome's proxy bypass to the exact recording origin", async () => {
 
 it.each(["en", "zh"])("finds Week in the joined calendar navigation with a date in %s", async language => {
   const { controls } = await import(script);
-  const { week, weekMenu, timeGrid, t } = controls({}, language);
+  const { week, t } = controls({}, language);
   const main = document.createElement("main");
   main.innerHTML = '<nav><a href="/day"></a><a href="/week?date=2026-12-30"></a><a href="/month"></a></nav>';
   expect(main.querySelector(week.selector)).toBe(main.querySelectorAll("a")[1]);
   expect(week.text).toBe(t("nav.weekShort"));
-  expect(weekMenu).toEqual({ selector: 'button[aria-haspopup="menu"]', label: t("today.menu") });
-  expect(timeGrid).toMatchObject({ selector: '[role="menuitemradio"]', text: t("week.timeGridView") });
 });
 
-it.each(["en", "zh"])("uses Save for Week and the timed task whose travel setting opens More in %s", async language => {
+it.each(["en", "zh"])("uses Save for Week and opens More for the notification in %s", async language => {
   const { controls } = await import(script);
   const { createApi } = await import(server);
   const { saveTask, t } = controls({}, language);
   expect(saveTask).toEqual({ selector: '[data-task-dialog] button[type="submit"]', text: t("common.save"), counted: false });
-  expect(createApi("notify-me", language)("GET", "/api/tasks")[0]).toMatchObject({ startTime: "11:00", timeMode: "keep" });
+  expect(createApi("notify-me", language)("GET", "/api/tasks")[0]).toMatchObject({ startTime: "11:00" });
+  expect(readFileSync("scripts/record-help.mjs", "utf8")).toMatch(/tap\("dialog.more"\);\s+await choose\("notifications.notify"/);
 });
 
 it.each([["notify-me", "notifications"], ["choose-routines", "tasks"], ["restore-deleted", "tasks"]])(

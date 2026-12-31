@@ -159,7 +159,7 @@ The section and the weekly lectures, labs and tutorials that the user may enter 
 _Avoid_: Schedule, timetable
 
 **Look**:
-The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); the choice is kept per device, not per account.
+The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); it can also follow the light or dark setting of the device, or stay the same all the time. The choice is kept per device, not per account.
 _Avoid_: Theme (outside code), dark mode, skin
 
 ## Relationships

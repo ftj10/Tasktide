@@ -23,7 +23,7 @@ TaskTide is a planner for daily tasks, long-term plans and reminders. It runs in
 - **Notifications:** before a task starts, and a morning and evening message when there is something to say.
 - **Without a connection:** tasks and reminders can be changed offline and are sent later.
 - **Undo and restore:** Undo right after deleting, and Recently deleted for an hour.
-- **Day and night look:** light from 7:00 to 19:00 and dark at night, or always one of them.
+- **Day and night look:** light from 7:00 to 19:00 and dark at night, like the device, or always one of them. The text size can be changed too.
 - **Several accounts and time zones:** switch accounts with one click, and tasks keep the right time when you travel.
 
 The full list, and notes for running TaskTide, are in [docs/FEATURES.md](docs/FEATURES.md).
