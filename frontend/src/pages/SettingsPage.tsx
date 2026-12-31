@@ -1,7 +1,7 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type MouseEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   useMediaQuery,
   ListItemButton,
@@ -42,9 +42,11 @@ import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import InstallMobileRoundedIcon from "@mui/icons-material/InstallMobileRounded";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import { useTranslation } from "react-i18next";
 
+import { RELEASE_NOTES } from "../app/releaseNotes";
 import { currentPushEndpoint } from "../app/pushNotifications";
 import { useDeviceNotifications } from "../components/useDeviceNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
@@ -95,6 +97,7 @@ type SettingsPageProps = {
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPromptConsumed: () => void;
   onLogout: () => void;
+  onOpenReleaseHistory?: (event: MouseEvent<HTMLElement>) => void;
   avatarUrl: string | null;
   onAvatarChange: (url: string | null) => void;
 };
@@ -131,6 +134,7 @@ function SettingsTopics({
   installPrompt,
   onInstallPromptConsumed,
   onLogout,
+  onOpenReleaseHistory,
   avatarUrl,
   onAvatarChange,
 }: SettingsPageProps) {
@@ -509,6 +513,7 @@ function SettingsTopics({
     { id: "install", name: t("settings.install.action"), detail: t("settings.topics.install"), icon: <InstallMobileRoundedIcon /> },
     ...(showAdmin ? [{ id: "admin", name: t("settings.account.role.admin"), detail: t("settings.topics.admin"), icon: <AdminPanelSettingsRoundedIcon /> }] : []),
   ];
+  const updates = { id: "updates", name: t("release.toolbar"), detail: RELEASE_NOTES[0]?.version, icon: <HistoryRoundedIcon /> };
   const path = location.pathname.replace(/^\/settings\/?/, "").replace(/\/$/, "");
   const topic = topics.find(item => item.id === (path || (desktop ? "account" : "")));
   const legacy = location.hash === "#ai-key" ? "ai" : location.hash === "#notifications" ? "notifications" : null;
@@ -538,22 +543,35 @@ function SettingsTopics({
       display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "280px minmax(0, 1fr)" }, gap: 2 }}>
       <nav ref={list} hidden={!desktop && !!topic} aria-label={t("settings.title")}>
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper" }}>
-          {topics.map(({ id, name, detail, icon }) => (
-            <ListItemButton key={id} component={Link} to={"/settings/" + id}
-              id={"settings-" + id}
-              selected={topic?.id === id} aria-current={topic?.id === id ? "page" : undefined}
-              state={{ listKey: location.key }}
-              onClick={() => { if (!path) { listKey.current = location.key; scroll.current = window.scrollY; } }}
-              sx={{ minHeight: 56, gap: 1.25, px: 1.5, "& + &": { borderTop: 1, borderColor: "divider" },
-                "&.Mui-selected": { bgcolor: "inset" } }}>
-              <Box aria-hidden="true" sx={{ color: "primary.main", bgcolor: "inset", borderRadius: "50%", width: 40, height: 40, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</Box>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography fontWeight={700}>{name}</Typography>
-                <Typography variant="body2" color="text.secondary">{detail}</Typography>
-              </Box>
-              {!desktop && <ChevronRightRoundedIcon />}
-            </ListItemButton>
-          ))}
+          {(!desktop && !topic && onOpenReleaseHistory ? [...topics, updates] : topics).map(({ id, name, detail, icon }) => {
+            const content = (
+              <>
+                <Box component="span" aria-hidden="true" sx={{ color: "primary.main", bgcolor: "inset", borderRadius: "50%", width: 40, height: 40, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</Box>
+                <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography component="span" display="block" fontWeight={700}>{name}</Typography>
+                  <Typography component="span" display="block" variant="body2" color="text.secondary">{detail}</Typography>
+                </Box>
+              </>
+            );
+            const sx = { minHeight: 56, gap: 1.25, px: 1.5, "& + &": { borderTop: 1, borderColor: "divider" },
+              "&.Mui-selected": { bgcolor: "inset" } };
+            return id === updates.id ? (
+              <ListItemButton key={id} id="settings-updates" component="button" type="button" onClick={onOpenReleaseHistory}
+                sx={{ ...sx, width: "100%", textAlign: "start", borderTop: 1, borderColor: "divider" }}>
+                {content}
+              </ListItemButton>
+            ) : (
+              <ListItemButton key={id} component={Link} to={"/settings/" + id}
+                id={"settings-" + id}
+                selected={topic?.id === id} aria-current={topic?.id === id ? "page" : undefined}
+                state={{ listKey: location.key }}
+                onClick={() => { if (!path) { listKey.current = location.key; scroll.current = window.scrollY; } }}
+                sx={sx}>
+                {content}
+                {!desktop && <ChevronRightRoundedIcon />}
+              </ListItemButton>
+            );
+          })}
         </Box>
         <Button startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}
           sx={{ mt: 1.5, mx: "auto", display: "flex" }}>{t("nav.logout")}</Button>

@@ -1,5 +1,14 @@
 # Development Log
 
+## Unreleased: Updates in Settings, and no old news for new accounts
+Update Date: 2026-12-31
+
+- **Why.** On a phone "Updates" took a fifth of the top bar, though it is needed once in a few weeks. And someone who had just registered was told what changed in versions they never used (issue 87).
+- **One window.** `App.tsx` renders `ReleaseNotesCenter` once, beside the page. Before, the top bar and the side bar each had their own, with their own window. The buttons call `openHistory` through a ref. So it opens on every page, and turning a tablet doesn't close it. On a phone the button is the last line of Settings, on a computer it stays in the side bar.
+- **Who gets the news.** `App.tsx` waits for a complete task list in the current session. It can use a complete saved list with tasks offline. A locally added task or a partial saved list still needs a complete answer from the server. If the server answers completely and there are none, the release counts as seen.
+- **When it opens.** `ReleaseNotesCenter` uses `useAutoOpenWhenIdle` to wait for focused fields and open windows on every page. Focus events and DOM changes let it retry as soon as the screen is free. The release stays unseen while it waits, so routine review waits too.
+- **Accepted.** Someone who deleted or cleaned up every task also gets no news by itself; it stays in Updates.
+
 ## Unreleased: Clean and Full on Plan
 Update Date: 2026-12-31
 

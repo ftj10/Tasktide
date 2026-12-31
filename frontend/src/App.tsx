@@ -28,7 +28,7 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
+import { lazy, Suspense, type MouseEvent, useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
@@ -357,6 +357,7 @@ export default function App() {
   const hasRefusedChanges = useRef(false);
   const sessionGeneration = useRef(0);
   const loadedGeneration = useRef(-1);
+  const [loadedTaskGeneration, setLoadedTaskGeneration] = useState(-1);
   const reviewLoadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderReload = useRef<Promise<void> | undefined>(undefined);
@@ -383,13 +384,20 @@ export default function App() {
   const onboardingSteps = getOnboardingSteps(t);
   const [tourDone, setTourDone] = useState(() => localStorage.getItem(ONBOARDING_STORAGE_KEY) === "done");
   const finishTour = useCallback(() => setTourDone(true), []);
-  const shouldSuppressReleaseNotes = !tourDone;
-  const [phoneReleaseOpen, setPhoneReleaseOpen] = useState(false);
-  const [desktopReleaseOpen, setDesktopReleaseOpen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const releaseHistory = useRef<{ openHistory: (opener: HTMLElement) => void }>(null);
+  function openReleaseHistory(event: MouseEvent<HTMLElement>) {
+    releaseHistory.current?.openHistory(event.currentTarget);
+  }
+  function restoreReleaseHistoryFocus() {
+    const updates = document.getElementById(desktop ? "nav-updates-desktop" : "settings-updates");
+    (updates ?? document.getElementById("nav-help-mobile"))?.focus({ preventScroll: true });
+  }
+
   const [closedReviews, setClosedReviews] = useState<ReadonlySet<string>>(() => new Set());
   const reviewKey = routineReviewKey(username);
   function reviewIsDue() {
-    if (!tourDone || phoneReleaseOpen || desktopReleaseOpen || copyFallback !== undefined ||
+    if (!tourDone || releaseNotesOpen || copyFallback !== undefined ||
       navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
     if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
     try { return !localStorage.getItem(reviewKey); } catch { return true; }
@@ -437,6 +445,10 @@ export default function App() {
 
   const reloadTasksFromServer = useCallback(() => {
     const generation = sessionGeneration.current;
+    function markTasksLoaded() {
+      loadedGeneration.current = generation;
+      setLoadedTaskGeneration(generation);
+    }
     async function refresh() {
       for (;;) {
         const writes = taskSyncQueue.current;
@@ -448,13 +460,13 @@ export default function App() {
         const reconnectsAtStart = reconnectCount.current;
         let fromCache = false;
         const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
-          if (generation === sessionGeneration.current && hasSavedTaskList()) loadedGeneration.current = generation;
+          if (isCurrent() && hasSavedTaskList()) markTasksLoaded();
           throw error;
         }));
         if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
         tasksRef.current = serverTasks;
         const complete = !isTaskCachePartial();
-        if (complete) loadedGeneration.current = generation;
+        if (complete) markTasksLoaded();
         reviewLoadedGeneration.current = complete && !fromCache && navigator.onLine !== false ? generation : -1;
         setTasks(serverTasks);
         if (hasRefusedChanges.current) {
@@ -887,8 +899,14 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const releaseNotes = (
+    username && <ReleaseNotesCenter key={session} username={username} suppressAutoOpen={!tourDone}
+      historyRef={releaseHistory} onVisibilityChange={setReleaseNotesOpen} onMissingHistoryOpener={restoreReleaseHistoryFocus}
+      taskStatus={loadedTaskGeneration !== session ? "unknown" : tasks.length > 0 ? "has-tasks"
+        : reviewLoadedGeneration.current === session && !isTaskCachePartial() ? "empty" : "unknown"} />
+  );
   if (!isLoaded && location.pathname !== "/reminders") {
-    return (
+    const loading = (
       <Box
         sx={{
           minHeight: "100dvh",
@@ -913,6 +931,7 @@ export default function App() {
         </Typography>
       </Box>
     );
+    return <>{releaseNotes}{loading}</>;
   }
 
   const navigationItems = [
@@ -949,7 +968,7 @@ export default function App() {
 
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
-  return (
+  const planner = (
     <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
       <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
         {expiredOwner && (
@@ -1000,12 +1019,9 @@ export default function App() {
               </Box>
             </>) : !desktop && heading}
             <IconButton component={Link} to="/help" id="nav-help-mobile" aria-label={t("nav.help")}
-              data-onboarding="help-center-button" color="inherit">
+              data-onboarding="help-center-button" color="inherit" sx={{ minHeight: 44 }}>
               <HelpOutlineIcon />
             </IconButton>
-            {username ? (
-              <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-            ) : null}
           </Toolbar>
         </AppBar>
         <Box
@@ -1095,9 +1111,11 @@ export default function App() {
                   data-onboarding="help-center-button" sx={{ justifyContent: "flex-start", px: 1.5, color: "text.primary" }}>
                   {t("nav.help")}
                 </Button>
-                {username ? (
-                  <ReleaseNotesCenter desktopMenu onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-                ) : null}
+                {desktop && username && (
+                  <Button id="nav-updates-desktop" color="inherit" onClick={openReleaseHistory} sx={{ justifyContent: "flex-start", pl: 4.5 }}>
+                    {t("release.toolbar")}
+                  </Button>
+                )}
               </Stack>
             </Stack>
         </Box>
@@ -1225,6 +1243,7 @@ export default function App() {
                           installPrompt={installPrompt}
                           onInstallPromptConsumed={() => setInstallPrompt(null)}
                           onLogout={handleLogout}
+                          onOpenReleaseHistory={username ? openReleaseHistory : undefined}
                           avatarUrl={avatarUrl}
                           onAvatarChange={setAvatarUrl}
                         />
@@ -1351,4 +1370,5 @@ export default function App() {
       </Dialog>
     </Box>
   );
+  return <>{releaseNotes}{planner}</>;
 }

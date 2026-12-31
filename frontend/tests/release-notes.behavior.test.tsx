@@ -4,8 +4,11 @@
 import { readFileSync } from "node:fs";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, beforeEach, expect, it } from "vitest";
+import { describe, beforeEach, expect, it, vi } from "vitest";
 
+import App from "../src/App";
+import { ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
+import { setScreenWidth } from "./setup";
 import i18n from "../src/i18n";
 import { LATEST_RELEASE_ID, RELEASE_NOTES } from "../src/app/releaseNotes";
 import { ReleaseNotesCenter } from "../src/components/ReleaseNotesCenter";
@@ -95,13 +98,24 @@ describe("ReleaseNotesCenter behavior", () => {
     expect(screen.getByText(RELEASE_NOTES[0].title.en)).toBeInTheDocument();
   });
 
+  async function openHistory(user: ReturnType<typeof userEvent.setup>) {
+    setScreenWidth(1280);
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, "done");
+    const fetch = vi.spyOn(window, "fetch").mockImplementation(async url =>
+      Response.json(String(url).endsWith("/session") ? { username: "tom", role: "USER" } : []));
+    try {
+      renderWithProviders(<App />, "/reminders");
+      await user.click(await screen.findByRole("button", { name: "Updates" }));
+    } finally {
+      fetch.mockRestore();
+    }
+  }
+
   it("keeps the 1.18.3 and 1.18.4 coach-mark updates in history", async () => {
     const user = userEvent.setup();
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
 
-    renderWithProviders(<ReleaseNotesCenter username="tom" />);
-
-    await user.click(screen.getByRole("button", { name: "Updates" }));
+    await openHistory(user);
 
     expect(screen.getByText("v1.18.3")).toBeInTheDocument();
     expect(screen.getByText("Help Center coach mark")).toBeInTheDocument();
@@ -113,21 +127,17 @@ describe("ReleaseNotesCenter behavior", () => {
     const user = userEvent.setup();
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
 
-    renderWithProviders(<ReleaseNotesCenter username="tom" />);
-
-    await user.click(screen.getByRole("button", { name: "Updates" }));
+    await openHistory(user);
 
     expect(screen.getByText("v1.15.0")).toBeInTheDocument();
     expect(screen.getByText("Onboarding and help walkthroughs")).toBeInTheDocument();
   });
 
-  it("opens the history drawer from the toolbar button", async () => {
+  it("opens the history drawer from the side bar button", async () => {
     const user = userEvent.setup();
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
 
-    renderWithProviders(<ReleaseNotesCenter username="tom" />);
-
-    await user.click(screen.getByRole("button", { name: "Updates" }));
+    await openHistory(user);
     expect(screen.getByText("Release History")).toBeInTheDocument();
   });
 });

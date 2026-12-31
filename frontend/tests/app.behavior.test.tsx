@@ -206,7 +206,7 @@ describe("App behavior", () => {
     expect(title).toHaveTextContent(new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date()));
     expect(header.querySelector(".MuiAvatar-root")).toBeNull();
     expect(header).not.toHaveTextContent("Hi, tom!");
-    expect(header).toHaveTextContent("Updates");
+    expect(header).not.toHaveTextContent("Updates");
     expect(strip.querySelector(".plan-boat")).toBeInTheDocument();
     expect(strip.querySelector("rect")).toBeNull();
     localStorage.setItem("tasktide_plan_view_v1", "full");
@@ -1297,19 +1297,20 @@ describe("App behavior", () => {
         .toBe(width === 320 ? "min(1.25rem,5.5vw)" : "min(2.125rem,3vw)");
     });
 
-    it("aligns the desktop Updates label with Help and keeps the phone button centered", async () => {
+    it("aligns Updates below Help in the desktop sidebar and leaves Help at the right of the phone header", async () => {
       renderWithProviders(<App />);
       await screen.findByRole("heading", { level: 1 });
       const help = document.getElementById("nav-help-desktop");
       const desktop = within(document.querySelector("aside")!).getByRole("button", { name: "Updates" });
-      const mobile = within(document.querySelector("header")!).getByRole("button", { name: "Updates" });
+      const mobileHelp = document.getElementById("nav-help-mobile")!;
       const helpIcon = help!.querySelector(".MuiButton-startIcon")!;
       const helpTextInset = parseFloat(getComputedStyle(help!).paddingLeft)
         + parseFloat(getComputedStyle(helpIcon.firstElementChild!).fontSize)
         + parseFloat(getComputedStyle(helpIcon).marginRight)
         + parseFloat(getComputedStyle(helpIcon).marginLeft);
       expect(desktop).toHaveStyle({ justifyContent: "flex-start", paddingLeft: helpTextInset + "px" });
-      expect(mobile).toHaveStyle({ justifyContent: "center" });
+      expect(help!.nextElementSibling).toBe(desktop);
+      expect(mobileHelp.parentElement!.lastElementChild).toBe(mobileHelp);
     });
 
     it.each([["/", "Plan"], ["/day", "Calendar"], ["/week", "Calendar"], ["/month", "Calendar"], ["/reminders", "Reminders"]])("marks the entry for %s", async (route, name) => {

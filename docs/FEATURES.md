@@ -96,7 +96,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - A search field, a guide in 5 steps, 13 short walkthroughs, eight of them with a video, and 22 questions. The device in use comes first where steps differ.
 - Users can ask questions and see their own. Admins see all of them and can delete them. If sending fails, the text stays in the field.
 - A tour of seven steps for new users shows how to add a task, switch the language and install the app, and where to find Calendar, Help and the notifications. For Calendar and Help the user taps the real button. It comes once for each browser.
-- The Updates window lists what is new in every version.
+- Updates lists what's new in every version. Find it on the last line of Settings on a phone or in the side bar on a computer. After a new version, the news opens once on any page when the app has a complete task list with at least one task. It waits while a window is open or a text field has focus.
 
 ## Login and accounts
 
