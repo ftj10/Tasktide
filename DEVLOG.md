@@ -1,5 +1,12 @@
 # Development Log
 
+## Unreleased: Short slides in Reminders, and the page bar on iPhones
+Update Date: 2026-12-31
+
+- **Reminders.** A slide counted only from 40% of the width of the buttons, about 106 px, so a normal short slide jumped back. `ReminderCard.tsx` now opens and closes from 24 px on, in both directions and for every width. The 10 px before a slide is recognized, the free edges and the rule that scrolling cancels it are the same.
+- **Page bar.** The bar added `env(safe-area-inset-bottom)` twice, in `App.tsx` and in the theme. With a space of 34 px, set by hand in Chrome, it grew from 64 to 118 px and the icons moved up. The space is now added once and is 12 px at most, and `main` in `App.tsx` reserves the same. `WeekPage.tsx` watches the bar with its padding (`border-box`), so Week still fills the space above it.
+- **Known limit.** In the iPhone simulator (iOS 27.3) the space is 0 in Safari and in the app on the Home Screen, and the bar does not jump there. On the real iPhone from the report, the bar stays at the bottom with this change. The old version was not measured there, so the double space is the likely cause, not a proven one.
+
 ## Version 2.17.0: Release
 Update Date: 2026-12-31
 

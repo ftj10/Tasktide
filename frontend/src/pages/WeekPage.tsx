@@ -99,7 +99,7 @@ export function WeekPage(props: {
     };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    if (bar) observer?.observe(bar);
+    if (bar) observer?.observe(bar, { box: "border-box" });
     for (let node: Element | null = pager; node; node = node.parentElement) {
       for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
         observer?.observe(sibling);

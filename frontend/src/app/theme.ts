@@ -258,7 +258,6 @@ function makeTheme(look: Look) {
           root: {
             width: "100%",
             minHeight: 64,
-            paddingBottom: "env(safe-area-inset-bottom)",
             background: paper,
           },
         },

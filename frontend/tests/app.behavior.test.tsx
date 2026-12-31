@@ -1454,6 +1454,21 @@ describe("App behavior", () => {
     expect(screen.getAllByRole("link", { name: "Plan" }).length).toBeGreaterThan(0);
   });
 
+  it("applies the bottom inset once on the mobile navigation paper, capped at 12 px", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<App />);
+    const bar = await screen.findByLabelText("Mobile navigation");
+    const main = screen.getByRole("main");
+    const styles = [...document.querySelectorAll("style")].map(style => style.textContent ?? "");
+    const insets = (element: Element) => styles
+      .filter(css => [...element.classList].some(name => css.includes(`.${name}{`)))
+      .flatMap(css => css.replace(/\s/g, "").match(/padding-bottom:[^;]*safe-area-inset-bottom[^;]*/g) ?? []);
+    const inset = "min(env(safe-area-inset-bottom),12px)";
+    expect([insets(bar.parentElement!), insets(bar), insets(main)]).toEqual([
+      [`padding-bottom:${inset}`], [], [`padding-bottom:calc(64px+${inset})`],
+    ]);
+  });
+
   it("keeps mobile bottom navigation above overlapping page content", async () => {
     setScreenWidth(390);
 
