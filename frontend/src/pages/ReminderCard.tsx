@@ -86,7 +86,7 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
     if (event.isPrimary === false) return;
     suppress.current = false;
     if (desktop || !["touch", "pen"].includes(event.pointerType) ||
-      event.clientX < 24 || event.clientX > window.innerWidth - 24 ||
+      event.clientX < 24 || (!open && event.clientX > window.innerWidth - 24) ||
       (event.target as Element).closest("textarea")) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY,
       width: tray.current!.offsetWidth, sliding: false };
@@ -98,8 +98,12 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
     const dx = event.clientX - g.x;
     if (!g.sliding) {
       const dy = event.clientY - g.y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
-      if (Math.abs(dy) > Math.abs(dx)) return cancel();
+      if (open) {
+        if (Math.hypot(dx, dy) < 10) return;
+      } else {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+        if (Math.abs(dy) > Math.abs(dx)) return cancel();
+      }
       g.sliding = suppress.current = true;
       event.currentTarget.setPointerCapture?.(g.id);
     }
@@ -110,7 +114,14 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
     const g = gesture.current;
     if (!g || g.id !== event.pointerId) return;
     const dx = event.clientX - g.x;
-    if (g.sliding) onOpen(open ? dx > -24 : dx >= 24);
+    if (g.sliding) {
+      if (open) {
+        const vertical = Math.abs(event.clientY - g.y);
+        if (dx < vertical && (dx <= -24 || vertical >= 24)) onOpen(false);
+      } else {
+        onOpen(dx >= 24);
+      }
+    }
     cancel();
   }
 
@@ -126,19 +137,26 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
     event.stopPropagation();
   }
 
+  const actionContent = (icon: ReactNode, label: ReactNode) => desktop ? <>{icon}{label}</> : (
+    <Box component="span" sx={{ position: "sticky", top: "64px", bottom: "calc(64px + min(env(safe-area-inset-bottom), 12px))",
+      display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5, maxWidth: "100%" }}>
+      {icon}{label}
+    </Box>
+  );
   const quiet = { bgcolor: "sky", color: "text.primary", "&:hover": { bgcolor: "sky" } };
   const actions = [
-    <Button key="done" variant="contained" disableElevation color="success" sx={{ ml: desktop ? 1 : 0 }} onClick={onDone}><CheckRounded />{t("common.done")}</Button>,
+    <Button key="done" variant="contained" disableElevation color="success" sx={{ ml: desktop ? 1 : 0 }} onClick={onDone}>{actionContent(<CheckRounded />, t("common.done"))}</Button>,
     <Button key="plan" sx={quiet} onClick={() => navigate("/", { state: { textChanges: formatReminderForCopy(reminder) } })}>
-      <EventIcon />{t("textChanges.addToPlan")}
+      {actionContent(<EventIcon />, t("textChanges.addToPlan"))}
     </Button>,
     <Button key="copy" sx={quiet} aria-label={t("reminder.copy")} data-testid="reminder-copy-button" onClick={copy}>
-      {copies ? <CheckRounded color="success" /> : <ContentCopyRounded />}
-      <span aria-live="polite">{t(copies ? "reminder.copied" : "reminder.copyLabel")}</span>
+      {actionContent(copies ? <CheckRounded color="success" /> : <ContentCopyRounded />,
+        <span aria-live="polite">{t(copies ? "reminder.copied" : "reminder.copyLabel")}</span>)}
     </Button>,
-    <Button key="edit" sx={quiet} onClick={onEdit}><Edit />{t("common.edit")}</Button>,
+    <Button key="edit" sx={quiet} onClick={onEdit}>{actionContent(<Edit />, t("common.edit"))}</Button>,
   ];
   const offset = drag !== undefined && !reduced ? drag + "px" : open ? trayWidth : "0px";
+  const showTray = open || drag !== undefined;
 
   return (
     <Card ref={card}
@@ -155,7 +173,7 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
         }
       }}
       sx={{ mb: 1.5, display: "grid", alignItems: "center", minHeight: 60,
-        touchAction: desktop ? "auto" : "pan-y pinch-zoom", overflow: "hidden", bgcolor: "background.paper",
+        touchAction: desktop ? "auto" : open ? "pinch-zoom" : "pan-y pinch-zoom", overflow: desktop ? "hidden" : "clip", bgcolor: "background.paper",
         gridTemplateColumns: desktop ? "minmax(0, 1fr) fit-content(65%) 52px" : "minmax(0, 1fr)" }}>
       <Box style={{ transform: desktop ? "none" : `translateX(${offset})` }}
         sx={{ display: desktop ? "contents" : "flex", alignItems: children ? "flex-start" : "center", boxShadow: open || drag ? 3 : 0,
@@ -180,6 +198,8 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
       </Box>
       <Box ref={tray} onClickCapture={blockSecondTap} aria-hidden={!open} {...(!open && { inert: "" as unknown as boolean })}
         sx={{ gridArea: desktop ? "1 / 2" : "1 / 1", display: desktop && !open ? "none" : "flex",
+          visibility: desktop ? undefined : showTray ? "visible" : "hidden",
+          transition: desktop ? undefined : reduced || showTray ? "none" : "visibility 0ms linear 200ms",
           flexWrap: "wrap", minWidth: 0, width: desktop ? "auto" : trayWidth, alignSelf: desktop ? "center" : "stretch", gap: desktop ? { xs: 0.5, lg: 1 } : 0, justifyContent: "flex-end",
           "& button": { flexDirection: desktop ? "row" : "column", gap: 0.5, flex: desktop ? "0 1 auto" : "1 1 3.4rem",
             minWidth: 44, minHeight: 44, borderRadius: desktop ? 6 : 0, px: desktop ? { xs: 1, lg: 2 } : 0.25, fontSize: "0.8125rem", lineHeight: 1.25,

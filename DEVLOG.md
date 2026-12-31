@@ -1,5 +1,13 @@
 # Development Log
 
+## Unreleased: Closing a reminder with a thumb, and copying without https
+Update Date: 2026-12-31
+
+- **Closing a reminder.** On the iPhone a slide back often scrolled the page instead. With `touch-action: pan-y` Safari takes a slide over as scrolling once it goes about 14 px down, so a slide of 30 degrees already failed; 20 degrees worked. `ReminderCard.tsx` now sets `pinch-zoom` while a reminder is open: the page does not scroll from this card, and a slide of 24 px to the left, up or down closes it, as in the mail app of the iPhone. It may start at the right edge, where the open reminder peeks out. Finger and pen follow the same rules.
+- **Long reminders.** The buttons are as high as the card, so with a long note their labels could end up below the screen, where nobody can scroll any more. The labels are now `sticky` between the two bars. For this the card and the page wrapper use `overflow: clip` instead of `hidden`, which would catch the sticky labels. While a reminder is closed the buttons are hidden with `visibility`, because Safari otherwise showed one pixel of them under the card.
+- **Opening is unchanged**, with the same limit of Safari. A wider angle there would open reminders while someone only scrolls the list.
+- **Copying without https.** Browsers offer `navigator.clipboard` only on https and localhost. The older way in `clipboard.ts` failed inside an open window, because the window pulls the focus back at once; Chrome even reported success with nothing copied. The text field now keeps its `focusin` to itself, does not open the keyboard and gives the focus back. The real site uses https and was not affected; the test version on a phone was.
+
 ## Unreleased: The AI asks first
 Update Date: 2026-12-31
 

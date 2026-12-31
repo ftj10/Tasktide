@@ -3,7 +3,7 @@
 // EFFECT: Verifies the reminder feature updates reminder state when users mark an item done
 import { useState } from "react";
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, beforeEach, expect, it, vi } from "vitest";
 
@@ -26,8 +26,8 @@ function pointer(target: Element, type: string, x: number, y = 40, pointerType =
   fireEvent(target, Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), { pointerType, pointerId }));
 }
 
-function mobileCard() {
-  setScreenWidth(390);
+function mobileCard(width = 390) {
+  setScreenWidth(width);
   const save = vi.fn();
   renderWithProviders(<ReminderPage reminders={[milk]} setReminders={save} />);
   const title = screen.getByText("Milk");
@@ -176,6 +176,129 @@ it.each([false, true])("keeps the starting state after sliding back to 23 px (op
   pointer(target, "pointerup", 190 + direction * 23);
   expect(arrow()).toHaveAttribute("aria-expanded", String(open));
   expect(save).not.toHaveBeenCalled();
+});
+
+describe.each(["touch", "pen"])("%s reminder slides", pointerType => {
+  it.each([
+    { direction: "left and down at 30 degrees", dx: -42, dy: 24, closes: true },
+    { direction: "left and down at 45 degrees", dx: -34, dy: 34, closes: true },
+    { direction: "left and down at 60 degrees", dx: -24, dy: 42, closes: true },
+    { direction: "down", dx: 0, dy: 24, closes: true },
+    { direction: "up", dx: 0, dy: -24, closes: true },
+    { direction: "right", dx: 40, dy: 24, closes: false },
+    { direction: "right and down equally", dx: 24, dy: 24, closes: false },
+    { direction: "down 23 px", dx: 0, dy: 23, closes: false },
+  ])("handles an open reminder slide $direction", ({ dx, dy, closes }) => {
+    const { title } = mobileCard();
+    fireEvent.click(arrow());
+    pointer(title, "pointerdown", 190, 40, pointerType);
+    pointer(title, "pointermove", 190 + dx, 40 + dy, pointerType);
+    pointer(title, "pointerup", 190 + dx, 40 + dy, pointerType);
+    expect(arrow()).toHaveAttribute("aria-expanded", String(!closes));
+    expect(fireEvent.click(title)).toBe(false);
+  });
+
+  it("follows only the horizontal movement of a slide that starts downward and curves left", () => {
+    setReducedMotion(false);
+    try {
+      const { title } = mobileCard();
+      fireEvent.click(arrow());
+      const tray = button("Done").parentElement!;
+      Object.defineProperty(tray, "offsetWidth", { value: 200 });
+      const surface = arrow().parentElement!;
+      pointer(title, "pointerdown", 190, 40, pointerType);
+      pointer(title, "pointermove", 190, 54, pointerType);
+      expect(surface.style.transform).toBe("translateX(200px)");
+      pointer(title, "pointermove", 166, 56, pointerType);
+      expect(surface.style.transform).toBe("translateX(176px)");
+      pointer(title, "pointerup", 166, 56, pointerType);
+      expect(arrow()).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      act(() => setReducedMotion(true));
+    }
+  });
+
+  it.each([false, true])("accepts a right-edge slide only when open (open %s)", open => {
+    const { title } = mobileCard(402);
+    if (open) fireEvent.click(arrow());
+    pointer(title, "pointerdown", 381, 40, pointerType);
+    pointer(title, "pointermove", 340, 40, pointerType);
+    pointer(title, "pointerup", 340, 40, pointerType);
+    expect(arrow()).toHaveAttribute("aria-expanded", "false");
+    expect(fireEvent.click(title)).toBe(!open);
+  });
+
+  it("leaves the left edge free on an open reminder", () => {
+    const { title } = mobileCard();
+    fireEvent.click(arrow());
+    pointer(title, "pointerdown", 23, 40, pointerType);
+    pointer(title, "pointermove", 23, 80, pointerType);
+    pointer(title, "pointerup", 23, 80, pointerType);
+    expect(arrow()).toHaveAttribute("aria-expanded", "true");
+    expect(fireEvent.click(title)).toBe(true);
+  });
+});
+
+it.each([
+  { width: 899, open: false, touchAction: "pan-y pinch-zoom" },
+  { width: 899, open: true, touchAction: "pinch-zoom" },
+  { width: 900, open: true, touchAction: "auto" },
+])("uses $touchAction at $width px (open $open)", ({ width, open, touchAction }) => {
+  setScreenWidth(width);
+  renderWithProviders(<ReminderPage reminders={[milk]} setReminders={vi.fn()} />);
+  if (open) fireEvent.click(arrow());
+  const card = arrow().closest(".MuiCard-root")!;
+  expect(getComputedStyle(card).getPropertyValue("touch-action")).toBe(touchAction);
+});
+
+it.each([899, 900])("lays out the four reminder actions at %i px", async width => {
+  const mobile = width < 900;
+  setScreenWidth(width);
+  userEvent.setup();
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const save = vi.fn();
+  const content = Array.from({ length: 30 }, (_, index) => `- [ ] Item ${index + 1}`).join("\n");
+  renderWithProviders(<ReminderPage reminders={[{ ...milk, content }]} setReminders={save} />);
+  fireEvent.click(arrow());
+  expect(arrow()).toHaveFocus();
+  now.mockReturnValue(1500);
+
+  const done = button("Done");
+  const tray = done.parentElement!;
+  const card = tray.parentElement!;
+  expect(getComputedStyle(card).overflow).toBe(mobile ? "clip" : "hidden");
+  expect(getComputedStyle(card.parentElement!.parentElement!).overflowX).toBe("clip");
+  expect(getComputedStyle(tray).alignSelf).toBe(mobile ? "stretch" : "center");
+  const labels = ["Done", "Add to Plan", "Copy", "Edit"];
+  expect(Array.from(tray.children, action => action.textContent)).toEqual(mobile ? labels : labels.reverse());
+  expect(done).toHaveClass("MuiButton-containedSuccess");
+  const barInset = document.createElement("span").style;
+  barInset.bottom = "calc(64px + min(env(safe-area-inset-bottom), 12px))";
+  for (const action of tray.children) {
+    const icon = action.querySelector("svg")!;
+    expect(getComputedStyle(action).flexDirection).toBe(mobile ? "column" : "row");
+    expect(getComputedStyle(action).justifyContent).toBe("center");
+    if (mobile) {
+      const content = icon.parentElement!;
+      expect(content.parentElement).toBe(action);
+      expect(content.textContent).toBe(action.textContent);
+      const style = getComputedStyle(content);
+      expect(style.position).toBe("sticky");
+      expect(style.top).toBe("64px");
+      expect(barInset.bottom).not.toBe("");
+      expect(style.bottom).toBe(barInset.bottom);
+    } else {
+      expect(icon.parentElement).toBe(action);
+    }
+  }
+
+  const copy = button("Copy title and note");
+  copy.focus();
+  fireEvent.click(copy);
+  expect(await screen.findByText("Copied!")).toHaveAttribute("aria-live", "polite");
+  expect(copy).toHaveFocus();
+  fireEvent.click(done);
+  expect(save.mock.calls[0][0][0]).toMatchObject({ done: true });
 });
 
 it.each(["vertical", "edge", "mouse", "pointercancel", "lostpointercapture", "second"])("ignores %s gestures", reason => {
@@ -358,6 +481,24 @@ it("slides back from an exposed action without activating it", () => {
   expect(arrow()).toHaveAttribute("aria-expanded", "false");
 });
 
+it.each(["touch", "pen"].flatMap(pointerType => [10, 24].map(distance => ({ pointerType, distance }))))(
+  "blocks Done after a $distance px downward $pointerType slide", ({ pointerType, distance }) => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { save } = mobileCard();
+    fireEvent.click(arrow());
+    const done = button("Done");
+    now.mockReturnValue(1500);
+    const dx = distance === 10 ? 6 : 0;
+    const dy = distance === 10 ? 8 : distance;
+    pointer(done, "pointerdown", 100, 40, pointerType);
+    pointer(done, "pointermove", 100 + dx, 40 + dy, pointerType);
+    pointer(done, "pointerup", 100 + dx, 40 + dy, pointerType);
+    expect(fireEvent.click(done)).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(arrow()).toHaveAttribute("aria-expanded", String(distance < 24));
+  },
+);
+
 it.each([true, false])("clamps the moving surface and honors reduced motion %s", reduced => {
   setReducedMotion(reduced);
   try {
@@ -374,6 +515,57 @@ it.each([true, false])("clamps the moving surface and honors reduced motion %s",
     expect(getComputedStyle(surface).transition).toBe(reduced ? "none" : "transform 200ms ease-out");
   } finally {
     setReducedMotion(true);
+  }
+});
+
+it.each([true, false])("reveals the mobile tray during a slide and hides it after closing (reduced motion %s)", reduced => {
+  setReducedMotion(reduced);
+  try {
+    const { title } = mobileCard(899);
+    const tray = screen.getByTestId("reminder-copy-button").parentElement!;
+    Object.defineProperty(tray, "offsetWidth", { value: 200 });
+    expect(tray).not.toBeVisible();
+
+    pointer(title, "pointerdown", 40);
+    expect(tray).not.toBeVisible();
+    pointer(title, "pointermove", 50);
+    expect(tray).toBeVisible();
+    expect(getComputedStyle(tray).transition).toBe("none");
+    expect(tray).toHaveAttribute("inert");
+
+    pointer(title, "pointermove", 70);
+    pointer(title, "pointerup", 70);
+    expect(arrow()).toHaveAttribute("aria-expanded", "true");
+    expect(tray).toBeVisible();
+    expect(getComputedStyle(tray).transition).toBe("none");
+
+    fireEvent.keyDown(arrow(), { key: "Escape" });
+    expect(arrow()).toHaveAttribute("aria-expanded", "false");
+    expect(getComputedStyle(tray).visibility).toBe("hidden");
+    expect(getComputedStyle(tray).transition).toBe(reduced ? "none" : "visibility 0ms linear 200ms");
+  } finally {
+    act(() => setReducedMotion(true));
+  }
+});
+
+it("toggles the desktop tray display at 900 px without a visibility transition", () => {
+  setReducedMotion(false);
+  try {
+    mobileCard(900);
+    const tray = screen.getByTestId("reminder-copy-button").parentElement!;
+    expect(getComputedStyle(tray).display).toBe("none");
+    expect(getComputedStyle(tray).visibility).toBe("visible");
+    expect(getComputedStyle(tray).transition).toBe("");
+
+    fireEvent.click(arrow());
+    expect(getComputedStyle(tray).display).toBe("flex");
+    expect(tray).toBeVisible();
+
+    fireEvent.click(arrow());
+    expect(getComputedStyle(tray).display).toBe("none");
+    expect(getComputedStyle(tray).transition).toBe("");
+  } finally {
+    act(() => setReducedMotion(true));
   }
 });
 

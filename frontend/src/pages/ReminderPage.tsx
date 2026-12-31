@@ -104,7 +104,7 @@ export function ReminderPage(props: {
         px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
         pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
-        overflowX: "hidden",
+        overflowX: "clip",
       }}
     >
       <Box sx={{ mb: 2.5 }}>
