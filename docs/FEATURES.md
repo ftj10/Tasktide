@@ -59,6 +59,8 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Settings (`/settings`)
 
+A list of topics: Account, Notifications, Look and language, Time zone, Tasks, AI, Install TaskTide, and Admin for admins. The line below a name tells the current choice, for example whether notifications are on. On a phone each topic opens as its own page with an arrow back, on a computer it opens beside the list. Every topic has an address, such as `/settings/notifications`. What was typed stays when the topic changes.
+
 - **Account.** Set a profile photo, change the password or email address, and add up to 10 accounts to switch with one click. Accounts that belong together stay linked. TaskTide does not store their passwords, so after 30 days it can ask for one again. A changed password signs out every other device and unlinks the accounts. Changing the email address needs the password.
 - **Notifications.** On or off for this device, for every account on it, until the user changes it. The usual time before a start is 15 minutes at first, and the morning and evening messages come at 08:00 and 17:00.
 - **Email Notifications.** Whether to get emails, off at first.
@@ -66,7 +68,8 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 - **Your AI key.** Stores an own Claude API key, encrypted on the server. It is never shown again.
 - **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
-- **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or always light or always dark. For this device only.
+- **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or like the device, or always light or always dark. For this device only.
+- **Text size:** like the device, normal, large (115 %) or extra large (130 %), on all pages. For this device only.
 - **Training examples** on or off, the language, help with installing the app, and logging out.
 
 ## Imports

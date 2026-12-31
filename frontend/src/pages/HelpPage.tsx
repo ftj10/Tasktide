@@ -296,7 +296,7 @@ export function HelpPage() {
                 <Typography color="text.secondary">
                   {t("help.taskNotifications.body")}
                 </Typography>
-                <Button component={Link} to="/settings#notifications" data-onboarding="notification-toggle-button"
+                <Button component={Link} to="/settings/notifications" data-onboarding="notification-toggle-button"
                   variant="contained" sx={{ borderRadius: 2.5, minHeight: 44 }}>
                   {t("help.taskNotifications.open")}
                 </Button>

@@ -339,3 +339,11 @@ it.each(["en", "zh"])("uses Save for Week and the timed task whose travel settin
   expect(saveTask).toEqual({ selector: '[data-task-dialog] button[type="submit"]', text: t("common.save"), counted: false });
   expect(createApi("notify-me", language)("GET", "/api/tasks")[0]).toMatchObject({ startTime: "11:00", timeMode: "keep" });
 });
+
+it.each([["notify-me", "notifications"], ["choose-routines", "tasks"], ["restore-deleted", "tasks"]])(
+  "opens the Settings topic before recording %s", (id, topic) => {
+    const source = readFileSync("scripts/record-help.mjs", "utf8");
+    const actions = source.split('case "' + id + '":').at(-1).split("break;")[0];
+    expect(actions).toContain('await settings("' + topic + '")');
+    expect(source).toContain('a[href="/settings/${topic}"]');
+  });

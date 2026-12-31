@@ -279,7 +279,7 @@ it.each([null, { ...key, usable: false }, undefined])("offers Settings only for 
   if (stored === undefined) expect(screen.queryByRole("link")).toBeNull();
   else {
     const link = screen.getByRole("link", { name: "Open Settings" });
-    expect(link).toHaveAttribute("href", "/settings#ai-key");
+    expect(link).toHaveAttribute("href", "/settings/ai");
     fireEvent.click(link);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(loadDraft("ann")?.words).toBe("stay");

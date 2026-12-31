@@ -1,4 +1,3 @@
-import { useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Link, Stack, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -7,7 +6,7 @@ import { changeAiKey, loadAiKey, type StoredKey } from "../app/aiKey";
 
 const link = { href: "https://platform.claude.com/keys/api-keys", target: "_blank", rel: "noopener noreferrer" };
 
-export function AiKeyCard({ owner }: { owner: string }) {
+export function AiKeyCard({ owner, active = true }: { owner: string; active?: boolean }) {
   const { t, i18n } = useTranslation();
   const [stored, setStored] = useState<StoredKey | null>();
   const [draft, setDraft] = useState("");
@@ -70,12 +69,6 @@ export function AiKeyCard({ owner }: { owner: string }) {
     setBusy(undefined);
   }
 
-  const { hash } = useLocation();
-  const visible = stored !== undefined;
-  useEffect(() => {
-    if (visible && hash === "#ai-key") document.getElementById("ai-key")?.scrollIntoView?.({ block: "center" });
-  }, [hash, visible]);
-
   if (stored === undefined) return null;
   const linked = getSavedAccounts().some(account => account.username.toLowerCase() !== owner.toLowerCase());
   const disabled = !!busy || !valid;
@@ -86,11 +79,11 @@ export function AiKeyCard({ owner }: { owner: string }) {
         event.preventDefault();
         void submit("PUT");
       }}>
-        <Typography component="h2" variant="h6">{t("aiKey.title")}</Typography>
+        <Typography component="h3" variant="h6">{t("aiKey.title")}</Typography>
         <Typography>{t("aiKey.intro")}</Typography>
         {(!stored || replacing) && <>
           <Typography variant="body2" color="text.secondary">{t("aiKey.hint")}</Typography>
-          <Link {...link}>{t("aiKey.create")}</Link>
+          <Link {...link} sx={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>{t("aiKey.create")}</Link>
         </>}
         {linked && <Typography variant="body2">{t("aiKey.linked")}</Typography>}
         {stored && <Typography>{t("aiKey.stored", { last4: stored.last4,
@@ -112,11 +105,11 @@ export function AiKeyCard({ owner }: { owner: string }) {
         {result && <Typography role="status">{result === "savedCredit"
           ? t("aiKey.saved") + " " + t("aiKey.no_credit") : t("aiKey." + result)}</Typography>}
       </Stack>
-      <Dialog open={asking} onClose={() => setAsking(false)} aria-labelledby="delete-ai-key" sx={{ overflowWrap: "anywhere" }}>
+      <Dialog open={asking && active} disableRestoreFocus={!active} onClose={() => setAsking(false)} aria-labelledby="delete-ai-key" sx={{ overflowWrap: "anywhere" }}>
         <DialogTitle id="delete-ai-key">{t("aiKey.ask")}</DialogTitle>
         <DialogContent>
           <Typography>{t("aiKey.askDetails")}</Typography>
-          <Link {...link}>{t("aiKey.open")}</Link>
+          <Link {...link} sx={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>{t("aiKey.open")}</Link>
         </DialogContent>
         <DialogActions sx={{ flexWrap: "wrap", "& button": { minHeight: 44 } }}>
           <Button autoFocus disabled={disabled} onClick={() => setAsking(false)}>{t("aiKey.keep")}</Button>

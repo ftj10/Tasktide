@@ -6,6 +6,7 @@ import { vi } from "vitest";
 
 let screenWidth = 1024;
 let reducedMotion = true;
+const widthListeners = new Set<() => void>();
 const motionListeners = new Set<() => void>();
 
 export function setReducedMotion(on: boolean) {
@@ -30,6 +31,7 @@ function matchesMediaQuery(query: string) {
 export function setScreenWidth(nextWidth: number) {
   screenWidth = nextWidth;
   window.innerWidth = nextWidth;
+  widthListeners.forEach(listener => listener());
   window.dispatchEvent(new Event("resize"));
 }
 
@@ -42,9 +44,10 @@ Object.defineProperty(window, "matchMedia", {
     addListener: () => {},
     removeListener: () => {},
     addEventListener: (type: string, listener: () => void) => {
+      if (type === "change" && query.includes("width")) widthListeners.add(listener);
       if (type === "change" && query.includes("prefers-reduced-motion")) motionListeners.add(listener);
     },
-    removeEventListener: (_type: string, listener: () => void) => { motionListeners.delete(listener); },
+    removeEventListener: (_type: string, listener: () => void) => { motionListeners.delete(listener); widthListeners.delete(listener); },
     dispatchEvent: () => false,
   }),
 });

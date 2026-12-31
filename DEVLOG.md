@@ -33,6 +33,13 @@ Built in steps (issues 73 to 80).
 - **Save above the keyboard.** Phones lay the keyboard over the page, so the window follows `visualViewport`, also on a phone held sideways (below 500 px height). While the page is zoomed it stays as it is.
 - **Large text in the task window.** The time fields and the priority buttons have widths that grow with the text and move to a new row when they no longer fit.
 - **Removed:** two Move to Today buttons of the task window that were never shown. The button now says Save for new tasks too, so many tests press Save instead of Add, open More first, or choose the priority with a button.
+- **Settings in topics.** `/settings` is a list, each topic has an address. `SettingsPage.tsx` stays mounted and hides the other topics, so a typed email, password or key is not lost on the way. Hidden topics ask the server nothing. The old links with `#ai-key` and `#notifications` still work.
+- **Tasks in Settings** (`TaskSettings.tsx`) is the exception and ends when it is left. Its windows hide the bar at the bottom and can finish an import later, and both only work right when leaving ends them.
+- **Back in Settings.** The arrow goes back in the history only when the list itself opened the topic, else it replaces the address. On a wide screen a topic opens the next one, and going back would lead to the wrong place.
+- **One check for notifications.** `useDeviceNotifications.ts` holds the state of this device for the line in the list and for the card.
+- **Look like the device.** A fourth choice follows `prefers-color-scheme`. The time of day stays the default.
+- **Text size** is the font size of the `html` element, stored per device under `tasktide_text_size_v1`. "Same as my device" takes the closest of 100, 115 and 130 percent, on Apple devices from the system text style, because Safari does not report that setting elsewhere. A browser that is set to more than 130 percent keeps its own size. `public/look.js` repeats the rule for the first picture, and a test compares both. Sizes of text are now in rem; icons, lines and the 44 px targets stay in px.
+- **Tour.** Its box measures its own height. It assumed 148 px and lay over the button to tap when the text was large.
 
 ## Unreleased: A look for the day and one for the night
 Update Date: 2026-12-30

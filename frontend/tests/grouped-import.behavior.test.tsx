@@ -65,7 +65,7 @@ function setup(page: Page, current: Task[] = [], ensureTasksLoaded = async () =>
   const props = { tasks: current, getTasks: () => store.current, setTasks: (items: Task[]) => store.writes.push(items),
     showToast: toast, onTaskDialogVisibilityChange: visibility, ensureTasksLoaded };
   const { unmount } = renderWithProviders(<StrictMode>{page === "Settings" ? <SettingsPage {...props} installPrompt={null} onInstallPromptConsumed={vi.fn()}
-    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={reload} /> : <TodayPage {...props} />}</StrictMode>);
+    avatarUrl={null} onAvatarChange={vi.fn()} onLogout={vi.fn()} onImportSuccess={reload} /> : <TodayPage {...props} />}</StrictMode>, page === "Settings" ? "/settings/tasks" : "/day");
   return { store, toast, visibility, reload, batch, unmount };
 }
 

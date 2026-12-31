@@ -368,7 +368,10 @@ async function play(id, language, page, { api, check }) {
   const task = id => tasks().find(item => item.id === id);
   const open = title => tap({ selector: 'button[id^="details-"]', label: t("plan.details", title) });
   const tick = { selector: 'input[id^="check-open:"]:not(:checked)', label: text.water };
-  const settings = () => tap(button("nav.settings", "#nav-settings-mobile"));
+  const settings = async topic => {
+    await tap(button("nav.settings", "#nav-settings-mobile"));
+    await tap({ selector: `a[href="/settings/${topic}"]` });
+  };
   const show = async (selector, title) => {
     await wait(title, () => run((selector, title) => {
       const row = [...document.querySelectorAll(selector)].find(node => node.textContent.includes(title) && node.checkVisibility());
@@ -438,12 +441,12 @@ async function play(id, language, page, { api, check }) {
       await choose("notifications.notify", 10);
       await tap(saveTask);
       await wait("task reminder", () => task("call")?.notifyBefore === 10);
-      await settings();
+      await settings("notifications");
       await choose("notifications.defaultLead", 30);
       await wait("default reminder", () => api("GET", "/api/user/notifications").notifyBefore === 30);
       break;
     case "choose-routines":
-      await settings();
+      await settings("tasks");
       await tap("routineReview.review");
       await tap({ selector: '[role="switch"]', label: t("dialog.trackCompletion") + ": " + text.rent });
       await tap(button("common.confirm", '[role="dialog"] button'));
@@ -455,7 +458,7 @@ async function play(id, language, page, { api, check }) {
       await tap(button("common.delete", '[role="dialog"] button'));
       await wait("deleted task", () => !task("water"));
       await wait("Undo message to close", () => run(() => !document.querySelector(".MuiSnackbar-root")));
-      await settings();
+      await settings("tasks");
       await tap("restore.recent");
       await tap("restore.single");
       await wait("restored task", () => task("water"));

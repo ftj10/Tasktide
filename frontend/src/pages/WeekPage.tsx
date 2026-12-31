@@ -385,7 +385,7 @@ export function WeekPage(props: {
             <Box component="span" sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.secondary" }}>
               {new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: "short" }).format(date)}
             </Box>
-            <Box component="span" sx={{ width: "min(1.9em, 100%)", height: "1.9em", borderRadius: "2em", display: "grid", placeItems: "center", fontSize: "0.94rem", fontWeight: 700,
+            <Box component="span" sx={{ width: "min(1.9em, 15vw)", height: "1.9em", borderRadius: "2em", display: "grid", placeItems: "center", fontSize: "0.94rem", fontWeight: 700,
               ...(isToday && { bgcolor: "primary.main", color: "primary.contrastText" }) }}>{date.getDate()}</Box>
           </Box>
         ) : undefined}
@@ -430,7 +430,7 @@ export function WeekPage(props: {
         expandRows={true}
         eventClassNames={info => info.event.extendedProps.look === "missed" ? ["calendar-missed"] : []}
         eventContent={(eventInfo) => {
-          if (eventInfo.event.extendedProps.doneDay) return <Box sx={{ fontSize: 12, p: 0.5, whiteSpace: "normal" }}><span aria-hidden="true">✓ </span>{eventInfo.event.title}</Box>;
+          if (eventInfo.event.extendedProps.doneDay) return <Box sx={{ fontSize: "0.75rem", p: 0.5, whiteSpace: "normal" }}><span aria-hidden="true">✓ </span>{eventInfo.event.title}</Box>;
           const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
           const item = eventInfo.event.extendedProps.task;
@@ -462,7 +462,7 @@ export function WeekPage(props: {
                     <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />)}
                   <Typography
                     variant="caption"
-                    sx={{ fontSize: 12, fontWeight: 700, lineHeight: 1.1, whiteSpace: "normal", overflow: "hidden",
+                    sx={{ fontSize: "0.75rem", fontWeight: 700, lineHeight: 1.1, whiteSpace: "normal", overflow: "hidden",
                       display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflowWrap: "anywhere" }}
                   >
                     {timeText}
@@ -472,7 +472,7 @@ export function WeekPage(props: {
               <Typography
                 variant="caption"
                 sx={{
-                  fontSize: 12,
+                  fontSize: "0.75rem",
                   fontWeight: isTimed ? 600 : 700,
                   whiteSpace: isTimed || isMobileSlice ? "normal" : "nowrap",
                   overflowWrap: "anywhere",
@@ -560,8 +560,8 @@ export function WeekPage(props: {
         },
         "& .fc .fc-col-header-cell-cushion": { justifyContent: "center" },
         "& .fc .fc-daygrid-event .fc-event-main": { width: "100%", minWidth: 0 },
-        "& .fc .fc-more-link": { fontSize: 12, fontWeight: 700, color: "primary.main" },
-        "& .fc .fc-timegrid-axis-cushion, & .fc .fc-timegrid-slot-label-cushion": { fontSize: 12 },
+        "& .fc .fc-more-link": { fontSize: "0.75rem", fontWeight: 700, color: "primary.main" },
+        "& .fc .fc-timegrid-axis-cushion, & .fc .fc-timegrid-slot-label-cushion": { fontSize: "0.75rem" },
         "& .fc-event.calendar-missed": missedTaskOutline(theme),
         maxWidth: "lg",
         minHeight: { sm: "100dvh" },

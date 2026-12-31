@@ -1,8 +1,10 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  useMediaQuery,
+  ListItemButton,
   Accordion,
   AccordionDetails,
   AccordionSummary,
@@ -25,29 +27,34 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
+import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
+import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
+import AdminPanelSettingsRoundedIcon from "@mui/icons-material/AdminPanelSettingsRounded";
+import { LookContext } from "../app/lookContext";
+import { here, zoneName } from "../app/timeZones";
 import CameraAltRoundedIcon from "@mui/icons-material/CameraAltRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
-import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
 import InstallMobileRoundedIcon from "@mui/icons-material/InstallMobileRounded";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
-import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
-import UploadFileRoundedIcon from "@mui/icons-material/UploadFileRounded";
 import { useTranslation } from "react-i18next";
 
 import { currentPushEndpoint } from "../app/pushNotifications";
+import { useDeviceNotifications } from "../components/useDeviceNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { AiKeyCard } from "../components/AiKeyCard";
 import { AppearanceCard } from "../components/AppearanceCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
-import { RecentlyDeletedCard } from "../components/RecentlyDeletedCard";
 import { AdminRestore } from "../components/AdminRestore";
-import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
-import dayjs from "dayjs";
-import { isRecurringTask, listReviewTasks } from "../app/tasks";
 import type { Task } from "../types";
+import { TaskSettings } from "../components/TaskSettings";
 import {
   type SavedAccount,
   addSavedAccount,
@@ -68,10 +75,6 @@ import {
   removeStoredProfile,
   saveSwitchedProfile,
 } from "../app/storage";
-import { useCalendarImport } from "../components/useCalendarImport";
-import { saveCalendarBatch } from "../app/ics";
-import { ExportIcsDialog } from "../components/ExportIcsDialog";
-import { SyllabusImportDialog } from "./SyllabusImportDialog";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -107,7 +110,14 @@ function subscribeToProfileChanges(refresh: () => void) {
   };
 }
 
-export function SettingsPage({
+export function SettingsPage(props: SettingsPageProps) {
+  const owner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername);
+  const [lastOwner, setLastOwner] = useState(owner);
+  if (owner && owner !== lastOwner) setLastOwner(owner);
+  return <SettingsTopics key={owner || lastOwner} {...props} />;
+}
+
+function SettingsTopics({
   saveRepeatTimes,
   savingRepeat,
   repeatFailed = false,
@@ -125,27 +135,9 @@ export function SettingsPage({
   onAvatarChange,
 }: SettingsPageProps) {
   const { t, i18n } = useTranslation();
-  const [review, setReview] = useState<Task[]>();
-  const hasRepeats = tasks.some(isRecurringTask);
-  const importButtonRef = useRef<HTMLButtonElement>(null);
-  const calendar = useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded, showToast,
-    async save(items) {
-      const complete = await saveCalendarBatch(items);
-      onImportSuccess();
-      return complete;
-    },
-  });
-
-  useEffect(() => {
-    onTaskDialogVisibilityChange?.(!!review || calendar.open);
-    return () => onTaskDialogVisibilityChange?.(false);
-  }, [review, calendar.open, onTaskDialogVisibilityChange]);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [installFallback, setInstallFallback] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
-  const [syllabusImportOpen, setSyllabusImportOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => getSavedAccounts());
   const accountBusy = useSyncExternalStore(subscribeToAccountChanges, isAccountBusy);
@@ -181,12 +173,15 @@ export function SettingsPage({
   }, [signedInUsername, recoveryOwner, isAdmin]);
   const showAdmin = signedInUsername ? isAdmin : !!recoveryOwner && recoveryOwner === lastAdmin;
 
-  function handleLanguageToggle() {
-    void i18n.changeLanguage(currentLanguage === "en" ? "zh" : "en");
-  }
-
   useEffect(() => {
-    if (!signedInUsername) return;
+    if (!signedInUsername) {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setEmailPassword("");
+      setAddPassword("");
+      return;
+    }
     let cancelled = false;
     const generation = getAuthGeneration();
     setTraining(undefined);
@@ -498,289 +493,312 @@ export function SettingsPage({
     setAddLoading(false);
   }
 
+  const { choice } = useContext(LookContext);
+  const desktop = useMediaQuery("(min-width:900px)");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const device = useDeviceNotifications(recoveryOwner);
+  const status = device.state === "enableError" || device.state === "disableError" ? "unconfirmed" : device.state;
+  const topics = [
+    { id: "account", name: t("settings.account.title"), detail: t("settings.topics.account", { username }), icon: <Avatar src={avatarUrl || undefined} sx={{ bgcolor: "primary.main", color: "primary.contrastText" }}>{username[0]?.toUpperCase()}</Avatar> },
+    { id: "notifications", name: t("settings.notifications.title"), detail: t("settings.topics." + status), icon: <NotificationsRoundedIcon /> },
+    { id: "look", name: t("settings.topics.look"), detail: t("settings.appearance." + choice) + " · " + (currentLanguage === "en" ? "English" : "中文"), icon: <LanguageRoundedIcon /> },
+    { id: "time-zone", name: t("notifications.zoneTitle"), detail: here ? zoneName(here, i18n.language) : t("notifications.zoneUnknown"), icon: <PublicRoundedIcon /> },
+    { id: "tasks", name: t("settings.topics.tasks"), detail: t("settings.topics.taskDetail"), icon: <TaskAltRoundedIcon /> },
+    { id: "ai", name: t("settings.topics.ai"), detail: t("settings.topics.aiDetail"), icon: <AutoAwesomeRoundedIcon /> },
+    { id: "install", name: t("settings.install.action"), detail: t("settings.topics.install"), icon: <InstallMobileRoundedIcon /> },
+    ...(showAdmin ? [{ id: "admin", name: t("settings.account.role.admin"), detail: t("settings.topics.admin"), icon: <AdminPanelSettingsRoundedIcon /> }] : []),
+  ];
+  const path = location.pathname.replace(/^\/settings\/?/, "").replace(/\/$/, "");
+  const topic = topics.find(item => item.id === (path || (desktop ? "account" : "")));
+  const legacy = location.hash === "#ai-key" ? "ai" : location.hash === "#notifications" ? "notifications" : null;
+  useEffect(() => {
+    if (legacy) navigate("/settings/" + legacy, { replace: true });
+    else if (path && !topic?.id && location.pathname.startsWith("/settings/")) navigate("/settings", { replace: true });
+  }, [legacy, navigate, path, topic?.id, location.pathname]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const previous = useRef("");
+  const scroll = useRef(0);
+  const listKey = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (path && topic?.id) {
+      previous.current = path;
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    } else if (!path && previous.current) {
+      list.current?.querySelector<HTMLElement>(`a[href="/settings/${previous.current}"]`)?.focus({ preventScroll: true });
+      window.scrollTo(0, scroll.current);
+      previous.current = "";
+    }
+  }, [path, topic?.id]);
+
   return (
-    <Box sx={{ px: { xs: 2, md: 3 }, pt: { md: 3 }, pb: 3 }}>
-      {review && <RoutineReviewDialog tasks={review} mode="all" getTasks={getTasks} setTasks={setTasks} showToast={showToast}
-        onExited={() => setReview(undefined)}/>}
-      <Stack spacing={2.5}>
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography component="h2" variant="h6">{t("settings.account.title")}</Typography>
-              <Stack direction="row" spacing={2} alignItems="center">
-                <Box sx={{ position: "relative", display: "inline-flex" }}>
-                  <Avatar
-                    src={avatarUrl || undefined}
-                    sx={{ width: 72, height: 72, bgcolor: "primary.main", color: "primary.contrastText", fontSize: "1.75rem", fontWeight: 700 }}
-                  >
-                    {avatarUrl ? null : (username[0] ?? "?").toUpperCase()}
-                  </Avatar>
-                  <Tooltip title={t("settings.account.avatar.upload")}>
-                    <IconButton
-                      size="small"
-                      disabled={avatarUploading}
-                      onClick={() => avatarInputRef.current?.click()}
-                      sx={{ position: "absolute", bottom: -4, right: -4, bgcolor: "background.paper", border: "1px solid", borderColor: "divider", boxShadow: 1 }}
-                    >
-                      <CameraAltRoundedIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  <input
-                    ref={avatarInputRef}
-                    hidden
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => { void handleAvatarFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }}
-                  />
-                </Box>
-                <Stack spacing={0.5}>
-                  <Chip label={t("settings.account.username", { username })} sx={{ alignSelf: "flex-start" }} />
-                  <Chip
-                    label={showAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
-                    color={showAdmin ? "warning" : "default"}
-                    size="small"
-                    sx={{ alignSelf: "flex-start" }}
-                  />
-                  {avatarUrl && (
-                    <Button size="small" color="error" onClick={() => void handleRemoveAvatar()} disabled={avatarUploading}>
-                      {t("settings.account.avatar.remove")}
+    <Box sx={{ px: { xs: 2, md: 3 }, pt: { md: 3 }, pb: 3, overflowWrap: "anywhere",
+      display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "280px minmax(0, 1fr)" }, gap: 2 }}>
+      <nav ref={list} hidden={!desktop && !!topic} aria-label={t("settings.title")}>
+        <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper" }}>
+          {topics.map(({ id, name, detail, icon }) => (
+            <ListItemButton key={id} component={Link} to={"/settings/" + id}
+              id={"settings-" + id}
+              selected={topic?.id === id} aria-current={topic?.id === id ? "page" : undefined}
+              state={{ listKey: location.key }}
+              onClick={() => { if (!path) { listKey.current = location.key; scroll.current = window.scrollY; } }}
+              sx={{ minHeight: 56, gap: 1.25, px: 1.5, "& + &": { borderTop: 1, borderColor: "divider" },
+                "&.Mui-selected": { bgcolor: "inset" } }}>
+              <Box aria-hidden="true" sx={{ color: "primary.main", bgcolor: "inset", borderRadius: "50%", width: 40, height: 40, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography fontWeight={700}>{name}</Typography>
+                <Typography variant="body2" color="text.secondary">{detail}</Typography>
+              </Box>
+              {!desktop && <ChevronRightRoundedIcon />}
+            </ListItemButton>
+          ))}
+        </Box>
+        <Button startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}
+          sx={{ mt: 1.5, mx: "auto", display: "flex" }}>{t("nav.logout")}</Button>
+      </nav>
+      <Box hidden={!topic}>
+        {topic && <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+          {!desktop && <IconButton aria-label={t("settings.topics.back")} sx={{ width: 44, height: 44 }}
+            onClick={() => listKey.current && location.state?.listKey === listKey.current ? navigate(-1) : navigate("/settings", { replace: true })}>
+            <ArrowBackRoundedIcon />
+          </IconButton>}
+          <Typography component="h2" variant="h6" ref={heading} tabIndex={-1} sx={{ outline: "none" }}>{topic.name}</Typography>
+        </Stack>}
+        <div hidden={topic?.id !== "account"}>
+          <Stack spacing={2}>
+            <Card variant="outlined">
+              <CardContent>
+                <Stack spacing={2}>
+                  <Stack direction="row" spacing={2} alignItems="center">
+                    <Box sx={{ position: "relative", display: "inline-flex" }}>
+                      <Avatar
+                        src={avatarUrl || undefined}
+                        sx={{ width: 72, height: 72, bgcolor: "primary.main", color: "primary.contrastText", fontSize: "1.75rem", fontWeight: 700 }}
+                      >
+                        {avatarUrl ? null : (username[0] ?? "?").toUpperCase()}
+                      </Avatar>
+                      <Tooltip title={t("settings.account.avatar.upload")}>
+                        <IconButton
+                          size="small"
+                          disabled={avatarUploading}
+                          onClick={() => avatarInputRef.current?.click()}
+                          sx={{ position: "absolute", width: 44, height: 44, bottom: -4, right: -4, bgcolor: "background.paper", border: "1px solid", borderColor: "divider", boxShadow: 1 }}
+                        >
+                          <CameraAltRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <input
+                        ref={avatarInputRef}
+                        hidden
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => { void handleAvatarFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }}
+                      />
+                    </Box>
+                    <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+                      <Chip label={t("settings.account.username", { username })} sx={{ alignSelf: "flex-start", height: "auto", minHeight: 32, "& .MuiChip-label": { whiteSpace: "normal" } }} />
+                      <Chip
+                        label={showAdmin ? t("settings.account.role.admin") : t("settings.account.role.user")}
+                        color={showAdmin ? "warning" : "default"}
+                        size="small"
+                        sx={{ alignSelf: "flex-start" }}
+                      />
+                      {avatarUrl && (
+                        <Button size="small" color="error" onClick={() => void handleRemoveAvatar()} disabled={avatarUploading}>
+                          {t("settings.account.avatar.remove")}
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                    <Button variant="outlined" disabled={accountBusy} onClick={() => setSwitchOpen(true)}>
+                      {t("settings.account.switchAccount")}
                     </Button>
-                  )}
+                    <Button
+                      variant="outlined"
+                      onClick={() => {
+                        setAddAccountOpen(true);
+                        setSwitchOpen(true);
+                      }}
+                    >
+                      {t("settings.account.addAccount")}
+                    </Button>
+                  </Stack>
+                  <Accordion variant="outlined">
+                    <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
+                      <Typography fontWeight={700}>{t("settings.account.changePassword")}</Typography>
+                    </AccordionSummary>
+                    <AccordionDetails>
+                      <Box component="form" onSubmit={handleChangePassword}>
+                        <Stack spacing={1.5}>
+                          {passwordError && <Alert severity="error">{passwordError}</Alert>}
+                          <TextField
+                            label={t("settings.account.currentPassword")}
+                            type="password"
+                            value={currentPassword}
+                            onChange={(event) => setCurrentPassword(event.target.value)}
+                            required
+                          />
+                          <TextField
+                            label={t("settings.account.newPassword")}
+                            type="password"
+                            value={newPassword}
+                            onChange={(event) => setNewPassword(event.target.value)}
+                            required
+                          />
+                          <TextField
+                            label={t("settings.account.confirmPassword")}
+                            type="password"
+                            value={confirmPassword}
+                            onChange={(event) => setConfirmPassword(event.target.value)}
+                            required
+                          />
+                          <Button type="submit" variant="contained" disabled={accountBusy}>
+                            {t("settings.account.updatePassword")}
+                          </Button>
+                        </Stack>
+                      </Box>
+                    </AccordionDetails>
+                  </Accordion>
                 </Stack>
-              </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="contained" startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}>
-                  {t("nav.logout")}
-                </Button>
-                <Button variant="outlined" disabled={accountBusy} onClick={() => setSwitchOpen(true)}>
-                  {t("settings.account.switchAccount")}
-                </Button>
-                <Button
-                  variant="outlined"
-                  onClick={() => {
-                    setAddAccountOpen(true);
-                    setSwitchOpen(true);
-                  }}
-                >
-                  {t("settings.account.addAccount")}
-                </Button>
-              </Stack>
-              <Accordion variant="outlined">
-                <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
-                  <Typography fontWeight={700}>{t("settings.account.changePassword")}</Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <Box component="form" onSubmit={handleChangePassword}>
-                    <Stack spacing={1.5}>
-                      {passwordError && <Alert severity="error">{passwordError}</Alert>}
+              </CardContent>
+            </Card>
+            <Card variant="outlined">
+              <CardContent>
+                <Box component="form" onSubmit={handleSaveEmail}>
+                  <Stack spacing={2}>
+                    <Typography component="h3" variant="h6">{t("settings.email.title")}</Typography>
+                    <Typography color="text.secondary">{t("settings.email.description")}</Typography>
+                    {emailError && <Alert severity="error">{emailError}</Alert>}
+                    <TextField
+                      label={t("settings.email.address")}
+                      type="email"
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        if (!event.target.value.trim()) {
+                          setEmailNotifications(false);
+                        }
+                      }}
+                    />
+                    {emailChanged && (
                       <TextField
                         label={t("settings.account.currentPassword")}
                         type="password"
-                        value={currentPassword}
-                        onChange={(event) => setCurrentPassword(event.target.value)}
+                        autoComplete="current-password"
+                        value={emailPassword}
+                        onChange={(event) => setEmailPassword(event.target.value)}
                         required
                       />
-                      <TextField
-                        label={t("settings.account.newPassword")}
-                        type="password"
-                        value={newPassword}
-                        onChange={(event) => setNewPassword(event.target.value)}
-                        required
-                      />
-                      <TextField
-                        label={t("settings.account.confirmPassword")}
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(event) => setConfirmPassword(event.target.value)}
-                        required
-                      />
-                      <Button type="submit" variant="contained" disabled={accountBusy}>
-                        {t("settings.account.updatePassword")}
-                      </Button>
-                    </Stack>
-                  </Box>
-                </AccordionDetails>
-              </Accordion>
-              {showAdmin && (
-                <Accordion variant="outlined">
-                  <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
-                    <Typography fontWeight={700}>{t("settings.admin.emailBroadcast.title")}</Typography>
-                  </AccordionSummary>
-                  <AccordionDetails>
-                    <Stack component="form" spacing={2} onSubmit={(event) => void handleEmailBroadcast(event)}>
-                      <TextField
-                        label={t("settings.admin.emailBroadcast.subject")}
-                        value={broadcastSubject}
-                        onChange={(event) => setBroadcastSubject(event.target.value)}
-                        required
-                        fullWidth
-                      />
-                      <TextField
-                        label={t("settings.admin.emailBroadcast.body")}
-                        value={broadcastHtml}
-                        onChange={(event) => setBroadcastHtml(event.target.value)}
-                        required
-                        fullWidth
-                        multiline
-                        minRows={4}
-                        placeholder={t("settings.admin.emailBroadcast.bodyPlaceholder")}
-                      />
-                      {broadcastStatus === "sent" && <Alert severity="success">{t("settings.admin.emailBroadcast.sent")}</Alert>}
-                      {broadcastStatus === "error" && <Alert severity="error">{t("settings.admin.emailBroadcast.error")}</Alert>}
-                      <Button type="submit" variant="contained" color="warning" disabled={broadcastStatus === "sending"}>
-                        {broadcastStatus === "sending" ? t("settings.admin.emailBroadcast.sending") : t("settings.admin.emailBroadcast.send")}
-                      </Button>
-                    </Stack>
-                  </AccordionDetails>
-                </Accordion>
-              )}
-              {showAdmin && <AdminRestore key={username} username={username} reload={onImportSuccess}/>}
-            </Stack>
-          </CardContent>
-        </Card>
-
-        {recoveryOwner && <TrainingCard key={recoveryOwner} owner={recoveryOwner}
-          initial={training?.owner === recoveryOwner ? training.enabled : undefined}/>}
-        <RecentlyDeletedCard username={username} isAdmin={isAdmin} reload={onImportSuccess} showToast={showToast}/>
-
-        {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
-        {recoveryOwner && <NotificationsCard key={`notifications:${recoveryOwner}`} owner={recoveryOwner} />}
-        {recoveryOwner && <AiKeyCard key={`ai-key:${recoveryOwner}`} owner={recoveryOwner} />}
-        <Card variant="outlined">
-          <CardContent>
-            <Box component="form" onSubmit={handleSaveEmail}>
-              <Stack spacing={2}>
-                <Typography component="h2" variant="h6">{t("settings.email.title")}</Typography>
-                <Typography color="text.secondary">{t("settings.email.description")}</Typography>
-                {emailError && <Alert severity="error">{emailError}</Alert>}
-                <TextField
-                  label={t("settings.email.address")}
-                  type="email"
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                    if (!event.target.value.trim()) {
-                      setEmailNotifications(false);
-                    }
-                  }}
-                />
-                {emailChanged && (
-                  <TextField
-                    label={t("settings.account.currentPassword")}
-                    type="password"
-                    autoComplete="current-password"
-                    value={emailPassword}
-                    onChange={(event) => setEmailPassword(event.target.value)}
-                    required
-                  />
-                )}
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={emailNotifications}
-                      disabled={!email.trim()}
-                      onChange={(event) => setEmailNotifications(event.target.checked)}
+                    )}
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={emailNotifications}
+                          disabled={!email.trim()}
+                          onChange={(event) => setEmailNotifications(event.target.checked)}
+                        />
+                      }
+                      label={t("settings.email.receive")}
                     />
-                  }
-                  label={t("settings.email.receive")}
-                />
-                <Button type="submit" variant="contained">
-                  {t("common.save")}
-                </Button>
+                    <Button type="submit" variant="contained">
+                      {t("common.save")}
+                    </Button>
+                  </Stack>
+                </Box>
+              </CardContent>
+            </Card>
+          </Stack>
+        </div>
+        <div hidden={topic?.id !== "notifications"}>
+          <Stack spacing={2}>
+            {recoveryOwner && <NotificationsCard {...device} />}
+          </Stack>
+        </div>
+        <div hidden={topic?.id !== "look"}>
+          <Stack spacing={2}>
+            <AppearanceCard />
+
+            <Box>
+              <Typography component="h3" id="language-title" fontWeight={700} sx={{ mb: 1 }}>{t("settings.language.title")}</Typography>
+              <Stack direction="row" role="group" aria-labelledby="language-title" id="language-switch-settings"
+                data-onboarding="language-switch-button" sx={{ bgcolor: "inset", borderRadius: 6, p: 0.5 }}>
+                {(["en", "zh"] as const).map(language => <Button key={language} aria-pressed={currentLanguage === language}
+                  variant={currentLanguage === language ? "contained" : "text"} sx={{ flex: 1, borderRadius: 6, minHeight: 44 }}
+                  onClick={() => void i18n.changeLanguage(language)}>{language === "en" ? "English" : "中文"}</Button>)}
               </Stack>
             </Box>
-          </CardContent>
-        </Card>
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={1} alignItems="flex-start">
-              <Typography component="h2" variant="h6">{t("routineReview.card")}</Typography>
-              <Typography>{t(hasRepeats ? "routineReview.description" : "routineReview.empty")}</Typography>
-              <Button variant="outlined" disabled={!hasRepeats} onClick={() => setReview(listReviewTasks(getTasks(), dayjs().format("YYYY-MM-DD"), "all"))}>{t("routineReview.review")}</Button>
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <AppearanceCard />
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography component="h2" variant="h6">{t("settings.language.title")}</Typography>
-              <Typography color="text.secondary">
-                {t("settings.language.current", {
-                  language: currentLanguage === "en" ? "English" : "中文",
-                })}
-              </Typography>
-              <Button id="language-switch-settings" data-onboarding="language-switch-button" variant="outlined" startIcon={<LanguageRoundedIcon />} onClick={handleLanguageToggle}>
-                {currentLanguage === "en" ? "中文" : "English"}
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography component="h2" variant="h6">{t("settings.install.title")}</Typography>
-              {installFallback && <Alert severity="info" sx={{ whiteSpace: "pre-line" }}>{installFallback}</Alert>}
-              <Button id="install-web-app-settings" data-onboarding="download-app-button" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
-                {t("settings.install.action")}
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography component="h2" variant="h6">{t("settings.import.title")}</Typography>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Button variant="outlined" ref={importButtonRef} disabled={calendar.busy} startIcon={<UploadFileRoundedIcon />} onClick={() => fileInputRef.current?.click()}>
-                  {t("today.importIcs")}
-                </Button>
-                <Button variant="outlined" startIcon={<MenuBookRoundedIcon />} onClick={() => setSyllabusImportOpen(true)}>
-                  {t("syllabus.importButton")}
-                </Button>
-              </Stack>
-              <input
-                ref={fileInputRef}
-                hidden
-                type="file"
-                accept=".ics,text/calendar"
-                aria-label={t("today.importIcsInput")}
-                onChange={(event) => {
-                  void calendar.read(event.currentTarget.files?.[0] ?? null);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography component="h2" variant="h6">{t("settings.export.title")}</Typography>
-              <Button variant="outlined" startIcon={<FileDownloadRoundedIcon />} onClick={() => setExportOpen(true)}>
-                {t("today.exportIcs")}
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-      </Stack>
-
-      {calendar.dialog}
-      <SyllabusImportDialog
-        getTasks={getTasks}
-        open={syllabusImportOpen}
-        onClose={() => setSyllabusImportOpen(false)}
-        onImportSuccess={onImportSuccess}
-        showToast={showToast}
-      />
-      <ExportIcsDialog open={exportOpen} onClose={() => setExportOpen(false)} tasks={tasks} />
-      <Dialog open={switchOpen} onClose={handleSwitchDialogClose} fullWidth maxWidth="sm">
+          </Stack>
+        </div>
+        <div hidden={topic?.id !== "time-zone"}>
+          <Stack spacing={2}>
+            {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
+          </Stack>
+        </div>
+        {topic?.id === "tasks" && <TaskSettings username={username} isAdmin={isAdmin} tasks={tasks} getTasks={getTasks} setTasks={setTasks}
+          onTaskDialogVisibilityChange={onTaskDialogVisibilityChange} ensureTasksLoaded={ensureTasksLoaded} onImportSuccess={onImportSuccess} showToast={showToast} />}
+        <div hidden={topic?.id !== "ai"}>
+          <Stack spacing={2}>
+            {recoveryOwner && <AiKeyCard active={topic?.id === "ai"} key={`ai-key:${recoveryOwner}`} owner={recoveryOwner} />}
+            {recoveryOwner && <TrainingCard active={topic?.id === "ai"} key={recoveryOwner} owner={recoveryOwner}
+              initial={training?.owner === recoveryOwner ? training.enabled : undefined}/>}
+          </Stack>
+        </div>
+        <div hidden={topic?.id !== "install"}>
+          <Stack spacing={2}>
+            <Card variant="outlined">
+              <CardContent>
+                <Stack spacing={2}>
+                  <Typography component="h3" variant="h6">{t("settings.install.title")}</Typography>
+                  {installFallback && <Alert severity="info" sx={{ whiteSpace: "pre-line" }}>{installFallback}</Alert>}
+                  <Button id="install-web-app-settings" data-onboarding="download-app-button" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
+                    {t("settings.install.action")}
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          </Stack>
+        </div>
+        <div hidden={topic?.id !== "admin"}>
+          <Stack spacing={2}>
+            {showAdmin && <>
+              <Card variant="outlined">
+                <CardContent>
+                  <Typography component="h3" variant="h6">{t("settings.admin.emailBroadcast.title")}</Typography>
+                  <Stack component="form" spacing={2} onSubmit={(event) => void handleEmailBroadcast(event)}>
+                    <TextField
+                      label={t("settings.admin.emailBroadcast.subject")}
+                      value={broadcastSubject}
+                      onChange={(event) => setBroadcastSubject(event.target.value)}
+                      required
+                      fullWidth
+                    />
+                    <TextField
+                      label={t("settings.admin.emailBroadcast.body")}
+                      value={broadcastHtml}
+                      onChange={(event) => setBroadcastHtml(event.target.value)}
+                      required
+                      fullWidth
+                      multiline
+                      minRows={4}
+                      placeholder={t("settings.admin.emailBroadcast.bodyPlaceholder")}
+                    />
+                    {broadcastStatus === "sent" && <Alert severity="success">{t("settings.admin.emailBroadcast.sent")}</Alert>}
+                    {broadcastStatus === "error" && <Alert severity="error">{t("settings.admin.emailBroadcast.error")}</Alert>}
+                    <Button type="submit" variant="contained" color="warning" disabled={broadcastStatus === "sending"}>
+                      {broadcastStatus === "sending" ? t("settings.admin.emailBroadcast.sending") : t("settings.admin.emailBroadcast.send")}
+                    </Button>
+                  </Stack>
+                </CardContent>
+              </Card>
+              <AdminRestore key={username} username={username} reload={onImportSuccess}/>
+            </>}
+          </Stack>
+        </div>
+      </Box>
+      <Dialog open={switchOpen && topic?.id === "account"} disableRestoreFocus={topic?.id !== "account"} onClose={handleSwitchDialogClose} fullWidth maxWidth="sm">
         <DialogTitle>{t("settings.account.switchAccount")}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -791,6 +809,7 @@ export function SettingsPage({
                 {savedAccounts.map(({ username }) => (
                   <Chip
                     key={username}
+                    sx={{ minHeight: 44, "& .MuiChip-deleteIcon": { width: 44, height: 44, p: 1.25 } }}
                     label={username}
                     onClick={() => { void handleSwitchAccount(username); }}
                     onDelete={() => handleRemoveAccount(username)}

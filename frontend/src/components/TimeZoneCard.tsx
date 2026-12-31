@@ -22,7 +22,6 @@ export function TimeZoneCard({ save, pending, failed }: { save: (mode: Mode) => 
 
   return <Card variant="outlined">
     <CardContent>
-      <Typography component="h2" variant="h6">{t("notifications.zoneTitle")}</Typography>
       <Typography variant="body2">{here ? t("notifications.zoneNow", { zone: zoneName(here, i18n.language) }) : t("notifications.zoneUnknown")}</Typography>
       <Typography id="repeat-travel" sx={{ mt: 1 }}>{t("notifications.repeatTravel")}</Typography>
       <RadioGroup aria-labelledby="repeat-travel" value={mode} onChange={(_, value) => void save(value as Mode)}>

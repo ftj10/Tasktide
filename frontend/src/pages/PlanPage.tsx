@@ -549,7 +549,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     </Menu>}
     {picker && <Dialog open aria-labelledby="move-date-title" onClose={() => { picker.anchor.focus(); setPicker(undefined); }}>
       <DialogTitle id="move-date-title">{t("plan.pick")}</DialogTitle><DialogContent>
-        <input autoFocus type="date" style={{ minHeight: 44, fontSize: 16 }} aria-label={t("plan.pick")} value={picker.date}
+        <input autoFocus type="date" style={{ minHeight: 44, fontSize: "1rem" }} aria-label={t("plan.pick")} value={picker.date}
           onChange={event => setPicker({ ...picker, date: event.target.value })}/>
       </DialogContent><DialogActions sx={{ "& button": { minHeight: 44 } }}>
         <Button onClick={() => { picker.anchor.focus(); setPicker(undefined); }}>{t("common.cancel")}</Button>

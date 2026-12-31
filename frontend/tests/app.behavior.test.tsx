@@ -105,6 +105,36 @@ describe("App behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each([true, false])("waits for the admin role on a direct link, online = %s", async online => {
+    let finish!: (profile: object) => void;
+    storageMocks.loadSession.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+    if (!online) localStorage.setItem("tasktide_user_role", "ADMIN");
+    function Address() { return <output data-testid="path">{useLocation().pathname}</output>; }
+    try {
+      renderWithProviders(<><Address /><App /></>, "/settings/admin");
+      expect(screen.getByTestId("path")).toHaveTextContent("/settings/admin");
+      expect(screen.queryByRole("heading", { name: "Admin" })).toBeNull();
+      localStorage.setItem("tasktide_user_role", "ADMIN");
+      await act(async () => finish({ username: "tom", role: "ADMIN" }));
+      expect(await screen.findByRole("heading", { name: "Admin", level: 2 })).toBeVisible();
+      expect(screen.getByTestId("path")).toHaveTextContent("/settings/admin");
+    } finally {
+      connection.mockRestore();
+    }
+  });
+
+  it("opens Notifications directly and returns to just the Settings list", async () => {
+    setScreenWidth(390);
+    renderWithProviders(<App />, "/settings/notifications");
+    expect(await screen.findByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Switch Account" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(screen.getByRole("link", { name: /^Notifications/ })).toHaveFocus();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
+  });
+
   it.each([
     [899, "/settings/notifications", "Settings", "settings"],
     [900, "/help", "Help Center", null],
@@ -189,7 +219,7 @@ describe("App behavior", () => {
       return Response.json(body);
     }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       const select = await screen.findByLabelText(/Before a start, for tasks/);
       await waitFor(() => expect(select).toHaveDisplayValue("At the start"));
       expect(select).toBeEnabled();
@@ -223,7 +253,7 @@ describe("App behavior", () => {
       if (url.endsWith("/user/notifications")) return Response.json(JSON.parse(String(init?.body)));
       return Response.json({});
     }));
-    const view = renderWithProviders(<App/>, "/settings");
+    const view = renderWithProviders(<App/>, "/settings/notifications");
     const select = await screen.findByLabelText(/Before a start, for tasks/);
     expect(select).toHaveDisplayValue("15 minutes before");
     fireEvent.change(select, { target: { value: "-1" } });
@@ -233,7 +263,7 @@ describe("App behavior", () => {
     view.unmount();
     const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       await waitFor(() => expect(screen.getByLabelText(/Before a start, for tasks/)).toHaveDisplayValue("Don't notify me"));
     } finally { network.mockRestore(); }
   });
@@ -252,7 +282,7 @@ describe("App behavior", () => {
       return new Response(null, { status: 503 });
     }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/notifications");
       const select = await screen.findByLabelText(/Before a start, for tasks/);
       expect(select).toHaveDisplayValue("15 minutes before");
       network.mockReturnValue(true);
@@ -285,7 +315,7 @@ describe("App behavior", () => {
       if (!url.endsWith("/user/notifications")) return Response.json({});
       return init?.method ? new Response(null, { status: 500 }) : new Promise<Response>(resolve => reads.push(resolve));
     }));
-    renderWithProviders(<App/>, "/settings");
+    renderWithProviders(<App/>, "/settings/notifications");
     const select = await screen.findByLabelText(/Before a start, for tasks/);
     const known = reads.length;
     fireEvent.change(select, { target: { value: "0" } });
@@ -329,7 +359,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([{ id: "m", type: "ONCE", title: "Call", date: "2026-01-10", startTime: "14:00" }]);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-10T13:45:10"));
-    await act(async () => { renderWithProviders(<App/>, "/settings"); });
+    await act(async () => { renderWithProviders(<App/>, "/settings/notifications"); });
     expect(notify).not.toHaveBeenCalled();
     await act(async () => pending.forEach(resolve => resolve(Response.json({ notifyBefore: -1 }))));
     expect(notify).not.toHaveBeenCalled();
@@ -390,7 +420,7 @@ describe("App behavior", () => {
     });
     vi.stubGlobal("fetch", request);
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       const follow = await screen.findByRole("radio", { name: "Follow my time zone" });
       const keep = screen.getByRole("radio", { name: "Keep the same clock time" });
       expect(keep).toBeChecked();
@@ -432,9 +462,10 @@ describe("App behavior", () => {
     }));
     localStorage.setItem("tasktide_repeat:tom", JSON.stringify({ repeatTimes: "follow", repeatTimeZone: "UTC" }));
     try {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       expect(await screen.findByRole("radio", { name: "Follow my time zone" })).toBeChecked();
       await act(async () => window.dispatchEvent(new Event("focus")));
+      fireEvent.click(screen.getByRole("link", { name: /^Notifications/ }));
       fireEvent.change(screen.getByLabelText(/Before a start, for tasks/), { target: { value: "0" } });
       fireEvent.click(screen.getByRole("button", { name: "Logout" }));
       fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
@@ -527,7 +558,7 @@ describe("App behavior", () => {
       const storage = await import("../src/app/storage");
       const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
       try {
-        renderWithProviders(<App/>, "/settings");
+        renderWithProviders(<App/>, "/settings/time-zone");
         await radio("Follow my time zone");
         await calls[0].answer(keep);
         owner.mockReturnValue("bob");
@@ -537,7 +568,7 @@ describe("App behavior", () => {
     });
 
     it("lets a new choice win over older answers and refreshes, on, off and on again", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       fireEvent.click(await radio("Follow my time zone"));
       await focus();
       expect(calls.map(call => call.method)).toEqual(["GET", "PUT"]);
@@ -550,17 +581,19 @@ describe("App behavior", () => {
         fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
         expect(await screen.findByText(time)).toBeVisible();
         fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+        fireEvent.click(await screen.findByRole("link", { name: /^Time zone/ }));
       }
     });
 
     it("stays disabled while saving, also after leaving Settings", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       await radio("Follow my time zone");
       await calls[0].answer(keep);
       fireEvent.click(await radio("Follow my time zone"));
       fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
       await screen.findByRole("button", { name: "Details for Lab" });
       fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      fireEvent.click(await screen.findByRole("link", { name: /^Time zone/ }));
       expect(await radio("Follow my time zone")).toBeChecked();
       expect(await radio("Follow my time zone")).toBeDisabled();
       await calls[1].answer({}, 500);
@@ -574,7 +607,7 @@ describe("App behavior", () => {
     });
 
     it("takes the message away once the setting was read again", async () => {
-      renderWithProviders(<App/>, "/settings");
+      renderWithProviders(<App/>, "/settings/time-zone");
       await radio("Follow my time zone");
       await calls[0].answer(keep);
       fireEvent.click(await radio("Follow my time zone"));
@@ -1150,6 +1183,7 @@ describe("App behavior", () => {
     });
     await user.click(screen.getAllByRole("link", { name: "Settings" })[0]);
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("link", { name: /^Look and language/ }));
     await user.click(screen.getByRole("button", { name: "中文" }));
 
     await waitFor(() => {
@@ -1376,7 +1410,7 @@ describe("App behavior", () => {
       fireEvent.click(document.getElementById("nav-help-" + device)!);
       await screen.findByText("7 / 7", {}, { timeout: 4000 });
       await target("notification-toggle-button");
-      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings#notifications");
+      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings/notifications");
       if (language === "en") {
         fireEvent.click(screen.getByRole("link", { name: "Open notification settings" }));
         await screen.findByRole("heading", { name: "Settings" });
@@ -1632,6 +1666,7 @@ describe("App behavior", () => {
       renderWithProviders(<App />);
       await waitFor(() => expect(requests).toHaveBeenCalledOnce());
       fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+      fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
       const toggle = await screen.findByRole("switch", { name: "On this device" });
       expect(toggle).toBeDisabled();
       fireEvent.click(await screen.findByRole("button", { name: "Turn off notifications" }, { timeout: 4500 }));
@@ -1665,7 +1700,7 @@ describe("App behavior", () => {
     Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register: worker, getRegistration: worker } });
     const reportError = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      renderWithProviders(<App />, "/settings");
+      renderWithProviders(<App />, "/settings/notifications");
       await screen.findByText("This device gets notifications.");
       const logout = screen.getByRole("button", { name: "Logout" });
       await act(async () => { fireEvent.click(logout); });
@@ -1761,7 +1796,7 @@ describe("App behavior", () => {
     const essay = { ...milk, id: "essay", title: "**Essay**", deadline: "2026-04-26" };
     const shown = stubPage({ notifyBefore: 15, morningTime: "06:30", eveningTime: "06:32" }, "2026-04-26T06:29:20",
       [milk, essay, { ...milk, id: "tax", title: "Tax form", date: null, deadline: "2026-04-27" }]);
-    await act(async () => { renderWithProviders(<App />, "/settings"); });
+    await act(async () => { renderWithProviders(<App />, "/settings/notifications"); });
     expect(shown).toEqual([]);
     await wait(60000);
     expect(shown.map(({ title, body, tag }) => ({ title, body, tag }))).toEqual([
@@ -1833,7 +1868,7 @@ describe("App behavior", () => {
       }
       return Response.json(stored);
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     const evening = await screen.findByRole("switch", { name: "Evening message" });
     await waitFor(() => expect(evening).not.toBeChecked());
     expect(screen.queryByLabelText("Evening message: time")).toBeNull();
@@ -1873,7 +1908,7 @@ describe("App behavior", () => {
         resolve(Response.json(stored));
       }));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     const time = await screen.findByLabelText("Morning message: time");
     const evening = screen.getByRole("switch", { name: "Evening message" });
     await waitFor(() => expect(localStorage.getItem("tasktide_notify:tom")).toContain("08:00"));
@@ -1911,7 +1946,7 @@ describe("App behavior", () => {
         await act(async () => resolve(ok ? Response.json(stored) : new Response(null, { status: 500 })));
       }));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     await screen.findByLabelText("Morning message: time");
     const type = (name: string, value: string) => {
       fireEvent.change(screen.getByLabelText(name), { target: { value } });
@@ -1922,6 +1957,7 @@ describe("App behavior", () => {
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     await waitFor(() => expect(screen.queryByLabelText("Morning message: time")).toBeNull());
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByLabelText("Morning message: time")).toHaveValue("06:45");
     expect(screen.getByRole("switch", { name: "Evening message" })).not.toBeChecked();
     fireEvent.click(screen.getByRole("switch", { name: "Evening message" }));
@@ -1970,12 +2006,13 @@ describe("App behavior", () => {
       saves.push(JSON.parse(String(init.body)));
       return new Promise<Response>(resolve => answers.push(resolve));
     }));
-    renderWithProviders(<App />, "/settings");
+    renderWithProviders(<App />, "/settings/notifications");
     fireEvent.click(await screen.findByRole("switch", { name: "Morning message" }));
     fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     await waitFor(() => expect(answers).toHaveLength(1));
     await act(async () => answers[0](new Response(null, { status: 500 })));
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByText(/previous choice/i)).toBeVisible();
     expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
 
@@ -1995,6 +2032,7 @@ describe("App behavior", () => {
     await act(async () => {});
     expect(saves).toEqual([{ morningTime: "off" }, { morningTime: "off" }]);
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Notifications/ }));
     expect(await screen.findByRole("switch", { name: "Evening message" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "Morning message" })).toBeChecked();
     expect(screen.queryByText(/previous choice/i)).toBeNull();

@@ -243,12 +243,39 @@
     "failed": "Email broadcast failed"
   },
   "settings": {
+    "topics": {
+      "back": "Back to Settings",
+      "account": "{{username}} · Photo, password, email",
+      "checking": "Notifications on this device",
+      "on": "On",
+      "off": "Off",
+      "denied": "Blocked in the browser",
+      "unsupported": "Not available here",
+      "unconfirmed": "Could not be checked",
+      "look": "Look and language",
+      "tasks": "Tasks",
+      "taskDetail": "Ticking, recently deleted, import, export",
+      "ai": "AI",
+      "aiDetail": "Your Claude key, training examples",
+      "install": "Put it on your home screen",
+      "admin": "Email all users, restore tasks"
+    },
     "appearance": {
       "title": "Appearance",
-      "description": "Light by day, dark by night. For this device only.",
-      "auto": "Automatic (day from 7 a.m. to 7 p.m.)",
-      "day": "Always day",
-      "night": "Always night"
+      "auto": "Automatic",
+      "description": "Day from 7 a.m. to 7 p.m., night after that",
+      "device": "Same as my device",
+      "follow": "Follows the light or dark setting of this device",
+      "day": "Day",
+      "night": "Night"
+    },
+    "size": {
+      "title": "Text size",
+      "normal": "Normal",
+      "large": "Large",
+      "xlarge": "Extra large",
+      "current": "{{size}} right now",
+      "local": "Only on this device."
     },
     "title": "Settings",
     "notifications": {

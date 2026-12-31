@@ -60,7 +60,7 @@ it("retries on return to Plan, remembers dismissal if storage fails and asks the
   localStorage.setItem(getReleaseNotesSeenKey("Bob"), LATEST_RELEASE_ID);
   let go!: ReturnType<typeof useNavigate>;
   function History() { go = useNavigate(); return null; }
-  renderWithProviders(<><History/><App/></>, "/settings");
+  renderWithProviders(<><History/><App/></>, "/settings/tasks");
   expect(await screen.findByRole("button", { name: "Review repeating tasks" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Review repeating tasks" }));
   await screen.findByRole("dialog", { name: title });
@@ -92,6 +92,7 @@ it("retries on return to Plan, remembers dismissal if storage fails and asks the
   fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "Bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
+  fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
   await screen.findByRole("button", { name: "Review repeating tasks" });
   act(() => go("/"));
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
@@ -106,7 +107,7 @@ it("waits for a successful first task load and retries after reconnect", async (
   const cached = { id: "known", title: "Known rental", type: "RECURRING" as const, beginDate: "2026-01-01",
     recurrence: { frequency: "DAILY" as const }, createdAt: "", updatedAt: "" };
   saveCachedTasks([cached], false);
-  renderWithProviders(<App/>, "/settings");
+  renderWithProviders(<App/>, "/settings/tasks");
   expect(await screen.findByRole("button", { name: "Review repeating tasks" })).toBeEnabled();
   saveCachedTasks([cached]);
   fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);

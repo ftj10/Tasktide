@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isYmd } from "../app/date";
 import { dateChoices, type PlanTarget } from "../app/plan";
 
-const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "field", color: "text.primary", border: 1, borderColor: "ring", borderRadius: 1, px: 1.5, fontSize: 16 } as const;
+const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "field", color: "text.primary", border: 1, borderColor: "ring", borderRadius: 1, px: 1.5, fontSize: "1rem" } as const;
 
 export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId, permanent, buttonLabel, onEmpty }: {
   buttonLabel?: string; onEmpty?: () => void;

@@ -26,7 +26,7 @@ it("switches at 7 and 19 by the device clock", () => {
 it("reads only valid device choices and tolerates blocked storage", () => {
   localStorage.setItem("tasktide_look_v1", "unknown");
   expect(readLookChoice()).toBe("auto");
-  for (const choice of ["night", "day", "auto"] as const) {
+  for (const choice of ["night", "day", "auto", "device"] as const) {
     saveLookChoice(choice);
     expect(localStorage.getItem("tasktide_look_v1")).toBe(choice);
     expect(readLookChoice()).toBe(choice);
@@ -47,17 +47,17 @@ it("sets the first background and browser bar before the app for every hour and 
   expect(html).toMatch(/name="theme-color"[^>]*>[\s\S]*<script src="\/look.js"><\/script>[\s\S]*<\/head>[\s\S]*src="\/src\/main.tsx"/);
   for (let hour = 0; hour < 24; hour++) {
     const date = new Date(2026, 11, 30, hour);
-    for (const choice of ["auto", "day", "night", "invalid", "blocked"]) {
+    for (const choice of ["auto", "day", "night", "device", "invalid", "blocked"]) {
       const doc = document.implementation.createHTMLDocument();
       doc.head.innerHTML = '<meta name="theme-color">';
       runInNewContext(script, {
-        document: doc, Date: class { getHours() { return hour; } },
+        document: doc, matchMedia: () => ({ matches: hour % 2 === 0 }), Date: class { getHours() { return hour; } },
         localStorage: { getItem(key: string) {
           if (choice === "blocked") throw new Error();
           return key === "tasktide_look_v1" ? choice : null;
         } },
       });
-      const look = choice === "day" || choice === "night" ? choice : lookAt(date);
+      const look = choice === "day" || choice === "night" ? choice : choice === "device" ? hour % 2 === 0 ? "night" : "day" : lookAt(date);
       expect(doc.documentElement.dataset.look).toBe(look);
       expect(doc.documentElement.style.colorScheme).toBe(lookThemes[look].palette.mode);
       expect(doc.querySelector("meta")?.content).toBe(lookThemes[look].palette.sky);
@@ -275,10 +275,10 @@ it.each(["tasktide_look_v1", null])("updates the look and Appearance selection a
     else localStorage.setItem(key, "night");
     fireEvent(window, new StorageEvent("storage", { key: "unrelated", storageArea: localStorage }));
     expect(document.documentElement.dataset.look).toBe("day");
-    expect(screen.getByRole("radio", { name: "Always day" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Day" })).toBeChecked();
     fireEvent(window, new StorageEvent("storage", { key, storageArea: localStorage }));
     expect(document.documentElement.dataset.look).toBe("night");
-    const choice = key === null ? /^Automatic/ : "Always night";
+    const choice = key === null ? /^Automatic/ : "Night";
     expect(screen.getByRole("radio", { name: choice })).toBeChecked();
   } finally {
     localStorage.removeItem("tasktide_look_v1");
@@ -293,7 +293,7 @@ it("keeps the current window's choice on focus when storage is blocked", async (
   const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
   try {
     render(<LookProvider><AppearanceCard /></LookProvider>);
-    const night = screen.getByRole("radio", { name: "Always night" });
+    const night = screen.getByRole("radio", { name: "Night" });
     fireEvent.click(night);
     read.mockClear();
     fireEvent(window, new Event("focus"));
@@ -397,4 +397,78 @@ it("uses the shared corners on page cards, panels and alerts", () => {
     visit(source);
   }
   expect(overrides).toEqual([]);
+});
+
+it("follows a changed device theme only for the device choice", async () => {
+  await i18n.changeLanguage("en");
+  const media = Object.assign(new EventTarget(), { matches: false });
+  const match = vi.spyOn(window, "matchMedia").mockReturnValue(media as MediaQueryList);
+  try {
+    render(<LookProvider><AppearanceCard /></LookProvider>);
+    fireEvent.click(screen.getByRole("radio", { name: "Same as my device" }));
+    expect(document.documentElement.dataset.look).toBe("day");
+    media.matches = true;
+    act(() => { media.dispatchEvent(new Event("change")); });
+    expect(document.documentElement.dataset.look).toBe("night");
+    fireEvent.click(screen.getByRole("radio", { name: "Day" }));
+    act(() => { media.dispatchEvent(new Event("change")); });
+    expect(document.documentElement.dataset.look).toBe("day");
+  } finally {
+    match.mockRestore();
+    localStorage.removeItem("tasktide_look_v1");
+  }
+});
+
+it.each([
+  [false, 16, "16px", 100], [false, 18, "18px", 115], [false, 21, "21px", 131.25],
+  [true, 16, "19px", 115], [true, 16, "23px", 130], [true, 16, "12px", 100],
+  [true, 16, "NaN", 100], [false, 16, "medium", 100], [false, 32, "medium", 200],
+] as const)("matches the first text size for Apple %s, medium %i and device %s", (apple, medium, size, percent) => {
+  let reads = 0;
+  const style = () => ({ fontSize: apple && ++reads % 2 === 0 ? size : medium + "px" });
+  const doc = document.implementation.createHTMLDocument();
+  const supports = () => apple;
+  runInNewContext(script, { document: doc, CSS: { supports }, getComputedStyle: style, localStorage: { getItem: () => null } });
+  const original = window.getComputedStyle;
+  const computed = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+    element.tagName === "SPAN" && element.parentElement === document.documentElement ? style() as CSSStyleDeclaration : original(element, pseudo));
+  vi.stubGlobal("CSS", { ...CSS, supports });
+  try {
+    render(<LookProvider><AppearanceCard /></LookProvider>);
+    expect(document.documentElement.style.fontSize).toBe(doc.documentElement.style.fontSize);
+    expect(parseFloat(doc.documentElement.style.fontSize) * medium / 16).toBeCloseTo(percent);
+  } finally {
+    computed.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("remembers explicit sizes before paint and measures device text again on return", async () => {
+  await i18n.changeLanguage("en");
+  const key = "tasktide_text_size_v1";
+  const original = window.getComputedStyle;
+  let medium = 16;
+  const computed = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+    element.tagName === "SPAN" && element.parentElement === document.documentElement
+      ? { fontSize: medium + "px" } as CSSStyleDeclaration : original(element, pseudo));
+  try {
+    render(<LookProvider><AppearanceCard /></LookProvider>);
+    expect(screen.getByText("Normal right now")).toBeVisible();
+    medium = 19;
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.getByText("Large right now")).toBeVisible();
+    medium = 16;
+    fireEvent(document, new Event("visibilitychange"));
+    for (const [label, value, percent] of [["Large", "large", "115%"], ["Extra large", "xlarge", "130%"], ["Normal", "normal", "100%"]]) {
+      fireEvent.click(screen.getByRole("radio", { name: label }));
+      expect(localStorage.getItem(key)).toBe(value);
+      expect(document.documentElement.style.fontSize).toBe(percent);
+      const doc = document.implementation.createHTMLDocument();
+      runInNewContext(script, { document: doc, localStorage });
+      expect(doc.documentElement.style.fontSize).toBe(percent);
+    }
+  } finally {
+    computed.mockRestore();
+    localStorage.removeItem(key);
+  }
 });

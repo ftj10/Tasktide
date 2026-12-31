@@ -335,7 +335,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }
 
   const promptBox = (text: string) => <Box component="pre" tabIndex={0} aria-label={t("textChanges.title.prompt")} sx={{ m: 0, p: 1.5, bgcolor: "action.hover", borderRadius: 1, fontSize: "0.75rem", whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 280, overflow: "auto" }}>{text}</Box>;
-  const settings = <Button component={Link} to="/settings#ai-key" sx={{ minHeight: 44 }} onClick={() => {
+  const settings = <Button component={Link} to="/settings/ai" sx={{ minHeight: 44 }} onClick={() => {
     change({});
     setOpen(false);
   }}>{t("textChanges.toSettings")}</Button>;

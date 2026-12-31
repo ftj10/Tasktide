@@ -245,6 +245,7 @@ it.each(["Settings", "Day"])("does not import on %s against a list that holds on
   act(() => { window.dispatchEvent(new Event("focus")); });
   await settle();
   fireEvent.click(screen.getAllByRole("link", { name: page })[0]);
+  if (page === "Settings") fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
   await pickCalendar();
   expect(await screen.findByText(NOT_LOADED)).toBeInTheDocument();
   expect(batches).toEqual([]);
@@ -261,7 +262,7 @@ it.each(["Settings", "Day"])("does not import on %s against a list that holds on
 it("sends no write from Settings when the only event would pass its deadline, and names the task", async () => {
   stored = [{ ...buildTask("Exam"), id: "ics-x", date: "2026-04-01", beginDate: "2026-04-01", endDate: "2026-04-01", deadline: "2026-04-10" }];
   const batches = intercept(() => undefined);
-  renderWithProviders(<App />, "/settings");
+  renderWithProviders(<App />, "/settings/tasks");
   await pickCalendar();
   fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   expect(await screen.findByText(/Imported 0 tasks.*Not changed.*: Exam\./)).toBeInTheDocument();
@@ -285,6 +286,7 @@ it("does not import a waiting calendar file into the next account or show its me
   act(() => week.setTasks([buildTask("Milk")]));
   await waitFor(() => expect(finishFirst).toBeDefined());
   fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
   await pickCalendar();
   await logOutAndSignInAsBob();
   await settle();
@@ -317,7 +319,7 @@ it.each([200, 500])("does not show the next account the result of an import answ
     await new Promise<void>(resolve => { answerImport = resolve; });
     return Response.json({}, { status });
   }));
-  renderWithProviders(<App />, "/settings");
+  renderWithProviders(<App />, "/settings/tasks");
   await pickCalendar();
   fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(answerImport).toBeDefined());
@@ -326,7 +328,7 @@ it.each([200, 500])("does not show the next account the result of an import answ
   expect(screen.queryByText(/x\.ics/)).not.toBeInTheDocument();
 });
 
-it.each(["/day", "/settings"])("drops an import on %s whose file was still being read at logout", async route => {
+it.each(["/day", "/settings/tasks"])("drops an import on %s whose file was still being read at logout", async route => {
   const batches = intercept(() => undefined);
   renderWithProviders(<App />, route);
   let finishReading: ((text: string) => void) | undefined;
@@ -345,7 +347,7 @@ it.each(["/day", "/settings"])("drops an import on %s whose file was still being
 
 it("lets the next account import and see its own message", async () => {
   const batches = intercept(() => undefined);
-  renderWithProviders(<App />, "/settings");
+  renderWithProviders(<App />, "/settings/tasks");
   await logOutAndSignInAsBob();
   await pickCalendar();
   fireEvent.click(await screen.findByRole("button", { name: "Import" }));
@@ -362,7 +364,7 @@ it.each(["file", "answer"])("loads no tasks on the sign-in page when the %s of a
     if (url.endsWith("/tasks/batch")) await new Promise<void>(resolve => { finish = resolve; });
     return answer(url, options);
   }));
-  renderWithProviders(<App />, "/settings");
+  renderWithProviders(<App />, "/settings/tasks");
   const file = new File([CALENDAR], "x.ics");
   if (late === "file") file.text = () => new Promise<string>(resolve => { finish = () => resolve(CALENDAR); });
   fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }), { target: { files: [file] } });
@@ -385,7 +387,7 @@ it("sends no import once an account switch has started", async () => {
     if (hold && url.endsWith("/tasks") && !options.method) await new Promise<void>(resolve => { release = resolve; });
     return answer(url, options);
   }));
-  renderWithProviders(<App />, "/settings");
+  renderWithProviders(<App />, "/settings/tasks");
   await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 });
   await settle();
   hold = true;
@@ -584,7 +586,9 @@ it("keeps open Settings fields on screen until the sign-in button is used", asyn
   await act(async () => { await loadReminders().catch(() => {}); });
   expect(screen.getByText("Username: ann")).toBeVisible();
   expect(screen.getByLabelText(i18n.t("settings.email.address"))).toHaveValue("ann@example.org");
+  fireEvent.click(screen.getByRole("link", { name: /^Notifications/ }));
   expect(screen.getByText("On this device")).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: /^AI/ }));
   expect(screen.getByText(i18n.t("training.title"))).toBeVisible();
   expect(screen.getByRole("button", { name: "Sign in again" })).toBeVisible();
 });

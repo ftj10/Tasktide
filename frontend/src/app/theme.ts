@@ -284,6 +284,7 @@ function makeTheme(look: Look) {
       MuiChip: {
         styleOverrides: {
           root: {
+            fontSize: "0.8125rem",
             fontWeight: 600,
             variants: [{
               props: { variant: "filled", color: "warning" },

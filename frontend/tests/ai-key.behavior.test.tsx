@@ -40,7 +40,7 @@ it("Settings loads the owner’s masked entry after Notifications without persis
   addSavedAccount(owner.toLowerCase(), "link");
   const view = renderWithProviders(<SettingsPage tasks={[]} setTasks={vi.fn()} getTasks={() => []} ensureTasksLoaded={async () => true}
     onImportSuccess={vi.fn()} showToast={vi.fn()} installPrompt={null} onInstallPromptConsumed={vi.fn()}
-    onLogout={vi.fn()} avatarUrl={null} onAvatarChange={vi.fn()}/>);
+    onLogout={vi.fn()} avatarUrl={null} onAvatarChange={vi.fn()}/>, "/settings/ai");
   const title = await screen.findByText("Your AI key");
   expect(document.getElementById("notifications")?.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(request).toHaveBeenCalledWith(path, expect.objectContaining({ credentials: "include", method: "GET",
@@ -321,7 +321,7 @@ it("ignores late state loads and blocks writes from an outdated session", async 
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it("scrolls to the linked key card only once it is visible", async () => {
+it("leaves focus and scroll alone when the linked key loads", async () => {
   const scroll = vi.fn();
   const original = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = scroll;
@@ -329,8 +329,7 @@ it("scrolls to the linked key card only once it is visible", async () => {
     renderWithProviders(<AiKeyCard owner={owner}/>, "/settings#ai-key");
     expect(scroll).not.toHaveBeenCalled();
     await screen.findByText("Your AI key");
-    expect(scroll.mock.contexts).toEqual([document.getElementById("ai-key")]);
-    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(scroll).not.toHaveBeenCalled();
   } finally {
     HTMLElement.prototype.scrollIntoView = original;
   }

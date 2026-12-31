@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Accordion, AccordionSummary, AccordionDetails, Button, TextField, Stack, Typography } from "@mui/material";
-import ExpandMore from "@mui/icons-material/ExpandMore";
+import { Card, CardContent, Button, TextField, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { canSend, getAuthGeneration, getRecoveryUsername, getUsername, readRecoveryResponse, RequestError } from "../app/storage";
 import { DeletedTaskGroups, type DeletedTask } from "./DeletedTaskGroups";
@@ -24,12 +23,12 @@ export function AdminRestore({ username, reload }: { username: string; reload: (
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const summary = useRef<HTMLButtonElement>(null);
+  const summary = useRef<HTMLHeadingElement>(null);
   const pressed = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
     if (busy || !pressed.current) return;
     const focus = document.activeElement;
-    if (!pressed.current.isConnected && (!focus || focus === document.body || focus === pressed.current)) summary.current?.focus();
+    if (!summary.current?.closest("[hidden]") && !pressed.current.isConnected && (!focus || focus === document.body || focus === pressed.current)) summary.current?.focus();
     pressed.current = null;
   }, [busy]);
   const locked = useRef(false);
@@ -111,9 +110,9 @@ export function AdminRestore({ username, reload }: { username: string; reload: (
   }
   const sessionExpired = expired();
   const visibleError = sessionExpired ? t("restore.signIn") : error;
-  return <Accordion variant="outlined">
-    <AccordionSummary component="button" ref={summary} expandIcon={<ExpandMore/>}><Typography component="span" fontWeight={700}>{t("restore.admin")}</Typography></AccordionSummary>
-    <AccordionDetails><Stack spacing={1}>
+  return <Card variant="outlined"><CardContent>
+    <Typography component="h3" variant="h6" ref={summary} tabIndex={-1}>{t("restore.admin")}</Typography>
+    <Stack spacing={1} sx={{ mt: 1 }}>
       <TextField disabled={restoring && !sessionExpired} onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Enter" && name.trim()) { event.preventDefault(); void run(false); }
@@ -128,6 +127,6 @@ export function AdminRestore({ username, reload }: { username: string; reload: (
           <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={busy || !selected.size} onClick={event => { pressed.current = event.currentTarget; void run(true); }}>{t("restore.chosen", { count: selected.size })}</Button>
         </> : t("restore.emptyAdmin")}
       </>}
-    </Stack></AccordionDetails>
-  </Accordion>;
+    </Stack>
+  </CardContent></Card>;
 }

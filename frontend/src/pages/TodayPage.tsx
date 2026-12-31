@@ -57,7 +57,7 @@ export function TodayPage(props: Omit<DayTaskProps, "getTasks"> & Partial<Pick<D
         next={{ label: t("today.nextDay"), go: () => updateSelectedDay(ymd(dayjs(selectedDay).add(1, "day"))) }}
         current={isTodayView} goToday={() => updateSelectedDay(ymd(dayjs()))}
         add={add} addId="today-add-task-button" menuRef={importButtonRef}
-        date={<Typography component="h2" fontWeight={700} sx={{ whiteSpace: desktop ? "normal" : "nowrap", fontSize: { xs: "clamp(12px, 3.9vw, 18px)", md: "1.25rem" } }}>
+        date={<Typography component="h2" fontWeight={700} sx={{ fontSize: "0.8rem", "@media (min-width:380px)": { fontSize: "0.95rem" }, "@media (min-width:900px)": { fontSize: "1.25rem" } }}>
           {isTodayView && t("nav.today") + " · "}{title}
         </Typography>}
       >

@@ -30,13 +30,13 @@ export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
     },
     {
       id: "language-switch",
-      targets: ["[data-onboarding='language-switch-button']", "#language-switch-settings", "#nav-settings-desktop", "#nav-settings-mobile"],
+      targets: ["[data-onboarding='language-switch-button']", "#settings-look", "#nav-settings-desktop", "#nav-settings-mobile"],
       title: t("onboarding.steps.languageSwitch.title"),
       text: t("onboarding.steps.languageSwitch.text"),
     },
     {
       id: "download-app",
-      targets: ["[data-onboarding='download-app-button']", "#install-web-app-settings", "#nav-settings-desktop", "#nav-settings-mobile"],
+      targets: ["[data-onboarding='download-app-button']", "#settings-install", "#nav-settings-desktop", "#nav-settings-mobile"],
       title: t("onboarding.steps.downloadApp.title"),
       text: t("onboarding.steps.downloadApp.text"),
     },

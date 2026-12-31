@@ -3,7 +3,7 @@
 // EFFECT: Guides first-time users through app basics, supports forced navigation steps, and stores completion per browser
 import { windowRadius } from "../app/theme";
 import { Box, Button, Paper, Stack, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { OnboardingTooltipStep } from "../app/helpCenter";
@@ -19,6 +19,8 @@ export function OnboardingTooltip(props: {
   const [enabled, setEnabled] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const [height, setHeight] = useState(148);
+  const box = useRef<HTMLDivElement>(null);
 
   const { onComplete } = props;
   useEffect(() => {
@@ -117,6 +119,10 @@ export function OnboardingTooltip(props: {
     }
   }
 
+  useLayoutEffect(() => {
+    if (box.current) setHeight(box.current.offsetHeight);
+  }, [currentIndex, targetRect, enabled]);
+
   if (!enabled || !props.steps[currentIndex] || !targetRect) {
     return null;
   }
@@ -128,18 +134,17 @@ export function OnboardingTooltip(props: {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const PADDING = 12;
-  const TOOLTIP_H_APPROX = 148;
   const tooltipWidth = Math.min(320, vw - PADDING * 2);
 
   const spaceBelow = vh - targetRect.bottom;
   const spaceAbove = targetRect.top;
   let tooltipTop: number;
-  if (spaceBelow >= TOOLTIP_H_APPROX + 16 + PADDING) {
+  if (spaceBelow >= height + 16 + PADDING) {
     tooltipTop = targetRect.bottom + 16;
-  } else if (spaceAbove >= TOOLTIP_H_APPROX + 16 + PADDING) {
-    tooltipTop = targetRect.top - TOOLTIP_H_APPROX - 16;
+  } else if (spaceAbove >= height + 16 + PADDING) {
+    tooltipTop = targetRect.top - height - 16;
   } else {
-    tooltipTop = Math.max(PADDING, Math.min(targetRect.bottom + 16, vh - TOOLTIP_H_APPROX - PADDING));
+    tooltipTop = Math.max(PADDING, Math.min(targetRect.bottom + 16, vh - height - PADDING));
   }
 
   const ringTop = Math.max(targetRect.top - 8, 4);
@@ -173,6 +178,7 @@ export function OnboardingTooltip(props: {
         }}
       />
       <Paper
+        ref={box}
         elevation={8}
         role="dialog"
         aria-label={t("onboarding.title")}

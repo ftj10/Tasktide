@@ -270,7 +270,7 @@ export function MonthPage(props: DayTaskProps) {
                       variant="caption"
                       color="text.secondary"
                       align="center"
-                      sx={{ fontSize: 12, fontWeight: 600 }}
+                      sx={{ fontSize: "0.75rem", fontWeight: 600 }}
                     >
                       {t("month.moreTasks", { count: dayTasks.length - 3 })}
                     </Typography>

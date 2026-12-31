@@ -99,6 +99,7 @@ export default function DayTimeline({ day, today, tasks, timed, checkbox, row, d
       maxHeight: "75dvh", overflowY: "auto",
       "--fc-border-color": palette.calendarLine, "--fc-today-bg-color": "transparent",
       "--fc-now-indicator-color": palette.error.main, "--fc-page-bg-color": palette.background.paper,
+      "& .fc-timegrid-slot-label-cushion": { fontSize: "0.875rem" },
       "& .fc-timegrid-slot": { height: 48 },
       "& .fc-event": { border: 0, fontSize: "0.8125rem" },
       "& .fc-event-main": { padding: 0 },
@@ -125,7 +126,7 @@ export default function DayTimeline({ day, today, tasks, timed, checkbox, row, d
                 setPopup({ key: event.id, anchor: e.currentTarget });
               }}
               sx={{ flex: 1, minWidth: 44, minHeight: 44, height: "100%", px: 0.5, pt: "5px", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start",
-                textAlign: "left", fontFamily: "inherit", fontSize: "max(12px, 0.8125rem)", lineHeight: 1.3,
+                textAlign: "left", fontFamily: "inherit", fontSize: "0.8125rem", lineHeight: 1.3,
                 "&:focus-visible": { outline: "2px solid", outlineOffset: -2 } }}>
               <Typography component="span" variant="inherit" fontWeight={700} noWrap>{event.title}</Typography>
               <Typography component="span" variant="inherit" noWrap>{time}

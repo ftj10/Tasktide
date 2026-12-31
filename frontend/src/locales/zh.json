@@ -233,12 +233,39 @@
     "failed": "邮件广播失败"
   },
   "settings": {
+    "topics": {
+      "back": "返回设置",
+      "account": "{{username}} · 头像、密码、邮箱",
+      "checking": "这台设备上的通知",
+      "on": "已开启",
+      "off": "已关闭",
+      "denied": "已被浏览器阻止",
+      "unsupported": "这里无法使用",
+      "unconfirmed": "无法确认状态",
+      "look": "外观和语言",
+      "tasks": "任务",
+      "taskDetail": "勾选、最近删除、导入、导出",
+      "ai": "AI",
+      "aiDetail": "你的 Claude 密钥、训练例子",
+      "install": "添加到主屏幕",
+      "admin": "给所有用户发邮件、恢复任务"
+    },
     "appearance": {
       "title": "外观",
-      "description": "白天明亮，夜晚深色。只对这台设备有效。",
-      "auto": "自动（7:00 到 19:00 为白天）",
-      "day": "总是白天",
-      "night": "总是夜晚"
+      "auto": "自动",
+      "description": "早上 7 点到晚上 7 点为白天，之后为夜晚",
+      "device": "跟随这台设备",
+      "follow": "跟随这台设备的浅色或深色设置",
+      "day": "白天",
+      "night": "夜晚"
+    },
+    "size": {
+      "title": "文字大小",
+      "normal": "标准",
+      "large": "大",
+      "xlarge": "特大",
+      "current": "当前为{{size}}",
+      "local": "只对这台设备有效。"
     },
     "title": "设置",
     "notifications": {

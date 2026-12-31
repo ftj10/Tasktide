@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import { LOOK_STORAGE_KEY, lookAt, readLookChoice, saveLookChoice, type LookChoice } from "../app/look";
+import { TEXT_SIZE_KEY, measureText, readSize, sizes, type SizeChoice, LOOK_STORAGE_KEY, lookAt, readLookChoice, saveLookChoice, type LookChoice } from "../app/look";
 import { LookContext } from "../app/lookContext";
 import { lookThemes } from "../app/theme";
 
 export function LookProvider({ children }: { children: ReactNode }) {
   const [choice, setChoice] = useState(readLookChoice);
   const [automatic, setAutomatic] = useState(() => lookAt(new Date()));
-  const look = choice === "auto" ? automatic : choice;
+  const [media] = useState(() => window.matchMedia("(prefers-color-scheme: dark)"));
+  const [dark, setDark] = useState(media.matches);
+  const [size, setSize] = useState(readSize);
+  const [device, setDevice] = useState(measureText);
+  const look = choice === "auto" ? automatic : choice === "device" ? dark ? "night" : "day" : choice;
   const theme = lookThemes[look];
 
   function choose(value: LookChoice) {
@@ -16,9 +20,32 @@ export function LookProvider({ children }: { children: ReactNode }) {
     saveLookChoice(value);
   }
 
+  function chooseSize(value: SizeChoice) {
+    setSize(value);
+    try {
+      localStorage.setItem(TEXT_SIZE_KEY, value);
+    } catch {
+      return;
+    }
+  }
+
+  useEffect(() => {
+    const scheme = () => setDark(media.matches);
+    const measure = () => {
+      if (document.visibilityState === "visible") setDevice(measureText());
+    };
+    media.addEventListener("change", scheme);
+    document.addEventListener("visibilitychange", measure);
+    return () => {
+      media.removeEventListener("change", scheme);
+      document.removeEventListener("visibilitychange", measure);
+    };
+  }, [media]);
+
   useEffect(() => {
     const check = () => setAutomatic(lookAt(new Date()));
     const syncChoice = ({ key }: StorageEvent) => {
+      if (key === TEXT_SIZE_KEY || key === null) setSize(readSize());
       if (key === LOOK_STORAGE_KEY || key === null) {
         setChoice(readLookChoice());
         check();
@@ -45,7 +72,13 @@ export function LookProvider({ children }: { children: ReactNode }) {
     if (bar) bar.content = theme.palette.sky;
   }, [look, theme]);
 
-  return <LookContext.Provider value={{ choice, look, choose }}>
+  useLayoutEffect(() => {
+    const chosen = size === "device" ? device.size : size;
+    const percent = size === "device" && chosen === "xlarge" ? Math.max(sizes.xlarge, device.medium / 0.16) : sizes[chosen];
+    document.documentElement.style.fontSize = percent * 16 / device.medium + "%";
+  }, [size, device]);
+
+  return <LookContext.Provider value={{ choice, look, choose, size, deviceSize: device.size, chooseSize }}>
     <ThemeProvider theme={theme}>
       <CssBaseline />
       {children}

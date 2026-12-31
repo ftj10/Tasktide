@@ -30,3 +30,10 @@ it("keeps small text confined to the remaining chart page", () => {
     .filter(path => hasSmallText(readFileSync(path, "utf8")));
   expect(files.sort()).toEqual(["src/pages/StatsPage.tsx"]);
 });
+
+it("scales calendar text, form fields and task counts with the root font", () => {
+  for (const file of ["pages/WeekPage", "pages/MonthPage", "components/DayTimeline", "components/PlanCapture", "pages/PlanPage"]) {
+    const source = readFileSync("src/" + file + ".tsx", "utf8").split("\n").filter(line => !line.includes("Icon")).join("\n");
+    expect(source, file).not.toMatch(/fontSize: (?:12|16)\b/);
+  }
+});

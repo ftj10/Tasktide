@@ -137,7 +137,7 @@ describe("offline mode behavior", () => {
     expect(document.querySelector("[data-testid='blank']")).toBeNull();
   });
 
-  it.each([["/day", true], ["/day", false], ["/settings", true], ["/settings", false]] as const)(
+  it.each([["/day", true], ["/day", false], ["/settings/tasks", true], ["/settings/tasks", false]] as const)(
     "retries a failed initial task read before importing on %s, recovery=%s", async (route, recovers) => {
       setupBaseAuth();
       storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
@@ -168,7 +168,7 @@ describe("offline mode behavior", () => {
       }
     });
 
-  it.each(["/day", "/settings"])("reads the newest ticks before importing on %s", async route => {
+  it.each(["/day", "/settings/tasks"])("reads the newest ticks before importing on %s", async route => {
     setupBaseAuth();
     storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
     storageMocks.loadReminders.mockResolvedValue([]);
@@ -189,7 +189,7 @@ describe("offline mode behavior", () => {
     await waitFor(() => expect(writes[0]).toMatchObject({ title: "Imported", trackCompletion: false, completedAt: tick }));
   });
 
-  it.each(["/day", "/settings"])("reimports calendar tasks from %s and reloads the saved decisions and ticks", async route => {
+  it.each(["/day", "/settings/tasks"])("reimports calendar tasks from %s and reloads the saved decisions and ticks", async route => {
     setupBaseAuth();
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
@@ -373,6 +373,7 @@ describe("offline mode behavior", () => {
     await screen.findByRole("heading", { name: "Plan" });
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Tasks/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Review repeating tasks" }));
     expect(await screen.findByRole("dialog", { name: "Which repeating tasks do you need to tick off?" })).toBeVisible();
     expect(screen.getByRole("switch", { name: "I need to tick this off: Lesson" })).toBeEnabled();
