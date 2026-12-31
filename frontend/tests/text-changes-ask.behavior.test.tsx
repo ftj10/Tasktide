@@ -93,6 +93,7 @@ it.each([false, true])("previews and sends the same prompt, then shares only the
   if (withTasks) fireEvent.click(screen.getByRole("checkbox"));
   const prompt = document.querySelector("pre")!.textContent!;
   expect(prompt).toContain("Study tonight");
+  expect(prompt).toContain("Answer with one JSON object and nothing else:");
   expect(prompt.includes("Book")).toBe(withTasks);
   expect(prompt).not.toContain("private note");
   expect(screen.getByText(/ending in Z9qX/).textContent?.includes("Notes")).toBe(withTasks);
@@ -110,6 +111,19 @@ it.each([false, true])("previews and sends the same prompt, then shares only the
   click("Add 1 task");
   expect(training).toHaveBeenCalledWith(expect.objectContaining({ source: "claude", answer, words: "Study tonight" }));
   expect(loadDraft("ann")).toBeNull();
+});
+
+it("sends the JSON-only prompt when the preview is closed", async () => {
+  mount();
+  await ready();
+  write("Study tonight");
+  expect(button("Show what is sent")).toBeVisible();
+  click("Ask Claude");
+  expect(await reviewed()).toBeChecked();
+  expect(ask).toHaveBeenCalledTimes(1);
+  const { prompt } = JSON.parse(ask.mock.calls[0][1].body);
+  expect(prompt).toContain("Answer with one JSON object and nothing else:");
+  expect(prompt).not.toContain("Work in this order:");
 });
 
 it("reviews and saves the same tasks by asking and pasting", async () => {
@@ -468,4 +482,13 @@ it("hides the copy privacy message when going offline while waiting", async () =
   expect(screen.queryByText(i18n.t("textChanges.privacy"))).toBeNull();
   click("Cancel");
   await act(async () => wait.resolve(Response.json({ text: answer })));
+});
+
+it("keeps the empty answer message for Ask Claude", async () => {
+  mount();
+  await ready();
+  write("Study");
+  ask.mockResolvedValueOnce(Response.json({ text: '{"changes":[]}' }));
+  click("Ask Claude");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This answer contains no changes.");
 });

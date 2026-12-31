@@ -1,14 +1,23 @@
 # Development Log
 
+## Unreleased: The AI asks first
+Update Date: 2026-12-31
+
+- **Why.** The copied text said "Answer with one JSON object and nothing else", so the AI had to guess. "Delete the meeting" deleted a whole weekly series. In a test with ten requests and two models, the new text made the AI ask first in 9 of 10 unclear cases (before: 2 of 10), and all 20 last answers were usable (before: 18). Only Claude models were tested, not ChatGPT or Gemini (issue 84).
+- **Two texts.** `buildPrompt` in `changePrompt.ts` has a mode: `"copy"` for copy and paste, `"claude"` for Ask Claude. Ask Claude keeps the old text letter by letter, because it is one request with one answer and nobody could answer a question there. Three fixtures in `tests/fixtures/` hold the whole texts.
+- **Decided against:** a checkbox "Ask me first". The AI asks only when something is open, so clear requests need no extra step.
+- **Pasting.** Text without JSON, or with an empty list of changes, now says what to do next (`noChangesYet`). JSON is recognized by a `{` with a colon before the next brace, or by `{}`: names of tasks can contain braces, and a broken answer can have curly quotes. All other messages, and all of Ask Claude, are as before.
+- **Training examples** save only the JSON that was used, not the conversation around it. This also holds for Ask Claude.
+
 ## Unreleased: Explanations in notes
 Update Date: 2026-12-31
 
 - **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md` (issue 83).
-- **Folded lines.** `NoteMarkup.tsx` groups lines that start with `> ` with the line above them. `lastExplanationLine` in `app/noteMarkup.ts` decides what belongs together, also for `removeChecklistLine`, so ticking a box removes exactly what was shown as one. A list stays one `<ul>`. A lone `>` between such lines belongs to them and is shown as an empty line, because mail programs write quoted paragraphs that way.
+- **Folded lines.** `NoteMarkup.tsx` groups lines that start with `> ` with the line above them. `lastExplanationLine` in `app/noteMarkup.ts` decides what belongs together, also for `removeChecklistLine`, so ticking a box removes exactly what was shown as one. A list stays one `<ul>`. A lone `>` after such a line belongs to it and is shown as an empty line, because mail programs write quoted paragraphs that way.
 - **What is open** is kept by the text of the group and its count, not by its position, because ticking off a line moves all lines below it. Two equal groups can therefore swap if the first is removed. Nothing is saved.
 - **Touch and mouse.** The line opens on a click only where `(hover: hover) and (pointer: fine)` does not match, the same rule as in `useNoteEditor.ts`. In a test with a mouse, opening by the whole line flickered at every double click. `ReminderCard.tsx` already blocks the click after a slide, so sliding needed no change. The second click of a quick double tap is ignored.
 - **Cursor.** Beside the arrow the browser names the line and not a text as the place of a double click. `useNoteEditor.ts` then takes the end of the text before it, not the end of the note.
-- **Size for fingers.** The 44 px come from the line and from an invisible area around the arrow. A button of that height would push the last row of a longer line down.
+- **Size for fingers.** The 44 px come from the line. The arrow is as high as its own row (`1lh`) and never reaches outside it: a larger area covered boxes and links in the row above, and a higher button pushed the last row of a longer line down.
 - **The review of changes with AI** passes `foldExplanations={false}` and shows such lines as before.
 - **Changed test:** the fixture for unsupported Markdown has an empty line before `> quote`. Directly under a text it is an explanation now, which a new test covers.
 - **Known limits.** Editing a note in place closes its open explanations. Every arrow has the same name for screen readers, "Explanation". Checked in Chrome and in Safari on the iPhone simulator, not on Android and not with VoiceOver.

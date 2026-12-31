@@ -375,6 +375,17 @@ it("restores the reminder checkbox and all its explanation lines with Undo", () 
   expect(save.mock.lastCall![0][0].content).toBe(content);
 });
 
+it("folds a trailing blank explanation line and removes it when ticking the checkbox", () => {
+  const content = "- [ ] Pack\n> First\n>\nNext";
+  const save = vi.fn();
+  renderWithProviders(<ReminderPage reminders={[{ ...reminder, content }]} setReminders={save} showToast={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Explanation" }));
+  expect(screen.getByText("First").closest(".note-explanation")?.textContent).toBe("First\n");
+  expect(screen.getByText("Next")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Pack" }));
+  expect(save.mock.lastCall![0][0].content).toBe("Next");
+});
+
 it("ignores double clicks on the arrow and edits at the source position inside an explanation", async () => {
   const source = "😀 lesson\r\n> first\r\n> **Reason**";
   setup(source);

@@ -630,3 +630,25 @@ it.each([true, false])("asks about stored examples after switching off only in t
   await act(async () => { await i18n.changeLanguage("zh"); });
   expect(screen.queryAllByRole("dialog")).toHaveLength(same ? 1 : 0);
 });
+
+it("reviews a pasted conversation and shares only the exact final JSON", async () => {
+  const earlier = await review([{ action: "add", title: "Draft" }]);
+  click("Back");
+  const json = '{\n  "changes": [ { "action": "add", "title": "Study" } ]\n}';
+  const conversation = [earlier, "Which subject?", "Study.", "I'll add Study. Is that right?", "Yes.", "```json", json, "```"].join("\n");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: conversation } });
+  click("Check the answer");
+  const study = () => screen.getByRole("checkbox", { name: "Add Study" });
+  expect(study()).toBeChecked();
+  fireEvent.click(study());
+  click("Back");
+  expect(screen.getByRole("textbox")).toHaveValue(conversation);
+  click("Check the answer");
+  expect(study()).not.toBeChecked();
+  click("Back");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "New conversation\n" + conversation } });
+  click("Check the answer");
+  expect(study()).toBeChecked();
+  click("Add 1 task");
+  expect(JSON.parse(posts()[0][1].body)).toMatchObject({ answer: json, changes: [add] });
+});

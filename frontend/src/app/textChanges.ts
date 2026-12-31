@@ -22,7 +22,8 @@ export type ChangeRow = { accepted?: string; change?: Edit; key: string; label: 
   correction?: { note?: string; location?: string; proposal: Edit } };
 export type RowCheck = { changed?: boolean; version?: string; result?: Task; before?: Task; after?: Task; problems: Problem[]; duplicate: boolean; included: boolean };
 export type AnswerError = "notJson" | "cutOff" | "empty" | "tooMany" | "tooLong" | "ownPrompt";
-export type ParsedAnswer = { rows: ChangeRow[]; noList: boolean; otherList: boolean } | { error: AnswerError };
+export type ParsedChanges = { rows: ChangeRow[]; noList: boolean; otherList: boolean; json: string };
+export type ParsedAnswer = ParsedChanges | { error: AnswerError };
 
 type Fields = Record<string, unknown>;
 
@@ -54,20 +55,23 @@ function listUnknown(value: Fields, known: string[]) {
   return Object.keys(value).filter(name => !known.includes(name)).slice(0, 3).map(name => problem("unknownField", undefined, name));
 }
 
+type FoundAnswer = { list?: unknown; changes: unknown[]; json: string };
+
 // INPUT: the pasted answer of an AI
 // OUTPUT: the last complete object with a list of changes, or why there is none
 // EFFECT: none; text around the object is ignored
-function findAnswer(text: string): { list?: unknown; changes: unknown[] } | "notJson" | "cutOff" {
-  let found: { list?: unknown; changes: unknown[] } | undefined;
+function findAnswer(text: string): FoundAnswer | "notJson" | "cutOff" {
+  let found: FoundAnswer | undefined;
   let cut = false, starts = 0;
   for (let i = text.indexOf("{"); i >= 0 && starts++ < MAX_STARTS; i = text.indexOf("{", i)) {
     const end = jsonEnd(text, i);
     if (end < 0) cut ||= /"changes"\s*:/.test(text.slice(i));
     else {
       try {
-        const value = JSON.parse(text.slice(i, end));
+        const json = text.slice(i, end);
+        const value = JSON.parse(json);
         if (Array.isArray(value.changes)) {
-          found = value;
+          found = { list: value.list, changes: value.changes, json };
           cut = false;
           i = end;
           continue;
@@ -269,7 +273,7 @@ export function parseAnswer(text: string, snapshot: ListSnapshot | null, tasks: 
 
   const checks = checkRows(rows, tasks, today);
   for (const row of rows) if (checks.get(row.key)!.duplicate || checks.get(row.key)!.changed) row.ticked = false;
-  return { rows, noList: list == null && changes.length !== input.length, otherList: !sameList && list != null };
+  return { rows, json: answer.json, noList: list == null && changes.length !== input.length, otherList: !sameList && list != null };
 }
 
 const plainTitle = (task: Task) => singleLine(toPlainText(task.title).replace(/[\u200C\u200D]/gu, "")).toLowerCase();

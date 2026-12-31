@@ -19,7 +19,7 @@ import { describeRepeat } from "../app/repeatText";
 import { isRecurringTask, putTasksBack } from "../app/tasks";
 import { copyToClipboard } from "../app/clipboard";
 import { canSend, getRecoveryUsername, getUsername, getAuthGeneration } from "../app/storage";
-import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ChangeRow, type RowCheck } from "../app/textChanges";
+import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ParsedChanges, type RowCheck } from "../app/textChanges";
 import type { ShowToast } from "../app/toast";
 import type { Task } from "../types";
 import { QuestionDialog } from "./QuestionDialog";
@@ -111,8 +111,8 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const confirmed = useRef(false);
   const [list, setList] = useState<"loading" | "ready" | "missing">(ensureTasksLoaded ? "loading" : "ready");
   const [answer, setAnswer] = useState(saved?.answer ?? "");
-  const [error, setError] = useState<AnswerError>();
-  const [review, setReview] = useState<{ rows: ChangeRow[]; otherList: boolean; noList: boolean; answer: string; duplicates?: Set<string> }>();
+  const [error, setError] = useState<AnswerError | "noChangesYet">();
+  const [review, setReview] = useState<ParsedChanges & { answer: string; duplicates?: Set<string> }>();
   const [refresh, setRefresh] = useState<{ rendered: Task[]; current: Task[] }>();
   const visible = refresh?.rendered === tasks ? refresh.current : tasks;
   const [reviewing, setReviewing] = useState(false);
@@ -196,15 +196,15 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }
   const disabled = !draft.words.trim() || (draft.withTasks && list === "loading");
   const includeTasks = draft.withTasks && list === "ready";
-  function prepare(current: Task[]) {
+  function prepare(current: Task[], mode: "claude" | "copy" = "claude") {
     const day = localDay();
     const snapshot = includeTasks ? buildSnapshot(current, day, draft.snapshot) : null;
-    return { day, snapshot, prompt: buildPrompt(draft.words, day, snapshot ? { snapshot, tasks: current } : undefined) };
+    return { day, snapshot, prompt: buildPrompt(draft.words, day, snapshot ? { snapshot, tasks: current } : undefined, mode) };
   }
   const preview = step === "write" && offered && showSent && !waiting ? prepare(tasks) : undefined;
   function makePrompt() {
     setCopied(undefined);
-    edit({ step: "prompt", ...prepare(getTasks()) });
+    edit({ step: "prompt", ...prepare(getTasks(), "copy") });
   }
   function cancel() {
     pending.current?.abort();
@@ -258,7 +258,10 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       setReview({ ...review, rows: review.rows.map(row => latest.get(row.key)!.duplicate && !review.duplicates?.has(row.key) ? { ...row, ticked: false } : row) });
     } else {
       const parsed = parseAnswer(answer, draft.snapshot, current, localDay());
-      if ("error" in parsed) return setError(parsed.error);
+      if ("error" in parsed) {
+        const unfinished = parsed.error === "empty" || (parsed.error === "notJson" && !/\{(?:\s*\}|[^{}:]*:)/.test(answer));
+        return setError(unfinished ? "noChangesYet" : parsed.error);
+      }
       setReview({ ...parsed, answer });
     }
     change({ answer });
@@ -312,7 +315,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     }
     confirmed.current = true;
     if (content && ownAccount() && navigator.onLine) sendTrainingExample(owner, {
-      ...content, answer: review.answer, source: draft.source || source || undefined, language: i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en",
+      ...content, answer: review.json, source: draft.source || source || undefined, language: i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en",
     });
     setLastChecks(checks);
     clearDraft(owner);

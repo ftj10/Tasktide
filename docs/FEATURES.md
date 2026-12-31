@@ -17,10 +17,10 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 ### Add or change with AI
 
 - Turns free text into changes: add, edit, finish, reopen and delete tasks, and change or skip single days of a series.
-- TaskTide writes a prompt to copy into any AI chat, reads the pasted JSON answer, and shows every change as old → new before saving. Deleting needs a second confirmation.
-- With an own Claude API key, `Ask Claude` sends the same text and opens the same review without copying. The window says before what is sent and with which key. Without a key TaskTide sends nothing to an AI here.
+- TaskTide writes a prompt to copy into any AI chat. If something is not clear, the AI asks up to three short questions first and sums up its plan. TaskTide reads the pasted last answer, or a whole pasted conversation, and shows every change as old → new before saving. Deleting needs a second confirmation.
+- With an own Claude API key, `Ask Claude` opens the same review without copying. It answers at once and does not ask back. The window says before what is sent and with which key. Without a key TaskTide sends nothing to an AI here.
 - The user can let the AI see the open tasks and what was finished in the last 7 days: titles, days, repetition, links, and the settings for notifications, ticking and time zone. It never sees notes, places or times of day.
-- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote, the list they shared, the answer of the AI and the confirmed changes. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
+- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote, the list they shared, the changes that the AI proposed and the confirmed ones. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
 - The same menu opens the syllabus import.
 
 ## Tasks everywhere

@@ -228,13 +228,13 @@ it("defines the arrow, visible focus and coarse pointer targets", () => {
       .filter((entry): entry is CSSMediaRule => entry.type === CSSRule.MEDIA_RULE)
       .filter(entry => entry.media.mediaText === "(pointer: coarse)")
       .flatMap(entry => Array.from(entry.cssRules));
+    expect(rule(row)?.getPropertyValue("min-height")).toBe("");
     expect(rule(row, coarse)?.getPropertyValue("min-height")).toBe("44px");
     expect(rule(row, coarse)?.getPropertyValue("align-content")).toBe("center");
-    const target = rule(button + "::after", coarse);
-    expect(target?.getPropertyValue("height")).toBe("44px");
-    expect(target?.getPropertyValue("width")).toBe("44px");
-    expect(target?.getPropertyValue("position")).toBe("absolute");
-    expect(rule(button)?.getPropertyValue("height")).toBe("1ex");
+    expect(rule(button)?.getPropertyValue("height")).toBe("1lh");
+    expect(rule(button)?.getPropertyValue("width")).toBe("var(--arrow-size)");
+    expect(rule(button + "::after")).toBeUndefined();
+    expect(rule(button + "::after", coarse)).toBeUndefined();
     expect(rule(".note-explanation")?.getPropertyValue("border-inline-start")).toMatch(/currentColor/i);
   } finally {
     style.remove();
