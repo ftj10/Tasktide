@@ -82,7 +82,7 @@ describe("frontend smoke", () => {
   });
 
   it("renders the month page", () => {
-    renderWithProviders(<MonthPage tasks={[]} />);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />);
     expect(screen.getByText("Sun")).toBeInTheDocument();
   });
 

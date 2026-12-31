@@ -26,7 +26,7 @@ export function CalendarBar({ date, previous, next, current, goToday, add, addId
     <Box sx={{ minWidth: 0, textAlign: "center", flex: { xs: 1, md: "0 1 auto" } }}>{date}</Box>
     <IconButton aria-label={next.label} onClick={next.go} sx={arrow}><ArrowForwardIcon /></IconButton>
     {desktop && !current && <Button onClick={goToday}>{t("nav.today")}</Button>}
-    <IconButton ref={menuRef} aria-label={t("today.menu")} aria-haspopup="menu" aria-expanded={!!anchor}
+    <IconButton ref={menuRef} disabled={desktop && !children} aria-label={t("today.menu")} aria-haspopup="menu" aria-expanded={!!anchor}
       onClick={event => setAnchor(event.currentTarget)} sx={{ ml: "auto", width: 44, height: 44 }}>
       <MoreVertIcon />
     </IconButton>

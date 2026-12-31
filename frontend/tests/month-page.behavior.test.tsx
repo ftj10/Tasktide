@@ -37,7 +37,7 @@ describe("MonthPage behavior", () => {
     const user = userEvent.setup();
     const todayDate = dayjs().format("YYYY-MM-DD");
 
-    renderWithProviders(<MonthPage tasks={[]} />, `/?date=${todayDate}`);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />, `/?date=${todayDate}`);
 
     await user.click(screen.getByRole("button", { name: todayDate }));
 
@@ -45,46 +45,88 @@ describe("MonthPage behavior", () => {
   });
 
   it("seeds the visible month from the selected route date", () => {
-    renderWithProviders(<MonthPage tasks={[]} />, "/?date=2026-03-29");
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />, "/?date=2026-03-29");
 
     expect(screen.getByText("March 2026")).toBeInTheDocument();
   });
 
-  it("renders only the month task grid without the extra header controls", () => {
-    renderWithProviders(<MonthPage tasks={[]} />);
+  it("shows the calendar bar and hides Today in the current month", () => {
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />);
 
     expect(screen.getByText(dayjs().format("MMMM YYYY"))).toBeInTheDocument();
-    expect(screen.getByText("Jump to Current Month")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+    expect(screen.getByText("Add Task")).toBeVisible();
+    expect(screen.getByLabelText("Calendar menu")).toBeDisabled();
     expect(screen.getByLabelText("Previous month")).toBeInTheDocument();
     expect(screen.getByLabelText("Next month")).toBeInTheDocument();
     expect(screen.getByTestId("month-grid-surface")).toBeInTheDocument();
   });
 
-  it("changes month when the reduced month grid is swiped vertically on mobile", () => {
-    setScreenWidth(390);
-    renderWithProviders(<MonthPage tasks={[]} />);
-
-    const swipeSurface = screen.getByTestId("month-grid-surface");
-
-    fireEvent.touchStart(swipeSurface, { touches: [{ clientX: 120, clientY: 260 }] });
-    fireEvent.touchMove(swipeSurface, { touches: [{ clientX: 126, clientY: 120 }] });
-    fireEvent.touchEnd(swipeSurface);
-
-    expect(screen.getByText(dayjs().add(1, "month").format("MMMM YYYY"))).toBeInTheDocument();
+  it("swipes horizontally across years and leaves vertical scrolling alone", () => {
+    setScreenWidth(320);
+    renderWithProviders(<MonthPage tasks={[]} getTasks={() => []} setTasks={vi.fn()} />, "/month?date=2030-12-31");
+    const grid = screen.getByTestId("month-grid-surface");
+    function swipe(x: number, y: number) {
+      fireEvent.touchStart(grid, { touches: [{ clientX: 120, clientY: 160 }] });
+      expect(fireEvent.touchMove(grid, { touches: [{ clientX: x, clientY: y }] })).toBe(true);
+      fireEvent.touchEnd(grid);
+    }
+    swipe(120, 20);
+    swipe(120, 300);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/day?date=2030-12-31");
+    swipe(20, 160);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/day?date=2031-01-01");
+    swipe(220, 160);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/day?date=2030-12-01");
   });
 
-  it("hides month arrow buttons on mobile while keeping the jump button", () => {
+  it.each(["garbage", "2026-02-30", "Invalid Date"])("uses today for %s and offers phone arrows and Today in the menu", value => {
     setScreenWidth(390);
-    renderWithProviders(<MonthPage tasks={[]} />);
+    renderWithProviders(<MonthPage tasks={[]} getTasks={() => []} setTasks={vi.fn()} />, "/month?date=" + value);
+    const today = dayjs().format("YYYY-MM-DD");
+    expect(screen.getByRole("button", { pressed: true })).toHaveAttribute("aria-current", "date");
+    fireEvent.click(screen.getByLabelText("Next month"));
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/day?date=" + dayjs().add(1, "month").startOf("month").format("YYYY-MM-DD"));
+    expect(screen.getByLabelText("Previous month")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Calendar menu"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go to today" }));
+    expect(document.querySelector('[aria-pressed="true"]')).toHaveAccessibleName(new RegExp("^" + today));
+  });
 
-    expect(screen.queryByLabelText("Previous month")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Next month")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Jump to Current Month" })).toBeInTheDocument();
+  it("marks open priorities, missed, done, scheduled and old days without showing completed tasks today", () => {
+    setScreenWidth(320);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T12:00"));
+    try {
+      const tasks = [5, 1, 3, 2, 4, 2, 2, 2, 2, 2].map((emergency, i) => {
+        const date = i < 5 ? "2027-01-01" : ["2026-12-30", "2026-12-29", "2026-12-28", "2026-11-30", "2026-12-31"][i - 5];
+        return { id: String(i), title: "Item " + i, date, type: "ONCE" as const, emergency,
+          createdAt: date, updatedAt: date, trackCompletion: i !== 7, completedAt: i === 6 || i === 9 ? date : null };
+      });
+      renderWithProviders(<MonthPage tasks={tasks} getTasks={() => tasks} setTasks={vi.fn()} />, "/month");
+      const cell = (name: string) => screen.getByRole("button", { name });
+      const dots = cell("2027-01-01, 5 open, 0 missed").querySelectorAll("[data-marker=open]");
+      expect(dots).toHaveLength(3);
+      ([1, 2, 3] as const).forEach((level, i) => expect(dots[i]).toHaveStyle({ backgroundColor: lookThemes.day.palette.urgency[level].line }));
+      expect(cell("2026-12-30, 0 open, 1 missed, 0 done").querySelector("[data-marker=missed]")).toHaveStyle({ borderColor: lookThemes.day.palette.missedLine });
+      expect(cell("2026-12-29, 0 open, 0 missed, 1 done")).toHaveTextContent("✓");
+      for (const date of ["2026-12-28", "2026-11-30"]) {
+        expect(cell(date + ", 0 open, 0 missed, 0 done").querySelector("[data-marker=past]")).toHaveStyle({ backgroundColor: lookThemes.day.palette.text.secondary });
+      }
+      expect(cell("2026-12-31, 0 open, 0 missed").querySelector("[data-marker]")).toBeNull();
+      expect(screen.getByRole("link", { name: "Today · Thursday, Dec 31" })).toHaveAttribute("href", "/day?date=2026-12-31");
+      expect(screen.getByText("2 open")).toBeVisible();
+      expect(screen.getByRole("button", { name: /Overdue 2/ })).toBeVisible();
+      fireEvent.click(cell("2027-01-01, 5 open, 0 missed"));
+      expect(screen.getByRole("link", { name: "Friday, Jan 1" })).toHaveAttribute("href", "/day?date=2027-01-01");
+      expect(screen.getByText("5 open")).toBeVisible();
+      expect(cell("2026-12-27, 0 open, 0 missed, 0 done").querySelector("[data-marker]")).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it("changes month with arrow buttons on desktop", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<MonthPage tasks={[]} />);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />);
 
     await user.click(screen.getByLabelText("Next month"));
 
@@ -94,33 +136,30 @@ describe("MonthPage behavior", () => {
   it("jumps back to the current month when the month jump button is pressed", async () => {
     const user = userEvent.setup();
 
-    renderWithProviders(<MonthPage tasks={[]} />);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />);
 
-    const swipeSurface = screen.getByTestId("month-grid-surface");
-    fireEvent.touchStart(swipeSurface, { touches: [{ clientX: 120, clientY: 260 }] });
-    fireEvent.touchMove(swipeSurface, { touches: [{ clientX: 126, clientY: 120 }] });
-    fireEvent.touchEnd(swipeSurface);
-
-    await user.click(screen.getByRole("button", { name: "Jump to Current Month" }));
+    await user.click(screen.getByLabelText("Next month"));
+    await user.click(screen.getByRole("button", { name: "Today" }));
 
     expect(screen.getByText(dayjs().format("MMMM YYYY"))).toBeInTheDocument();
   });
 
   it("changes month after opening on a date from the address", () => {
-    renderWithProviders(<MonthPage tasks={[]} />, "/month?date=2026-03-29");
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[]} />, "/month?date=2026-03-29");
 
     fireEvent.click(screen.getByLabelText("Next month"));
     expect(screen.getByText("April 2026")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Previous month"));
     fireEvent.click(screen.getByLabelText("Previous month"));
     expect(screen.getByText("February 2026")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Jump to Current Month" }));
+    if (dayjs().format("YYYY-MM") === "2026-02") fireEvent.click(screen.getByLabelText("Next month"));
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(screen.getByText(dayjs().format("MMMM YYYY"))).toBeInTheDocument();
   });
 
   it("does not show a per-day task-count label in month cells", () => {
     renderWithProviders(
-      <MonthPage
+      <MonthPage getTasks={() => []} setTasks={vi.fn()}
         tasks={[
           {
             id: "task-1",
@@ -141,7 +180,7 @@ describe("MonthPage behavior", () => {
 
 it("renders title markup in a month calendar cell", () => {
   const date = "2026-04-22";
-  renderWithProviders(<MonthPage tasks={[{
+  renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[{
     id: "exam", title: "**Exam** :red[Friday]", type: "ONCE", date, beginDate: date,
     createdAt: date, updatedAt: date,
   }]} />, "/?date=2026-04-22");
@@ -158,7 +197,7 @@ it("describes yesterday's missed task before three higher priority tasks still r
       id: title, title, type: "ONCE" as const, date, endDate: index === 3 ? date : "2026-12-04",
       emergency: index === 3 ? 5 : 1, createdAt: date, updatedAt: date,
     }));
-    renderWithProviders(<MonthPage tasks={tasks} />, "/month?date=" + date);
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={tasks} />, "/month?date=" + date);
     const cell = screen.getByRole("button", { name: date });
     expect(cell).toHaveAccessibleDescription(/Missed.*Missed assignment.*A.*B.*\+1 more/);
     const chip = cell.querySelector(".MuiTypography-caption");
@@ -183,7 +222,7 @@ it("ranks all five looks, preserving priority and title order within a look", ()
     const expected = ["Urgent", "Miss A", "Miss Z", "Running", "Finished", "Lecture", "Old"];
     for (let i = 0; i < expected.length; i++) {
       const remaining = tasks.filter(task => expected.slice(i).includes(task.title));
-      const { unmount } = renderWithProviders(<MonthPage tasks={remaining} />, "/month?date=" + date);
+      const { unmount } = renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={remaining} />, "/month?date=" + date);
       const cell = screen.getByRole("button", { name: date });
       expect(cell).toHaveAccessibleDescription(new RegExp(expected.slice(i, i + 3).join(".*")));
       if (remaining.length > 3) expect(cell).toHaveTextContent("+" + (remaining.length - 3) + " more");
@@ -197,7 +236,7 @@ it.each([["2026-12-02", "done"], ["2026-12-02", "lecture"], ["2026-10-24", "old"
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-03T12:00:00"));
     try {
-      renderWithProviders(<MonthPage tasks={[{ id: kind, title: kind, type: "ONCE", date,
+      renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[{ id: kind, title: kind, type: "ONCE", date,
         completedAt: kind === "done" ? date : null, trackCompletion: kind !== "lecture",
         createdAt: date, updatedAt: date }]} />, "/month?date=" + date);
       const chip = screen.getByText(kind, { exact: true, selector: "[data-src-start]" }).closest(".MuiTypography-caption")!;
@@ -221,7 +260,7 @@ it("lists an overnight repetition only in the starting cell with the local end",
   vi.setSystemTime(new Date("2026-01-14T12:00"));
   try {
     const date = "2026-01-14";
-    renderWithProviders(<MonthPage tasks={[{ id: "r", type: "RECURRING", title: "Lab", beginDate: date, createdAt: date, updatedAt: date,
+    renderWithProviders(<MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={[{ id: "r", type: "RECURRING", title: "Lab", beginDate: date, createdAt: date, updatedAt: date,
       recurrence: { frequency: "DAILY", until: date }, timeMode: "follow", timeZone: "America/Vancouver", startTime: "20:00", endTime: "22:00" }]}/>);
     expect(document.getElementById("tasks-" + date)).toHaveTextContent("11:00 PM – 1:00 AM");
     expect(document.getElementById("tasks-2026-01-15")).not.toHaveTextContent("Lab");
@@ -239,7 +278,7 @@ it.each(["day", "night"] as const)("keeps neighboring days and open chips readab
       emergency: 2, completedAt: title === "Finished" ? "2026-12-01" : null, trackCompletion: title !== "Past",
       createdAt: "2026-11-29", updatedAt: "2026-11-29",
     }));
-    renderWithProviders(<ThemeProvider theme={theme}><MonthPage tasks={tasks} /></ThemeProvider>, "/month?date=2026-12-15");
+    renderWithProviders(<ThemeProvider theme={theme}><MonthPage getTasks={() => []} setTasks={vi.fn()} tasks={tasks} /></ThemeProvider>, "/month?date=2026-12-15");
     expect.soft(screen.getByText(i18n.t("month.weekdays.sun"))).toHaveStyle({
       backgroundColor: look === "day" ? "#e6f5f7" : "#34407f",
     });

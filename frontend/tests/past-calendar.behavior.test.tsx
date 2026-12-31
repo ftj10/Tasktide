@@ -1,13 +1,24 @@
 import { useState } from "react";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { lookThemes } from "../src/app/theme";
+import { useLocation } from "react-router-dom";
 import { ThemeProvider } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import { WeekPage } from "../src/pages/WeekPage";
 import type { Task } from "../src/types";
 import { setScreenWidth } from "./setup";
 import { renderWithProviders } from "./test-utils";
+
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="address">{pathname + search}</output>;
+}
+
+function chooseList() {
+  fireEvent.click(screen.getByLabelText(i18n.t("today.menu")));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: i18n.t("week.listView"), checked: false }));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -30,7 +41,7 @@ it.each([[1280, "en"], [390, "en"], [390, "zh"], [320, "en"], [320, "zh"]] as co
       { ...tasks[0], id: "all-done", title: "Filed", completedAt: date });
     renderWithProviders(<WeekPage tasks={tasks} setTasks={vi.fn()} />);
     for (const view of ["timegrid", "daygrid"]) {
-      if (view === "daygrid") fireEvent.click(screen.getByRole("button", { name: i18n.t("week.listView") }));
+      if (view === "daygrid") chooseList();
       expect(document.querySelector(".fc-" + view)).toBeInTheDocument();
       expect(screen.getByText("Lecture").closest(".fc-event")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastFill });
       expect(screen.getByText("Filed").closest(".fc-event")).toHaveTextContent("✓");
@@ -47,17 +58,81 @@ it.each([[1280, "en"], [390, "en"], [390, "zh"], [320, "en"], [320, "zh"]] as co
       expect(finished).toHaveTextContent(lang === "zh" ? "已完成" : "Done");
       const mark = finished.querySelector('span[aria-hidden=true]');
       expect(mark).toHaveTextContent("✓");
-      expect(mark?.parentElement?.textContent).toMatch(/10/);
+      expect(mark?.parentElement).toHaveTextContent(width === 1280 ? /10/ : "Submitted");
+      expect(finished).toHaveTextContent(/10/);
     }
   }
 );
+
+it("keeps the phone time scroller and its position across a task change, look change and midnight", () => {
+  setScreenWidth(390);
+  const date = "2026-12-03";
+  const task = { id: "lab", title: "Lab", date, type: "ONCE" as const, startTime: "08:00", createdAt: date, updatedAt: date };
+  function Calendar() {
+    const [changed, setChanged] = useState(false);
+    return <ThemeProvider theme={changed ? lookThemes.night : lookThemes.day}>
+      <WeekPage tasks={changed ? [{ ...task, title: "Edited" }] : [task]} setTasks={vi.fn()} />
+      <button onClick={() => setChanged(true)}>Change all</button>
+    </ThemeProvider>;
+  }
+  renderWithProviders(<Calendar />);
+  const scroller = () => screen.getByTestId("mobile-week-pager").children[1].querySelector(".fc-timegrid-body")!.closest(".fc-scroller")!;
+  const initial = scroller();
+  initial.scrollTop = 415;
+  vi.setSystemTime(new Date("2026-12-04T00:01:00"));
+  fireEvent.click(screen.getByText("Change all"));
+  expect(initial).toContainElement(screen.getByText("Edited").closest(".calendar-missed"));
+  expect(scroller()).toBe(initial);
+  expect(initial.scrollTop).toBe(415);
+});
+
+it("drives the desktop week and returns to Today without losing the list", async () => {
+  setScreenWidth(900);
+  await i18n.changeLanguage("en");
+  const { container } = renderWithProviders(<WeekPage tasks={[]} setTasks={vi.fn()} />);
+  expect(container.querySelector(".fc-header-toolbar")).toBeNull();
+  const title = () => container.querySelector("h2")!.textContent;
+  const original = title();
+  expect(original).toMatch(/Nov.*30.*Dec.*6/);
+  expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+  chooseList();
+  fireEvent.click(screen.getByLabelText("Next week"));
+  expect(title()).toMatch(/Dec.*7.*13/);
+  expect(container.querySelector(".fc-daygrid")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Today" }));
+  expect(title()).toBe(original);
+  expect(container.querySelector(".fc-daygrid")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Calendar menu"));
+  expect(screen.getByRole("menuitemradio", { name: "List View" })).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Time Grid" }));
+  expect(container.querySelector(".fc-timegrid")).toBeVisible();
+});
+
+it("shows missed and urgent all-day tasks before the limit on a phone and opens the day of the rest", async () => {
+  setScreenWidth(390);
+  await i18n.changeLanguage("en");
+  const task = (title: string, date: string, more = {}): Task => ({ id: title, title, type: "ONCE", date, emergency: 5, createdAt: date, updatedAt: date, ...more });
+  const past = "2026-12-02", today = "2026-12-03";
+  const { container } = renderWithProviders(<><WeekPage setTasks={vi.fn()} tasks={[
+    task("Return the books", past), task("Send the form", past),
+    ...["A", "B", "C"].map(title => task(title, past, { completedAt: past })),
+    task("Answer Mia", today), task("Book a room", today), task("Call the dentist", today, { emergency: 1 }),
+  ]} /><Address /></>);
+  const day = (date: string) => container.querySelector<HTMLElement>(`.fc-daygrid-day[data-date="${date}"]`)!;
+  const names = (date: string) => [...day(date).querySelectorAll<HTMLElement>(".fc-daygrid-event-harness")]
+    .filter(entry => entry.style.visibility !== "hidden").map(entry => entry.textContent!.replace(/^(Missed|✓) ?/, ""));
+  expect(names(past)).toEqual(["Return the books", "Send the form"]);
+  expect(names(today)).toEqual(["Call the dentist", "Answer Mia"]);
+  fireEvent.click(within(day(past)).getByText("+1 more"));
+  expect(screen.getByTestId("address")).toHaveTextContent("/day?date=" + past);
+});
 
 it("draws a 40-day-old open one-time event in gray", async () => {
   setScreenWidth(1280);
   const date = "2026-10-24";
   const { container } = renderWithProviders(<WeekPage tasks={[{ id: "old", title: "Archive",
     type: "ONCE", date, createdAt: date, updatedAt: date }]} setTasks={vi.fn()} />);
-  for (let week = 0; week < 6; week++) fireEvent.click(container.querySelector(".fc-prev-button")!);
+  for (let week = 0; week < 6; week++) fireEvent.click(within(container).getByLabelText(i18n.t("week.previousWeek")));
   expect((await screen.findByText("Archive")).closest(".fc-event")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastFill });
 });
 
@@ -70,15 +145,14 @@ it("recolors the displayed week without replacing the list view or moving dates"
     { ...base, id: "open", title: "Open task", emergency: 2, endDate: "2026-12-04" },
     { ...base, id: "missed", title: "Missed task", emergency: 1 },
   ];
-  let changeLook!: () => void;
   function Calendar() {
     const [theme, setTheme] = useState(lookThemes.day);
-    changeLook = () => setTheme(lookThemes.night);
-    return <ThemeProvider theme={theme}><WeekPage tasks={tasks} setTasks={vi.fn()} /></ThemeProvider>;
+    return <ThemeProvider theme={theme}><WeekPage tasks={tasks} setTasks={vi.fn()} />
+      <button onClick={() => setTheme(lookThemes.night)}>Change look</button></ThemeProvider>;
   }
   const { container } = renderWithProviders(<Calendar />);
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("week.listView") }));
-  fireEvent.click(container.querySelector(".fc-prev-button")!);
+  chooseList();
+  fireEvent.click(within(container).getByLabelText(i18n.t("week.previousWeek")));
   const grid = container.querySelector(".fc-daygrid");
   expect((await screen.findByText("Filed")).closest(".fc-event")).toHaveStyle({ backgroundColor: lookThemes.day.palette.pastFill });
   const calendar = container.querySelector(".fc")!;
@@ -101,7 +175,7 @@ it("recolors the displayed week without replacing the list view or moving dates"
       boxShadow: `inset 0 0 0 3px ${theme.palette.separator}`,
     });
   }
-  const displayedWeek = calendar.querySelector(".fc-toolbar-title")?.textContent;
+  const displayedWeek = container.querySelector("h2")!.textContent;
   checkCalendar(lookThemes.day);
   checkTasks(lookThemes.day);
   fireEvent.click(event("Open task"));
@@ -109,11 +183,11 @@ it("recolors the displayed week without replacing the list view or moving dates"
   const titleInput = within(dialog).getByRole("textbox", { name: i18n.t("dialog.taskName") });
   expect(titleInput).toHaveValue("Open task");
   fireEvent.change(titleInput, { target: { value: "Unsaved task name" } });
-  act(changeLook);
+  fireEvent.click(screen.getByText("Change look"));
   expect(screen.getByRole("dialog")).toBe(dialog);
   expect(titleInput).toBeVisible();
   expect(titleInput).toHaveValue("Unsaved task name");
-  expect(calendar.querySelector(".fc-toolbar-title")?.textContent).toBe(displayedWeek);
+  expect(container.querySelector("h2")!.textContent).toBe(displayedWeek);
   await waitFor(() => checkTasks(lookThemes.night));
   checkCalendar(lookThemes.night);
   expect(container.querySelector(".fc-daygrid")).toBe(grid);

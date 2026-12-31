@@ -69,6 +69,8 @@ export type PlannerCalendarEvent = {
   extendedProps: {
     look: TaskLook;
     taskId: string;
+    doneDay?: string;
+    order?: number;
     occurrenceDate?: string;
     task?: Task;
     sourceTask?: Task;

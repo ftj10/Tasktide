@@ -459,14 +459,17 @@
     "timeGridView": "Time Grid",
     "previousWeek": "Previous week",
     "nextWeek": "Next week",
-    "todayButton": "Today",
-    "mobileCreateHint": "On phones, press-hold a time range in Time Grid to create a task there, including ranges that cross into the next day."
+    "previousDays": "Previous days",
+    "nextDays": "Next days",
+    "doneCount": "{{count}} done"
   },
   "month": {
-    "jumpToCurrentMonth": "Jump to Current Month",
+    "previous": "Previous month",
+    "next": "Next month",
+    "day": "{{date}}, {{open}} open, {{missed}} missed",
+    "pastDay": "{{date}}, {{open}} open, {{missed}} missed, {{done}} done",
+    "openCount": "{{count}} open",
     "moreTasks": "+{{count}} more",
-    "mobileSwipeHint": "Swipe up or down to change month",
-    "mobileGestureDescription": "Swipe up for previous month or down for next month.",
     "desktopHint": "Arrow navigation on desktop",
     "scanHint": "Scan workload by day",
     "weekdays": {

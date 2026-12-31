@@ -354,12 +354,14 @@ export function controls({ run, cmd }, language, check) {
   }
   const unwanted = () => ({ selector: '[role="dialog"] input[type="checkbox"]:checked', label: t("textChanges.include", titles(language).call) });
   const week = button("nav.weekShort", 'nav a[href="/week"], nav a[href^="/week?"]');
-  return { wait, tap, key, type, choose, button, t, unwanted, week };
+  const weekMenu = { selector: 'button[aria-haspopup="menu"]', label: t("today.menu") };
+  const timeGrid = button("week.timeGridView", '[role="menuitemradio"]');
+  return { wait, tap, key, type, choose, button, t, unwanted, week, weekMenu, timeGrid };
 }
 
 async function play(id, language, page, { api, check }) {
   const { run } = page;
-  const { wait, tap, key, type, choose, button, t, unwanted, week } = controls(page, language, check);
+  const { wait, tap, key, type, choose, button, t, unwanted, week, weekMenu, timeGrid } = controls(page, language, check);
   const text = titles(language);
   const tasks = () => api("GET", "/api/tasks");
   const task = id => tasks().find(item => item.id === id);
@@ -402,7 +404,8 @@ async function play(id, language, page, { api, check }) {
     case "add-in-week":
       await tap(button("nav.calendar", "#nav-calendar-mobile"));
       await tap(week);
-      await tap("week.timeGridView");
+      await tap(weekMenu);
+      await tap(timeGrid);
       await tap({ selector: '[data-testid="mobile-week-pager"] > :nth-child(2) .fc-timegrid-slot-lane[data-time="10:00:00"]', day: today }, 850);
       await type("dialog.taskName", text.water);
       await tap(button("common.add", '[role="dialog"] button'));

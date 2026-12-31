@@ -1194,7 +1194,17 @@ export default function App() {
                     />
                     <Route
                       path="/month"
-                      element={<MonthPage tasks={pageTasks} />}
+                      element={
+                        <MonthPage
+                          ensureTasksLoaded={ensureTasksLoaded}
+                          getTasks={() => tasksRef.current}
+                          tasks={pageTasks}
+                          setTasks={handleSetTasks}
+                          onTaskDialogVisibilityChange={handleTaskDialogVisibilityChange}
+                          showToast={showSessionToast}
+                          reloadTasks={reloadChangedTasks}
+                        />
+                      }
                     />
                     <Route path="/stats" element={<StatsPage tasks={pageTasks} />} />
                     <Route path="/help" element={<HelpPage />} />

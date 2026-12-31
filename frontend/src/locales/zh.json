@@ -444,14 +444,17 @@
     "timeGridView": "时间网格",
     "previousWeek": "上一周",
     "nextWeek": "下一周",
-    "todayButton": "今天",
-    "mobileCreateHint": "在手机上可直接在时间网格中长按一段时间范围，在该时段创建任务，也支持跨到下一天的范围。"
+    "previousDays": "前几天",
+    "nextDays": "后几天",
+    "doneCount": "{{count}} 项完成"
   },
   "month": {
-    "jumpToCurrentMonth": "跳到当前月份",
+    "previous": "上个月",
+    "next": "下个月",
+    "day": "{{date}}，{{open}} 项待办，{{missed}} 项未完成",
+    "pastDay": "{{date}}，{{open}} 项待办，{{missed}} 项未完成，{{done}} 项已完成",
+    "openCount": "{{count}} 项待办",
     "moreTasks": "+{{count}} 个更多",
-    "mobileSwipeHint": "上下滑动切换月份",
-    "mobileGestureDescription": "向上滑到上个月，向下滑到下个月。",
     "desktopHint": "桌面端使用箭头切换",
     "scanHint": "按天查看任务密度",
     "weekdays": {

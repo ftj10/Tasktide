@@ -384,7 +384,7 @@ it("uses the theme corner radius for both cards and panels", () => {
 it("uses the shared corners on page cards, panels and alerts", () => {
   const overrides: string[] = [];
   for (const file of readdirSync("src/pages")) {
-    if (!file.endsWith(".tsx") || file === "MonthPage.tsx" || file.endsWith(".test.tsx")) continue;
+    if (!file.endsWith(".tsx") || file.endsWith(".test.tsx")) continue;
     const source = ts.createSourceFile(file, readFileSync("src/pages/" + file, "utf8"), ts.ScriptTarget.Latest, true);
     function visit(node: ts.Node) {
       if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&

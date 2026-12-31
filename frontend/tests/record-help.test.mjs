@@ -323,9 +323,11 @@ it("limits Chrome's proxy bypass to the exact recording origin", async () => {
 
 it.each(["en", "zh"])("finds Week in the joined calendar navigation with a date in %s", async language => {
   const { controls } = await import(script);
-  const { week, t } = controls({}, language);
+  const { week, weekMenu, timeGrid, t } = controls({}, language);
   const main = document.createElement("main");
   main.innerHTML = '<nav><a href="/day"></a><a href="/week?date=2026-12-30"></a><a href="/month"></a></nav>';
   expect(main.querySelector(week.selector)).toBe(main.querySelectorAll("a")[1]);
   expect(week.text).toBe(t("nav.weekShort"));
+  expect(weekMenu).toEqual({ selector: 'button[aria-haspopup="menu"]', label: t("today.menu") });
+  expect(timeGrid).toMatchObject({ selector: '[role="menuitemradio"]', text: t("week.timeGridView") });
 });

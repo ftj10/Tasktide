@@ -131,7 +131,8 @@ describe("App behavior", () => {
     expect(document.querySelectorAll(".mobile-bottom-navigation a")).toHaveLength(5);
     if (width <= 390 && path !== "/unknown") {
       await waitFor(() => expect(document.querySelector("main .MuiPaper-root")).toBeInTheDocument());
-      const page = path === "/day" ? document.getElementById("today-add-task-button")!.parentElement!.parentElement!
+      const page = path === "/day" || path === "/week"
+        ? document.getElementById(path === "/day" ? "today-add-task-button" : "week-add-task-button")!.parentElement!.parentElement!
         : document.querySelector("main .MuiPaper-root")!.parentElement!;
       const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
         .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "(min-width:0px)")
@@ -1263,6 +1264,55 @@ describe("App behavior", () => {
       renderWithProviders(<App />);
       await screen.findByLabelText("Mobile navigation");
       expect(calendar()).toHaveAttribute("href", href);
+    });
+
+    it("replaces an impossible Month date before switching to Day", async () => {
+      setScreenWidth(390);
+      renderWithProviders(<App />, "/month?date=2026-02-30");
+      const today = dayjs().format("YYYY-MM-DD");
+      const chosen = await screen.findByRole("button", { pressed: true, name: new RegExp("^" + today) });
+      expect(chosen).toHaveAttribute("aria-current", "date");
+      await waitFor(() => expect(within(views()).getByRole("link", { name: "Day" })).toHaveAttribute("href", "/day?date=" + today));
+    });
+
+    it("keeps live arrivals while adding on the selected Month day", async () => {
+      setScreenWidth(390);
+      const date = dayjs().add(2, "day").format("YYYY-MM-DD");
+      storageMocks.loadTasks.mockResolvedValueOnce([]).mockResolvedValue([{ ...milk, date }]);
+      renderWithProviders(<App />, "/month?date=" + date);
+      fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
+      expect(screen.getByLabelText("Begin date")).toHaveValue(date);
+      fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Bread" } });
+      fireEvent(window, new Event("focus"));
+      await screen.findByText("Milk");
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(await screen.findByText("Bread")).toBeVisible();
+      expect(screen.getByText("Milk")).toBeVisible();
+      expect(storageMocks.deleteTask).not.toHaveBeenCalled();
+    });
+
+    it("ticks a chosen phone Month day and carries it into Day", async () => {
+      setScreenWidth(390);
+      const date = dayjs().add(1, "month").date(10).format("YYYY-MM-DD");
+      storageMocks.loadTasks.mockResolvedValue([{ ...milk, date }]);
+      function Navigation() {
+        return <output>{useNavigationType()}</output>;
+      }
+      renderWithProviders(<><App /><Navigation /></>, "/month?date=" + date.slice(0, 8) + "01");
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp("^" + date) }));
+      expect(screen.getByText("REPLACE")).toBeInTheDocument();
+      expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
+      const box = await screen.findByRole("checkbox", { name: "Milk" });
+      box.focus();
+      fireEvent.click(box);
+      await waitFor(() => expect(document.activeElement).toHaveAccessibleName("Add Task"));
+      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: "milk", completedAt: expect.any(String) }), expect.objectContaining({ id: "milk" })));
+      const day = within(views()).getByRole("link", { name: "Day" });
+      expect(day).toHaveAttribute("href", "/day?date=" + date);
+      fireEvent.click(day);
+      expect(await screen.findByText(dayjs(date).format("MMM D"))).toBeVisible();
+      fireEvent.click(screen.getByText("Undo"));
+      expect(await screen.findByRole("checkbox", { name: "Milk" })).not.toBeChecked();
     });
 
     it("remembers the last view and keeps the day when switching", async () => {

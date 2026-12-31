@@ -560,5 +560,6 @@ export function useDayTasks(selectedDay: string, props: DayTaskProps) {
       />
     </>
   );
-  return { list, windows, add, calendar, importButtonRef, setSyllabusDialogOpen };
+  const openCount = overdueTasks.length + [...allDayTasks, ...timedTasks].filter(task => task.look === "open" || task.look === "missed").length;
+  return { list, windows, add, calendar, importButtonRef, setSyllabusDialogOpen, openCount };
 }

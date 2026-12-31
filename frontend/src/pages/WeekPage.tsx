@@ -4,16 +4,14 @@
 import { NoteMarkup } from "../components/NoteMarkup";
 import {
   Box,
-  Button,
+  MenuItem,
   Paper,
   Stack,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import zhCn from "@fullcalendar/core/locales/zh-cn";
 import FullCalendar from "@fullcalendar/react";
@@ -21,8 +19,7 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
-import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import { CalendarBar } from "../components/CalendarBar";
 import { buildCalendarEvents } from "../app/calendarEvents";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
@@ -84,9 +81,36 @@ export function WeekPage(props: {
     const start = dayjs(weekStartMonday(dayjs()));
     return { start, end: start.add(7, "day") };
   });
+  const desktopCalendar = useRef<FullCalendar>(null);
+  const [desktopTitle, setDesktopTitle] = useState("");
+  const [pagerHeight, setPagerHeight] = useState(320);
   const mobilePagerRef = useRef<HTMLDivElement | null>(null);
   const mobileTransitionLockRef = useRef(false);
   const mobileScrollSettleRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const pager = mobilePagerRef.current;
+    if (!isMobile || !pager) return;
+    const bar = document.querySelector(".mobile-bottom-navigation");
+    const measure = () => {
+      const top = pager.getBoundingClientRect().top + window.scrollY;
+      const bottom = bar?.getBoundingClientRect().height ?? 0;
+      setPagerHeight(Math.max(320, window.innerHeight - top - bottom));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (bar) observer?.observe(bar);
+    for (let node: Element | null = pager; node; node = node.parentElement) {
+      for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        observer?.observe(sibling);
+      }
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isMobile]);
 
   useEffect(() => {
     onTaskDialogVisibilityChange?.(dialogOpen);
@@ -105,8 +129,29 @@ export function WeekPage(props: {
   }
 
   const today = ymd(dayjs());
-  const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs) =>
-    buildCalendarEvents(tasks, rangeStart, rangeEnd, today, viewMode, theme), [tasks, today, viewMode, theme]);
+  const buildEventsForRange = useCallback((rangeStart: dayjs.Dayjs, rangeEnd: dayjs.Dayjs) => {
+    const events = buildCalendarEvents(tasks, rangeStart, rangeEnd, today, viewMode, theme);
+    const groups = new Map<string, typeof events>();
+    const separate: PlannerCalendarEvent[] = [];
+    for (const event of events) {
+      if (!event.allDay || event.end || event.extendedProps.look !== "done") {
+        separate.push(event);
+        continue;
+      }
+      const group = groups.get(event.start);
+      if (group) group.push(event);
+      else groups.set(event.start, [event]);
+    }
+    for (const [date, group] of groups) {
+      const first = group[0];
+      separate.push(group.length === 1 ? first : {
+        ...first, id: "done:" + date, title: t("week.doneCount", { count: group.length }),
+        extendedProps: { look: "done", taskId: "", doneDay: date },
+      });
+    }
+    return separate.map(event => ({ ...event, extendedProps: { ...event.extendedProps,
+      order: event.extendedProps.look === "missed" ? 0 : event.extendedProps.look === "open" ? event.extendedProps.task?.emergency ?? 5 : 6 } }));
+  }, [tasks, today, viewMode, theme, t]);
 
   const desktopEvents = useMemo(
     () => buildEventsForRange(desktopVisibleRange.start, desktopVisibleRange.end),
@@ -287,6 +332,13 @@ export function WeekPage(props: {
     const allowRangeCreate = isMobileSlice && viewMode === "timeGrid";
     const rangeStart = ymd(pageStart ?? desktopVisibleRange.start);
     const rangeEnd = ymd(pageEnd ?? desktopVisibleRange.end);
+    const includesToday = rangeStart <= today && today < rangeEnd;
+    const firstTime = events.filter(event => !event.allDay)
+      .map(event => event.start.slice(0, 10) < rangeStart ? "00:00:00" : event.start.slice(11)).sort()[0];
+    const now = dayjs();
+    const scrollTime = includesToday
+      ? now.hour() === 0 ? "00:00:00" : now.subtract(1, "hour").format("HH:mm:00")
+      : firstTime ?? "08:00:00";
     const firstHour = events.reduce((hour, event) => {
       if (event.allDay) return hour;
       const startDay = event.start.slice(0, 10);
@@ -299,6 +351,7 @@ export function WeekPage(props: {
 
     return (
       <FullCalendar
+        ref={isMobileSlice ? undefined : desktopCalendar}
         locale={i18n.resolvedLanguage?.startsWith("zh") ? zhCn : undefined}
         plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
         initialView={
@@ -325,27 +378,25 @@ export function WeekPage(props: {
             : undefined
         }
         eventDisplay="block"
-        headerToolbar={
-          isMobileSlice
-            ? false
-            : {
-                left: "prev,next today",
-                center: "title",
-                right: "dayGridWeek,timeGridWeek",
-              }
-        }
+        headerToolbar={false}
+        nowIndicator={isMobileSlice}
+        dayHeaderContent={isMobileSlice ? ({ date, isToday }) => (
+          <Box component="span" sx={{ display: "grid", justifyItems: "center", lineHeight: 1.2 }}>
+            <Box component="span" sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.secondary" }}>
+              {new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: "short" }).format(date)}
+            </Box>
+            <Box component="span" sx={{ width: "min(1.9em, 100%)", height: "1.9em", borderRadius: "2em", display: "grid", placeItems: "center", fontSize: "0.94rem", fontWeight: 700,
+              ...(isToday && { bgcolor: "primary.main", color: "primary.contrastText" }) }}>{date.getDate()}</Box>
+          </Box>
+        ) : undefined}
         buttonHints={{ prev: t("week.previousWeek"), next: t("week.nextWeek") }}
-        buttonText={{
-          today: t("week.todayButton"),
-          dayGridWeek: t("week.listView"),
-          timeGridWeek: t("week.timeGridView"),
-        }}
         navLinks={true}
         selectable={allowRangeCreate}
         selectMirror={allowRangeCreate}
         selectLongPressDelay={350}
         datesSet={(info) => {
           if (isMobileSlice) return;
+          setDesktopTitle(info.view.title);
           setViewMode(info.view.type === "dayGridWeek" ? "dayGrid" : "timeGrid");
           setDesktopVisibleRange((current) => {
             const nextStart = dayjs(info.start);
@@ -368,10 +419,18 @@ export function WeekPage(props: {
         events={events}
         slotEventOverlap={false}
         eventMaxStack={4}
-        eventMinHeight={28}
+        eventMinHeight={44}
+        displayEventEnd={!isMobileSlice && viewMode === "timeGrid"}
+        dayMaxEvents={isMobileSlice && viewMode === "timeGrid" ? 2 : false}
+        eventOrder={(isMobileSlice && viewMode === "timeGrid" ? "order," : "") + "start,-duration,allDay,title"}
+        moreLinkClick={isMobileSlice ? ({ date }) => {
+          navigate("/day?date=" + date.toISOString().slice(0, 10));
+          return true as unknown as void;
+        } : "popover"}
         expandRows={true}
         eventClassNames={info => info.event.extendedProps.look === "missed" ? ["calendar-missed"] : []}
         eventContent={(eventInfo) => {
+          if (eventInfo.event.extendedProps.doneDay) return <Box sx={{ fontSize: 12, p: 0.5, whiteSpace: "normal" }}><span aria-hidden="true">✓ </span>{eventInfo.event.title}</Box>;
           const look = eventInfo.event.extendedProps.look;
           const isTimed = !eventInfo.event.allDay;
           const item = eventInfo.event.extendedProps.task;
@@ -387,23 +446,24 @@ export function WeekPage(props: {
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "stretch",
-                gap: 0.25,
+                gap: isMobileSlice ? 0 : 0.25,
                 pl: timedLine ? `calc(${theme.spacing(0.6)} + 3px)` : 0.6,
                 pr: 0.6,
-                py: 0.4,
+                py: isMobileSlice ? 0.2 : 0.4,
                 overflow: "hidden",
                 borderRadius: "4px",
-                minHeight: "100%",
+                minHeight: "100%", maxHeight: "100%", boxSizing: "border-box",
                 boxShadow: timedLine ? `inset 3px 0 ${timedLine}` : undefined,
               }}
             >
               {isTimed ? (
-                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-                  {look === "done" ? <span aria-hidden="true">✓</span> :
-                    <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />}
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0, order: isMobileSlice ? 1 : 0 }}>
+                  {!isMobileSlice && (look === "done" ? <span aria-hidden="true">✓</span> :
+                    <AccessTimeIcon sx={{ fontSize: 12, color: "inherit", flexShrink: 0 }} />)}
                   <Typography
                     variant="caption"
-                    sx={{ fontSize: 10, fontWeight: 700, lineHeight: 1.1, whiteSpace: "nowrap" }}
+                    sx={{ fontSize: 12, fontWeight: 700, lineHeight: 1.1, whiteSpace: "normal", overflow: "hidden",
+                      display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflowWrap: "anywhere" }}
                   >
                     {timeText}
                   </Typography>
@@ -412,18 +472,19 @@ export function WeekPage(props: {
               <Typography
                 variant="caption"
                 sx={{
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: isTimed ? 600 : 700,
-                  whiteSpace: isTimed ? "normal" : "nowrap",
+                  whiteSpace: isTimed || isMobileSlice ? "normal" : "nowrap",
+                  overflowWrap: "anywhere",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   lineHeight: 1.15,
                   display: "-webkit-box",
                   WebkitBoxOrient: "vertical",
-                  WebkitLineClamp: isTimed ? 2 : 1,
+                  WebkitLineClamp: isTimed || isMobileSlice ? 2 : 1,
                 }}
               >
-                {look === "done" && !isTimed && <span aria-hidden="true">✓ </span>}
+                {look === "done" && (!isTimed || isMobileSlice) && <span aria-hidden="true">✓ </span>}
                 {(look === "done" || look === "missed") && <Box component="span" sx={visuallyHidden}>{t("today." + look)} </Box>}
                 <NoteMarkup source={eventInfo.event.extendedProps.task?.title ?? eventInfo.event.title} mode="title" />
               </Typography>
@@ -431,6 +492,8 @@ export function WeekPage(props: {
           );
         }}
         eventClick={(info) => {
+          const doneDay = info.event.extendedProps.doneDay;
+          if (doneDay) return navigate("/day?date=" + doneDay);
           const task = getTasks().find(item => item.id === info.event.extendedProps.taskId);
           if (!task) return;
           const occurrenceDate =
@@ -453,12 +516,21 @@ export function WeekPage(props: {
           openCreateDialogForRange(info.startStr, info.endStr);
           info.view.calendar.unselect();
         }}
-        height="auto"
-        contentHeight="auto"
-        slotMinTime={String(firstHour).padStart(2, "0") + ":00:00"}
+        height={isMobileSlice ? "100%" : "auto"}
+        scrollTime={isMobileSlice ? scrollTime : "06:00:00"}
+        scrollTimeReset={!isMobileSlice}
+        slotMinTime={isMobileSlice ? "00:00:00" : String(firstHour).padStart(2, "0") + ":00:00"}
         allDaySlot={true}
       />
     );
+  }
+
+  const middle = mobilePages[1];
+  const range = isMobile ? middle : desktopVisibleRange;
+  const current = ymd(range.start) <= today && today < ymd(range.end);
+  function changeView(mode: typeof viewMode) {
+    if (isMobile) setViewMode(mode);
+    else desktopCalendar.current?.getApi().changeView(mode + "Week");
   }
 
   return (
@@ -483,134 +555,60 @@ export function WeekPage(props: {
           "--fc-button-active-border-color": theme.palette.primary.main,
         },
         "& .fc .fc-daygrid-body, & .fc .fc-popover": { bgcolor: "background.paper" },
+        "& .fc .fc-col-header-cell-cushion, & .fc .fc-daygrid-event, & .fc .fc-daygrid-more-link": {
+          minHeight: 44, display: "flex", alignItems: "center",
+        },
+        "& .fc .fc-col-header-cell-cushion": { justifyContent: "center" },
+        "& .fc .fc-daygrid-event .fc-event-main": { width: "100%", minWidth: 0 },
+        "& .fc .fc-more-link": { fontSize: 12, fontWeight: 700, color: "primary.main" },
+        "& .fc .fc-timegrid-axis-cushion, & .fc .fc-timegrid-slot-label-cushion": { fontSize: 12 },
         "& .fc-event.calendar-missed": missedTaskOutline(theme),
         maxWidth: "lg",
-        minHeight: "100dvh",
+        minHeight: { sm: "100dvh" },
         mx: "auto",
+        mb: { xs: -2, sm: 0 },
         px: { xs: 2, md: 3 },
         pt: { xs: 1, sm: 2, md: 3 },
-        pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
+        pb: { sm: "calc(64px + env(safe-area-inset-bottom))", md: 3 },
         overflowX: "hidden",
       }}
     >
-      <Paper
-        elevation={0}
-        sx={{
-          mb: 2,
-          p: { xs: 2, sm: 2.5 },
-          border: "1px solid",
-          borderColor: "divider",
-          bgcolor: "background.paper",
-          boxShadow: 1,
+      <CalendarBar
+        previous={{ label: t(isMobile ? "week.previousDays" : "week.previousWeek"), go: () => isMobile ? moveMobilePage(-1) : desktopCalendar.current?.getApi().prev() }}
+        next={{ label: t(isMobile ? "week.nextDays" : "week.nextWeek"), go: () => isMobile ? moveMobilePage(1) : desktopCalendar.current?.getApi().next() }}
+        current={current}
+        goToday={() => {
+          if (!isMobile) return desktopCalendar.current?.getApi().today();
+          const start = dayjs(weekStartMonday(dayjs()));
+          setMobileWeekStart(start);
+          setMobilePageKind(dayjs().diff(start, "day") >= 4 ? "second" : "first");
         }}
+        addId="week-add-task-button"
+        add={() => {
+          setEditing(undefined);
+          setEditingSourceTask(undefined);
+          setEditingDay(undefined);
+          if (isMobile) setDefaultDate(current ? today : ymd(middle.start));
+          setDefaultEndDate(undefined);
+          setDefaultStartTime(undefined);
+          setDefaultEndTime(undefined);
+          setDialogOpen(true);
+        }}
+        date={<Typography component="h2" fontWeight={700} sx={{ fontSize: { xs: "0.875rem", sm: "1.1rem" } }}>
+          {isMobile ? middle.label : desktopTitle}
+        </Typography>}
       >
-        <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1.5}>
-          <Stack spacing={0.25}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Button
-                id="week-help-button"
-                variant="text"
-                size="small"
-                startIcon={<HelpOutlineIcon />}
-                onClick={() => navigate("/help?topic=add-in-week")}
-                sx={{ minWidth: "auto", borderRadius: 2 }}
-              >
-                {t("help.title")}
-              </Button>
-            </Stack>
-          </Stack>
-          {!isMobile ? (
-            <Button
-              variant="contained"
-              startIcon={<AddRoundedIcon />}
-              onClick={() => {
-                setEditing(undefined);
-                setEditingSourceTask(undefined);
-                setDefaultStartTime(undefined);
-                setDefaultEndTime(undefined);
-                setDialogOpen(true);
-              }}
-              sx={{ borderRadius: 2.5 }}
-            >
-              {t("today.addTask")}
-            </Button>
-          ) : null}
-        </Stack>
-      </Paper>
+        <MenuItem role="menuitemradio" aria-checked={viewMode === "dayGrid"} selected={viewMode === "dayGrid"}
+          onClick={() => changeView("dayGrid")}>{t("week.listView")}</MenuItem>
+        <MenuItem role="menuitemradio" aria-checked={viewMode === "timeGrid"} selected={viewMode === "timeGrid"}
+          onClick={() => changeView("timeGrid")}>{t("week.timeGridView")}</MenuItem>
+        <MenuItem id="week-help-button" onClick={() => navigate("/help?topic=add-in-week")}>
+          {t("help.walkthroughs.add-in-week.title")}
+        </MenuItem>
+      </CalendarBar>
 
       {isMobile ? (
         <Box sx={{ width: "100%", overflowX: "hidden" }}>
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{
-              mb: 1.25,
-              px: 1.5,
-              py: 1,
-              borderRadius: 1,
-              bgcolor: "background.paper",
-              border: "1px solid",
-              borderColor: "divider",
-              boxShadow: 1,
-            }}
-          >
-            <Typography component="h2" variant="subtitle2" fontWeight={800}>
-              {mobilePages[1]?.label}
-            </Typography>
-            <Button
-              variant="text"
-              size="small"
-              onClick={() => {
-                const today = dayjs();
-                setMobileWeekStart(dayjs(weekStartMonday(today)));
-                setMobilePageKind(
-                  today.diff(dayjs(weekStartMonday(today)), "day") >= 4 ? "second" : "first"
-                );
-              }}
-            >
-              {t("week.todayButton")}
-            </Button>
-          </Stack>
-
-          <ToggleButtonGroup
-            exclusive
-            value={viewMode}
-            onChange={(_, nextView: "dayGrid" | "timeGrid" | null) => {
-              if (nextView) setViewMode(nextView);
-            }}
-            fullWidth
-            sx={{
-              mb: 1.25,
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              p: 0.5,
-              boxShadow: 1,
-              "& .MuiToggleButton-root": {
-                border: "none !important",
-                borderRadius: "10px !important",
-                "&.Mui-selected": {
-                  bgcolor: "primary.main",
-                  color: "primary.contrastText",
-                  "&:hover": {
-                    bgcolor: "primary.dark",
-                  },
-                },
-              },
-            }}
-          >
-            <ToggleButton value="dayGrid">{t("week.listView")}</ToggleButton>
-            <ToggleButton value="timeGrid">{t("week.timeGridView")}</ToggleButton>
-          </ToggleButtonGroup>
-
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ mb: 1.5, textAlign: "center", px: 1 }}
-          >
-            {t("week.mobileCreateHint")}
-          </Typography>
-
           <Box
             data-testid="mobile-week-pager"
             ref={mobilePagerRef}
@@ -647,6 +645,7 @@ export function WeekPage(props: {
               display: "flex",
               overflowX: "auto",
               overflowY: "hidden",
+              height: pagerHeight,
               scrollSnapType: "x mandatory",
               scrollbarWidth: "none",
               "&::-webkit-scrollbar": { display: "none" },
@@ -665,27 +664,21 @@ export function WeekPage(props: {
                   elevation={0}
                   sx={{
                     bgcolor: "background.paper",
-                    border: "1px solid",
+                    border: 0,
                     borderColor: "calendarLine",
-                    boxShadow: 1,
-                    p: 1,
+                    height: "100%",
                   }}
                 >
-                  <Typography
-                    component="div" variant="subtitle2"
-                    sx={{ mb: 1, textAlign: "center", fontWeight: 800 }}
-                  >
-                    {page.label}
-                  </Typography>
                   <Box
                     sx={{
+                      height: "100%",
                       "& .fc": { fontSize: "0.82rem" },
                       "& .fc-scrollgrid": {
                         borderRadius: 2,
                         overflow: "hidden",
                       },
-                      "& .fc-col-header-cell": { bgcolor: "inset" },
-                      "& .fc-timegrid-slot": { height: "2.6rem" },
+                      "& .fc-col-header-cell": { bgcolor: "inset", whiteSpace: "normal" },
+                      "& .fc-timegrid-slot": { height: "3rem" },
                       "& .fc-event": {
                         borderRadius: "6px !important",
                         border: "none !important",
@@ -716,19 +709,6 @@ export function WeekPage(props: {
             sx={{
               minWidth: { xs: 560, sm: 700 },
               "& .fc": { fontSize: "0.92rem" },
-              "& .fc-toolbar-title": { fontSize: "1.15rem", fontWeight: 800 },
-              "& .fc-button": {
-                minHeight: 44,
-                borderRadius: "10px !important",
-                textTransform: "none",
-                fontWeight: 600,
-                boxShadow: "none !important",
-              },
-              "& .fc-button-primary.fc-button-active, & .fc-button-primary:not(:disabled):active": {
-                background: `${theme.palette.primary.main} !important`,
-                color: `${theme.palette.primary.contrastText} !important`,
-                border: "none !important",
-              },
               "& .fc-col-header-cell": { bgcolor: "inset" },
               "& .fc-scrollgrid": {
                 borderRadius: 3,
