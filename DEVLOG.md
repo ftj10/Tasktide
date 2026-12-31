@@ -1,6 +1,12 @@
 # Development Log
 
-## Unreleased: Closing a reminder with a thumb, and copying without https
+## Version 2.18.0: Release
+Update Date: 2026-12-31
+
+- The version is 2.18.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. It covers explanations in notes, the AI that asks first, and the fixes for reminders and the page bar on phones. Short slides and the page bar were already online without a version and are named here.
+- Nothing has to be done when moving to this version. Old notes with a line that starts with `> ` directly under a text show it closed.
+
+## Version 2.18.0: Closing a reminder with a thumb, and copying without https
 Update Date: 2026-12-31
 
 - **Closing a reminder.** On the iPhone a slide back often scrolled the page instead. With `touch-action: pan-y` Safari takes a slide over as scrolling once it goes about 14 px down, so a slide of 30 degrees already failed; 20 degrees worked. `ReminderCard.tsx` now sets `pinch-zoom` while a reminder is open: the page does not scroll from this card, and a slide of 24 px to the left, up or down closes it, as in the mail app of the iPhone. It may start at the right edge, where the open reminder peeks out. Finger and pen follow the same rules.
@@ -8,7 +14,7 @@ Update Date: 2026-12-31
 - **Opening is unchanged**, with the same limit of Safari. A wider angle there would open reminders while someone only scrolls the list.
 - **Copying without https.** Browsers offer `navigator.clipboard` only on https and localhost. The older way in `clipboard.ts` failed inside an open window, because the window pulls the focus back at once; Chrome even reported success with nothing copied. The text field now keeps its `focusin` to itself, does not open the keyboard and gives the focus back. The real site uses https and was not affected; the test version on a phone was.
 
-## Unreleased: The AI asks first
+## Version 2.18.0: The AI asks first
 Update Date: 2026-12-31
 
 - **Why.** The copied text said "Answer with one JSON object and nothing else", so the AI had to guess. "Delete the meeting" deleted a whole weekly series. In a test with ten requests and two models, the new text made the AI ask first in 9 of 10 unclear cases (before: 2 of 10), and all 20 last answers were usable (before: 18). Only Claude models were tested, not ChatGPT or Gemini (issue 84).
@@ -17,7 +23,7 @@ Update Date: 2026-12-31
 - **Pasting.** Text without JSON, or with an empty list of changes, now says what to do next (`noChangesYet`). JSON is recognized by a `{` with a colon before the next brace, or by `{}`: names of tasks can contain braces, and a broken answer can have curly quotes. All other messages, and all of Ask Claude, are as before.
 - **Training examples** save only the JSON that was used, not the conversation around it. This also holds for Ask Claude.
 
-## Unreleased: Explanations in notes
+## Version 2.18.0: Explanations in notes
 Update Date: 2026-12-31
 
 - **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md` (issue 83).
@@ -32,7 +38,7 @@ Update Date: 2026-12-31
 - The reminder window shows the line with the signs under its note, like the task window.
 - **Rules for agents.** The general coding guidelines are no longer copied into `AGENTS.md`, because Claude Code and Codex both load them from their own global file. `CLAUDE.md` allows commits and pushes to the feature branch of an approved design; merging, releasing and force-pushing still need a yes.
 
-## Unreleased: Short slides in Reminders, and the page bar on iPhones
+## Version 2.18.0: Short slides in Reminders, and the page bar on iPhones
 Update Date: 2026-12-31
 
 - **Reminders.** A slide counted only from 40% of the width of the buttons, about 106 px, so a normal short slide jumped back. `ReminderCard.tsx` now opens and closes from 24 px on, in both directions and for every width. The 10 px before a slide is recognized, the free edges and the rule that scrolling cancels it are the same.
