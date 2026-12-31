@@ -23,7 +23,7 @@ function setup(content = reminder.content) {
 it("double-clicks a desktop card Note to edit its raw source", async () => {
   setup();
   fireEvent.doubleClick(await screen.findByText("Review"));
-  expect(screen.getByRole("textbox")).toHaveValue("**Review**");
+  expect(screen.getByRole("textbox", { name: i18n.t("note.label") })).toHaveValue("**Review**");
 });
 
 it("maps a styled text click to its position in the raw source", async () => {
@@ -34,7 +34,7 @@ it("maps a styled text click to its position in the raw source", async () => {
   Object.defineProperty(document, "caretRangeFromPoint", { configurable: true, value: () => range });
   try {
     fireEvent.doubleClick(span);
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).selectionStart).toBe(5);
+    expect((screen.getByRole("textbox", { name: i18n.t("note.label") }) as HTMLTextAreaElement).selectionStart).toBe(5);
   } finally {
     Reflect.deleteProperty(document, "caretRangeFromPoint");
   }
@@ -42,7 +42,7 @@ it("maps a styled text click to its position in the raw source", async () => {
 
 function openFromTitle() {
   fireEvent.doubleClick(screen.getByText(reminder.title));
-  return screen.getByRole("textbox") as HTMLTextAreaElement;
+  return screen.getByRole("textbox", { name: i18n.t("note.label") }) as HTMLTextAreaElement;
 }
 
 it.each(["blur", "Ctrl+Enter", "Cmd+Enter"])("saves a changed reminder once with %s", action => {
@@ -56,7 +56,7 @@ it.each(["blur", "Ctrl+Enter", "Cmd+Enter"])("saves a changed reminder once with
   fireEvent(window, new Event("pagehide"));
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][0][0]).toMatchObject({ content: "new text" });
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
 });
 
 it("discards a draft on Escape even when blur follows", () => {
@@ -66,7 +66,7 @@ it("discards a draft on Escape even when blur follows", () => {
   fireEvent.keyDown(field, { key: "Escape" });
   fireEvent(window, new Event("pagehide"));
   fireEvent.blur(field);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -85,7 +85,7 @@ it("leaves Chinese composition in control of Escape and modifier shortcuts", () 
   const field = openFromTitle();
   for (const key of ["b", "i", "Enter", "Escape"]) {
     fireEvent.keyDown(field, { key, isComposing: true, ctrlKey: key !== "Escape" });
-    expect(screen.getByRole("textbox")).toHaveValue("中文");
+    expect(screen.getByRole("textbox", { name: i18n.t("note.label") })).toHaveValue("中文");
   }
   expect(save).not.toHaveBeenCalled();
 });
@@ -103,14 +103,15 @@ it("opens an empty note and skips unchanged saves", () => {
 
 it("ignores controls and touch-only double taps", () => {
   setup();
-  for (const el of [screen.getByRole("button", { name: "Edit" }), screen.getByText("High")]) {
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Reminder title" }));
+  for (const el of [screen.getByRole("button", { name: "Edit" }), screen.getByRole("img", { name: /High/ })]) {
     fireEvent.doubleClick(el);
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   }
   const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({ media: query, matches: false } as MediaQueryList));
   try {
     fireEvent.doubleClick(screen.getByText(reminder.title));
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   } finally {
     media.mockRestore();
   }
@@ -126,7 +127,7 @@ it("removes a reminder checkbox line on tap and restores its exact source with U
   renderWithProviders(<ReminderPage reminders={[{ ...reminder, content: source }]} setReminders={save} showToast={toast} />);
   const box = screen.getByRole("checkbox", { name: "pack" });
   fireEvent.doubleClick(box);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   fireEvent.click(box);
   expect(save.mock.calls[0][0][0].content).toBe("keep\r\nend");
   const options = toast.mock.lastCall![2];
@@ -162,7 +163,7 @@ it.each(["deleted", "done"])("offers to copy the unsaved text when the edited re
   expect(field).toHaveValue("我的草稿");
   expect(field).toHaveFocus();
   rerender(page(reason === "deleted" ? [] : [{ ...reminder, done: true }]));
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   expect(save).not.toHaveBeenCalled();
   expect(showToast.mock.lastCall![2].actionLabel).toBe("Copy my text");
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -180,12 +181,12 @@ it("saves the first draft when double-clicking a second card", async () => {
   const user = userEvent.setup(), save = vi.fn();
   renderWithProviders(<ReminderPage reminders={[reminder, { ...reminder, id: "two", title: "Second", content: "" }]} setReminders={save} />);
   await user.dblClick(screen.getByText(reminder.title));
-  await user.type(screen.getByRole("textbox"), " draft");
+  await user.type(screen.getByRole("textbox", { name: i18n.t("note.label") }), " draft");
   await user.dblClick(screen.getByText("Second"));
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][0].find((r: typeof reminder) => r.id === reminder.id).content).toContain(" draft");
-  expect(screen.getAllByRole("textbox")).toHaveLength(1);
-  expect(screen.getByRole("textbox")).toHaveValue("");
+  expect(screen.getAllByRole("textbox", { name: i18n.t("note.label") })).toHaveLength(1);
+  expect(screen.getByRole("textbox", { name: i18n.t("note.label") })).toHaveValue("");
 });
 
 it("fits the full note after text wraps at a narrower width and focuses without scrolling", () => {
@@ -222,7 +223,7 @@ it("leaves a collapsed caret inside the markers and saves blank input as an empt
 it("leaves a link interactive without opening the editor", async () => {
   setup("[course](https://example.org)");
   fireEvent.doubleClick(await screen.findByRole("link", { name: "course" }));
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
 });
 
 it.each(["en", "zh"])("shows the editor's marker hint and six color names in %s", async language => {
@@ -253,9 +254,9 @@ it.each(["Today", "Reminders"])("disables hover movement on an edited %s card", 
       card.matches(rule.selectorText.slice(0, -6)));
     return matched.map(rule => rule.style.transform).filter(Boolean).pop();
   }
-  expect(hoverTransform()).toBe(page === "Today" ? "none" : "translateY(-2px)");
+  expect(hoverTransform()).toBe(page === "Today" ? "none" : undefined);
   openFromTitle();
-  expect(hoverTransform()).toBe("none");
+  expect(hoverTransform()).toBe(page === "Today" ? "none" : undefined);
 });
 
 function ChecklistPage({ page, source }: { page: string; source: string }) {
@@ -298,7 +299,7 @@ it.each(["Today", "Reminders"])("removes one checkbox per double-click and accep
   fireEvent.doubleClick(second, { detail: 2 });
   const inNote = () => screen.getAllByRole("checkbox").filter(box => box.closest("[data-note-source]"));
   expect(inNote()).toHaveLength(2);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   second.focus();
   await userEvent.setup().keyboard("[Space]");
   expect(inNote()).toEqual([screen.getByRole("checkbox", { name: "end" })]);
@@ -309,11 +310,11 @@ it("keeps the draft when switching windows and saves once on the next in-page cl
   const field = openFromTitle();
   fireEvent.change(field, { target: { value: "still editing" } });
   fireEvent.blur(field);
-  expect(screen.getByRole("textbox")).toHaveFocus();
+  expect(screen.getByRole("textbox", { name: i18n.t("note.label") })).toHaveFocus();
   expect(field).toHaveValue("still editing");
   expect(save).not.toHaveBeenCalled();
   await userEvent.setup().click(screen.getByText(reminder.title));
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: i18n.t("note.label") })).toBeNull();
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.lastCall![0][0].content).toBe("still editing");
 });

@@ -7,7 +7,8 @@ import { dateChoices, type PlanTarget } from "../app/plan";
 
 const fieldStyle = { minHeight: 44, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", bgcolor: "field", color: "text.primary", border: 1, borderColor: "ring", borderRadius: 1, px: 1.5, fontSize: 16 } as const;
 
-export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId, permanent }: {
+export function CaptureField({ label, text, change, add, close, autoFocus, placeholder, inputId, permanent, buttonLabel, onEmpty }: {
+  buttonLabel?: string; onEmpty?: () => void;
   permanent?: boolean;
   inputId?: string; label: string; text: string; change: (text: string) => void; add: (title: string) => boolean;
   close?: (escape: boolean) => void; autoFocus?: boolean; placeholder?: string;
@@ -119,7 +120,8 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
         if (event.key === "Escape") close?.(true);
         if (event.key === "Enter") { event.preventDefault(); if (!event.repeat) submit(); }
       }}/>
-    {permanent ? <IconButton aria-label={t("plan.captureHint")} onMouseDown={e => e.preventDefault()} onClick={submit}
+    {permanent ? <IconButton aria-label={buttonLabel ?? t("plan.captureHint")} onMouseDown={e => e.preventDefault()}
+      onClick={() => onEmpty && !input.current?.value.trim() ? onEmpty() : submit()}
       sx={{ width: 48, height: 48, bgcolor: "add.main", color: "add.contrastText", "&:hover": { bgcolor: "add.main" } }}><AddIcon/></IconButton> :
       text.trim() && <Button sx={{ minHeight: 44 }} onMouseDown={e => e.preventDefault()} onClick={submit}>{t("common.add")}</Button>}
   </Box>;

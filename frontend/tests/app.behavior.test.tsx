@@ -980,11 +980,13 @@ describe("App behavior", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
       renderWithProviders(<App />, "/reminders");
-      fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Actions for Trip" }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
       expect(storageMocks.saveReminder).toHaveBeenCalledWith({ ...row, done: true });
       const warning = "“Trip” could not be saved. Copy it to keep it.";
       expect(await screen.findByText(warning)).toBeVisible();
       await waitFor(() => expect(screen.queryByText("Reminder completed")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Actions for Trip" }));
       expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
       fireEvent.click(screen.getByRole("button", { name: "Copy my text" }));
       expect(writeText).toHaveBeenCalledWith("**Trip**\n\nTickets");

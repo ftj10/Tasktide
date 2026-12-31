@@ -5,73 +5,21 @@ import type { ShowToast } from "../app/toast";
 import { removeChecklistLine } from "../app/noteMarkup";
 import { useNoteEditor } from "../components/useNoteEditor";
 import { EditableNote } from "../components/EditableNote";
-import { NoteMarkup } from "../components/NoteMarkup";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
-  Card,
-  CardContent,
-  Chip,
-  IconButton,
   Paper,
-  Tooltip,
-  Stack,
   Typography,
 } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
-import CheckRounded from "@mui/icons-material/CheckRounded";
-import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded";
-import EditIcon from "@mui/icons-material/Edit";
-import CheckIcon from "@mui/icons-material/Check";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import { useTranslation } from "react-i18next";
 
 import type { Reminder } from "../types";
+import { CaptureField } from "../components/PlanCapture";
 import { ReminderDialog } from "../components/ReminderDialog";
-import { copyToClipboard, formatReminderForCopy } from "../app/clipboard";
-import { priorityName, getPriorityAccent, getPriorityColors } from "../app/priorities";
-
-function ReminderCopyButton({ reminder }: { reminder: Reminder }) {
-  const { t } = useTranslation();
-
-  const [copies, setCopies] = useState(0);
-
-  useEffect(() => {
-    if (!copies) return;
-    const timer = window.setTimeout(() => setCopies(0), 1500);
-    return () => window.clearTimeout(timer);
-  }, [copies]);
-
-  async function handleCopy() {
-    try {
-      await copyToClipboard(formatReminderForCopy(reminder));
-      setCopies(count => count + 1);
-    } catch {
-      setCopies(0);
-    }
-  }
-
-  return (
-    <Tooltip title={t(copies ? "reminder.copied" : "reminder.copy")}>
-      <IconButton
-        size="small"
-        sx={{ width: 28, height: 28 }}
-        aria-label={t("reminder.copy")}
-        data-testid="reminder-copy-button"
-        onClick={handleCopy}
-      >
-        {copies ? (
-          <CheckRounded color="success" sx={{ fontSize: 16 }} />
-        ) : (
-          <ContentCopyRounded sx={{ fontSize: 16 }} />
-        )}
-      </IconButton>
-    </Tooltip>
-  );
-}
+import { ReminderCard } from "./ReminderCard";
 
 export function ReminderPage(props: {
   reminders: Reminder[];
@@ -81,8 +29,9 @@ export function ReminderPage(props: {
 }) {
   const { t } = useTranslation();
   const { showToast } = props;
-  const navigate = useNavigate();
-  const theme = useTheme();
+  const [title, setTitle] = useState("");
+  const focusAfterDone = useRef<string>(undefined);
+  const [openId, setOpenId] = useState<string>();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | undefined>();
 
@@ -90,9 +39,18 @@ export function ReminderPage(props: {
   useLayoutEffect(() => { latestReminders.current = props.reminders; }, [props.reminders]);
   const getReminders = props.getReminders ?? (() => latestReminders.current);
   const editor = useNoteEditor(id => !props.reminders.some(item => item.id === id && !item.done), showToast);
+  useLayoutEffect(() => {
+    if (editor.edit) setOpenId(undefined);
+  }, [editor.edit]);
   const sortedReminders = [...props.reminders]
     .filter((r) => !r.done)
     .sort((a, b) => (a.emergency ?? 5) - (b.emergency ?? 5));
+
+  useLayoutEffect(() => {
+    if (!focusAfterDone.current) return;
+    document.getElementById(focusAfterDone.current)?.focus();
+    focusAfterDone.current = undefined;
+  }, [props.reminders]);
 
   function upsert(reminder: Reminder, isEditing = !!editing) {
     const current = getReminders();
@@ -114,6 +72,10 @@ export function ReminderPage(props: {
   }
 
   function doMarkDone(reminder: Reminder) {
+    const index = sortedReminders.indexOf(reminder);
+    const next = sortedReminders[index + 1] ?? sortedReminders[index - 1];
+    focusAfterDone.current = next ? `reminder-actions-${next.id}` : "empty-reminder-add";
+    setOpenId(undefined);
     props.setReminders(
       getReminders().map((currentReminder) =>
         currentReminder.id === reminder.id
@@ -121,7 +83,15 @@ export function ReminderPage(props: {
           : currentReminder
       )
     );
-    showToast?.(t("toast.reminderDone"));
+    showToast?.(t("toast.reminderDone"), "success", {
+      actionLabel: t("note.undo"), durationMs: 5000,
+      onAction: () => {
+        const rows = getReminders();
+        const current = rows.find(item => item.id === reminder.id);
+        if (!current) return showToast?.(t("reminder.gone"), "info");
+        if (current.done) props.setReminders(rows.map(item => item === current ? { ...item, done: false } : item));
+      },
+    });
   }
 
   return (
@@ -137,36 +107,16 @@ export function ReminderPage(props: {
         overflowX: "hidden",
       }}
     >
-      <Paper
-        elevation={0}
-        sx={{
-          mb: 2.5,
-          p: { xs: 2, sm: 2.5 },
-          border: "1px solid",
-          borderColor: "divider",
-          bgcolor: "background.paper",
-        }}
-      >
-        <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          flexWrap="wrap"
-          gap={1.5}
-        >
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => {
-              setEditing(undefined);
-              setDialogOpen(true);
-            }}
-            sx={{ borderRadius: 2.5 }}
-          >
-            {t("reminder.addReminder")}
-          </Button>
-        </Stack>
-      </Paper>
+      <Box sx={{ mb: 2.5 }}>
+        <CaptureField permanent inputId="reminder-title" label={t("reminder.capture")} buttonLabel={t("common.add")}
+          text={title} change={setTitle} onEmpty={() => { setEditing(undefined); setDialogOpen(true); }}
+          add={value => {
+            const now = new Date().toISOString();
+            upsert({ id: crypto.randomUUID(), title: value, content: "", emergency: 5,
+              done: false, createdAt: now, updatedAt: now }, false);
+            return true;
+          }} />
+      </Box>
 
       {sortedReminders.length === 0 ? (
         <Paper
@@ -189,137 +139,35 @@ export function ReminderPage(props: {
           <Button
             variant="outlined"
             startIcon={<AddRoundedIcon />}
-            onClick={() => {
-              setEditing(undefined);
-              setDialogOpen(true);
-            }}
-            sx={{ borderRadius: 2.5 }}
+            id="empty-reminder-add"
+            onClick={() => document.getElementById("reminder-title")?.focus()}
+            sx={{ borderRadius: 2.5, minHeight: 44 }}
           >
             {t("reminder.addReminder")}
           </Button>
         </Paper>
       ) : (
         <Box>
-          {sortedReminders.map((reminder) => {
-            const color = getPriorityAccent(theme, reminder.emergency);
-            const chip = getPriorityColors(theme, reminder);
-            return (
-              <Card
-                key={reminder.id}
-                onDoubleClick={event => editor.open(event, reminder.id, reminder.content, content => {
-                  const current = getReminders().find(item => item.id === reminder.id && !item.done);
-                  if (!current) return editor.lost();
-                  editor.setEdit(undefined);
-                  upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
-                })}
-                sx={{
-                  mb: 1.5,
-                  position: "relative",
-                  overflow: "hidden",
-                  color: reminder.done ? "past" : "text.primary",
-                  transition: "transform 180ms ease, box-shadow 180ms ease",
-                  "&:hover": {
-                    transform: editor.edit?.id === reminder.id ? "none" : "translateY(-2px)",
-                    boxShadow: 1,
-                  },
-                  "&::before": {
-                    content: '""',
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 6,
-                    bgcolor: color,
-                  },
-                  bgcolor: "background.paper",
-                }}
-              >
-                <CardContent sx={{ pl: "22px !important" }}>
-                  <Stack
-                    direction={{ xs: "column", sm: "row" }}
-                    justifyContent="space-between"
-                    spacing={2}
-                  >
-                    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                        <Typography
-                          component="h2" variant="h6"
-                          fontWeight={700}
-                          sx={{
-                            textDecoration: reminder.done ? "line-through" : "none",
-                            fontSize: { xs: "1rem", sm: "1.2rem" },
-                          }}
-                        >
-                          <NoteMarkup source={reminder.title} mode="title" />
-                        </Typography>
-                        <Chip
-                          label={priorityName(t, reminder.emergency)}
-                          size="small"
-                          sx={{
-                            bgcolor: chip.bg,
-                            color: chip.text,
-                            fontWeight: 700,
-                            height: 22,
-                            fontSize: "0.75rem",
-                          }}
-                        />
-                      </Stack>
-                      {(reminder.content || editor.edit?.id === reminder.id) && (
-                        <Typography component="div"
-                          variant="body1"
-                          sx={{
-                            mt: 1,
-                            color: "text.secondary",
-                            whiteSpace: "pre-wrap",
-                            fontSize: { xs: "0.9rem", sm: "0.95rem" },
-                          }}
-                        >
-                          <EditableNote
-                            id={reminder.id}
-                            source={reminder.content}
-                            editor={editor}
-                            onToggleCheckbox={offset => toggleCheckbox(reminder, offset)}
-                          />
-                        </Typography>
-                      )}
-                    </Box>
-
-                    <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} alignItems="flex-start" flexShrink={0}>
-                      <ReminderCopyButton reminder={reminder} />
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<EditIcon />}
-                        onClick={() => {
-                          setEditing(reminder);
-                          setDialogOpen(true);
-                        }}
-                        sx={{ borderRadius: 2 }}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Button size="small" sx={{ borderRadius: 2 }}
-                        onClick={() => navigate("/", { state: { textChanges: formatReminderForCopy(reminder) } })}>
-                        {t("textChanges.addToPlan")}
-                      </Button>
-                      {!reminder.done && (
-                        <Button
-                          size="small"
-                          variant="contained"
-                          color="success"
-                          startIcon={<CheckIcon />}
-                          onClick={() => doMarkDone(reminder)}
-                          sx={{ borderRadius: 2 }}
-                        >
-                          {t("common.done")}
-                        </Button>
-                      )}
-                    </Stack>
-                  </Stack>
-                </CardContent>
-              </Card>
-            );
-          })}
+          {sortedReminders.map(reminder => (
+            <ReminderCard key={reminder.id} reminder={reminder} open={openId === reminder.id}
+              onOpen={open => { if (!dialogOpen) setOpenId(open ? reminder.id : undefined); }}
+              onEdit={() => { setEditing(reminder); setDialogOpen(true); }}
+              onDone={() => doMarkDone(reminder)}
+              onNote={event => editor.open(event, reminder.id, reminder.content, content => {
+                const current = getReminders().find(item => item.id === reminder.id && !item.done);
+                if (!current) return editor.lost();
+                editor.setEdit(undefined);
+                upsert({ ...current, content, updatedAt: new Date().toISOString() }, true);
+              })}>
+              {(reminder.content || editor.edit?.id === reminder.id) && (
+                <Typography component="div" variant="body1" sx={{ mt: 1, color: "text.secondary",
+                  whiteSpace: "pre-wrap", fontSize: { xs: "0.9rem", sm: "0.95rem" } }}>
+                  <EditableNote id={reminder.id} source={reminder.content} editor={editor}
+                    onToggleCheckbox={offset => toggleCheckbox(reminder, offset)} />
+                </Typography>
+              )}
+            </ReminderCard>
+          ))}
         </Box>
       )}
 

@@ -482,6 +482,10 @@
   "reminder": {
     "notSaved": "“{{title}}” could not be saved. Copy it to keep it.",
     "copy": "Copy title and note",
+    "capture": "Add a reminder",
+    "gone": "This reminder no longer exists.",
+    "copyLabel": "Copy",
+    "actions": "Actions for {{title}}",
     "copied": "Copied!",
     "openCount_one": "{{count}} open reminder",
     "openCount_other": "{{count}} open reminders",

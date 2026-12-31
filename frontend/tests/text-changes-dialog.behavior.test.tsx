@@ -323,6 +323,7 @@ const mountReminders = (tasks: Task[] = []) => renderWithProviders(<Routes>
 
 it("starts with the title and text of a reminder and leaves the reminder alone", async () => {
   mountReminders();
+  click("Actions for Bring back the bike");
   click("Add to Plan");
   expect(words()).toHaveValue("Bring back the bike\n\nAsk Sam");
   expect(reminders).not.toHaveBeenCalled();
@@ -337,6 +338,7 @@ it.each([["Replace", "Bring back the bike\n\nAsk Sam"], ["Keep what I started", 
   fireEvent.change(words(), { target: { value: "Plan my week" } });
   view.unmount();
   mountReminders();
+  click("Actions for Bring back the bike");
   click("Add to Plan");
   expect(screen.getByText("You already wrote: Plan my week")).toBeVisible();
   await readQuestion();
@@ -455,11 +457,13 @@ it("leaves the tasks out when they cannot be loaded, even if they were chosen be
 
 it("does not ask when a reminder brings the same words again", async () => {
   const view = mountReminders();
+  click("Actions for Bring back the bike");
   click("Add to Plan");
   fireEvent.change(words(), { target: { value: "x" } });
   fireEvent.change(words(), { target: { value: "Bring back the bike\n\nAsk Sam" } });
   view.unmount();
   mountReminders();
+  click("Actions for Bring back the bike");
   click("Add to Plan");
   expect(screen.queryByText("Replace what you started?")).toBeNull();
 });

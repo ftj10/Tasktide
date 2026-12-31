@@ -292,3 +292,16 @@ it("does not replay a permanent refusal if storage stops accepting writes", asyn
   await loadReminders();
   expect(posts()).toEqual([first, first]);
 });
+
+it("sends only the equal-time Undo after finishing offline and restarting", async () => {
+  const finished = { ...first, done: true, updatedAt: "2026-12-30T12:00:00.000Z" };
+  const undone = { ...finished, done: false };
+  await saveReminder(finished);
+  expect(loadCachedReminders()).toEqual([finished]);
+  await saveReminder(undone);
+  await restart();
+  expect(await loadReminders()).toEqual([undone]);
+  request.mockClear().mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json([undone]));
+  expect(await loadReminders()).toEqual([undone]);
+  expect(posts()).toEqual([undone]);
+});

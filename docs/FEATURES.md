@@ -46,7 +46,9 @@ The Calendar entry opens the last used of Day, Week and Month. Recent missed tas
 
 ## Reminders (`/reminders`)
 
-- Sorted by priority, finished with one click. One click copies title and note.
+- Type into `Add a reminder` and press Enter or +. With an empty field, + opens the window with note and priority.
+- A reminder shows its name, its note and a flag for the two highest priorities, sorted by priority. Boxes in the note can be ticked, and a double-click edits the note on a computer.
+- `Done`, `Add to Plan`, `Copy` and `Edit` appear after sliding the reminder to the right on a phone, or with its arrow on every device. Sliding alone never finishes a reminder. After `Done`, `Undo` stays for 5 seconds.
 - `Add to Plan` starts `Add or change with AI` with the text of the reminder.
 - Reminders are kept on the device: the list opens offline, and changes are sent when the connection is back. The later edit of two devices wins.
 

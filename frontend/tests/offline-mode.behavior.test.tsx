@@ -435,6 +435,7 @@ describe("offline mode behavior", () => {
     await screen.findByText("Travel");
     online = false;
     if (hanging === "both") await act(async () => { fireEvent(window, new Event("focus")); });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Travel" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(fail).toHaveLength(hanging === "both" ? 2 : 1));
     online = true;
@@ -464,7 +465,7 @@ describe("offline mode behavior", () => {
       return Response.json([]);
     }));
     const app = renderWithProviders(<App />, "/reminders");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Add Reminder" }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Travel" } });
     fireEvent.change(screen.getByLabelText("Notes (Optional)"), { target: { value: "- [ ] ID" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -481,6 +482,7 @@ describe("offline mode behavior", () => {
     await act(async () => { fireEvent(window, new Event("focus")); });
     await waitFor(() => expect(sent.map(item => JSON.parse(item).content)).toEqual(["Packed"]));
     online = false;
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Travel" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Done" })); });
     expect(actual.loadCachedReminders()[0].done).toBe(true);
     online = true;
