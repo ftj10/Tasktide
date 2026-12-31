@@ -6,6 +6,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 
 - The home page, for everything from today's errands to long-term goals. Its three sections are Up Next, On the Horizon (7 to 90 days away) and Long-Term Direction.
 - The picture at the top shows the progress of the day. It counts today's tasks and what was finished today, but not overdue tasks, tasks without a day or scheduled events. The water rises with every finished task, by night a star lights up for each one (up to eight), and the boat gets a flag when all are done. Nothing moves when the device asks for less motion.
+- **Clean and Full:** Full shows the large picture, the dates and Add or change with AI all the time. Clean has a low picture without sun, moon and stars, and the dates and AI appear over the list when the field is used. On a phone the first tasks then stand much higher. Choose it in Settings under Look and language, for this device only. Without a choice it is Full.
 - Ticking a task shows a small burst, drops by day and light by night. The task stays in its place for about a second after the last tick, then moves to Done today. A second tick in that time takes it back.
 - From 1200 px on, Up Next stands on the left and the two farther sections on the right. All sections can be folded, and the device remembers it.
 - Tasks with the priority Urgent or High have a flag. Other levels show no mark here.
@@ -71,6 +72,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - **Your AI key.** Stores an own Claude API key, encrypted on the server. It is never shown again.
 - **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
+- **Plan:** Clean or Full, see Plan above. For this device only.
 - **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or like the device, or always light or always dark. For this device only.
 - **Text size:** like the device, normal, large (115 %) or extra large (130 %), on all pages. For this device only.
 - **Training examples** on or off, the language, help with installing the app, and logging out.

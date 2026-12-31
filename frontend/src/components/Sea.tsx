@@ -1,4 +1,4 @@
-import { Box, Typography, useTheme } from "@mui/material";
+import { Box, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { planProgress } from "../app/planProgress";
 
@@ -9,7 +9,8 @@ const waves = [
   "M0 19C160 -3 280 -3 430 10S700 21 840 16 1080 0 1200 18V400H0z",
 ];
 
-export function Sea({ title, subtitle, progress }: {
+export function Sea({ title, subtitle, progress, clean }: {
+  clean?: boolean;
   title: string;
   subtitle: string;
   progress?: ReturnType<typeof planProgress>;
@@ -18,6 +19,7 @@ export function Sea({ title, subtitle, progress }: {
   const { t } = useTranslation();
   const { palette } = useTheme();
   const { picture, sky, skyEnd, sea, add } = palette;
+  const desktop = useMediaQuery("(min-width:900px)");
   const night = palette.mode === "dark";
   const complete = !open && done > 0;
   const share = total ? done / total : 0;
@@ -31,7 +33,7 @@ export function Sea({ title, subtitle, progress }: {
   }
   return <Box component="header" sx={{
     background: `linear-gradient(${sky}, ${skyEnd})`, overflow: "hidden",
-    minHeight: progress ? { xs: 230, md: 330 } : { xs: 270, md: 330 }, display: "flex", flexDirection: "column",
+    minHeight: clean ? 0 : progress ? { xs: 230, md: 330 } : { xs: 270, md: 330 }, display: "flex", flexDirection: "column",
     ...(!progress && {
       "@media (max-height: 599px)": {
         minHeight: 0, pb: 5,
@@ -47,7 +49,11 @@ export function Sea({ title, subtitle, progress }: {
       "& .plan-flag": { transition: "opacity .4s, transform .4s" },
     },
   }}>
-    <Box sx={{ px: "var(--plan-edge)", pt: progress ? { xs: "2px", md: 4 } : { xs: 3, md: 4 }, flex: 1 }}>
+    {clean ? desktop && <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 2,
+      px: "var(--plan-edge)", pt: 1.5, pb: 2, position: "relative", zIndex: 1 }}>
+      <Typography component="h1" sx={{ fontSize: "1.75rem", lineHeight: 1.2, fontWeight: 800 }}>{title}</Typography>
+      <Typography sx={{ fontWeight: 500 }}>{subtitle}</Typography>
+    </Box> : <Box sx={{ px: "var(--plan-edge)", pt: progress ? { xs: "2px", md: 4 } : { xs: 3, md: 4 }, flex: 1 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 1, md: 0 }, position: "relative" }}>
         <Typography component="h1" sx={{ fontSize: { xs: "2.25rem", md: "3.25rem" }, lineHeight: 1.1, fontWeight: 800, overflowWrap: "break-word", minWidth: 0 }}>{title}</Typography>
         <Box aria-hidden className="sea-detail" sx={{ flex: { xs: 1, md: "0 0 40%" }, minWidth: 0, ml: { md: "auto" }, position: "relative", alignSelf: "stretch" }}>
@@ -72,13 +78,17 @@ export function Sea({ title, subtitle, progress }: {
       </Box>
       <Typography className="sea-detail" sx={{ mt: "4px", lineHeight: 1.25, fontWeight: 500,
         maxWidth: progress ? { md: "60%" } : "min(68%, 16rem)" }}>{subtitle}</Typography>
-    </Box>
-    <Box className="sea-detail" sx={{ position: "relative", mt: { xs: "100px", md: "152px" }, pb: { xs: "46px", md: "48px" }, bgcolor: sea[2] }}>
+    </Box>}
+    <Box className="sea-detail" sx={{ position: "relative", bgcolor: sea[2],
+      mt: clean ? { xs: "52px", md: "34px" } : { xs: "100px", md: "152px" },
+      pb: clean ? { xs: "42px", md: "44px" } : { xs: "46px", md: "48px" } }}>
       <Box aria-hidden className="plan-water" style={progress ? { transform: `translateY(calc(-1 * var(--rise) * ${share}))` } : undefined}
-        sx={{ position: "absolute", insetInline: 0, top: -24, "--rise": { xs: "24px", md: "50px" } }}>
-        {wave(0, -40)}
+        sx={{ position: "absolute", insetInline: 0, top: clean ? { xs: -14, md: -24 } : -24,
+          "--rise": clean ? { xs: "10px", md: "24px" } : { xs: "24px", md: "50px" } }}>
+        {wave(0, clean && !desktop ? -32 : -40)}
         <Box component="svg" aria-hidden="true" className="plan-boat" viewBox="0 0 92 92" sx={{ position: "absolute", overflow: "visible",
-          width: { xs: 60, md: 86 }, right: { xs: "14%", md: "20%" }, top: { xs: -38, md: -58 }, transformOrigin: "50% 80%" }}>
+          width: clean ? { xs: 44, md: 54 } : { xs: 60, md: 86 }, right: { xs: "14%", md: "20%" },
+          top: clean ? { xs: -20, md: -34 } : { xs: -38, md: -58 }, transformOrigin: "50% 80%" }}>
           <path d="M44 8v52H14z" fill={picture.sail}/><path d="M50 18v42h26z" fill={picture.smallSail}/>
           <path d="M8 64h76l-12 18H22z" fill={picture.hull}/><path d="M8 64h76l-4 6H12z" fill={picture.rail}/>
           {night && <g className="plan-lamp" fill={add.main}><circle cx="47" cy="7" r="13" opacity=".3"/><circle cx="47" cy="7" r="4.5"/></g>}

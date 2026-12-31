@@ -1,5 +1,15 @@
 # Development Log
 
+## Unreleased: Clean and Full on Plan
+Update Date: 2026-12-31
+
+- **Why.** On a phone in Safari only one task stood above the page bar of Plan. The picture, the dates and the AI button came first. Every other page already shows its content at once, so only Plan gets a second view (issue 86).
+- **Clean and Full.** `LookContext` keeps the choice beside look and text size, in the browser under `tasktide_plan_view_v1`. Without a value it is Full, so nobody is switched. `App.tsx` reads it too, because on a phone the top bar shows the name and the date in Clean. `Sea.tsx` has `clean` for the low strip; the login page uses the same picture and does not set it.
+- **The panel.** In Clean the dates and "Add or change with AI" float under the field, so no row of the list moves under a finger. In a first version they pushed the list down by 106 px. While a step stands alone between field and list, the panel stands in the page and stays open, because it would cover that step or move it.
+- **No hidden date.** Leaving the empty field, or Escape, closes the panel and clears the date. With text everything stays. `PlanCapture.tsx` keeps focus on presses in Clean's field padding, the gap above the dates and the panel, with both inputs handling their own presses. The date picker of a phone takes the focus away for a moment, so when the date input loses the focus, the panel stays until something outside is used.
+- **Focus.** When the AI window or the syllabus import closes, focus returns to its button if visible, or to Up Next. Clean uses the same fallback if the syllabus import fails to load and focus is on the page body. `PlanPage.tsx` keeps the review waiting while focus returns from the Clean AI menu and while the syllabus import loads. The review also waits in both views while the capture field has focus, including when a window blur leaves it active.
+- **Decided against** a clean mode for the whole app, and against a strip without a picture: the progress of the day would be lost.
+
 ## Version 2.18.0: Release
 Update Date: 2026-12-31
 

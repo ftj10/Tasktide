@@ -1,7 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import AddIcon from "@mui/icons-material/Add";
 import { Box, Button, IconButton, InputBase, darken, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { LookContext } from "../app/lookContext";
 import { isYmd } from "../app/date";
 import { dateChoices, type PlanTarget } from "../app/plan";
 
@@ -129,7 +130,8 @@ export function CaptureField({ label, text, change, add, close, autoFocus, place
 
 export type CaptureDraft = { text: string; choice?: typeof dateChoices[number]; date: string };
 
-export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, placeholder, draft, permanent, children }: {
+export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, placeholder, draft, permanent, menuOpen, inline, children }: {
+  menuOpen?: boolean; inline?: boolean;
   permanent?: boolean; children?: ReactNode;
   onBusyChange?: (busy: boolean) => void; add: (title: string, target: PlanTarget) => boolean;
   id?: string; label?: string; placeholder?: string; draft?: { value: CaptureDraft; change: (value: CaptureDraft) => void };
@@ -140,16 +142,60 @@ export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, pla
   const [own, setOwn] = useState<CaptureDraft>({ text: "", date: "" });
   const { value, change } = draft ?? { value: own, change: setOwn };
   const { text, choice, date } = value;
-  const busy = !!text || choice === "pick";
+  const { planView } = useContext(LookContext);
+  const clean = permanent && planView === "clean";
+  const [focused, setFocused] = useState(false);
+  const panelOpen = !clean || focused || !!text || menuOpen || inline;
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!panelOpen && (choice || date)) change({ text: "", date: "" });
+  }, [panelOpen, choice, date, change]);
+  useEffect(() => {
+    if (!clean || !focused || choice !== "pick" || menuOpen) return;
+    function leave(event: Event) {
+      if (!container.current?.contains(event.target as Node) && !container.current?.contains(document.activeElement)) setFocused(false);
+    }
+    document.addEventListener("click", leave, true);
+    document.addEventListener("focusin", leave, true);
+    return () => {
+      document.removeEventListener("click", leave, true);
+      document.removeEventListener("focusin", leave, true);
+    };
+  }, [clean, focused, choice, menuOpen]);
+  const busy = focused || !!text || choice === "pick";
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const picker = useRef<HTMLInputElement>(null);
-  return <Box id={id} sx={{ mt: permanent ? 0 : 1.5 }}>
+  const floating = clean && panelOpen && !inline;
+  return <Box id={id} ref={container} sx={{ mt: permanent ? 0 : 1.5, ...(clean && { position: "relative" }),
+    ...(floating && { "&::after": { content: '""', position: "absolute", insetInline: 0, top: "100%", height: "6px", zIndex: 1 } }) }}
+    onMouseDown={clean ? event => {
+      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    } : undefined}
+    onFocus={permanent ? () => setFocused(true) : undefined}
+    onBlur={permanent ? event => {
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      if (event.target === document.activeElement) return;
+      if (clean && event.target === picker.current && !event.relatedTarget) return;
+      setFocused(false);
+    } : undefined}
+    onKeyDown={clean ? event => {
+      if (event.key !== "Escape" || text || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+      event.preventDefault();
+      if (event.target instanceof HTMLElement) event.target.blur();
+      setFocused(false);
+    } : undefined}>
     <CaptureField permanent={permanent} inputId={id + "-input"} label={label ?? t("plan.capture")} placeholder={placeholder ?? t("plan.captureHint")} text={text} change={text => change({ ...value, text })} add={title => {
       if (choice === "pick" && !isYmd(date)) { picker.current?.focus(); return false; }
       return add(title, choice === "pick" ? { date } : choice ?? "NEXT");
     }}/>
-    <Box role="group" aria-label={t("plan.dates")} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", mt: permanent ? 1.5 : 1, gap: "6px" }}>
-      {dateChoices.map(key => <Button key={key} aria-pressed={choice === key} onClick={() => change({ ...value, choice: choice === key ? undefined : key })}
+    {panelOpen && <Box role="group" aria-label={t("plan.dates")} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", mt: permanent ? 1.5 : 1, gap: "6px",
+      ...(floating && { position: "absolute", insetInline: 0, top: "100%", zIndex: 1, mt: "6px", p: 1.5,
+        bgcolor: "field", borderRadius: "20px", boxShadow: palette.picture.shadow }) }}>
+      {dateChoices.map(key => <Button key={key} aria-pressed={choice === key}
+        onClick={() => {
+          if (clean) document.getElementById(id + "-input")?.focus();
+          change({ ...value, choice: choice === key ? undefined : key });
+        }}
         variant={permanent ? "text" : "outlined"} sx={{ minHeight: 44, minWidth: 44, px: permanent ? { xs: "10px", md: 2 } : 1, py: 0,
           borderRadius: permanent ? "16px" : 6, textTransform: "none", fontSize: { xs: "0.875rem", md: "0.9375rem" }, fontWeight: 600,
           color: choice === key ? "primary.contrastText" : "text.primary", borderColor: "ring",
@@ -159,6 +205,6 @@ export function PlanCapture({ add, onBusyChange, id = "plan-capture", label, pla
       {choice === "pick" && <InputBase inputRef={picker} inputProps={{ "aria-label": t("plan.pick") }} type="date" value={date} onChange={e => change({ ...value, date: e.target.value })}
         sx={fieldStyle}/>}
       {children}
-    </Box>
+    </Box>}
   </Box>;
 }

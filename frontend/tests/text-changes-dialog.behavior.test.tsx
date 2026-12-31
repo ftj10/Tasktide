@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { useEffect, useRef, useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { LookProvider } from "../src/components/LookProvider";
 import { TaskDialog } from "../src/components/TaskDialog";
 import i18n from "../src/i18n";
 import { PlanPage } from "../src/pages/PlanPage";
@@ -355,6 +356,20 @@ const mountReminders = (tasks: Task[] = []) => renderWithProviders(<Routes>
   <Route path="/reminders" element={<ReminderPage reminders={[reminder]} setReminders={reminders}/>}/>
   <Route path="/" element={<Plan initial={tasks}/>}/>
 </Routes>, "/reminders");
+
+it("returns to Up Next in Clean when Add to Plan opened the window without a button", async () => {
+  localStorage.setItem("tasktide_plan_view_v1", "clean");
+  renderWithProviders(<LookProvider><Routes>
+    <Route path="/reminders" element={<ReminderPage reminders={[reminder]} setReminders={reminders}/>}/>
+    <Route path="/" element={<Plan initial={[]}/>}/>
+  </Routes></LookProvider>, "/reminders");
+  click("Actions for Bring back the bike");
+  click("Add to Plan");
+  expect(words()).toHaveValue("Bring back the bike\n\nAsk Sam");
+  click("Close");
+  await waitFor(() => expect(document.getElementById("heading-next")).toHaveFocus());
+  expect(document.getElementById("ai-changes")).toBeNull();
+});
 
 it("starts with the title and text of a reminder and leaves the reminder alone", async () => {
   mountReminders();

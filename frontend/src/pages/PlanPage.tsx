@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { Task, TaskHorizon } from "../types";
 import { buildPlan, dateChoices, findPlace, listParents, moveRestoreFields, moveTask, type PlanTarget, type PlanGroup, type PlanRowData } from "../app/plan";
 import { finishStamp, isOurs, shownTasks, stillOurs, type HeldTick } from "../app/heldTicks";
+import { LookContext } from "../app/lookContext";
 import { PlanPicture } from "../components/PlanPicture";
 import { planProgress } from "../app/planProgress";
 import { CaptureField, PlanCapture, type CaptureDraft } from "../components/PlanCapture";
@@ -100,6 +101,12 @@ function useMinute() {
   return minute;
 }
 
+export function PlanDate() {
+  const { i18n } = useTranslation();
+  const [today] = useMinute().split(" ");
+  return new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: "long", month: "long", day: "numeric" }).format(dayjs(today).toDate());
+}
+
 type Props = {
   tasks: Task[]; getTasks: () => Task[]; setTasks: (next: Task[]) => void; showToast?: ShowToast;
   reviewIsDue?: () => boolean; onReviewClose?: () => void;
@@ -108,6 +115,7 @@ type Props = {
 
 export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
+  const clean = useContext(LookContext).planView === "clean";
   const [today, time] = useMinute().split(" ");
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)", { noSsr: true });
   const [held, setHeld] = useState<HeldTick[]>([]);
@@ -192,25 +200,33 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   const notesScope = notes.scopeRequest, editorOpen = !!editing?.open;
   const location = useLocation();
   const navigate = useNavigate();
-  const [aiMenu, setAiMenu] = useState<HTMLElement>();
+  const [captureBusy, setCaptureBusy] = useState(false);
+  const [aiMenu, setAiMenu] = useState<{ anchor: HTMLElement; dismissed?: boolean }>();
+  useEffect(() => {
+    if (!aiMenu?.dismissed) return;
+    aiMenu.anchor.focus();
+    if (captureBusy || document.activeElement !== aiMenu.anchor) setAiMenu(undefined);
+  }, [aiMenu, captureBusy]);
   const [texting, setTexting] = useState<{ words?: string } | undefined>(() =>
     typeof location.state?.textChanges === "string" ? { words: location.state.textChanges } : undefined);
   const [Syllabus, setSyllabus] = useState<typeof SyllabusImportDialog>();
   const [syllabusOpen, setSyllabusOpen] = useState(false);
+  const syllabusVisible = !!Syllabus && syllabusOpen;
   useEffect(() => {
     if (location.state?.textChanges) navigate(location.pathname + location.search, { replace: true, state: null });
   }, [location, navigate]);
   async function openSyllabus() {
+    setSyllabusOpen(true);
     try {
       const loaded = (await import("./SyllabusImportDialog")).SyllabusImportDialog;
       setSyllabus(() => loaded);
-      setSyllabusOpen(true);
     } catch {
+      setSyllabusOpen(false);
       showToast?.(t("textChanges.syllabusUnavailable"), "error");
+      if (clean && document.activeElement === document.body) focusFirst(["ai-changes", "heading-next"]);
     }
   }
   const [review, setReview] = useState<Task[]>();
-  const [captureBusy, setCaptureBusy] = useState(false);
   const busy = !!(editorOpen || deleting || clearing || menu || picker || notesScope || notes.editor.edit || aiMenu || texting || syllabusOpen ||
     (inline && folds[inline]) || captureBusy || hasDrafts);
   useEffect(() => {
@@ -219,9 +235,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     if (rows.length) setReview(rows);
   }, [reviewIsDue, review, busy, tasks, today]);
   useEffect(() => {
-    onTaskDialogVisibilityChange?.(!!review || editorOpen || !!picker || !!deleting || !!notesScope || !!clearing || !!texting || syllabusOpen);
+    onTaskDialogVisibilityChange?.(!!review || editorOpen || !!picker || !!deleting || !!notesScope || !!clearing || !!texting || syllabusVisible);
     return () => onTaskDialogVisibilityChange?.(false);
-  }, [review, editorOpen, picker, deleting, notesScope, clearing, texting, syllabusOpen, onTaskDialogVisibilityChange]);
+  }, [review, editorOpen, picker, deleting, notesScope, clearing, texting, syllabusVisible, onTaskDialogVisibilityChange]);
   function toggle(key: Fold) {
     typingStep.current = undefined;
     const next = { ...folds, [key]: !folds[key] };
@@ -470,26 +486,27 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
   }
   const batch = deleting && tasks.find(task => task.id === deleting.row.task.id)?.syllabusImportBatchId;
   return <Box {...notes.noteEvents} sx={{ "--plan-edge": { xs: "16px", md: "max(40px, (100% - 1240px) / 2)" }, pb: { xs: "calc(64px + env(safe-area-inset-bottom))", md: 3 } }}>
-    <PlanPicture {...planProgress(savedGroups)} date={new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}/>
+    <PlanPicture clean={clean} {...planProgress(savedGroups)} date={new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "full" }).format(dayjs(today).toDate())}/>
     <Box sx={{ mx: "var(--plan-edge)", position: "relative", mt: "-30px" }}>
       {review && <RoutineReviewDialog tasks={review} getTasks={getTasks} setTasks={setTasks} mode="undecided"
         showToast={showToast} onClose={onReviewClose} onExited={() => setReview(undefined)}/>}
-      <PlanCapture add={add} onBusyChange={setCaptureBusy} permanent>
-        <Button id="ai-changes" aria-haspopup="menu" aria-expanded={!!aiMenu} startIcon={<AutoAwesomeIcon/>} sx={{ minHeight: 44, textTransform: "none" }}
-          onClick={event => setAiMenu(event.currentTarget)}>{t("textChanges.open")}</Button>
+      <PlanCapture add={add} onBusyChange={setCaptureBusy} permanent menuOpen={!!aiMenu} inline={alone.length > 0}>
+        <Button id="ai-changes" aria-haspopup="menu" aria-expanded={!!aiMenu && !aiMenu.dismissed} startIcon={<AutoAwesomeIcon/>} sx={{ minHeight: 44, textTransform: "none" }}
+          onClick={event => setAiMenu({ anchor: event.currentTarget })}>{t("textChanges.open")}</Button>
       </PlanCapture>
-      {aiMenu && <Menu open anchorEl={aiMenu} onClose={() => setAiMenu(undefined)} MenuListProps={{ "aria-labelledby": "ai-changes" }}>
+      {aiMenu && !aiMenu.dismissed && <Menu open disableRestoreFocus={clean} anchorEl={aiMenu.anchor}
+        onClose={() => setAiMenu(clean ? { anchor: aiMenu.anchor, dismissed: true } : undefined)} MenuListProps={{ "aria-labelledby": "ai-changes" }}>
         <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); void openSyllabus(); }}>{t("textChanges.syllabus")}</MenuItem>
         <MenuItem sx={{ minHeight: "44px !important" }} onClick={() => { setAiMenu(undefined); setTexting({}); }}>{t("textChanges.anything")}</MenuItem>
       </Menu>}
       {texting && <TextChangesDialog words={texting.words} tasks={tasks} getTasks={getTasks} setTasks={setTasks} today={today}
         ensureTasksLoaded={ensureTasksLoaded} showToast={showToast} onExited={() => {
           setTexting(undefined);
-          focusFirst(["ai-changes"]);
+          focusFirst(["ai-changes", "heading-next"]);
         }}/>}
       {Syllabus && <Syllabus stayOnPage open={syllabusOpen} getTasks={getTasks} onClose={() => {
         setSyllabusOpen(false);
-        focusTargets.current = ["ai-changes"];
+        focusTargets.current = ["ai-changes", "heading-next"];
       }} onImportSuccess={() => void reloadTasks?.()} showToast={(...notice) => showToast?.(...notice)}/>}
       {alone.map(([id, { title, ...value }]) => <Box key={id} sx={{ mt: 2 }} onFocus={() => setAloneFocus(id)} onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAloneFocus(undefined);

@@ -1,15 +1,28 @@
 import { useContext } from "react";
 import { Box, Card, FormControlLabel, Radio, RadioGroup, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { sizes, type LookChoice, type SizeChoice } from "../app/look";
+import { sizes, type LookChoice, type PlanView, type SizeChoice } from "../app/look";
 import { LookContext } from "../app/lookContext";
 
 const row = { minHeight: 56, mx: 1, py: 0.5, "& + &": { borderTop: 1, borderColor: "divider" } };
 
 export function AppearanceCard() {
   const { t } = useTranslation();
-  const { choice, choose, size, chooseSize, deviceSize } = useContext(LookContext);
+  const { planView, choosePlanView, choice, choose, size, chooseSize, deviceSize } = useContext(LookContext);
   return <>
+    <Box>
+      <Typography component="h3" fontWeight={700} id="plan-view-title" sx={{ mb: 1 }}>{t("plan.title")}</Typography>
+      <Card variant="outlined">
+        <RadioGroup aria-labelledby="plan-view-title" value={planView} onChange={(_, value) => choosePlanView(value as PlanView)}>
+          {(["clean", "full"] as const).map(value => <FormControlLabel key={value} value={value}
+            control={<Radio slotProps={{ input: { "aria-label": t("settings.plan." + value), "aria-describedby": "plan-" + value } }} />} sx={row} disableTypography
+            label={<Box>
+              <Typography fontWeight={700}>{t("settings.plan." + value)}</Typography>
+              <Typography id={"plan-" + value} variant="body2" color="text.secondary">{t("settings.plan." + value + "Detail")}</Typography>
+            </Box>} />)}
+        </RadioGroup>
+      </Card>
+    </Box>
     <Box>
       <Typography component="h3" fontWeight={700} id="appearance-title" sx={{ mb: 1 }}>{t("settings.appearance.title")}</Typography>
       <Card variant="outlined">

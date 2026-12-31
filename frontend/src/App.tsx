@@ -28,7 +28,7 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
@@ -87,7 +87,8 @@ import { areTasksEqual } from "./app/tasks";
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { ReleaseNotesCenter } from "./components/ReleaseNotesCenter";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
-import { PlanPage } from "./pages/PlanPage";
+import { LookContext } from "./app/lookContext";
+import { PlanDate, PlanPage } from "./pages/PlanPage";
 import { ReminderPage } from "./pages/ReminderPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -181,6 +182,7 @@ export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const { planView } = useContext(LookContext);
   const desktop = useMediaQuery("(min-width:900px)");
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
@@ -927,7 +929,8 @@ export default function App() {
   const activePath = active?.to;
   const title = active?.label ?? (location.pathname === "/help" ? t("help.title")
     : location.pathname === "/admin/email" ? t("adminEmail.title") : null);
-  const subtitle = activePath === "/reminders"
+  const fullPlan = activePath === "/" && planView === "full";
+  const subtitle = activePath === "/" ? <PlanDate/> : activePath === "/reminders"
     ? t("reminder.openCount", { count: reminders.filter(item => !item.done).length })
     : activePath === "/stats" ? t("stats.subtitle") : null;
   const heading = (
@@ -961,9 +964,9 @@ export default function App() {
         <AppBar position="static" sx={{ ...(location.pathname === "/" && { boxShadow: "none", borderBottom: 0 }), display: { xs: "flex", md: "none" } }}>
           <Toolbar sx={{
             minHeight: 64, px: 2, gap: 1,
-            ...(activePath !== "/" && { "@media (max-width:389px)": { px: 1, gap: 0.5 } }),
+            ...(!fullPlan && { "@media (max-width:389px)": { px: 1, gap: 0.5 } }),
           }}>
-            {activePath === "/" ? (<>
+            {fullPlan ? (<>
               <Avatar
                 src={avatarUrl || undefined}
                 sx={{

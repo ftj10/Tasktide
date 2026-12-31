@@ -162,6 +162,10 @@ _Avoid_: Log, history, feedback
 The section and the weekly lectures, labs and tutorials that the user may enter in the Study Preferences of a syllabus import, so that classes of other sections are left out.
 _Avoid_: Schedule, timetable
 
+**Plan View**:
+How Plan looks on one device: Clean or Full. Clean has a low picture and shows the dates and AI only while the field is used. Full shows everything all the time and applies without a choice.
+_Avoid_: mode, simple view, compact mode
+
 **Look**:
 The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); it can also follow the light or dark setting of the device, or stay the same all the time. The choice is kept per device, not per account.
 _Avoid_: Theme (outside code), dark mode, skin

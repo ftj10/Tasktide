@@ -14,6 +14,7 @@ import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
+import { LookProvider } from "../src/components/LookProvider";
 import App from "../src/App";
 import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
@@ -190,6 +191,29 @@ describe("App behavior", () => {
     expect(menu).toHaveStyle({ backgroundColor: theme.palette.menu, overflowY: "auto", left: "0px", height: "calc(100dvh - 100%)" });
     expect(menu.parentElement).toHaveStyle({ position: "sticky", top: "0px" });
     expect(document.querySelector("main")).toHaveStyle({ maxWidth: "956px" });
+  });
+
+  it.each([320, 899, 900, 1280])("gives Clean one Plan heading and date at %i px", async width => {
+    setScreenWidth(width);
+    localStorage.setItem("tasktide_plan_view_v1", "clean");
+    renderWithProviders(<LookProvider><App/></LookProvider>);
+    await screen.findByRole("textbox", { name: "Quick capture" });
+    const header = document.querySelector(".MuiAppBar-root")!;
+    const strip = document.querySelector("main header")!;
+    const title = width < 900 ? header : strip;
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(title.querySelector("h1")).toHaveTextContent("Plan");
+    expect(title).toHaveTextContent(new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date()));
+    expect(header.querySelector(".MuiAvatar-root")).toBeNull();
+    expect(header).not.toHaveTextContent("Hi, tom!");
+    expect(header).toHaveTextContent("Updates");
+    expect(strip.querySelector(".plan-boat")).toBeInTheDocument();
+    expect(strip.querySelector("rect")).toBeNull();
+    localStorage.setItem("tasktide_plan_view_v1", "full");
+    fireEvent(window, new StorageEvent("storage", { key: "tasktide_plan_view_v1" }));
+    expect(header.querySelector(".MuiAvatar-root")).toBeInTheDocument();
+    expect(strip.querySelector("h1")).toHaveTextContent("Plan");
+    expect(screen.getByRole("button", { name: "Tomorrow" })).toBeVisible();
   });
 
   it("leaves Plan uncapped and the phone greeting on a plain sky background", async () => {

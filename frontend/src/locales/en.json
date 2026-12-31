@@ -262,6 +262,12 @@
       "install": "Put it on your home screen",
       "admin": "Email all users, restore tasks"
     },
+    "plan": {
+      "clean": "Clean",
+      "cleanDetail": "Your tasks first. Dates and AI appear when you tap the field.",
+      "full": "Full",
+      "fullDetail": "The large picture, dates and AI always in view."
+    },
     "appearance": {
       "title": "Appearance",
       "auto": "Automatic",
