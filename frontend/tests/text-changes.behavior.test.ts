@@ -335,3 +335,13 @@ it("keeps the answer and source independently and ignores malformed optional dra
     expect(loadDraft("ann")).toEqual({ ...draft, answer: answer === 7 ? undefined : answer, source: source === "claude" ? source : undefined });
   }
 });
+
+it.each([false, true])("keeps the complete Ask Claude prompt unchanged (tasks %s)", async withTasks => {
+  const list = withTasks ? { snapshot, tasks: [live("goal", { title: "Book" })] } : undefined;
+  await expect(buildPrompt("Study", today, list)).toMatchFileSnapshot(
+    withTasks ? "./fixtures/ask-claude-with-tasks.txt" : "./fixtures/ask-claude.txt");
+});
+
+it("keeps the complete prompt to copy", async () => {
+  await expect(buildPrompt("Study", today, undefined, "copy")).toMatchFileSnapshot("./fixtures/copy-prompt.txt");
+});

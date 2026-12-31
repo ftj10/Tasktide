@@ -4,6 +4,7 @@
 import { priorityName } from "../app/priorities";
 import { useEffect, useState } from "react";
 import {
+    Box,
     Button,
     Dialog,
     DialogActions,
@@ -102,6 +103,7 @@ export function ReminderDialog({ open, mode, reminder, onClose, onSave }: Props)
                         value={content}
                         onChange={(e) => setContent(e.target.value)}
                     />
+                    <Box component="small" sx={{ color: "text.secondary" }}>{t("note.hint")}</Box>
                     <FormControl fullWidth>
                         <InputLabel id="reminder-priority-label">{t("common.priority")}</InputLabel>
                         <Select

@@ -9,3 +9,57 @@
     height: 44px;
   }
 }
+
+.note-explained-line {
+  --arrow-size: 1.5em;
+  padding-inline-end: var(--arrow-size);
+  overflow-wrap: anywhere;
+}
+
+.note-explained-line button {
+  display: inline-block;
+  width: var(--arrow-size);
+  height: 1lh;
+  margin-inline-end: calc(-1 * var(--arrow-size));
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.note-explained-line button::before {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+
+.note-explained-line button[aria-expanded="true"]::before {
+  transform: rotate(-135deg);
+}
+
+.note-explained-line button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.note-explanation {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.75em;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .note-explained-line {
+    --arrow-size: 44px;
+    min-height: 44px;
+    align-content: center;
+  }
+}

@@ -1,6 +1,44 @@
 # Development Log
 
-## Unreleased: Short slides in Reminders, and the page bar on iPhones
+## Version 2.18.0: Release
+Update Date: 2026-12-31
+
+- The version is 2.18.0 in both packages, `README.md`, `RELEASENOTES.md` and the update window. It covers explanations in notes, the AI that asks first, and the fixes for reminders and the page bar on phones. Short slides and the page bar were already online without a version and are named here.
+- Nothing has to be done when moving to this version. Old notes with a line that starts with `> ` directly under a text show it closed.
+
+## Version 2.18.0: Closing a reminder with a thumb, and copying without https
+Update Date: 2026-12-31
+
+- **Closing a reminder.** On the iPhone a slide back often scrolled the page instead. With `touch-action: pan-y` Safari takes a slide over as scrolling once it goes about 14 px down, so a slide of 30 degrees already failed; 20 degrees worked. `ReminderCard.tsx` now sets `pinch-zoom` while a reminder is open: the page does not scroll from this card, and a slide of 24 px to the left, up or down closes it, as in the mail app of the iPhone. It may start at the right edge, where the open reminder peeks out. Finger and pen follow the same rules.
+- **Long reminders.** The buttons are as high as the card, so with a long note their labels could end up below the screen, where nobody can scroll any more. The labels are now `sticky` between the two bars. For this the card and the page wrapper use `overflow: clip` instead of `hidden`, which would catch the sticky labels. While a reminder is closed the buttons are hidden with `visibility`, because Safari otherwise showed one pixel of them under the card.
+- **Opening is unchanged**, with the same limit of Safari. A wider angle there would open reminders while someone only scrolls the list.
+- **Copying without https.** Browsers offer `navigator.clipboard` only on https and localhost. The older way in `clipboard.ts` failed inside an open window, because the window pulls the focus back at once; Chrome even reported success with nothing copied. The text field now keeps its `focusin` to itself, does not open the keyboard and gives the focus back. The real site uses https and was not affected; the test version on a phone was.
+
+## Version 2.18.0: The AI asks first
+Update Date: 2026-12-31
+
+- **Why.** The copied text said "Answer with one JSON object and nothing else", so the AI had to guess. "Delete the meeting" deleted a whole weekly series. In a test with ten requests and two models, the new text made the AI ask first in 9 of 10 unclear cases (before: 2 of 10), and all 20 last answers were usable (before: 18). Only Claude models were tested, not ChatGPT or Gemini (issue 84).
+- **Two texts.** `buildPrompt` in `changePrompt.ts` has a mode: `"copy"` for copy and paste, `"claude"` for Ask Claude. Ask Claude keeps the old text letter by letter, because it is one request with one answer and nobody could answer a question there. Three fixtures in `tests/fixtures/` hold the whole texts.
+- **Decided against:** a checkbox "Ask me first". The AI asks only when something is open, so clear requests need no extra step.
+- **Pasting.** Text without JSON, or with an empty list of changes, now says what to do next (`noChangesYet`). JSON is recognized by a `{` with a colon before the next brace, or by `{}`: names of tasks can contain braces, and a broken answer can have curly quotes. All other messages, and all of Ask Claude, are as before.
+- **Training examples** save only the JSON that was used, not the conversation around it. This also holds for Ask Claude.
+
+## Version 2.18.0: Explanations in notes
+Update Date: 2026-12-31
+
+- **Decision** in ADR 0011, and the word Explanation in `frontend/CONTEXT.md` (issue 83).
+- **Folded lines.** `NoteMarkup.tsx` groups lines that start with `> ` with the line above them. `lastExplanationLine` in `app/noteMarkup.ts` decides what belongs together, also for `removeChecklistLine`, so ticking a box removes exactly what was shown as one. A list stays one `<ul>`. A lone `>` after such a line belongs to it and is shown as an empty line, because mail programs write quoted paragraphs that way.
+- **What is open** is kept by the text of the group and its count, not by its position, because ticking off a line moves all lines below it. Two equal groups can therefore swap if the first is removed. Nothing is saved.
+- **Touch and mouse.** The line opens on a click only where `(hover: hover) and (pointer: fine)` does not match, the same rule as in `useNoteEditor.ts`. In a test with a mouse, opening by the whole line flickered at every double click. `ReminderCard.tsx` already blocks the click after a slide, so sliding needed no change. The second click of a quick double tap is ignored.
+- **Cursor.** Beside the arrow the browser names the line and not a text as the place of a double click. `useNoteEditor.ts` then takes the end of the text before it, not the end of the note.
+- **Size for fingers.** The 44 px come from the line. The arrow is as high as its own row (`1lh`) and never reaches outside it: a larger area covered boxes and links in the row above, and a higher button pushed the last row of a longer line down.
+- **The review of changes with AI** passes `foldExplanations={false}` and shows such lines as before.
+- **Changed test:** the fixture for unsupported Markdown has an empty line before `> quote`. Directly under a text it is an explanation now, which a new test covers.
+- **Known limits.** Editing a note in place closes its open explanations. Every arrow has the same name for screen readers, "Explanation". Checked in Chrome and in Safari on the iPhone simulator, not on Android and not with VoiceOver.
+- The reminder window shows the line with the signs under its note, like the task window.
+- **Rules for agents.** The general coding guidelines are no longer copied into `AGENTS.md`, because Claude Code and Codex both load them from their own global file. `CLAUDE.md` allows commits and pushes to the feature branch of an approved design; merging, releasing and force-pushing still need a yes.
+
+## Version 2.18.0: Short slides in Reminders, and the page bar on iPhones
 Update Date: 2026-12-31
 
 - **Reminders.** A slide counted only from 40% of the width of the buttons, about 106 px, so a normal short slide jumped back. `ReminderCard.tsx` now opens and closes from 24 px on, in both directions and for every width. The 10 px before a slide is recognized, the free edges and the rule that scrolling cancels it are the same.

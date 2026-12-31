@@ -29,8 +29,12 @@ The free-text body of a Task (`description`) or a Reminder (`content`). Stored a
 _Avoid_: Description (outside code), content, details, memo
 
 **Note Markup**:
-The restricted marker syntax allowed inside a Note or a title: `**bold**`, `*italic*`, `~~strike~~`, `:red[color]` (six fixed colors), plus links, bullet lists and `- [ ]` checkbox lists in Notes only. Anything else renders exactly as typed.
+The restricted marker syntax allowed inside a Note or a title: `**bold**`, `*italic*`, `~~strike~~`, `:red[color]` (six fixed colors), plus links, bullet lists, `- [ ]` checkbox lists and Explanations in Notes only. Anything else renders exactly as typed.
 _Avoid_: Markdown, rich text, formatting
+
+**Explanation**:
+One or more lines of a Note that start with `> `, directly under a line with text. Shown folded; the line above carries the arrow that opens it.
+_Avoid_: Quote, comment, hint
 
 **Draft**:
 A `SyllabusTaskDraft` item produced by AI output during the syllabus import wizard. Lives in localStorage during the wizard session. Becomes a Task only after the user confirms import.

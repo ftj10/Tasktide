@@ -14,6 +14,34 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2026-12-31-explanations-and-questions",
+    version: "v2.18.0",
+    releasedAt: "2026-12-31",
+    title: { en: "Explanations in notes, and an AI that asks first", zh: "备注里的解释，以及会先提问的 AI" },
+    summary: {
+      en: "Keep your notes short and open the details with a tap. When something is not clear, the AI asks you before it changes your plan.",
+      zh: "备注保持简短，细节点一下就能展开。有不清楚的地方时，AI 会先问你，再修改你的计划。",
+    },
+    changes: {
+      en: [
+        "Added: Notes can hold explanations that open with a tap. Write a line, then start the next line with > and a space. Only a small arrow shows until you open it.",
+        "Added: In Add or change with AI, the AI asks you first when something is not clear, for example which of two dinners you mean. Answer it there and paste its last answer into TaskTide.",
+        "Improved: If you paste an answer without changes, TaskTide tells you what to do next.",
+        "Improved: The buttons of a very long reminder stay in view while it is open on a phone.",
+        "Fixed: On a phone, a short slide is enough to open a reminder. To close it, slide back in any natural way, also when your thumb moves down a little.",
+        "Fixed: The bar with the pages stays at the bottom of the screen on iPhones when you scroll.",
+      ],
+      zh: [
+        "新增：备注里可以写解释，点一下就能展开。先写一行，再在下一行开头输入 > 和一个空格。展开之前只会看到一个小箭头。",
+        "新增：在「用 AI 添加或修改」中，如果有不清楚的地方，AI 会先问你，例如两个晚餐中你指的是哪一个。在那里回答，然后把它的最后一条回答粘贴到 TaskTide。",
+        "改进：如果粘贴的回答里没有更改，TaskTide 会告诉你下一步该做什么。",
+        "改进：在手机上打开很长的提醒时，它的按钮会一直留在屏幕内。",
+        "修复：在手机上，轻轻滑一小段就能打开提醒。往回滑就能关上，拇指稍微往下偏也没问题。",
+        "修复：在 iPhone 上滚动时，底部的页面栏会固定在屏幕底部。",
+      ],
+    },
+  },
+  {
     id: "2026-12-31-day-and-night",
     version: "v2.17.0",
     releasedAt: "2026-12-31",

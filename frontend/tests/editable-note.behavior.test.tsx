@@ -364,3 +364,62 @@ it.each(["blur", "unmount"])("keeps a title changed on another device when the n
   expect(save.mock.lastCall![0]).toEqual([expect.objectContaining({ title: "New title", content: "draft" })]);
   expect(toast).not.toHaveBeenCalledWith(expect.any(String), "warning", expect.anything());
 });
+
+it("restores the reminder checkbox and all its explanation lines with Undo", () => {
+  const content = "keep\r\n- [ ] pack\r\n> bring\r\n> **water**";
+  const save = vi.fn(), toast = vi.fn();
+  renderWithProviders(<ReminderPage reminders={[{ ...reminder, content }]} setReminders={save} showToast={toast} />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "pack" }));
+  expect(save.mock.lastCall![0][0].content).toBe("keep");
+  toast.mock.lastCall![2].onAction();
+  expect(save.mock.lastCall![0][0].content).toBe(content);
+});
+
+it("folds a trailing blank explanation line and removes it when ticking the checkbox", () => {
+  const content = "- [ ] Pack\n> First\n>\nNext";
+  const save = vi.fn();
+  renderWithProviders(<ReminderPage reminders={[{ ...reminder, content }]} setReminders={save} showToast={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Explanation" }));
+  expect(screen.getByText("First").closest(".note-explanation")?.textContent).toBe("First\n");
+  expect(screen.getByText("Next")).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Pack" }));
+  expect(save.mock.lastCall![0][0].content).toBe("Next");
+});
+
+it("ignores double clicks on the arrow and edits at the source position inside an explanation", async () => {
+  const source = "😀 lesson\r\n> first\r\n> **Reason**";
+  setup(source);
+  const button = screen.getByRole("button", { name: "Explanation" });
+  fireEvent.doubleClick(button);
+  expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+  fireEvent.click(button);
+  const span = await screen.findByText("Reason");
+  const range = document.createRange();
+  range.setStart(span.firstChild!, 2);
+  Object.defineProperty(document, "caretRangeFromPoint", { configurable: true, value: () => range });
+  try {
+    fireEvent.doubleClick(span);
+    const field = screen.getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
+    expect(field.value).toBe(source.replaceAll("\r\n", "\n"));
+    expect(field.selectionStart).toBe(field.value.indexOf("Reason") + 2);
+  } finally {
+    Reflect.deleteProperty(document, "caretRangeFromPoint");
+  }
+});
+
+it.each(["after the text", "after the arrow", "inside the text"])("places the caret %s on a closed explained line", (position) => {
+  setup("Lesson one\n> Why.\nPlain line");
+  const label = screen.getByText("Lesson one");
+  const line = label.closest(".note-explained-line")!;
+  const inside = position === "inside the text";
+  const range = document.createRange();
+  range.setStart(inside ? label.firstChild! : line, inside ? 4 : position === "after the arrow" ? 2 : 1);
+  Object.defineProperty(document, "caretRangeFromPoint", { configurable: true, value: () => range });
+  try {
+    fireEvent.doubleClick(inside ? label : line);
+    const field = screen.getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
+    expect(field.selectionStart).toBe(inside ? 4 : 10);
+  } finally {
+    Reflect.deleteProperty(document, "caretRangeFromPoint");
+  }
+});

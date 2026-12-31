@@ -1,5 +1,19 @@
 # Release Notes
 
+## Version 2.18.0 – Update Released (2026-12-31)
+
+### What's New
+- Added: Notes can hold explanations that open with a tap. Write a line, then start the next line with > and a space. Only a small arrow shows until you open it.
+- Added: In Add or change with AI, the AI asks you first when something is not clear, for example which of two dinners you mean. Answer it there and paste its last answer into TaskTide.
+
+### Improvements
+- Improved: If you paste an answer without changes, TaskTide tells you what to do next.
+- Improved: The buttons of a very long reminder stay in view while it is open on a phone.
+
+### Fixes
+- Fixed: On a phone, a short slide is enough to open a reminder. To close it, slide back in any natural way, also when your thumb moves down a little.
+- Fixed: The bar with the pages stays at the bottom of the screen on iPhones when you scroll.
+
 ## Version 2.17.0 – Update Released (2026-12-31)
 
 ### What's New

@@ -86,7 +86,7 @@ function describeTasks(tasks: Task[], today: string, snapshot: ListSnapshot) {
 // INPUT: the user's words, today, and the open tasks if the AI may see them
 // OUTPUT: the text to paste into any AI
 // EFFECT: none
-export function buildPrompt(words: string, today: string, list?: { snapshot: ListSnapshot; tasks: Task[] }) {
+export function buildPrompt(words: string, today: string, list?: { snapshot: ListSnapshot; tasks: Task[] }, mode: "claude" | "copy" = "claude") {
   const code = list ? `  "list": "${list.snapshot.code}",\n` : "";
   const listed = new Set(list?.snapshot.tasks.map(({ id }) => id));
   const zones = !!list?.tasks.some(task => listed.has(task.id) && otherZone(normalizeTask(task)));
@@ -95,7 +95,13 @@ export function buildPrompt(words: string, today: string, list?: { snapshot: Lis
     : "the \"ref\" of another task in this answer";
   return `${list ? "Use what I say below to add or change tasks in my planner, TaskTide." : "Turn what I say below into tasks for my planner, TaskTide."} Today is ${dayjs(today).locale("en").format("dddd")}, ${today}.${zones ? ` I am in the time zone ${here}.` : ""}
 
-Answer with one JSON object and nothing else:
+${mode === "copy" ? `Work in this order:
+1. If what I say is clear, do not ask anything. Answer at once with the JSON object below and nothing else.
+2. If something is open that would change what ends up in my planner, such as which task I mean, a day, or one day or the whole series, ask me first. Ask at most 3 short questions in one message, only about what you really need, each with a suggestion that I can accept. No JSON yet.
+3. After my answers, tell me in a few short lines what you will add, change or delete, and ask if it is right.
+4. When I say it is right, answer with the JSON object and nothing else.
+
+The JSON object:` : "Answer with one JSON object and nothing else:"}
 {
 ${code}  "changes": [
     { "action": "add", "ref": "N1", "title": "…", "section": "horizon" },

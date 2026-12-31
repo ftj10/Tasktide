@@ -65,9 +65,21 @@ export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: 
       const position = document.caretPositionFromPoint?.(event.clientX, event.clientY);
       const range = position ? null : document.caretRangeFromPoint?.(event.clientX, event.clientY);
       const node = position?.offsetNode ?? range?.startContainer;
+      const caretOffset = position?.offset ?? range?.startOffset ?? 0;
       const start = node?.parentElement?.closest<HTMLElement>("[data-src-start]");
       if (node?.nodeType === Node.TEXT_NODE && start && note.contains(start)) {
-        offset = Number(start.dataset.srcStart) + (position?.offset ?? range?.startOffset ?? 0);
+        offset = Number(start.dataset.srcStart) + caretOffset;
+      } else if (node instanceof Element) {
+        const line = node.closest(".note-explained-line");
+        if (line && note.contains(line)) {
+          const before = document.createRange();
+          before.selectNodeContents(line);
+          before.setEnd(node, caretOffset);
+          for (const piece of line.querySelectorAll<HTMLElement>("[data-src-start]")) {
+            if (before.comparePoint(piece, piece.childNodes.length) > 0) break;
+            offset = Number(piece.dataset.srcStart) + (piece.textContent?.length ?? 0);
+          }
+        }
       }
     }
     setEdit({ id, save, original: source, text: source, offset: source.slice(0, offset).replace(/\r\n/g, "\n").length });

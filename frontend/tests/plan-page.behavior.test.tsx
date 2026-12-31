@@ -1980,3 +1980,13 @@ it("counts a repeating row and counts Anytime only once finished", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Class" }));
   expect(screen.getByText("All done for today!")).toBeVisible();
 });
+
+it("opens explanations in read-only finished Plan notes", () => {
+  mount([task("Read", { description: "- [ ] Learn\n> Why", completedAt: date + "T10:00" })]);
+  clickButton("Done today (1)");
+  clickButton("Details for Read");
+  expect(screen.getByRole("checkbox", { name: "Learn" })).toBeDisabled();
+  clickButton("Explanation");
+  fireEvent.doubleClick(screen.getByText("Why"));
+  expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+});

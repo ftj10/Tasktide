@@ -527,6 +527,7 @@
     "notesOptional": "Notes (Optional)"
   },
   "note": {
+    "explanation": "Explanation",
     "label": "Note",
     "changedElsewhere": "This item was changed on another device. Your edit wasn't saved.",
     "copyDraft": "Copy my text",
@@ -534,7 +535,7 @@
     "unsaved": "Unsaved note",
     "itemRemoved": "Item removed",
     "undo": "Undo",
-    "hint": "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox · red, orange, green, blue, purple, gray"
+    "hint": "**bold**  *italic*  ~~strike~~  :red[color]  - list  - [ ] checkbox  > explanation · red, orange, green, blue, purple, gray"
   },
   "toast": {
     "taskCreated": "Task created",
@@ -601,7 +602,7 @@
       },
       "add-with-ai": {
         "title": "Add or change tasks with your AI",
-        "steps": "On Plan, choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nCopy its whole answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
+        "steps": "On Plan, choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nIf the AI asks you something, answer it there; then copy its last answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
       },
       "notify-me": {
         "title": "Choose when TaskTide notifies you",
@@ -633,7 +634,7 @@
       },
       "style-note": {
         "title": "Style a note",
-        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, or with - [ ] for a box that you can tick.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
+        "steps": "Type **bold**, *italic*, ~~strike~~ or :red[colored]; orange, green, blue, purple and gray work too.\nStart a line with - for a list, with - [ ] for a box to tick, or with > and a space to hide an explanation under the line above.\nOn a computer, double-click a note to edit it right there.\nOn a phone, use Edit."
       },
       "own-key": {
         "title": "Use your own Claude key",
@@ -871,12 +872,12 @@
       "no_answer": "No answer. Your words are still here."
     },
     "privacy": "Nothing is sent now. You paste the text into your AI yourself.",
-    "promptHint": "Paste it into any AI assistant, such as ChatGPT or Claude. Then copy its whole answer and come back here. Your words are kept on this device for seven days.",
+    "promptHint": "Paste it into any AI assistant, such as ChatGPT or Claude. If something is not clear, the AI asks you first: answer it there. Then copy its last answer and come back here. Your words are kept on this device for seven days.",
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Copying didn't work. Select the text below and copy it yourself.",
     "havePrompt": "I have the answer",
-    "answer": "The AI's answer",
+    "answer": "The AI's last answer",
     "check": "Check the answer",
     "back": "Back",
     "startOver": "Start over",
@@ -889,6 +890,7 @@
       "notJson": "TaskTide can't read this answer. Copy the whole answer, or ask the AI to send only the JSON again.",
       "cutOff": "This answer was cut off. Ask the AI for a shorter one, or for fewer tasks at a time.",
       "empty": "This answer contains no changes.",
+      "noChangesYet": "There are no changes in this answer yet. If the AI asked you something, answer it there. Then copy its last answer and paste it here.",
       "tooLong": "This answer is too long. Ask the AI for fewer tasks at a time.",
       "ownPrompt": "This is the text for the AI, not its answer. Paste it into your AI first, then copy what it answers.",
       "tooMany": "This answer has more than {{count}} changes. Ask the AI for fewer at a time."

@@ -104,3 +104,10 @@ it("saves once on a double click on Save, also after opening again", async () =>
     expect(save).toHaveBeenCalledTimes(times);
   }
 });
+
+it("shows the shared note hint with the explanation marker after the checkbox", () => {
+  renderWithProviders(<ReminderDialog open mode="create" onClose={vi.fn()} onSave={vi.fn()} />);
+  const hint = screen.getByText(/- \[ \] checkbox\s+> explanation/);
+  expect(hint.textContent).toBe(i18n.t("note.hint"));
+  expect(screen.getByLabelText("Notes (Optional)").compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

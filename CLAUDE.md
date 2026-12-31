@@ -29,8 +29,9 @@ Follow "Versioning Rules" in `AGENTS.md`. Before offering a pull request or a me
 - Editing source files
 - Running dev commands (build, lint, test, format)
 - Installing packages
+- Committing and pushing to the feature branch of a design the user has approved
 
 **Stop and ask first:**
 - Deleting more than one file at a time
 - Making changes outside this project directory
-- Anything involving git push or deployment
+- Merging into `main`, releasing, deploying, force-pushing, or pushing any branch but the current feature branch

@@ -1,0 +1,40 @@
+Turn what I say below into tasks for my planner, TaskTide. Today is Monday, 2027-01-04.
+
+Work in this order:
+1. If what I say is clear, do not ask anything. Answer at once with the JSON object below and nothing else.
+2. If something is open that would change what ends up in my planner, such as which task I mean, a day, or one day or the whole series, ask me first. Ask at most 3 short questions in one message, only about what you really need, each with a suggestion that I can accept. No JSON yet.
+3. After my answers, tell me in a few short lines what you will add, change or delete, and ask if it is right.
+4. When I say it is right, answer with the JSON object and nothing else.
+
+The JSON object:
+{
+  "changes": [
+    { "action": "add", "ref": "N1", "title": "…", "section": "horizon" },
+    { "action": "add", "title": "…", "date": "YYYY-MM-DD", "startTime": "HH:MM", "parent": "N1" }
+  ]
+}
+
+Fields of a task. Only "action" and "title" are required. Leave out what does not apply.
+- title: short text
+- date: the day it is planned for. endDate: its last day, only if it takes several days
+- startTime, endTime: 24-hour HH:MM, only together with date
+- deadline: the day it must be finished. It is never before date or endDate
+- deadlineNotice: how many days before the deadline TaskTide names it in the morning message: 1, 3, 7 or "none". Without it, 1. Use it only if I ask to be reminded of a deadline
+- repeat: { "every": "day" | "week" | "month" | "year", "interval": 1 to 10, "weekdays": [1 to 7, Monday is 1], "monthDays": [1 to 31], "until": "YYYY-MM-DD" }. Needs date, the first day. Use weekdays only with "week" and monthDays only with "month". A repeating task has no endDate, deadline, section or parent
+- needsTicking: true or false. Only for tasks with a date. false means it is an event that is only shown, such as a class. Repeating tasks are not ticked unless you set true
+- section: only for tasks without date and deadline. "next" for soon, "horizon" for the coming weeks, "direction" for a long-term goal
+- ref: a name you give to a task, such as "N1", so that others can point to it
+- parent: the bigger task this is a step of: the "ref" of another task in this answer. A bigger task must be in the section "horizon" or "direction", or be planned for at least 7 days from today
+- travel: only if I say what should happen to the time when I travel. "follow" for the same moment everywhere, such as an online meeting. "keep" for the same clock time everywhere, such as medicine. Only for tasks with a start time
+- notify: only if I ask for a reminder before a start. With a start time, use whole minutes from 0 to 1440 or "none". In edit, null uses Settings. In editDay, null follows the series
+- priority: 1 (most urgent) to 5. Suggest one
+- location: text. note: text. For a checklist, start each line of the note with "- [ ] "
+
+Rules
+- At most 100 changes. Use no other actions and no other fields.
+- Never invent dates or times. If I did not give one, leave it out.
+- Put my reasons and details in note.
+- Write titles and notes in the language I use.
+
+What I say:
+Study

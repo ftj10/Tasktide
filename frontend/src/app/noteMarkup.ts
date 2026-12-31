@@ -27,14 +27,22 @@ function stripInline(source: string): string {
   });
 }
 
+export function lastExplanationLine(parts: string[], index: number, label: string) {
+  if (!parts[index + 2]?.startsWith("> ") || parts[index].startsWith("> ") || parts[index] === ">" || !label.trim()) return index;
+  do {
+    index += 2;
+  } while (parts[index + 2]?.startsWith("> ") || parts[index + 2] === ">");
+  return index;
+}
+
 export function removeChecklistLine(source: string, offset: number): string {
   if (offset < 0 || offset > source.length) return source;
   const start = Math.max(source.lastIndexOf("\r", offset - 1), source.lastIndexOf("\n", offset - 1)) + 1;
   if (!/^[-*] \[ \] /.test(source.slice(start))) return source;
-  const rest = source.slice(start);
-  const newline = /\r\n|[\r\n]/.exec(rest);
-  if (!newline) return source.slice(0, start).replace(/(?:\r\n|[\r\n])$/, "");
-  return source.slice(0, start) + rest.slice(newline.index + newline[0].length);
+  const parts = source.slice(start).split(/(\r\n|\r|\n)/);
+  const last = lastExplanationLine(parts, 0, parts[0].slice(6));
+  if (!parts[last + 1]) return source.slice(0, start).replace(/(?:\r\n|[\r\n])$/, "");
+  return source.slice(0, start) + parts.slice(last + 2).join("");
 }
 
 export function wrapSelection(source: string, start: number, end: number, marker: string) {

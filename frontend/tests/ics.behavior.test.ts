@@ -119,6 +119,13 @@ describe("ICS export behavior", () => {
     updatedAt: "2026-05-01T00:00:00.000Z",
   };
 
+  it("exports explanation lines with their original markers", () => {
+    const description = "- Lesson\n> **Why**\n> More";
+    const ics = tasksToIcs([{ ...baseTask, description }]);
+    expect(ics).toContain("DESCRIPTION:- Lesson\\n> **Why**\\n> More");
+    expect(parseIcsTasks(ics).tasks[0].description).toBe(description);
+  });
+
   it("produces a valid VCALENDAR wrapper", () => {
     const ics = tasksToIcs([baseTask]);
     expect(ics).toContain("BEGIN:VCALENDAR");

@@ -189,7 +189,7 @@ export function TextChangesReview({ rows, checks, tasks, today, otherList, noLis
           {action && <Typography variant="body2">{describe(task, row.change)}</Typography>}
           <Typography variant="body2" color="text.secondary">{[t("priority.label", { value: priorityName(t, task.emergency) }), task.location,
             isScheduleOnly(task) && t("textChanges.notTicked")].filter(Boolean).join(" · ")}</Typography>
-          {!after && task.description && <Typography component="div" variant="body2" sx={{ whiteSpace: "pre-wrap", my: 0.5, pl: 1, borderLeft: 2, borderColor: "divider" }}><NoteMarkup source={task.description} mode="note"/></Typography>}
+          {!after && task.description && <Typography component="div" variant="body2" sx={{ whiteSpace: "pre-wrap", my: 0.5, pl: 1, borderLeft: 2, borderColor: "divider" }}><NoteMarkup source={task.description} mode="note" foldExplanations={false}/></Typography>}
           {(!action || action === "edit") && <Button sx={{ minHeight: 44, px: 0.5 }} aria-label={t("common.edit") + ": " + title} onClick={() => setEditing({ open: true, row, before, version, task: editable(row, after ?? task, before, problems) })}>{t("common.edit")}</Button>}
         </Box>}
       </Box>

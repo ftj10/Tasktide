@@ -17,10 +17,10 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 ### Add or change with AI
 
 - Turns free text into changes: add, edit, finish, reopen and delete tasks, and change or skip single days of a series.
-- TaskTide writes a prompt to copy into any AI chat, reads the pasted JSON answer, and shows every change as old → new before saving. Deleting needs a second confirmation.
-- With an own Claude API key, `Ask Claude` sends the same text and opens the same review without copying. The window says before what is sent and with which key. Without a key TaskTide sends nothing to an AI here.
+- TaskTide writes a prompt to copy into any AI chat. If something is not clear, the AI asks up to three short questions first and sums up its plan. TaskTide reads the pasted last answer, or a whole pasted conversation, and shows every change as old → new before saving. Deleting needs a second confirmation.
+- With an own Claude API key, `Ask Claude` opens the same review without copying. It answers at once and does not ask back. The window says before what is sent and with which key. Without a key TaskTide sends nothing to an AI here.
 - The user can let the AI see the open tasks and what was finished in the last 7 days: titles, days, repetition, links, and the settings for notifications, ticking and time zone. It never sees notes, places or times of day.
-- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote, the list they shared, the answer of the AI and the confirmed changes. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
+- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote, the list they shared, the changes that the AI proposed and the confirmed ones. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
 - The same menu opens the syllabus import.
 
 ## Tasks everywhere
@@ -31,7 +31,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - Deleting a task, a series, one day of it, a whole syllabus or all old tasks shows Undo for five seconds. Undo also works offline and brings back edits that were not sent yet. Deleting a whole syllabus needs a connection.
 - Every task has a priority: Urgent, High, Normal, Low or None.
 - The window for a task shows the name, the day (`Today`, `Tomorrow`, `Pick a date` or `No date`), the times, `Repeat` and the priority. `More` holds the deadline, ticking, notifications, travel, place, note and the bigger item it supports, and its line names what is set. Cancel and Save always stay visible, also above the keyboard of a phone.
-- Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
+- Titles and notes can have bold, italic, crossed out and coloured text. Notes also support safe links, lists, and checklists with Undo. Lines that start with `> ` directly under a text are its explanation: they are folded, and a tap on the line, or with a mouse on its arrow, opens them. Ticking off a line removes its explanation too. On a computer, a double click on a card edits its note, also for a single day of a repeating task. If the part that reads the marks can't load, the text stays readable. Leaving the page saves the text. For a repeating task it is then saved for that day only.
 - A place opens in a map app.
 - Most changes are confirmed by a short message at the bottom, unless the result is already in view.
 - `Notify me` sets how long before its start a task sends a notification, or that it sends none. `Deadline reminder` names a deadline also 3 days or 1 week before, or not at all.

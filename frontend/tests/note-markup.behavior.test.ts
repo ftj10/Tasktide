@@ -88,3 +88,22 @@ it("keeps spaced horizontal rules literal beside bullets", () => {
 it("removes a checklist line separated by carriage returns in pasted notes", () => {
   expect(markup.removeChecklistLine("before\r- [ ] pack\rafter", 7)).toBe("before\rafter");
 });
+
+it.each(["\n", "\r\n", "\r"])("removes a checklist explanation through its last line with %j", newline => {
+  const item = ["- [ ] pack", "> bring", "> **water**"].join(newline);
+  const prefix = "keep" + newline;
+  expect(markup.removeChecklistLine(item, 0)).toBe("");
+  expect(markup.removeChecklistLine(prefix + item, prefix.length)).toBe("keep");
+  expect(markup.removeChecklistLine(prefix + item + newline + ">50", prefix.length)).toBe(prefix + ">50");
+  expect(markup.removeChecklistLine(item + newline + newline + "> detached", 0)).toBe(newline + "> detached");
+  expect(markup.removeChecklistLine("- [ ] " + newline + "> unattached", 0)).toBe("> unattached");
+});
+
+it.each(["\n", "\r\n", "\r"])("removes lone quote lines within a checklist explanation with %j", newline => {
+  const item = ["- [ ] Pack", "> First", ">", "> Second"].join(newline);
+  expect(markup.removeChecklistLine(item, 0)).toBe("");
+  for (const literal of [">50 people", ">no space"]) {
+    expect(markup.removeChecklistLine(item + newline + literal, 0)).toBe(literal);
+  }
+  expect(markup.removeChecklistLine(["- [ ] Pack", ">", "> Standalone"].join(newline), 0)).toBe(">" + newline + "> Standalone");
+});

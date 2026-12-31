@@ -1480,3 +1480,26 @@ it.each(["Undo", "untick"])("leaves a later one-time finish alone on %s", action
   expect(day.find("a")).toEqual(later);
   expect(day.toast).toHaveBeenLastCalledWith(i18n.t("note.changedElsewhere"), "info");
 });
+
+it("restores a task checkbox with its explanation without folding another open line", () => {
+  const description = "- [ ] pack\n> first\n> second\n- stay\n> still open";
+  const day = renderDay([dayTask("a", { description })]);
+  details("Task a");
+  fireEvent.click(screen.getAllByRole("button", { name: "Explanation" })[1]);
+  fireEvent.click(screen.getByRole("checkbox", { name: "pack" }));
+  expect(day.find("a").description).toBe("- stay\n> still open");
+  expect(screen.getByText("still open")).toBeVisible();
+  day.undo();
+  expect(day.find("a").description).toBe(description);
+  expect(screen.getByText("still open")).toBeVisible();
+});
+
+it("opens explanations in read-only finished Day notes", () => {
+  const day = renderDay([dayTask("a", { description: "Lesson\n> Why", completedAt: noteDay + "T10:00:00" })]);
+  fireEvent.click(screen.getByRole("button", { name: "Done 1" }));
+  details("Task a");
+  fireEvent.click(screen.getByRole("button", { name: "Explanation" }));
+  fireEvent.doubleClick(screen.getByText("Why"));
+  expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+  expect(day.store.saves).toBe(0);
+});

@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import Dialog from "@mui/material/Dialog";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi, afterEach } from "vitest";
 import { copyToClipboard, formatReminderForCopy } from "./clipboard";
 
@@ -51,6 +54,39 @@ it("selects the text and uses the copy command when the Clipboard API rejects", 
   expect(document.querySelector("textarea")).toBeNull();
 });
 
+it.each([true, false])("copies without the Clipboard API and restores focus (dialog %s)", async inDialog => {
+  vi.stubGlobal("navigator", {});
+  const button = createElement("button", null, "Copy");
+  render(inDialog ? createElement(Dialog, { open: true }, button) : button);
+  const trigger = screen.getByRole("button", { name: "Copy" });
+  trigger.focus();
+  expect(trigger).toHaveFocus();
+
+  const select = HTMLTextAreaElement.prototype.select;
+  vi.spyOn(HTMLTextAreaElement.prototype, "select").mockImplementation(function (this: HTMLTextAreaElement) {
+    if (document.activeElement !== this) this.focus();
+    select.call(this);
+  });
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  const text = "Call dentist\n\nAsk about Friday";
+  const execCommand = vi.fn(() => {
+    const textarea = document.querySelector("textarea");
+    if (!textarea || document.activeElement !== textarea || textarea.value !== text ||
+      textarea.selectionStart !== 0 || textarea.selectionEnd !== text.length) return false;
+    expect(textarea).toHaveAttribute("readonly");
+    expect(textarea.style.position).toBe("fixed");
+    return true;
+  });
+  Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+
+  await copyToClipboard(text);
+
+  expect(execCommand).toHaveBeenCalledWith("copy");
+  expect(focus.mock.calls).toEqual([[{ preventScroll: true }], [{ preventScroll: true }]]);
+  expect(trigger).toHaveFocus();
+  expect(document.querySelector("textarea")).toBeNull();
+});
+
 it("rejects and removes the textarea when the fallback fails", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   writeText.mockRejectedValue(new Error("Denied"));
@@ -58,8 +94,12 @@ it("rejects and removes the textarea when the fallback fails", async () => {
     throw new Error("Denied");
   });
   Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+  render(createElement("button", null, "Copy"));
+  const trigger = screen.getByRole("button", { name: "Copy" });
+  trigger.focus();
   for (const message of ["Copy failed", "Denied"]) {
     await expect(copyToClipboard("Call dentist")).rejects.toThrow(message);
     expect(document.querySelector("textarea")).toBeNull();
+    expect(trigger).toHaveFocus();
   }
 });

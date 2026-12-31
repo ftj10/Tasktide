@@ -6,6 +6,7 @@ import { TaskDialog } from "../src/components/TaskDialog";
 import i18n from "../src/i18n";
 import { PlanPage } from "../src/pages/PlanPage";
 import { ReminderPage } from "../src/pages/ReminderPage";
+import { buildPrompt } from "../src/app/changePrompt";
 import { clearAuth, loadReminders, pauseTaskSync, resumeTaskSync, setAuth } from "../src/app/storage";
 import { newOneTimeTask } from "../src/app/tasks";
 import type { Reminder, Task } from "../src/types";
@@ -48,7 +49,7 @@ async function toAnswer(withTasks = false) {
   click("I have the answer");
 }
 function paste(changes: unknown[], list?: string) {
-  fireEvent.change(screen.getByRole("textbox", { name: "The AI's answer" }), { target: { value: JSON.stringify({ list, changes }) } });
+  fireEvent.change(screen.getByRole("textbox", { name: "The AI's last answer" }), { target: { value: JSON.stringify({ list, changes }) } });
   click("Check the answer");
 }
 const add = (title: string, fields = {}) => ({ action: "add", title, ...fields });
@@ -102,7 +103,7 @@ it("saves nothing when the window is closed at any step, and keeps the words and
   openWindow();
   expect(await screen.findByRole("checkbox", { name: "Add One" })).toBeChecked();
   click("Back");
-  expect(screen.getByRole("textbox", { name: "The AI's answer" })).toHaveValue(JSON.stringify({ changes: [add("One")] }));
+  expect(screen.getByRole("textbox", { name: "The AI's last answer" })).toHaveValue(JSON.stringify({ changes: [add("One")] }));
   const list = /"list": "(\w+)"/.exec(copied)![1];
   paste([add("Step", { parent: "T1" })], list);
   expect(box("Step")).toBeChecked();
@@ -185,13 +186,46 @@ it("offers the task list only when it is complete", async () => {
   await screen.findByText(/couldn't be loaded completely/);
 });
 
-it.each([["Sure!", /can't read this answer/], ['{"changes":[{"action":"add"', /was cut off/], ['{"changes":[]}', /contains no changes/],
+const noChangesYet = "There are no changes in this answer yet. If the AI asked you something, answer it there. Then copy its last answer and paste it here.";
+it.each([
+  ["Sure!", noChangesYet],
+  ["Which meeting?", noChangesYet],
+  ['Do you mean "Essay {draft}" or "Essay {final}"? I suggest the first.', noChangesYet],
+  ['{"changes":[]}', noChangesYet],
+  ['{"changes":[{"action":"add","title":"Draft"}]}\n{"changes":[]}', noChangesYet],
+  ['{“changes”: [{“action”: “add”, “title”: “Study”}]}', /can't read this answer/],
+  ["{'changes': [{'action': 'add', 'title': 'Study'}]}", /can't read this answer/],
+  ['{changes: [{action: "add", title: "Study"}]}', /can't read this answer/],
+  ['{"changes":oops}', /can't read this answer/],
+  ['{"tasks":[]}', /can't read this answer/],
+  ['{ \n "changes":oops}', /can't read this answer/],
+  ['{ \n }', /can't read this answer/],
+  ['{"changes":[{"action":"add"', /was cut off/],
   [JSON.stringify({ changes: Array(101).fill(add("A")) }), /more than 100 changes/]])("refuses %s with the reason", async (text, reason) => {
   mount();
   await toAnswer();
-  fireEvent.change(screen.getByRole("textbox", { name: "The AI's answer" }), { target: { value: text } });
+  fireEvent.change(screen.getByRole("textbox", { name: "The AI's last answer" }), { target: { value: text } });
   click("Check the answer");
   expect(screen.getByRole("alert")).toHaveTextContent(reason);
+});
+
+it("reviews the final changes in a pasted conversation that starts with the copied prompt", async () => {
+  mount();
+  await toAnswer();
+  expect(copied).toBe(buildPrompt("Plan my week", "2027-01-04", undefined, "copy"));
+  const conversation = [
+    copied,
+    "AI: Which essay should I plan for? I suggest the draft.",
+    "Me: The draft.",
+    "AI: I will add Essay draft. Is that right?",
+    "Me: Yes.",
+    JSON.stringify({ changes: [add("Essay draft")] }),
+  ].join("\n\n");
+  fireEvent.change(screen.getByRole("textbox", { name: "The AI's last answer" }), { target: { value: conversation } });
+  click("Check the answer");
+  expect(screen.getByRole("status")).toHaveTextContent("Add 1");
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(box("Essay draft")).toBeChecked();
 });
 
 it("shows what needs attention first and accepts it once it is corrected", async () => {
@@ -509,7 +543,7 @@ it("shows a row that turns out to be a duplicate, also beyond the fifth", async 
 it("refuses its own text for the AI", async () => {
   mount();
   await toAnswer();
-  fireEvent.change(screen.getByRole("textbox", { name: "The AI's answer" }), { target: { value: copied } });
+  fireEvent.change(screen.getByRole("textbox", { name: "The AI's last answer" }), { target: { value: copied } });
   click("Check the answer");
   expect(screen.getByRole("alert")).toHaveTextContent("This is the text for the AI, not its answer.");
 });
@@ -656,7 +690,7 @@ it("waits for the list and explains an unavailable task", async () => {
   let finish!: (value: boolean) => void;
   mount([], () => new Promise(resolve => { finish = resolve; }));
   openWindow();
-  fireEvent.change(screen.getByRole("textbox", { name: "The AI's answer" }), { target: { value: JSON.stringify({
+  fireEvent.change(screen.getByRole("textbox", { name: "The AI's last answer" }), { target: { value: JSON.stringify({
     list: code(), changes: [{ action: "finish", task: "T1" }] }) } });
   expect(screen.getByRole("button", { name: "Check the answer" })).toBeDisabled();
   await act(async () => finish(false));
@@ -676,7 +710,7 @@ it("reviews and applies a reopening in Chinese", async () => {
   mount([{ ...goal, completedAt: "2027-01-03" }]);
   await toAnswer(true);
   await act(async () => { await i18n.changeLanguage("zh"); });
-  fireEvent.change(screen.getByRole("textbox", { name: "AI 的回答" }), { target: { value: JSON.stringify({
+  fireEvent.change(screen.getByRole("textbox", { name: "AI 的最后一条回答" }), { target: { value: JSON.stringify({
     list: code(), changes: [{ action: "reopen", task: "T1" }] }) } });
   click("检查回答");
   expect(screen.getByRole("checkbox", { name: "重新打开 Get a job" })).toBeChecked();
@@ -975,4 +1009,24 @@ it("explains which task details the AI sees", async () => {
   mount([goal], async () => true);
   openWindow();
   expect(await screen.findByText(/It sees titles, days, deadlines, repetition, links, your choices for notifications and ticking, and what you finished in the last 7 days\./)).toBeVisible();
+});
+
+it("shows every explanation line with its sign in AI review", async () => {
+  mount();
+  await toAnswer();
+  paste([add("Lesson", { note: "- Read\n> Why\n> More" })]);
+  click("Lesson Anytime");
+  expect(screen.getByText("> Why")).toBeVisible();
+  expect(screen.getByText("> More")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Explanation" })).toBeNull();
+});
+
+it("gives the copied prompt a clarification step after Next", async () => {
+  mount();
+  await toAnswer();
+  expect(screen.getByRole("textbox", { name: "The AI's last answer" })).toBeVisible();
+  click("Back");
+  expect(screen.getByText(/If something is not clear, the AI asks you first: answer it there. Then copy its last answer/)).toBeVisible();
+  expect(copied).toContain("Work in this order:");
+  expect(copied).not.toContain("Answer with one JSON object and nothing else:");
 });
