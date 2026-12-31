@@ -110,7 +110,7 @@ export function ReminderCard({ reminder, open, onOpen, onEdit, onDone, onNote, c
     const g = gesture.current;
     if (!g || g.id !== event.pointerId) return;
     const dx = event.clientX - g.x;
-    if (g.sliding) onOpen(open ? dx > g.width * -0.4 : dx > g.width * 0.4);
+    if (g.sliding) onOpen(open ? dx > -24 : dx >= 24);
     cancel();
   }
 

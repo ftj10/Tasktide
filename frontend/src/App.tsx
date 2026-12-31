@@ -1101,7 +1101,7 @@ export default function App() {
       </Box>
 
       <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: location.pathname === "/" ? 0 : { xs: 0, sm: 2, md: 0 } }}>
-          <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + env(safe-area-inset-bottom))", md: 0 } }}>
+          <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + min(env(safe-area-inset-bottom), 12px))", md: 0 } }}>
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: location.pathname === "/" ? 0 : { xs: 2, md: 0 } }}>
                 {(currentView || (desktop && activePath !== "/")) && (
@@ -1254,7 +1254,7 @@ export default function App() {
           overflow: "hidden",
           pointerEvents: "auto",
           boxShadow: 1,
-          paddingBottom: "env(safe-area-inset-bottom)",
+          paddingBottom: "min(env(safe-area-inset-bottom), 12px)",
         }}
       >
         <BottomNavigation

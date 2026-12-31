@@ -131,36 +131,51 @@ it.each(["day", "night"] as const)("uses the %s priority flags and keeps finishe
 const button = (name: string) => screen.getByRole("button", { name });
 const arrow = (title = "Milk") => button("Actions for " + title);
 
-it.each([5, 60, 80, 120, 320])("tracks a slide of %i px against a 200 px tray", distance => {
+describe.each([200, 264])("with a %i px tray", width => {
+  it.each([30, 23, 24, 5, 320])("opens on a right slide of at least 24 px (moved %i px)", distance => {
+    const { title, save } = mobileCard();
+    const tray = screen.getByTestId("reminder-copy-button").parentElement!;
+    Object.defineProperty(tray, "offsetWidth", { value: width });
+    expect(tray).toHaveAttribute("inert");
+    expect(tray).toHaveAttribute("aria-hidden", "true");
+    pointer(title, "pointerdown", 40);
+    pointer(title, "pointermove", 40, 41);
+    pointer(title, "pointermove", 40 + distance);
+    pointer(title, "pointerup", 40 + distance);
+    expect(arrow()).toHaveAttribute("aria-expanded", String(distance >= 24));
+    expect(save).not.toHaveBeenCalled();
+    if (distance >= 24) {
+      expect(tray).not.toHaveAttribute("inert");
+      expect(Array.from(tray.children, el => el.textContent)).toEqual(["Done", "Add to Plan", "Copy", "Edit"]);
+    }
+  });
+
+  it.each([23, 24])("slides left %i px from an action button", distance => {
+    const { save } = mobileCard();
+    fireEvent.click(arrow());
+    const done = button("Done");
+    Object.defineProperty(done.parentElement!, "offsetWidth", { value: width });
+    pointer(done, "pointerdown", 100);
+    pointer(done, "pointermove", 100 - distance);
+    pointer(done, "pointerup", 100 - distance);
+    expect(arrow()).toHaveAttribute("aria-expanded", String(distance < 24));
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+it.each([false, true])("keeps the starting state after sliding back to 23 px (open %s)", open => {
   const { title, save } = mobileCard();
-  const tray = screen.getByTestId("reminder-copy-button").parentElement!;
-  Object.defineProperty(tray, "offsetWidth", { value: 200 });
-  expect(tray).toHaveAttribute("inert");
-  expect(tray).toHaveAttribute("aria-hidden", "true");
-  pointer(title, "pointerdown", 40);
-  pointer(title, "pointermove", 40, 41);
-  pointer(title, "pointermove", 40 + distance);
-  pointer(title, "pointerup", 40 + distance);
-  expect(arrow()).toHaveAttribute("aria-expanded", String(distance > 80));
+  if (open) fireEvent.click(arrow());
+  const copy = screen.getByTestId("reminder-copy-button");
+  Object.defineProperty(copy.parentElement!, "offsetWidth", { value: 200 });
+  const target = open ? copy : title;
+  const direction = open ? -1 : 1;
+  pointer(target, "pointerdown", 190);
+  pointer(target, "pointermove", 190 + direction * 150);
+  pointer(target, "pointermove", 190 + direction * 23);
+  pointer(target, "pointerup", 190 + direction * 23);
+  expect(arrow()).toHaveAttribute("aria-expanded", String(open));
   expect(save).not.toHaveBeenCalled();
-  if (distance > 80) {
-    expect(tray).not.toHaveAttribute("inert");
-    expect(Array.from(tray.children, el => el.textContent)).toEqual(["Done", "Add to Plan", "Copy", "Edit"]);
-    pointer(arrow(), "pointerdown", 260);
-    pointer(arrow(), "pointermove", 190);
-    pointer(arrow(), "pointerup", 190);
-    expect(arrow()).toHaveAttribute("aria-expanded", "true");
-    pointer(arrow(), "pointerdown", 260);
-    pointer(arrow(), "pointermove", 170);
-    pointer(arrow(), "pointerup", 170);
-    expect(arrow()).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(arrow());
-    fireEvent.click(arrow());
-    pointer(arrow(), "pointerdown", 260);
-    pointer(arrow(), "pointermove", 60);
-    pointer(arrow(), "pointerup", 60);
-    expect(arrow()).toHaveAttribute("aria-expanded", "false");
-  }
 });
 
 it.each(["vertical", "edge", "mouse", "pointercancel", "lostpointercapture", "second"])("ignores %s gestures", reason => {

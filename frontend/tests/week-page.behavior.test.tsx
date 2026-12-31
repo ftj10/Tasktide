@@ -197,11 +197,14 @@ describe("WeekPage behavior", () => {
   it("starts at midnight in the first hour and measures space above the bottom bar", () => {
     setScreenWidth(390);
     vi.setSystemTime(new Date("2026-12-02T00:30:00"));
+    using observe = vi.spyOn(ResizeObserver.prototype, "observe");
     renderWithProviders(<><WeekPage tasks={[]} setTasks={vi.fn()} /><div className="mobile-bottom-navigation" /></>);
     expect(calendarRenderProps.at(-2)?.scrollTime).toBe("00:00:00");
     const pager = screen.getByTestId("mobile-week-pager");
+    const bar = document.querySelector(".mobile-bottom-navigation")!;
+    expect(observe).toHaveBeenCalledWith(bar, { box: "border-box" });
     vi.spyOn(pager, "getBoundingClientRect").mockReturnValue({ top: 160 } as DOMRect);
-    vi.spyOn(document.querySelector(".mobile-bottom-navigation")!, "getBoundingClientRect").mockReturnValue({ height: 65 } as DOMRect);
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({ height: 65 } as DOMRect);
     fireEvent(window, new Event("resize"));
     expect(pager).toHaveStyle({ height: window.innerHeight - 225 + "px" });
   });
