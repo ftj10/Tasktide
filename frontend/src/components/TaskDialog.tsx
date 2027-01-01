@@ -28,6 +28,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import { keyboardPaper, scrollFocusedField, useKeyboardFit } from "./useKeyboardFit";
 import { NotifySelect } from "./NotifySelect";
 import { NotificationSettingsContext, notifyChoice, minutesOf, type NotifyChoice } from "../app/notifyBefore";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -78,30 +79,7 @@ export function TaskDialog(props: {
   const [expanded, setExpanded] = useState(false);
   const [picked, setPicked] = useState(false);
 
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!props.open || !isMobile || !viewport || !dialog) return;
-    let height = viewport.height;
-    const fit = () => {
-      if (viewport.scale !== 1) return;
-      dialog.style.setProperty("height", viewport.height + "px");
-      dialog.style.setProperty("top", viewport.offsetTop + "px");
-      const field = document.activeElement;
-      if (height > viewport.height && field instanceof HTMLElement && dialog.contains(field)) {
-        field.scrollIntoView?.({ block: "nearest" });
-      }
-      height = viewport.height;
-    };
-    fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
-    return () => {
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
-      dialog.style.removeProperty("height");
-      dialog.style.removeProperty("top");
-    };
-  }, [props.open, isMobile, dialog]);
+  useKeyboardFit(props.open, isMobile, dialog, scrollFocusedField);
 
   const base = useMemo(() => {
     if (props.mode === "edit" && props.task) {
@@ -449,7 +427,7 @@ export function TaskDialog(props: {
           ref: setDialog,
           sx: {
             mx: { xs: 0, sm: 2 }, overflow: "hidden",
-            ...(isMobile && { position: "absolute", top: 0, height: "100dvh", maxHeight: "none",
+            ...(isMobile && { ...keyboardPaper,
               "& input, & textarea, & select": { fontSize: "1rem", minWidth: 0 } }),
           },
         }}

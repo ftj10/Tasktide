@@ -8,6 +8,7 @@ import { loadDraft, saveDraft } from "../src/app/changePrompt";
 import { askClaude } from "../src/app/aiKey";
 import { newOneTimeTask } from "../src/app/tasks";
 import i18n from "../src/i18n";
+import { setScreenWidth } from "./setup";
 import { renderWithProviders } from "./test-utils";
 
 const key = { revision: "secret-revision", last4: "Z9qX", usable: true, savedAt: "2026-12-28" };
@@ -51,8 +52,146 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  setScreenWidth(1024);
   Reflect.deleteProperty(navigator, "onLine");
   clearAuth();
+});
+
+function phoneViewport() {
+  setScreenWidth(390);
+  const viewport = Object.assign(new EventTarget(), { height: 384, offsetTop: 330, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  return viewport;
+}
+
+it("fits the AI window to the phone keyboard and clears the fit on close", async () => {
+  const viewport = phoneViewport();
+  mount();
+  await ready();
+  const paper = screen.getByRole("dialog");
+  expect(paper.style.height).toBe("384px");
+  expect(paper.style.top).toBe("330px");
+  viewport.height = 714;
+  viewport.offsetTop = 0;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(paper.style.height).toBe("714px");
+  expect(paper.style.top).toBe("0px");
+  click("Close");
+  expect(paper.style.height).toBe("");
+  expect(paper.style.top).toBe("");
+});
+
+it("keeps the focused field in view when the AI window shrinks before chat", async () => {
+  const viewport = phoneViewport();
+  mount();
+  await ready();
+  const field = screen.getByRole("textbox");
+  expect(field).toHaveFocus();
+  field.scrollIntoView = vi.fn();
+  viewport.height = 320;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(field.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  viewport.height = 384;
+  viewport.dispatchEvent(new Event("resize"));
+  viewport.offsetTop = 200;
+  viewport.dispatchEvent(new Event("scroll"));
+  expect(field.scrollIntoView).toHaveBeenCalledOnce();
+});
+
+it("fits the AI window above the keyboard on a sideways phone and keeps Enter to send", async () => {
+  setScreenWidth(844);
+  vi.stubGlobal("innerHeight", 390);
+  const viewport = Object.assign(new EventTarget(), { height: 390, offsetTop: 0, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  mount();
+  await ready();
+  const paper = screen.getByRole("dialog");
+  expect(paper).toHaveClass("MuiDialog-paperFullScreen");
+  viewport.height = 190;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(paper).toHaveStyle({ height: "190px" });
+  write("Study");
+  const field = screen.getByRole("textbox");
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+  expect(ask).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(await reviewed()).toBeChecked();
+  expect(ask).toHaveBeenCalledOnce();
+});
+
+it("leaves Enter for typing in both AI fields on a 390 px phone", async () => {
+  setScreenWidth(390);
+  ask.mockResolvedValueOnce(Response.json({ text: "Which dinner?" }));
+  mount();
+  await ready();
+  write("Move dinner");
+  expect(button("Send")).toBeEnabled();
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  expect(ask).not.toHaveBeenCalled();
+  click("Send");
+  await screen.findByRole("log");
+  write("Friday");
+  expect(button("Send")).toBeEnabled();
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  expect(ask).toHaveBeenCalledOnce();
+});
+
+it("scrolls the chat on message arrival and brings the focused reply into view on viewport shrink", async () => {
+  const viewport = phoneViewport();
+  ask.mockResolvedValueOnce(Response.json({ text: "Which dinner?" }));
+  mount();
+  await ready();
+  const content = screen.getByRole("textbox").closest(".MuiDialogContent-root")!;
+  Object.defineProperty(content, "scrollHeight", { value: 900 });
+  viewport.height = 320;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(content.scrollTop).toBe(0);
+  write("Move dinner");
+  click("Send");
+  expect(await screen.findByRole("log")).toHaveTextContent("Which dinner?");
+  expect(content.scrollTop).toBe(900);
+  const reply = screen.getByRole("textbox");
+  expect(reply).toHaveFocus();
+  const scrollReply = vi.fn(() => expect(content.scrollTop).toBe(900));
+  reply.scrollIntoView = scrollReply;
+  content.scrollTop = 0;
+  viewport.height = 280;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(content.scrollTop).toBe(900);
+  expect.soft(scrollReply).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+  scrollReply.mockClear();
+  content.scrollTop = 150;
+  viewport.height = 384;
+  viewport.dispatchEvent(new Event("resize"));
+  expect.soft(content.scrollTop).toBe(150);
+  expect(scrollReply).not.toHaveBeenCalled();
+  content.scrollTop = 200;
+  viewport.offsetTop = 200;
+  viewport.dispatchEvent(new Event("scroll"));
+  expect(content.scrollTop).toBe(200);
+  expect(scrollReply).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog").style.top).toBe("200px");
+});
+
+it("keeps the empty reply label raised without focus", async () => {
+  ask.mockResolvedValueOnce(Response.json({ text: "Which dinner?" }));
+  mount();
+  await ready();
+  write("Move dinner");
+  click("Send");
+  await screen.findByRole("log");
+  const reply = screen.getByRole("textbox") as HTMLTextAreaElement;
+  act(() => reply.blur());
+  expect(reply).not.toHaveFocus();
+  expect(reply).toHaveValue("");
+  expect(reply.labels[0]).toHaveAttribute("data-shrink", "true");
+});
+
+it("leaves the AI window height alone on wide screens", async () => {
+  vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { height: 384, offsetTop: 330, scale: 1 }));
+  mount();
+  await ready();
+  expect(screen.getByRole("dialog").style.height).toBe("");
 });
 
 const reasons = ["wrong_key", "enter_again", "workspace", "no_credit", "busy", "often", "running", "no_model", "declined", "too_long", "changed", "no_answer"];

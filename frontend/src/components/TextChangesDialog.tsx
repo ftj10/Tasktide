@@ -1,7 +1,7 @@
 // INPUT: the task list, words to start with, and what to do when the window has closed
 // OUTPUT: a window for asking Claude or copying a prompt and reviewing the answer
 // EFFECT: Keeps words, step and checked answer per account in the browser; only Confirm changes the task list, in one save
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Checkbox, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
@@ -22,6 +22,7 @@ import { canSend, getRecoveryUsername, getUsername, getAuthGeneration } from "..
 import { applyChanges, checkRows, MAX_CHANGES, parseAnswer, reviewedTasks, type AnswerError, type ParsedChanges, type RowCheck } from "../app/textChanges";
 import type { ShowToast } from "../app/toast";
 import type { Task } from "../types";
+import { keyboardPaper, scrollFocusedField, useKeyboardFit } from "./useKeyboardFit";
 import { QuestionDialog } from "./QuestionDialog";
 import { TextChangesReview } from "./TextChangesReview";
 
@@ -36,7 +37,9 @@ const emptyDraft = (words = ""): TextDraft => ({ words, withTasks: false, step: 
 
 export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTasksLoaded, showToast, words = "", onExited }: Props) {
   const { t, i18n } = useTranslation();
-  const isMobile = useMediaQuery(useTheme().breakpoints.down("sm"));
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const fullScreen = useMediaQuery(theme.breakpoints.down("sm") + ", (max-height: 500px)");
   const [owner] = useState(() => getRecoveryUsername() ?? "");
   const [generation] = useState(getAuthGeneration);
   const [sharing, setSharing] = useState(false);
@@ -109,6 +112,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const [talking, setTalking] = useState(!!saved?.chat);
   const [privateEdits, setPrivateEdits] = useState(false);
   const [unreadable, setUnreadable] = useState("");
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState<"replace" | "startOver">("replace");
@@ -137,11 +141,19 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }, [draft.chat, draft.day, review, today]);
   const step = reviewing ? "review" : draft.step === "prompt" && draft.day !== today ? "write" : draft.step;
   const inChat = talking && step === "write";
+  const scrollChat = useCallback(() => {
+    if (inChat && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [inChat]);
+  const scrollOnFit = useCallback((paper: HTMLDivElement, shrinking: boolean) => {
+    if (shrinking) scrollChat();
+    scrollFocusedField(paper, shrinking);
+  }, [scrollChat]);
+  useKeyboardFit(open, fullScreen, dialog, scrollOnFit);
   useEffect(() => {
     if (!inChat || waiting || asking) return;
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    scrollChat();
     input.current?.focus();
-  }, [inChat, waiting, asking, draft.chat]);
+  }, [inChat, waiting, asking, draft.chat, scrollChat]);
   const checks = useMemo(() => lastChecks ?? deleting ?? (review && checkRows(review.rows, visible, today, list === "ready")),
     [lastChecks, deleting, review, visible, today, list]);
   const selected = review?.rows.filter(row => checks?.get(row.key)?.included) ?? [];
@@ -432,7 +444,8 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     setOpen(false);
   }}>{t("textChanges.toSettings")}</Button>;
   return <>
-    <QuestionDialog step={waiting ? "waiting" : step === "write" && offered ? "ask" : step} open={open} fullScreen={isMobile} fullWidth maxWidth="sm" aria-labelledby="text-changes-title" slotProps={{ transition: { onExited } }}
+    <QuestionDialog step={waiting ? "waiting" : step === "write" && offered ? "ask" : step} open={open} fullScreen={fullScreen} fullWidth maxWidth="sm" aria-labelledby="text-changes-title"
+      slotProps={{ transition: { onExited }, paper: { ref: setDialog, sx: fullScreen ? keyboardPaper : undefined } }}
       onClose={(_, reason) => { if (!pending.current && (step !== "review" || reason !== "backdropClick")) setOpen(false); }}>
       <DialogTitle id="text-changes-title">{t("textChanges.title." + step)}</DialogTitle>
       <DialogContent dividers ref={log}>
@@ -496,7 +509,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
         {!review && !message.trim() && <Button sx={{ minHeight: 44 }} disabled={!offered || blocked}
           onClick={() => void ask(t("textChanges.showChanges"))}>{t("textChanges.showChanges")}</Button>}
         <TextField multiline maxRows={3} inputRef={input} label={t("textChanges.reply")} value={message}
-          onChange={event => change({ reply: event.target.value })} onKeyDown={enter}/>
+          InputLabelProps={{ shrink: true }} onChange={event => change({ reply: event.target.value })} onKeyDown={enter}/>
       </Stack>}
       {waiting && <Typography role="status" sx={{ px: 2, pt: 1 }}>{t("textChanges.waiting")}</Typography>}
       {step === "write" && failure && <Alert severity={failure === "cancelled" ? "info" : "error"}>{t("textChanges." + failure, { count: MAX_CHANGES })}
