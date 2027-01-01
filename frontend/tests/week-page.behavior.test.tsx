@@ -13,6 +13,7 @@ import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { tasksForDate, type PlannerCalendarEvent } from "../src/app/taskLogic";
 import { refreshTimeZone } from "../src/app/timeZones";
+import { firstMissingEdit } from "../src/app/storage";
 import { weekdayISO, weekStartMonday } from "../src/app/date";
 import type { Task } from "../src/types";
 import { WeekPage } from "../src/pages/WeekPage";
@@ -704,6 +705,69 @@ it("opens the finished Week occurrence and saves this day untouched", () => {
     fireEvent.click(screen.getByRole("button", { name: "This day only" }));
     expect(save).toHaveBeenCalledWith([series]);
   } finally { vi.useRealTimers(); }
+});
+
+it.each(["one-time task", "Entire series", "This day only"])("handles a missing Week edit with %s", scope => {
+  const owner = "student-" + scope.toLowerCase().replaceAll(" ", "-");
+  localStorage.setItem("tasktide_username", owner);
+  const date = dayjs().format("YYYY-MM-DD");
+  const task: Task = { id: "a", title: "Report", type: "ONCE", date, createdAt: date, updatedAt: date,
+    ...(scope !== "one-time task" && { type: "RECURRING", beginDate: date, recurrence: { frequency: "DAILY", until: date } }) };
+  const save = vi.fn();
+  const toast = vi.fn();
+  let refresh!: (tasks: Task[]) => void;
+  function Host() {
+    const [tasks, setTasks] = useState([task]);
+    refresh = setTasks;
+    return <WeekPage tasks={tasks} setTasks={save} showToast={toast} />;
+  }
+  renderWithProviders(<Host />);
+  fireEvent.click(screen.getByRole("button", { name: "Report" }));
+  act(() => refresh([]));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Week" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  if (scope !== "one-time task") fireEvent.click(screen.getByRole("button", { name: scope }));
+  const edit = firstMissingEdit(owner);
+  expect(save).not.toHaveBeenCalled();
+  if (scope === "This day only") {
+    expect(edit).toBeUndefined();
+    expect(toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
+  } else {
+    expect(edit).toMatchObject({ title: "Edited on Week", parentId: null, type: task.type });
+    expect(edit?.id).not.toBe(task.id);
+    expect(toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+  }
+});
+
+it("reports the deletion on Week when storage cannot keep the missing edit", () => {
+  const owner = "student-storage-full";
+  localStorage.setItem("tasktide_username", owner);
+  const date = dayjs().format("YYYY-MM-DD");
+  const task: Task = { id: "a", title: "Report", type: "ONCE", date, createdAt: date, updatedAt: date };
+  const save = vi.fn();
+  const toast = vi.fn();
+  let refresh!: (tasks: Task[]) => void;
+  function Host() {
+    const [tasks, setTasks] = useState([task]);
+    refresh = setTasks;
+    return <WeekPage tasks={tasks} setTasks={save} showToast={toast} />;
+  }
+  renderWithProviders(<Host />);
+  fireEvent.click(screen.getByRole("button", { name: "Report" }));
+  act(() => refresh([]));
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Week" } });
+  const setItem = Storage.prototype.setItem;
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
+    setItem.call(this, key, value);
+  });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(firstMissingEdit(owner)).toBeUndefined();
+    expect(toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
+  } finally {
+    write.mockRestore();
+  }
 });
 
 it.each([false, true])("preserves a live completion while saving from Week, repeating=%s", recurring => {

@@ -15,6 +15,7 @@ import { ThemeProvider, hexToRgb } from "@mui/material/styles";
 import i18n from "../src/i18n";
 import type { Task } from "../src/types";
 import { buildPlan } from "../src/app/plan";
+import { firstMissingEdit } from "../src/app/storage";
 import { TodayPage } from "../src/pages/TodayPage";
 import { readQuestion, hoverBackground, renderWithProviders } from "./test-utils";
 
@@ -493,6 +494,52 @@ it("keeps a later change when a tick is undone", () => {
   day.behind([{ ...day.find("a"), title: "Renamed" }]);
   day.undo();
   expect(day.find("a")).toMatchObject({ title: "Renamed", completedAt: null });
+});
+
+it.each(["one-time task", "Entire series", "This day only"])("handles a missing Day edit with %s", scope => {
+  const owner = "student-" + scope.toLowerCase().replaceAll(" ", "-");
+  localStorage.setItem("tasktide_username", owner);
+  const item = scope === "one-time task" ? dayTask("a") : { ...noteSeries, occurrenceOverrides: {} };
+  const day = renderDay([item]);
+  details(item.title);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  day.arrive([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Day" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  if (scope !== "one-time task") fireEvent.click(screen.getByRole("button", { name: scope }));
+  const edit = firstMissingEdit(owner);
+  expect(day.store.saves).toBe(0);
+  if (scope === "This day only") {
+    expect(edit).toBeUndefined();
+    expect(day.toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
+  } else {
+    expect(edit).toMatchObject({ title: "Edited on Day", parentId: null, type: item.type });
+    expect(edit?.id).not.toBe(item.id);
+    expect(day.toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+  }
+});
+
+it("reports the deletion on Day when storage cannot keep the missing edit", () => {
+  const owner = "student-storage-full";
+  localStorage.setItem("tasktide_username", owner);
+  const item = dayTask("a");
+  const day = renderDay([item]);
+  details(item.title);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  day.arrive([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Day" } });
+  const setItem = Storage.prototype.setItem;
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
+    setItem.call(this, key, value);
+  });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(firstMissingEdit(owner)).toBeUndefined();
+    expect(day.toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
+  } finally {
+    write.mockRestore();
+  }
 });
 
 it("reports a task that is gone when it is ticked, undone, moved or edited", () => {

@@ -180,6 +180,21 @@ async function claimLegacyChanges(owner: string) {
 
 const MISSING_EDITS = "tasktide_missing_edits_v1";
 
+export function keepMissingEdit(task: Task, owner = account()) {
+  if (!owner) return false;
+  const key = accountKey(MISSING_EDITS, owner);
+  const edits = readJsonStorage<Task[]>(key, []);
+  const now = new Date().toISOString();
+  try {
+    writeJsonStorage(key, [...edits, { ...task, id: newDeletionId(), createdAt: now, updatedAt: now,
+      parentId: null, syllabusImportBatchId: undefined }]);
+    window.dispatchEvent(new Event("missing-task-edit"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function firstMissingEdit(username: string) {
   if (!canSend() || account() !== normalizeAccount(username)) return undefined;
   return readJsonStorage<Task[]>(accountKey(MISSING_EDITS, account()), [])[0];
@@ -411,16 +426,7 @@ async function drainTaskQueue(owner: string) {
         continue;
       }
       if (entry.type === "update" && error instanceof RequestError && (error.status === 404 || error.apiError === "Invalid deadline")) {
-        const key = accountKey(MISSING_EDITS, owner);
-        const edits = readJsonStorage<Task[]>(key, []);
-        const now = new Date().toISOString();
-        try {
-          writeJsonStorage(key, [...edits, { ...entry.task, id: newDeletionId(), createdAt: now, updatedAt: now,
-            parentId: null, syllabusImportBatchId: undefined }]);
-          window.dispatchEvent(new Event("missing-task-edit"));
-        } catch {
-          break;
-        }
+        if (!keepMissingEdit(entry.task, owner)) break;
       }
       result.refused++;
     } finally {

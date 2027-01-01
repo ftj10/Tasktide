@@ -16,6 +16,7 @@ import { CaptureField, PlanCapture, type CaptureDraft } from "../components/Plan
 import { formatPlanDate, formatTaskTime, isYmd } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
+import { keepMissingEdit } from "../app/storage";
 import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
 import type { ShowToast } from "../app/toast";
 import { PlanRow } from "../components/PlanRow";
@@ -591,7 +592,11 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
       onClose={() => setEditing({ ...editing, open: false })} onSave={(task, scope) => {
         const current = getTasks();
         const source = current.find(item => item.id === task.id);
-        if (!source) return missing();
+        if (!source) {
+          if (scope === "single" || !keepMissingEdit(task)) missing();
+          else showToast?.(t("app.taskChangesRefused"), "warning");
+          return;
+        }
         if (stoppedRepeating(source, scope)) return;
         setTasks(saveTaskCollection(current, task, { editingSourceTask: source, scheduleIsStored: true, scope, occurrenceDateYmd: editing.row.occurrenceDate }));
         showToast?.(t("toast.taskUpdated"));

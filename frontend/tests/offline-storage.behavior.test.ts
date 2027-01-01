@@ -706,6 +706,27 @@ describe("offline storage behavior", () => {
     expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain(edited.title);
   });
 
+  it("keeps a missing task update queued when storage cannot keep the edit", async () => {
+    const task = buildTask();
+    const edited = { ...task, title: "Queued title" };
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ error: "Task not found" }, { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const setItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    try {
+      await updateTask(edited, task);
+      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "PUT" });
+      expect(JSON.parse(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom") ?? "[]"))
+        .toMatchObject([{ type: "update", task: { id: task.id, title: edited.title } }]);
+      expect(localStorage.getItem("tasktide_missing_edits_v1:tom")).toBeNull();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("drops an API refusal and sends the next queued change", async () => {
     const first = buildTask();
     const second = buildTask({ id: "second" });
