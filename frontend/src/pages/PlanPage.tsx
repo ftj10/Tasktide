@@ -523,7 +523,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         <Box component="section">
           {sectionHeading("next")}
           {folds.next && <>
-            {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>{t("plan.empty")}</Typography>}
+            {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>
+              {t(groups.scheduled.length || groups.horizon.length || groups.direction.length ? "plan.empty" : "plan.emptyPlan")}
+            </Typography>}
             {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
               {group === "overdue" || group === "old" || group === "done" ? <>
                 {heading(group, "h3", groups[group].length)}{folds[group] && <>

@@ -51,7 +51,7 @@ import { currentPushEndpoint } from "../app/pushNotifications";
 import { useDeviceNotifications } from "../components/useDeviceNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { AiKeyCard } from "../components/AiKeyCard";
-import { AppearanceCard } from "../components/AppearanceCard";
+import { AppearanceCard, LanguageSwitch } from "../components/AppearanceCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { AdminRestore } from "../components/AdminRestore";
@@ -97,6 +97,8 @@ type SettingsPageProps = {
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPromptConsumed: () => void;
   onLogout: () => void;
+  firstWindowOpen?: boolean;
+  onChooseAgain?: () => void;
   onOpenReleaseHistory?: (event: MouseEvent<HTMLElement>) => void;
   avatarUrl: string | null;
   onAvatarChange: (url: string | null) => void;
@@ -135,6 +137,8 @@ function SettingsTopics({
   onInstallPromptConsumed,
   onLogout,
   onOpenReleaseHistory,
+  firstWindowOpen = false,
+  onChooseAgain,
   avatarUrl,
   onAvatarChange,
 }: SettingsPageProps) {
@@ -501,7 +505,7 @@ function SettingsTopics({
   const desktop = useMediaQuery("(min-width:900px)");
   const location = useLocation();
   const navigate = useNavigate();
-  const device = useDeviceNotifications(recoveryOwner);
+  const device = useDeviceNotifications(recoveryOwner, !firstWindowOpen);
   const status = device.state === "enableError" || device.state === "disableError" ? "unconfirmed" : device.state;
   const topics = [
     { id: "account", name: t("settings.account.title"), detail: t("settings.topics.account", { username }), icon: <Avatar src={avatarUrl || undefined} sx={{ bgcolor: "primary.main", color: "primary.contrastText" }}>{username[0]?.toUpperCase()}</Avatar> },
@@ -732,7 +736,7 @@ function SettingsTopics({
         </div>
         <div hidden={topic?.id !== "notifications"}>
           <Stack spacing={2}>
-            {recoveryOwner && <NotificationsCard {...device} />}
+            {recoveryOwner && <NotificationsCard {...device} firstWindowOpen={firstWindowOpen} />}
           </Stack>
         </div>
         <div hidden={topic?.id !== "look"}>
@@ -740,14 +744,13 @@ function SettingsTopics({
             <AppearanceCard />
 
             <Box>
-              <Typography component="h3" id="language-title" fontWeight={700} sx={{ mb: 1 }}>{t("settings.language.title")}</Typography>
-              <Stack direction="row" role="group" aria-labelledby="language-title" id="language-switch-settings"
-                data-onboarding="language-switch-button" sx={{ bgcolor: "inset", borderRadius: 6, p: 0.5 }}>
-                {(["en", "zh"] as const).map(language => <Button key={language} aria-pressed={currentLanguage === language}
-                  variant={currentLanguage === language ? "contained" : "text"} sx={{ flex: 1, borderRadius: 6, minHeight: 44 }}
-                  onClick={() => void i18n.changeLanguage(language)}>{language === "en" ? "English" : "中文"}</Button>)}
-              </Stack>
+              <Typography component="h3" fontWeight={700} sx={{ mb: 1 }}>{t("settings.language.title")}</Typography>
+              <LanguageSwitch />
             </Box>
+            <Button variant="outlined" onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              onChooseAgain?.();
+            }}>{t("firstWindow.again")}</Button>
           </Stack>
         </div>
         <div hidden={topic?.id !== "time-zone"}>
@@ -771,7 +774,7 @@ function SettingsTopics({
                 <Stack spacing={2}>
                   <Typography component="h3" variant="h6">{t("settings.install.title")}</Typography>
                   {installFallback && <Alert severity="info" sx={{ whiteSpace: "pre-line" }}>{installFallback}</Alert>}
-                  <Button id="install-web-app-settings" data-onboarding="download-app-button" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
+                  <Button id="install-web-app-settings" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
                     {t("settings.install.action")}
                   </Button>
                 </Stack>

@@ -1,6 +1,6 @@
 // INPUT: authenticated help-question access plus translated help content
 // OUTPUT: searchable walkthroughs and FAQ, guide, and role-scoped questions
-// EFFECT: Delivers onboarding content and the help board for signed-in users and admins
+// EFFECT: Delivers help content and the help board for signed-in users and admins
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
@@ -296,7 +296,7 @@ export function HelpPage() {
                 <Typography color="text.secondary">
                   {t("help.taskNotifications.body")}
                 </Typography>
-                <Button component={Link} to="/settings/notifications" data-onboarding="notification-toggle-button"
+                <Button component={Link} to="/settings/notifications"
                   variant="contained" sx={{ borderRadius: 2.5, minHeight: 44 }}>
                   {t("help.taskNotifications.open")}
                 </Button>

@@ -2,6 +2,12 @@
 
 Everything TaskTide can do now, by page, and what to know when running it. What changed when is in [DEVLOG.md](../DEVLOG.md), and what users were told in [RELEASENOTES.md](../RELEASENOTES.md).
 
+## First visit
+
+- On any page, one window offers three choices before the first task. Choose Clean or Full on Plan, colors and text size, and notifications. Switch language on any step. Changes take effect right away. Notifications need a connection and only the switch asks for permission.
+- Clean starts selected only when the server confirms there are no tasks and the browser has no saved choice. Skip keeps the choices and stays on the page. Start planning opens Plan.
+- The window waits for open windows and typing, then comes before news and the review of repeating tasks. Finishing or skipping it once applies to all accounts in this browser. Finishing the old tour counts too.
+
 ## Plan (`/`)
 
 - The home page, for everything from today's errands to long-term goals. Its three sections are Up Next, On the Horizon (7 to 90 days away) and Long-Term Direction.
@@ -10,7 +16,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - Ticking a task shows a small burst, drops by day and light by night. The task stays in its place for about a second after the last tick, then moves to Done today. A second tick in that time takes it back.
 - From 1200 px on, Up Next stands on the left and the two farther sections on the right. All sections can be folded, and the device remembers it.
 - Tasks with the priority Urgent or High have a flag. Other levels show no mark here.
-- A task needs only a title. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
+- A task needs only a title. An empty Plan shows how to add the first one. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
 - One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
 - Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished.
 - Today's tasks without a checkbox are summed up in one line. Every repeating task has at most one open row, including its latest missed day within 30 days.
@@ -73,6 +79,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
 - **Plan:** Clean or Full, see Plan above. For this device only.
+- **Choose everything again** at the end of Look and language opens the first window with the current choices and clears any unfinished custom minutes in Notifications.
 - **Appearance:** light from 7:00 to 19:00 and dark at night, by the clock of the device, or like the device, or always light or always dark. For this device only.
 - **Text size:** like the device, normal, large (115 %) or extra large (130 %), on all pages. For this device only.
 - **Training examples** on or off, the language, help with installing the app, and logging out.
@@ -95,7 +102,6 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 
 - A search field, a guide in 5 steps, 13 short walkthroughs, eight of them with a video, and 22 questions. The device in use comes first where steps differ.
 - Users can ask questions and see their own. Admins see all of them and can delete them. If sending fails, the text stays in the field.
-- A tour of seven steps for new users shows how to add a task, switch the language and install the app, and where to find Calendar, Help and the notifications. For Calendar and Help the user taps the real button. It comes once for each browser.
 - Updates lists what's new in every version. Find it on the last line of Settings on a phone or in the side bar on a computer. After a new version, the news opens once on any page when the app has a complete task list with at least one task. It waits while a window is open or a text field has focus.
 
 ## Login and accounts

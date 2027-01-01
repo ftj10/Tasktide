@@ -8,7 +8,6 @@ import { useEffect } from "react";
 
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { setScreenWidth } from "../../tests/setup";
-import { getOnboardingSteps } from "../app/helpCenter";
 import type { Task } from "../types";
 import { LookProvider } from "../components/LookProvider";
 import { beginAccountChange, clearAuth, getAuthGeneration, loadReminders, loadSession, setAuth } from "../app/storage";
@@ -242,21 +241,6 @@ describe("SettingsPage", () => {
     expect(screen.getByDisplayValue("draft-password")).toBeVisible();
     act(() => { setAuth("other"); window.dispatchEvent(new Event("storage")); });
     expect(screen.queryByDisplayValue("draft-password")).toBeNull();
-  });
-
-  it.each([390, 900])("targets visible tour links or their controls at %i px", width => {
-    setScreenWidth(width);
-    renderSettingsPage();
-    const steps = getOnboardingSteps(i18n.t);
-    for (const [id, topic, control] of [["language-switch", "look", "language-switch-settings"], ["download-app", "install", "install-web-app-settings"]]) {
-      const selectors = steps.find(step => step.id === id)!.targets;
-      const target = () => selectors.map(selector => document.querySelector(selector)).find(node => node && !node.closest("[hidden]"));
-      expect(target()?.id).toBe("settings-" + topic);
-      fireEvent.click(target()!);
-      expect(target()?.id).toBe(control);
-      expect(target()).toBeVisible();
-      act(() => go("/settings"));
-    }
   });
 
   it("does not open an AI dialog over another topic when a save finishes late", async () => {

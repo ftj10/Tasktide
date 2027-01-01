@@ -148,6 +148,7 @@
     "noDate": "没有日期",
     "placement": "在计划中的位置",
     "empty": "接下来没有待办事项。",
+    "emptyPlan": "接下来没有待办事项。在上方输入任务，再点 +。",
     "details": "{{title}}的详情"
   },
   "nav": {
@@ -251,6 +252,12 @@
       "aiDetail": "你的 Claude 密钥、训练例子",
       "install": "添加到主屏幕",
       "admin": "给所有用户发邮件、恢复任务"
+    },
+    "plan": {
+      "clean": "简洁",
+      "cleanDetail": "任务优先。点输入框时才显示日期和 AI。",
+      "full": "完整",
+      "fullDetail": "大图，日期和 AI 一直显示。"
     },
     "appearance": {
       "title": "外观",
@@ -1203,39 +1210,26 @@
     "pasteJsonNext": "导入任务",
     "pasteJsonError": "无法读取任务列表。请检查回答中是否包含任务的 JSON 数组。"
   },
-  "onboarding": {
-    "title": "快速引导",
+  "firstWindow": {
+    "again": "重新选择全部",
     "skip": "跳过",
-    "done": "完成",
-    "steps": {
-      "addTask": {
-        "title": "添加任务",
-        "text": "在这里输入任务，按回车即可添加，不一定要有日期。"
-      },
-      "taskList": {
-        "title": "你的任务",
-        "text": "「接下来」最先显示今天的任务，然后是后面几天。完成后勾选即可。"
-      },
-      "languageSwitch": {
-        "title": "切换语言",
-        "text": "在这里切换英文和中文。"
-      },
-      "downloadApp": {
-        "title": "下载应用",
-        "text": "将 TaskTide 安装到主屏幕，访问更便捷。"
-      },
-      "openCalendar": {
-        "title": "打开日历",
-        "text": "点「日历」，按日、周或月查看任务。"
-      },
-      "openHelp": {
-        "title": "打开帮助中心",
-        "text": "点击「帮助」查看演示、向导和常见问题。"
-      },
-      "notificationToggle": {
-        "title": "任务通知",
-        "text": "打开设置，为这台设备开启通知。"
-      }
-    }
+    "back": "上一步",
+    "start": "开始计划",
+    "step": "第 {{step}} 步，共 3 步",
+    "plan": "「计划」要什么样子？",
+    "planDetail": "以后都可以在「设置」中更改。",
+    "appearance": "颜色和文字大小",
+    "appearanceDetail": "画面会马上变化，你可以直接看到效果。",
+    "notifications": "要接收 TaskTide 的通知吗？",
+    "notificationsDetail": "任务开始前一条，早上一条，傍晚一条。没有内容就不发送。",
+    "before": "任务开始前",
+    "minutes": "15 分钟",
+    "hour": "1 小时",
+    "never": "不通知",
+    "ios": "在 iPhone 或 iPad 上，请先将 TaskTide 添加到主屏幕。",
+    "how": "告诉我怎么做",
+    "offline": "通知需要网络。以后可以在「设置」中开启。",
+    "phoneHelp": "以后有问题？点顶部的 ?。",
+    "desktopHelp": "以后有问题？打开左侧的「帮助」。"
   }
 }

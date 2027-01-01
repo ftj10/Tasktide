@@ -162,11 +162,11 @@ it.each([false, true])("waits for the server when the saved tasks are partial (s
   expect(news()).toBeNull();
 });
 
-it("marks a confirmed empty account as seen while the tour is open and lets routine review run later", async () => {
+it("marks a confirmed empty account as seen while the first window is open and lets routine review run later", async () => {
   localStorage.removeItem(ONBOARDING_STORAGE_KEY);
   readTasks.mockResolvedValueOnce(Response.json([]));
   renderWithProviders(<App />);
-  expect(await screen.findByRole("dialog", { name: "Quick tour" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "How should Plan look?" })).toBeVisible();
   expect(localStorage.getItem(seenKey)).toBe(LATEST_RELEASE_ID);
   expect(screen.queryByText("What's New")).toBeNull();
 

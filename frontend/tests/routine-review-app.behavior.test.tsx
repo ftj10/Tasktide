@@ -170,7 +170,7 @@ it.each(["server", "cache"] as const)("uses the %s outcome of a task read spanni
   expect(await screen.findByRole("checkbox", { name: "Fresh rent" })).toBeEnabled();
 });
 
-it("shows What's New then review when another tab finished the tour before login", async () => {
+it("shows What's New then review when another tab finished the first window before login", async () => {
   localStorage.removeItem(ONBOARDING_STORAGE_KEY);
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
   renderWithProviders(<App/>);
@@ -181,7 +181,7 @@ it("shows What's New then review when another tab finished the tour before login
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
   await screen.findAllByRole("dialog", { name: "What's New" });
   expect(screen.queryByText(title)).toBeNull();
-  expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "How should Plan look?" })).toBeNull();
   fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
 });

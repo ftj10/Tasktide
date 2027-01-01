@@ -158,6 +158,7 @@
     "noDate": "No date",
     "placement": "Where it shows on Plan",
     "empty": "Nothing coming up.",
+    "emptyPlan": "Nothing coming up. Type a task at the top and press +.",
     "details": "Details for {{title}}"
   },
   "nav": {
@@ -1238,39 +1239,26 @@
     "pasteJsonNext": "Import Tasks",
     "pasteJsonError": "Could not read the task list. Check that the answer includes a JSON array of tasks."
   },
-  "onboarding": {
-    "title": "Quick tour",
+  "firstWindow": {
+    "again": "Choose everything again",
     "skip": "Skip",
-    "done": "Done",
-    "steps": {
-      "addTask": {
-        "title": "Add a task",
-        "text": "Type a task here and press Enter. It does not need a date."
-      },
-      "taskList": {
-        "title": "Your tasks",
-        "text": "Up Next shows today first, then the days that follow. Tick a task when it is done."
-      },
-      "languageSwitch": {
-        "title": "Switch language",
-        "text": "Change the app language between English and Chinese."
-      },
-      "downloadApp": {
-        "title": "Download app",
-        "text": "Install TaskTide for quicker access from your home screen."
-      },
-      "openCalendar": {
-        "title": "Open Calendar",
-        "text": "Tap Calendar to see your tasks by day, week or month."
-      },
-      "openHelp": {
-        "title": "Open Help Center",
-        "text": "Tap Help to find guides, walkthroughs, and answers."
-      },
-      "notificationToggle": {
-        "title": "Task notifications",
-        "text": "Open Settings to turn on notifications for this device."
-      }
-    }
+    "back": "Back",
+    "start": "Start planning",
+    "step": "Step {{step}} of 3",
+    "plan": "How should Plan look?",
+    "planDetail": "You can change everything later in Settings.",
+    "appearance": "Colors and text size",
+    "appearanceDetail": "The screen changes at once, so you see what you choose.",
+    "notifications": "Should TaskTide notify you?",
+    "notificationsDetail": "A message before a task starts, one in the morning and one in the evening. Nothing to say means no message.",
+    "before": "Before a task starts",
+    "minutes": "15 minutes",
+    "hour": "1 hour",
+    "never": "Not at all",
+    "ios": "On iPhone and iPad, add TaskTide to the Home Screen first.",
+    "how": "Show me how",
+    "offline": "Notifications need the internet. You can turn them on later in Settings.",
+    "phoneHelp": "Questions later? Tap ? at the top.",
+    "desktopHelp": "Questions later? Open Help on the left."
   }
 }

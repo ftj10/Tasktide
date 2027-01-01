@@ -1,5 +1,17 @@
 # Development Log
 
+## Unreleased: Three choices on the first visit
+Update Date: 2026-12-31
+
+- `App.tsx` loads `FirstWindow.tsx` with the app so it works offline and on any page. It replaces the seven tour boxes, their targets and forced navigation. The old completion key still applies across accounts. Logout leaves unfinished setup unfinished. If the browser refuses storage, completion lasts for the running app.
+- The first window uses the same task result and `useAutoOpenWhenIdle` as news. Only a complete, empty server answer can suggest Clean, and a saved Plan view wins. The selected card is saved on a tap or when leaving step one. News and then routine review wait for setup.
+- `AppearanceCard.tsx` shares the language, look and size controls. `NotificationsCard.tsx` shares the device switch, including the slow check. The window and Settings use one notification settings provider for saves and failures. Settings checks the device again when the window closes.
+- `useDeviceNotifications.ts` now lives in Settings and the first window separately. Each check gets its own three-second timer. A completed switch operation notifies other views of the same account even after its view unmounts. In `pushNotifications.ts`, a queued enable uses permission already granted by an earlier prompt.
+- `NotificationsCard.tsx` clears unfinished minutes when setup opens. A settings read or an earlier save can finish while someone types. Only the first window needs the stored lead, so it receives that value separately from the displayed default.
+- `FirstWindow.tsx` captures pointer presses within the former dialog bounds for 400 ms after closing. This works with reduced motion and leaves focus, keyboard activation and the next dialog free of any overlay. It compares the time of the press, because a busy or hidden page runs the timer that removes the guard late.
+- Known limit: if a browser leaves the first permission question open forever when a second one replaces it, the switch stays off until a reload. It was like this before. Not checked in Firefox.
+- `SettingsPage.tsx` can reopen the window with current choices. `PlanPage.tsx` gives the first-task hint only when every group is empty, including scheduled tasks. No account data or server changes are needed.
+
 ## Unreleased: Updates in Settings, and no old news for new accounts
 Update Date: 2026-12-31
 

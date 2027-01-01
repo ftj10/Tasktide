@@ -6,11 +6,14 @@ import {
   NOTIFICATIONS_OFF, type NotificationState,
 } from "../app/pushNotifications";
 
-export function useDeviceNotifications(owner: string | null) {
+const deviceChanged = "tasktide:device-notifications";
+
+export function useDeviceNotifications(owner: string | null, active = true) {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || "en";
   const [state, setState] = useState(deviceState);
   const [slowCheck, setSlowCheck] = useState(false);
+  const [checkId, setCheckId] = useState(0);
   const sequence = useRef({ id: 0 });
   const lastPermission = useRef(window.Notification?.permission);
   const toggling = useRef<boolean | undefined>(undefined);
@@ -21,7 +24,7 @@ export function useDeviceNotifications(owner: string | null) {
     if (state !== "checking") return;
     const timeout = window.setTimeout(() => setSlowCheck(true), 3000);
     return () => window.clearTimeout(timeout);
-  }, [state]);
+  }, [state, checkId]);
 
   const refresh = useCallback((shown?: NotificationState) => {
     if (!owner || owner !== getUsername() || toggling.current !== undefined) return;
@@ -35,9 +38,10 @@ export function useDeviceNotifications(owner: string | null) {
 
     const generation = getAuthGeneration();
     const id = ++sequence.current.id;
-    if (!shown || status !== "checking") {
+    if (!shown || shown === "checking" || status !== "checking") {
       setSlowCheck(false);
       setState(status);
+      if (status === "checking") setCheckId(id);
     }
     if (!retryOff && status !== "checking") return;
     if (retryOff) checkingOff.current = true;
@@ -53,19 +57,35 @@ export function useDeviceNotifications(owner: string | null) {
   }, [owner, i18n]);
 
   useEffect(() => {
+    if (active) refresh();
+  }, [active, refresh]);
+
+  useEffect(() => {
     const operation = sequence.current;
+    return () => {
+      operation.id++;
+      toggling.current = undefined;
+      checkingOff.current = false;
+    };
+  }, [owner]);
+
+  useEffect(() => {
+    function onChanged(event: Event) {
+      if ((event as CustomEvent<string>).detail === owner) refresh();
+    }
     function onStorage(event: StorageEvent) {
       if (event.key === NOTIFICATIONS_OFF) refresh();
     }
-    refresh();
     window.addEventListener("storage", onStorage);
+    window.addEventListener(deviceChanged, onChanged);
     return () => {
-      operation.id++;
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(deviceChanged, onChanged);
     };
-  }, [refresh]);
+  }, [owner, refresh]);
 
   useEffect(() => {
+    if (!active) return;
     function onReturn() {
       if (document.visibilityState === "visible") refresh(state);
     }
@@ -75,7 +95,7 @@ export function useDeviceNotifications(owner: string | null) {
       window.removeEventListener("focus", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [refresh, state]);
+  }, [active, refresh, state]);
 
   async function toggle(forceOff = false) {
     if (!owner || owner !== getUsername()) return;
@@ -93,11 +113,14 @@ export function useDeviceNotifications(owner: string | null) {
     } catch {
       result = enable ? "enableError" : "disableError";
     }
-    if (id !== sequence.current.id || owner !== getUsername() || generation !== getAuthGeneration()) return;
+    if (owner !== getUsername() || generation !== getAuthGeneration()) return;
+    window.dispatchEvent(new CustomEvent(deviceChanged, { detail: owner }));
+    if (id !== sequence.current.id) return;
     toggling.current = undefined;
     lastPermission.current = window.Notification?.permission;
     setSlowCheck(false);
-    setState(result);
+    const status = deviceState();
+    setState(result === "on" && status !== "checking" ? status : result);
   }
 
   return { state, slowCheck, checked, toggle };

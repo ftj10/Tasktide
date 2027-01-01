@@ -1,49 +1,17 @@
 // INPUT: help-center translation function
-// OUTPUT: behavior coverage for onboarding and walkthrough definitions
-// EFFECT: Verifies shared Help Center content exposes the expected tour and support entries
+// OUTPUT: behavior coverage for walkthrough definitions
+// EFFECT: Verifies shared Help Center content exposes the expected support entries
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 
 import i18n from "../src/i18n";
 import en from "../src/locales/en.json";
-import { getHelpCenterData, getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
+import { getHelpCenterData, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 
 const t = ((key: string) => key) as TFunction;
 
 describe("help center data behavior", () => {
-  it("returns seven onboarding steps with required content fields", () => {
-    const steps = getOnboardingSteps(t);
-
-    expect(steps).toHaveLength(7);
-    for (const step of steps) {
-      expect(step.id).toEqual(expect.any(String));
-      expect(step.targets.length).toBeGreaterThan(0);
-      expect(step.title).toEqual(expect.any(String));
-      expect(step.text).toEqual(expect.any(String));
-    }
-  });
-
-  it("requires the Calendar and Help Center actions during onboarding", () => {
-    const steps = getOnboardingSteps(t);
-
-    expect(steps.find((step) => step.id === "open-calendar")).toMatchObject({
-      forceAction: true,
-      expectedAction: "open-calendar",
-    });
-    expect(steps.find((step) => step.id === "open-help")).toMatchObject({
-      forceAction: true,
-      expectedAction: "open-help-center",
-    });
-  });
-
-  it("resolves onboarding titles and instructions", () => {
-    for (const step of getOnboardingSteps(i18n.t)) {
-      expect(step.title).not.toMatch(/^(help|onboarding)\./);
-      expect(step.text).not.toMatch(/^(help|onboarding)\./);
-    }
-  });
-
   it("exports a non-empty onboarding storage key", () => {
     expect(ONBOARDING_STORAGE_KEY).toEqual(expect.any(String));
     expect(ONBOARDING_STORAGE_KEY.length).toBeGreaterThan(0);
