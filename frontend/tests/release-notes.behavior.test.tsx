@@ -40,6 +40,13 @@ describe("Release versions", () => {
     }
   });
 
+  it("shows the same changes in the latest English release and in the app", () => {
+    const latest = releaseNotes.split(/^## Version /m)[1];
+    const points = [...latest.matchAll(/^- (.+)$/gm)].map(([, point]) => point);
+    expect(points).toEqual(RELEASE_NOTES[0].changes.en);
+    expect(RELEASE_NOTES[0].changes.zh).toHaveLength(points.length);
+  });
+
   it("lists each release once and in the same order in the app and Markdown", () => {
     const appVersions = RELEASE_NOTES.map(({ version }) => version);
 

@@ -14,6 +14,38 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2027-01-01-clean-plan-and-chat",
+    version: "v2.19.0",
+    releasedAt: "2027-01-01",
+    title: { en: "A simpler Plan and a chat before you confirm", zh: "更简洁的计划，确认前可以继续聊" },
+    summary: {
+      en: "Make room for your tasks, talk through changes with Claude and see when old tasks are due for cleanup.",
+      zh: "为任务留出更多空间，与 Claude 讨论更改，并提前查看旧任务的清理日期。",
+    },
+    changes: {
+      en: [
+        "Added: Choose Clean or Full for Plan in Settings under Look and language. Clean leaves more room for tasks and shows dates and AI options when you tap the task field.",
+        "Added: With your own Claude key, you can discuss a plan, review the changes and choose Keep talking to adjust them before you confirm.",
+        "Added: TaskTide can remove unfinished one-time tasks with a date after at least 90 days. Plan shows a warning at least 30 days ahead. You can turn this off in Settings under Tasks or restore removed tasks from Recently deleted for 30 days.",
+        "Improved: One window on your first visit lets you choose how Plan looks, set the language and text size, and decide whether to receive notifications.",
+        "Improved: On phones, find Updates in Settings. New accounts no longer see old announcements when they sign in.",
+        "Improved: If you edit a task offline and it is permanently gone when you reconnect, you can save your edit as a new task.",
+        "Fixed: Imported calendar events that repeat a set number of times now stop after the last occurrence.",
+        "Fixed: On a computer, Week shows only the start time when you did not set an end time.",
+      ],
+      zh: [
+        "新增：在「设置」的「外观和语言」里，可以为「计划」选择「简洁」或「完整」。简洁视图为任务留出更多空间，点输入框才显示日期和 AI 选项。",
+        "新增：使用自己的 Claude 密钥，可以先讨论计划，核对更改时也可以点「继续聊」，调整好再确认。",
+        "新增：有日期且未完成的一次性任务最早会在 90 天后自动清理。「计划」会至少提前 30 天提醒。你可以在「设置」的「任务」中关闭此功能，也可以在清理后 30 天内从「最近删除」恢复任务。",
+        "改进：首次使用时，可以在同一个窗口选择计划视图、外观、语言和字号，并决定是否接收通知。",
+        "改进：手机上可以在「设置」里查看更新。新账号登录时不会再弹出以前的更新。",
+        "改进：离线修改任务后，如果重新联网时原任务已被永久删除，可以将修改另存为新任务。",
+        "修复：导入日历时，指定重复次数的日程会在最后一次后停止重复。",
+        "修复：在电脑的周视图中，没有设置结束时间时只显示开始时间。",
+      ],
+    },
+  },
+  {
     id: "2026-12-31-explanations-and-questions",
     version: "v2.18.0",
     releasedAt: "2026-12-31",

@@ -208,7 +208,7 @@ For a bug, find the cause before changing anything. No fixes on suspicion.
 - Login when the frontend and backend run on different addresses, also in Safari on a phone (`credentials: "include"`)
 - Notifications through the service worker, with the fallback inside the open page. The app never asks for permission by itself
 - Starting and working without a connection, without a blank screen
-- Touch on small screens, also in the tour for new users. Nothing may need a mouse pointer resting on it
+- Touch on small screens, also in the first window for new users. Nothing may need a mouse pointer resting on it
 - Tasks saved by older versions stay readable
 
 ## Ideas
@@ -219,7 +219,7 @@ Undecided ideas live in `docs/private/IDEAS.md`. When the user says to save an i
 
 ### Issue tracker
 
-Issues live in GitHub Issues (`github.com/ftj10/TODO`). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues (`github.com/ftj10/Tasktide`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -1,13 +1,19 @@
 # Development Log
 
-## Unreleased: Task chat with a personal key
+## Version 2.19.0: Release
+Update Date: 2027-01-01
+
+- Both packages, the README, the public notes and the in-app history share one version. The release test compares each English point and the number of Chinese points. The agent guide now names the first window and the current GitHub repository.
+- Deploy the backend first for chat and cleanup support. No database migration is required.
+
+## Version 2.19.0: Task chat with a personal key
 Update Date: 2027-01-01
 
 - `TextChangesDialog.tsx` keeps one chat in the existing seven-day draft. Questions are plain text. Changes still go through review and the extra deletion check. The next turn includes reviewed choices using the same privacy filters as training. A changed list or day replaces the task codes. Safe selected rows can reopen on the same day. Private corrections stay in the open review and are omitted from follow-ups. No migration is needed.
 - `server.js` accepts alternating messages alongside the existing syllabus prompt format. Both share a rolling 40 requests per hour and 100 per day per account. `claude.js` requests ephemeral caching for chats. No server chat history is needed.
 - With sharing enabled, `training.ts` includes both speakers after confirmation. Chats over 200,000 characters are skipped and the existing request byte limit also applies. The chat stays local on Stop. Live answers, caching, charges and phone keyboard placement need separate checks.
 
-## Unreleased: Old unfinished tasks and offline recovery
+## Version 2.19.0: Old unfinished tasks and offline recovery
 Update Date: 2026-12-31
 
 - `oldTasks.js` prepares warnings for compatible clients. The server waits for a receipt after caching before the retention scheduler can soft-delete anything. Each edit clears the warning and each switch change invalidates earlier receipts. No backfill is needed.
@@ -15,20 +21,20 @@ Update Date: 2026-12-31
 - `storage.ts` saves rejected missing-task edits by account. `MissingEdit` offers a new copy, postponement or confirmed discard. Recreating missing records silently would risk reversing a manual deletion. Saving the copy needs a connection. An insert-only write with a stable ID prevents duplicate retries. Recovered ticks and older appointments get the normal restore grace. A later manual delete supersedes automatic cleanup.
 - The receipt proves delivery to a device, not that the user read Plan. Browser checks and new walkthrough recordings are pending.
 
-## Unreleased: Calendar repeat counts and Week times
+## Version 2.19.0: Calendar repeat counts and Week times
 Update Date: 2026-12-31
 
 - `ics.ts` turns COUNT into the last scheduled date before exclusions, using the existing repeat intervals and skipping nonexistent dates. No stored format changes. Import again to correct older imports.
 - `WeekPage.tsx` uses the task start for desktop time-grid labels without an end. FullCalendar still gets a block end for layout.
 
-## Unreleased: Help, videos and pictures for Clean
+## Version 2.19.0: Help, videos and pictures for Clean
 Update Date: 2026-12-31
 
 - Three Help texts say to tap the field first, because in Clean the dates and "Add or change with AI" appear only then. They are right for Full as well.
 - `scripts/record-help.mjs` records in Clean, which new accounts find selected. All eight walkthroughs were recorded again in both languages. The phone picture in `README.md` shows Clean.
 - Nothing to do when moving to this version.
 
-## Unreleased: Three choices on the first visit
+## Version 2.19.0: Three choices on the first visit
 Update Date: 2026-12-31
 
 - `App.tsx` loads `FirstWindow.tsx` with the app so it works offline and on any page. It replaces the seven tour boxes, their targets and forced navigation. The old completion key still applies across accounts. Logout leaves unfinished setup unfinished. If the browser refuses storage, completion lasts for the running app.
@@ -40,7 +46,7 @@ Update Date: 2026-12-31
 - Known limit: if a browser leaves the first permission question open forever when a second one replaces it, the switch stays off until a reload. It was like this before. Not checked in Firefox.
 - `SettingsPage.tsx` can reopen the window with current choices. `PlanPage.tsx` gives the first-task hint only when every group is empty, including scheduled tasks. No account data or server changes are needed.
 
-## Unreleased: Updates in Settings, and no old news for new accounts
+## Version 2.19.0: Updates in Settings, and no old news for new accounts
 Update Date: 2026-12-31
 
 - **Why.** On a phone "Updates" took a fifth of the top bar, though it is needed once in a few weeks. And someone who had just registered was told what changed in versions they never used (issue 87).
@@ -49,7 +55,7 @@ Update Date: 2026-12-31
 - **When it opens.** `ReleaseNotesCenter` uses `useAutoOpenWhenIdle` to wait for focused fields and open windows on every page. Focus events and DOM changes let it retry as soon as the screen is free. The release stays unseen while it waits, so routine review waits too.
 - **Accepted.** Someone who deleted or cleaned up every task also gets no news by itself; it stays in Updates.
 
-## Unreleased: Clean and Full on Plan
+## Version 2.19.0: Clean and Full on Plan
 Update Date: 2026-12-31
 
 - **Why.** On a phone in Safari only one task stood above the page bar of Plan. The picture, the dates and the AI button came first. Every other page already shows its content at once, so only Plan gets a second view (issue 86).
