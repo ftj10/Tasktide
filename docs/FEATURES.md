@@ -115,6 +115,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 
 - Plan, Day and Reminders open offline after they were loaded once. Other pages say so if they have not been loaded on the device before.
 - Tasks and reminders can be added, changed, finished and deleted. The changes are sent later. An offline edit brings back an automatically removed task during recovery. If the task is gone, the device offers Save as new task, Later or Discard. Several edits of the same task become one, and a newer version on the server is not overwritten.
+- When the storage of the browser is full, a change to a task is not saved and the app says so; the editor stays open with what was typed. Deleting still works, to make room. A note that cannot be saved is offered for copying.
 
 ## For admins
 

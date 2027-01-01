@@ -53,6 +53,7 @@
   "app.signedOut": "c2ace7eb",
   "app.signInAgain": "51fbe1dc",
   "app.loading": "b700c9de",
+  "app.storageFull": "fd76970f",
   "app.taskChangesRefused": "3d4b2f76",
   "app.offlinePageUnavailable": "b42ba809",
   "priority.label": "e504fb73",

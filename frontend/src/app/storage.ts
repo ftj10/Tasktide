@@ -4,7 +4,7 @@
 import type { AuthRole, HelpQuestion, Reminder, Task } from "../types";
 import dayjs from "dayjs";
 import { weekStartMonday } from "./date";
-import { normalizeTasks } from "./tasks";
+import { areTasksEqual, normalizeTasks } from "./tasks";
 
 export type SavedAccount = { username: string; switchToken: string };
 
@@ -331,6 +331,50 @@ const sending = new Map<string, PendingTaskSync>();
 const flushing = new Map<string, Promise<QueueResult>>();
 
 type QueueResult = { refused: number; skipped: number };
+
+const wideCharacter = /[\u0100-\uffff]/;
+
+function storageBytes(text: string) {
+  return wideCharacter.test(text) ? 2 * text.length : text.length;
+}
+
+export function hasRoomForTaskSave(previous: ReadonlyMap<string, Task>, next: Task[]) {
+  let deleted = previous.size;
+  let writes = 0;
+  let wideWrite = false;
+  for (const task of next) {
+    const before = previous.get(task.id);
+    if (before) deleted--;
+    if (!before || !areTasksEqual(before, task)) {
+      const serialized = JSON.stringify(task);
+      writes += 2 * serialized.length;
+      wideWrite ||= wideCharacter.test(serialized);
+    }
+  }
+  if (!writes) return true;
+
+  const stored = localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) ?? "";
+  const copy = JSON.stringify(normalizeTasks(next));
+  const extra = writes + 200 * deleted + 1024;
+  const characters = copy.length - stored.length + extra;
+  let bytes = storageBytes(copy) - storageBytes(stored) + 2 * extra;
+  if (wideWrite) {
+    const queue = localStorage.getItem(accountKey(TASK_SYNC_QUEUE_KEY, account())) ?? "";
+    if (!wideCharacter.test(queue)) bytes += queue.length;
+  }
+  const needed = Math.max(characters, Math.ceil(bytes / 2));
+  if (needed <= 0) return true;
+
+  const key = "tasktide_save_probe";
+  try {
+    localStorage.setItem(key, "一".repeat(needed));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    localStorage.removeItem(key);
+  }
+}
 
 // INPUT: task list, and whether it is based on a list that really loaded
 // OUTPUT: persisted browser task cache
@@ -735,12 +779,32 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
   }
 }
 
+let runningLogout: Promise<void> | undefined;
+
+export function waitForLogout() {
+  const request = runningLogout;
+  if (!request) return;
+  let timer: number;
+  const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 8000); });
+  return Promise.race([request, timeout]).finally(() => {
+    window.clearTimeout(timer);
+    if (runningLogout === request) runningLogout = undefined;
+  });
+}
+
 // INPUT: none
 // OUTPUT: cleared browser session
 // EFFECT: Ends the browser session on the server and clears the local profile used by protected API features
 export async function logoutUser() {
   clearAuth();
   activeAccount = "";
+  const request = sendLogout();
+  runningLogout = request;
+  await request;
+  if (runningLogout === request) runningLogout = undefined;
+}
+
+async function sendLogout() {
   try {
     await fetch(`${API_URL}/logout`, {
       method: "POST",

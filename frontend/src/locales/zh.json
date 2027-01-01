@@ -60,6 +60,7 @@
     "signedOut": "你已退出登录。你的改动保存在这台设备上。",
     "signInAgain": "重新登录",
     "loading": "正在加载数据...",
+    "storageFull": "这台设备的存储空间已满，这次修改无法保存。",
     "taskChangesRefused": "部分任务更改未能保存。",
     "offlinePageUnavailable": "此页面在离线状态下无法访问，请联网后重试。"
   },

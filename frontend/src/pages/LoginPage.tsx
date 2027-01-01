@@ -1,7 +1,7 @@
 // INPUT: login or registration form fields
 // OUTPUT: authentication page for sign-in and sign-up
 // EFFECT: Starts or creates a planner account and stores the resulting authenticated session
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -15,7 +15,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { AuthFrame } from "../components/AuthFrame";
 import { useTranslation } from "react-i18next";
-import { addSavedAccount, getAuthGeneration, setAuth } from "../app/storage";
+import { addSavedAccount, getAuthGeneration, setAuth, waitForLogout } from "../app/storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -31,6 +31,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     severity: "success" | "error";
     message: string;
   } | null>(null);
+  const waitingForLogout = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -55,6 +56,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (waitingForLogout.current) return;
     setFeedback(null);
     setIsLoading(true);
 
@@ -63,6 +65,12 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     const normalizedUsername = username.trim();
 
     try {
+      const pending = !isRegistering && waitForLogout();
+      if (pending) {
+        waitingForLogout.current = true;
+        await pending;
+        waitingForLogout.current = false;
+      }
       const response = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
         credentials: "include",
@@ -125,6 +133,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
       setForgotOpen(false);
       return;
     }
+    if (waitingForLogout.current) return;
     setIsRegistering(!isRegistering);
     setFeedback(null);
     setUsername("");

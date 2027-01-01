@@ -14,6 +14,7 @@ import { HelpPage } from "../src/pages/HelpPage";
 import { ChunkErrorBoundary } from "../src/components/ChunkErrorBoundary";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
+import { limitStorage } from "./limitedStorage";
 
 const storageMocks = vi.hoisted(() => ({
   loadSession: vi.fn(),
@@ -55,6 +56,252 @@ describe("offline mode behavior", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  const full = "This device's storage is full. This change could not be saved.";
+  const cacheKey = "tasktide_tasks_cache_v1:tom";
+  const queueKey = "tasktide_tasks_sync_queue_v1:tom";
+
+  function refusedSave(action: () => void) {
+    function handle(event: ErrorEvent) {
+      if (event.error?.name === "QuotaExceededError" && event.error.message === full) event.preventDefault();
+    }
+    window.addEventListener("error", handle);
+    try {
+      action();
+    } finally {
+      window.removeEventListener("error", handle);
+    }
+    expect(screen.getByText(full)).toBeVisible();
+  }
+
+  async function openDay(secondNote?: string) {
+    setupBaseAuth();
+    const book: Task = { id: "book", title: "Read", description: "First chapter", type: "ONCE",
+      date: "2026-05-03", createdAt: "2026-05-01", updatedAt: "2026-05-01" };
+    saveCachedTasks(secondNote ? [book, { ...book, id: "two", title: "Write", description: secondNote }] : [book]);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadTasks.mockResolvedValue(loadCachedTasks());
+    storageMocks.loadReminders.mockResolvedValue([]);
+    const writes: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (url.startsWith("/api/tasks") && init.method && init.method !== "GET") writes.push(init);
+      return Response.json([]);
+    }));
+    await act(async () => { renderWithProviders(<App />, "/day?date=2026-05-03"); });
+    fireEvent.click(screen.getByRole("button", { name: "Details for Read" }));
+    return writes;
+  }
+
+  it.each([1, 200])("keeps the typed edit and the original list and queue with only %i characters free", async room => {
+    const writes = await openDay();
+    localStorage.setItem("defaultMapProvider", "google");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read another chapter" } });
+    const copy = localStorage.getItem(cacheKey);
+    const queue = localStorage.getItem(queueKey);
+    localStorage.setItem("junk", "x".repeat(5000));
+    limitStorage(room);
+    refusedSave(() => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    expect(screen.getByLabelText("Task name")).toHaveValue("Read another chapter");
+    expect(screen.getByText("Read")).toBeInTheDocument();
+    expect(screen.queryByText("Task updated")).toBeNull();
+    expect(writes).toEqual([]);
+    expect(localStorage.getItem(cacheKey)).toBe(copy);
+    expect(localStorage.getItem(queueKey)).toBe(queue);
+    localStorage.removeItem("junk");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Task updated")).toBeVisible();
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(writes.map(write => JSON.parse(String(write.body)).title)).toEqual(["Read another chapter"]);
+    expect(loadCachedTasks()[0].title).toBe("Read another chapter");
+  });
+
+  it("refuses a new Chinese note when the character probe fits but the stored bytes do not", async () => {
+    const writes = await openDay();
+    localStorage.setItem("defaultMapProvider", "google");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New book" } });
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("dialog.more") }));
+    const note = screen.getByLabelText("Description (Optional)");
+    const text = "书".repeat(10000);
+    fireEvent.change(note, { target: { value: text } });
+    const before = { ...localStorage };
+    limitStorage(35000, "bytes");
+    refusedSave(() => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    expect(note).toHaveValue(text);
+    expect({ ...localStorage }).toEqual(before);
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses the first Chinese character when the whole English cache would widen", async () => {
+    const writes = await openDay("a".repeat(10000));
+    const field = editNote();
+    fireEvent.change(field, { target: { value: "First chapter一" } });
+    const before = { ...localStorage };
+    limitStorage(5000, "bytes");
+    act(() => field.blur());
+    expect(screen.getByText(full)).toBeVisible();
+    expect(field).toHaveValue("First chapter一");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect({ ...localStorage }).toEqual(before);
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses the first Chinese character when the English waiting queue would widen", async () => {
+    const writes = await openDay("a".repeat(10000));
+    const queue = JSON.stringify(loadCachedTasks().map(task => ({ type: "create", task })));
+    localStorage.setItem(queueKey, queue);
+    const copy = localStorage.getItem(cacheKey);
+    const field = editNote();
+    fireEvent.change(field, { target: { value: "First chapter一" } });
+    limitStorage(16000, "bytes");
+    act(() => field.blur());
+    expect(screen.getByText(full)).toBeVisible();
+    expect(field).toHaveValue("First chapter一");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(localStorage.getItem(cacheKey)).toBe(copy);
+    expect(localStorage.getItem(queueKey)).toBe(queue);
+    expect(writes).toEqual([]);
+  });
+
+  it("reaches the storage warning even without a saved map preference", async () => {
+    const writes = await openDay();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read more" } });
+    expect(localStorage.getItem("defaultMapProvider")).toBeNull();
+    limitStorage(0);
+    refusedSave(() => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    expect(screen.getByLabelText("Task name")).toHaveValue("Read more");
+    expect(writes).toEqual([]);
+  });
+
+  it("keeps the task unticked when storage is full", async () => {
+    const writes = await openDay();
+    const checkbox = screen.getByRole("checkbox", { name: "Read" });
+    const before = { ...localStorage };
+    limitStorage(0);
+    refusedSave(() => fireEvent.click(checkbox));
+    expect(checkbox).not.toBeChecked();
+    expect({ ...localStorage }).toEqual(before);
+    expect(writes).toEqual([]);
+  });
+
+  it.each(["exact", "ample"])("sends one tick with %s room and leaves only the updated copy", async room => {
+    const writes = await openDay();
+    const stamp = new Date().toISOString();
+    vi.setSystemTime(new Date(stamp));
+    const task = { ...loadCachedTasks()[0], completedAt: stamp, updatedAt: stamp };
+    const copy = JSON.stringify([task]);
+    const growth = copy.length - localStorage.getItem(cacheKey)!.length;
+    const before = { ...localStorage };
+    limitStorage(room === "exact" ? "tasktide_save_probe".length + growth + 2 * JSON.stringify(task).length + 1024 : 100000);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(writes).toEqual([expect.objectContaining({ method: "PUT", body: JSON.stringify(task) })]);
+    expect({ ...localStorage }).toEqual({ ...before, [cacheKey]: copy });
+    expect(screen.queryByText(full)).toBeNull();
+  });
+
+  it("deletes and sends a short task even when storage is full", async () => {
+    const writes = await openDay();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirm = within(screen.getByRole("dialog", { name: "Confirm" }));
+    limitStorage(0);
+    fireEvent.click(confirm.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(writes.map(write => write.method)).toEqual(["DELETE"]);
+    expect(loadCachedTasks()).toEqual([]);
+    expect(screen.queryByText(full)).toBeNull();
+  });
+
+  it.each(["once", "weekly"])("keeps the storage warning instead of the Day calendar import error for %s", async kind => {
+    const writes = await openDay();
+    const rule = kind === "weekly" ? "RRULE:FREQ=WEEKLY\r\n" : "";
+    const file = { name: "read.ics", text: async () =>
+      `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Imported\r\nDTSTART;VALUE=DATE:20260503\r\n${rule}END:VEVENT\r\nEND:VCALENDAR` };
+    limitStorage(0);
+    await act(async () => { fireEvent.change(screen.getByLabelText("Import ICS file"), { target: { files: [file] } }); });
+    if (kind === "once") fireEvent.click(await screen.findByRole("button", { name: "Import" }));
+    expect(screen.getByText(full)).toBeVisible();
+    expect(screen.queryByText("We couldn't import read.ics.")).toBeNull();
+    expect(loadCachedTasks().map(task => task.title)).toEqual(["Read"]);
+    expect(writes).toEqual([]);
+  });
+
+  function editNote() {
+    fireEvent.doubleClick(screen.getByText("First chapter"));
+    const field = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(field, { target: { value: "Keep this draft" } });
+    return field;
+  }
+
+  it.each(["pagehide", "navigation"])("offers the unsaved note for copying on %s with full storage", async event => {
+    const writes = await openDay();
+    editNote();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    limitStorage(0);
+    if (event === "pagehide") fireEvent(window, new Event("pagehide"));
+    else fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    const copy = await screen.findByRole("button", { name: "Copy my text" });
+    expect(copy.closest("[role=alert]")).toHaveTextContent(full);
+    fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledWith("Keep this draft");
+    expect(loadCachedTasks()[0].description).toBe("First chapter");
+    expect(writes).toEqual([]);
+  });
+
+  it("names full storage when opening another task's details hides a refused Plan note", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-03T12:00"));
+    localStorage.setItem("tasktide_plan_view_v1", "full");
+    const writes = await openDay("Second chapter");
+    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Details for Read" }));
+    limitStorage(0);
+    const field = editNote();
+    const other = screen.getByRole("button", { name: "Details for Write" });
+    refusedSave(() => act(() => other.focus()));
+    fireEvent.click(other);
+    const notice = screen.getByRole("button", { name: "Copy my text" }).closest("[role=alert]");
+    expect(notice).toHaveTextContent(full);
+    expect(notice).not.toHaveTextContent(i18n.t("note.changedElsewhere"));
+    expect(field).not.toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+
+  it("offers a refused draft for copying when another note opens", async () => {
+    const writes = await openDay("Second chapter");
+    const field = editNote();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    limitStorage(0);
+    refusedSave(() => act(() => field.blur()));
+    fireEvent.doubleClick(screen.getByText("Write"));
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Second chapter");
+    expect(screen.getByRole("button", { name: "Copy my text" }).closest("[role=alert]")).toHaveTextContent(full);
+    fireEvent.click(screen.getByRole("button", { name: "Copy my text" }));
+    expect(writeText).toHaveBeenCalledWith("Keep this draft");
+    expect(loadCachedTasks()[0].description).toBe("First chapter");
+    expect(writes).toEqual([]);
+  });
+
+  it("allows another inline note save after freeing room", async () => {
+    const writes = await openDay();
+    const field = editNote();
+    const save = () => fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+    localStorage.setItem("junk", "x".repeat(5000));
+    limitStorage(0);
+    refusedSave(save);
+    expect(field).toHaveValue("Keep this draft");
+    expect(writes).toEqual([]);
+    localStorage.removeItem("junk");
+    save();
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(writes.map(write => JSON.parse(String(write.body)).description)).toEqual(["Keep this draft"]);
+    expect(loadCachedTasks()[0].description).toBe("Keep this draft");
   });
 
   it("shows the offline fallback message when a page chunk fails to load", () => {

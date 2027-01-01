@@ -68,6 +68,7 @@
     "signedOut": "You have been signed out. Your changes are kept on this device.",
     "signInAgain": "Sign in again",
     "loading": "Loading your data...",
+    "storageFull": "This device's storage is full. This change could not be saved.",
     "taskChangesRefused": "Some task changes could not be saved.",
     "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
   },

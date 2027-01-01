@@ -364,13 +364,21 @@ export function TaskDialog(props: {
       const { current, options } = findParents(props.getTasks(), base.id);
       if (current?.id !== chosenParent.id && !options.some(task => task.id === chosenParent.id)) return setParentGone(true);
     }
-    localStorage.setItem("defaultMapProvider", mapProvider);
+    rememberMapProvider();
     if (isRecurringEdit) {
       setScopeDialogOpen(true);
       return;
     }
     props.onSave(buildTask(), "series");
     props.onClose();
+  }
+
+  function rememberMapProvider() {
+    try {
+      localStorage.setItem("defaultMapProvider", mapProvider);
+    } catch {
+      return;
+    }
   }
 
   function saveWithScope(scope: TaskSaveScope) {
