@@ -14,6 +14,36 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2027-01-01-fixes-after-2-19",
+    version: "v2.19.1",
+    releasedAt: "2027-01-01",
+    title: { en: "Fixes for the AI window, imports and full storage", zh: "修复 AI 窗口、导入和存储已满的问题" },
+    summary: {
+      en: "The AI window stays above the phone keyboard, imports and edits are safer, and TaskTide says so when a change cannot be saved.",
+      zh: "AI 窗口保持在手机键盘上方，导入和编辑更可靠，修改无法保存时 TaskTide 会明确告诉你。",
+    },
+    changes: {
+      en: [
+        "Improved: The warning on Plan for old tasks is shorter, and the switch for old unfinished tasks has its own card in Settings with a short explanation.",
+        "Fixed: On a phone, the window for adding or changing tasks with AI stays above the keyboard, so the text field and Send remain visible.",
+        "Fixed: If a task is removed while you are editing it, what you typed is kept and you can save it as a new task.",
+        "Fixed: If an import fails halfway, none of its tasks are left behind, so you can simply try again.",
+        "Fixed: Corrections you make while reviewing a syllabus import are still there after you reload the page.",
+        "Fixed: When the storage of your device is full, TaskTide tells you that a change could not be saved instead of saying it was saved. Your text stays in the editor, and deleting still works to make room.",
+        "Fixed: Signing in right after signing out on a slow connection no longer signs you out again.",
+      ],
+      zh: [
+        "改进：计划页面上旧任务的提醒更简短；“很久前未完成的任务”的开关在设置里有了自己的卡片和一句说明。",
+        "修复：在手机上，用 AI 添加或修改任务的窗口会保持在键盘上方，输入框和“发送”始终可见。",
+        "修复：如果任务在你编辑时被移除，你输入的内容会保留，并且可以另存为新任务。",
+        "修复：导入中途失败时，不会留下其中的任何任务，直接重试即可。",
+        "修复：检查课程大纲导入时所做的更正，在重新加载页面后仍然保留。",
+        "修复：设备的存储空间已满时，TaskTide 会告诉你修改无法保存，而不是显示已保存。你输入的内容留在编辑窗口里，删除仍然可用，可以腾出空间。",
+        "修复：在网络较慢时，退出登录后马上登录，不会再被退出。",
+      ],
+    },
+  },
+  {
     id: "2027-01-01-clean-plan-and-chat",
     version: "v2.19.0",
     releasedAt: "2027-01-01",

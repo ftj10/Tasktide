@@ -1,6 +1,12 @@
 # Development Log
 
-## Unreleased: Fixes after 2.19.0
+## Version 2.19.1: Release
+Update Date: 2027-01-01
+
+- Both packages, the README, the public notes and the in-app history name 2.19.1. A patch: only fixes, more than three that users notice. The release test no longer expects a new feature in every release; it now checks that every point of the newest release lands in a section, the same in both languages.
+- Deploy the backend first: the undo of a failed import is in `server.js`. No database migration is required.
+
+## Version 2.19.1: Fixes after 2.19.0
 Update Date: 2027-01-01
 
 - `useKeyboardFit.ts` holds the rule that a full-screen window follows the visible area on a phone. `TaskDialog.tsx` had it alone; `TextChangesDialog.tsx` now uses it too, so the keyboard no longer hides Send or the newest chat message. Measured in the iPhone simulator before the fix: the window kept 714 points while 384 were visible. The chat scrolls to its end when a message arrives or the visible area gets smaller (and then brings the reply field into view), and keeps the reading place when the area grows or only moves. Outside the chat both windows bring the focused field into view. Like the task window, the AI window is now full screen on a phone held sideways (`max-height: 500px`); whether Enter sends still depends on the width alone.

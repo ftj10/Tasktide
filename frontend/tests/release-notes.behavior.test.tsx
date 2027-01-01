@@ -94,7 +94,7 @@ describe("ReleaseNotesCenter behavior", () => {
     const english = sections("en");
     await i18n.changeLanguage("zh");
 
-    expect(english[0]).toBeGreaterThan(0);
+    expect(english.reduce((sum, count) => sum + count)).toBe(RELEASE_NOTES[0].changes.en.length);
     expect(sections("zh")).toEqual(english);
   });
 
