@@ -794,7 +794,9 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
   ['PUT shortens multi-day to one day', 'PUT', '/tasks/task-2', onceSchedule, { ...onceSchedule, endDate: onceSchedule.date },
     { type: 'ONCE', date: onceSchedule.date }, { ...unsetOnce, endDate: 1 }],
 ]) {
-  test('behavior: ' + name, async () => {
+  test('behavior: ' + name, async t => {
+    const now = new Date('2026-05-01T12:00:00Z');
+    if (path === '/tasks/batch') t.mock.timers.enable({ apis: ['Date'], now });
     jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
     Task.deleteMany = async () => ({ deletedCount: 0 });
     const identity = { id: 'task-2', userId: 'user-1' };
@@ -813,6 +815,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
       body: path === '/tasks/batch' ? { tasks: [payload] } : payload,
     });
     const expected = { ...identity, title: 'Meeting', ...schedule, completedAt: null };
+    if (path === '/tasks/batch') expected.updatedAt = now;
     assert.equal(result.statusCode, path === '/tasks/batch' ? 201 : 200);
     assert.deepEqual(write.filter, { ...identity, deletedAt: null });
     assert.deepEqual(write.update, { $set: expected, $unset: { ...unset, cleanup: 1 } });
@@ -820,7 +823,8 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
     assert.deepEqual(saved, expected);
     assert.deepEqual(write.options, method === 'PUT'
       ? { returnDocument: 'after', runValidators: true }
-      : { upsert: true, runValidators: true, setDefaultsOnInsert: true });
+      : { upsert: true, runValidators: true, setDefaultsOnInsert: true,
+          ...(path === '/tasks/batch' && { timestamps: { updatedAt: false } }) });
   });
 }
 
@@ -831,7 +835,10 @@ for (const [name, updatedAt, kept] of [
   ['does not store an edit time in the future', '2999-01-01T00:00:00.000Z', false],
 ]) {
   for (const [method, path] of [['POST', '/tasks'], ['PUT', '/tasks/task-2'], ['POST', '/tasks/batch']]) {
-    test(`behavior: ${method} ${path} ${name}`, async () => {
+    test(`behavior: ${method} ${path} ${name}`, async t => {
+      const batch = path === '/tasks/batch';
+      const now = new Date('2026-05-01T12:00:00Z');
+      if (batch) t.mock.timers.enable({ apis: ['Date'], now });
       jwt.verify = (_, __, callback) => callback(null, { userId: 'user-1' });
       Task.deleteMany = async () => ({ deletedCount: 0 });
       let write;
@@ -845,8 +852,8 @@ for (const [name, updatedAt, kept] of [
         headers: { Authorization: 'Bearer token' },
         body: path === '/tasks/batch' ? { tasks: [payload] } : payload,
       });
-      assert.equal(write.update.$set.updatedAt, kept ? updatedAt : undefined);
-      assert.deepEqual(write.options.timestamps, kept ? { updatedAt: false } : undefined);
+      assert.deepEqual(write.update.$set.updatedAt, kept ? updatedAt : batch ? now : undefined);
+      assert.deepEqual(write.options.timestamps, kept || batch ? { updatedAt: false } : undefined);
     });
   }
 }

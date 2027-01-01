@@ -41,6 +41,8 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
   const map = task.mapProvider === "baidu" ? "https://api.map.baidu.com/geocoder?output=html&address=" :
     task.mapProvider === "apple" ? "https://maps.apple.com/?q=" : "https://maps.google.com/?q=";
   const finished = done || held;
+  const cleanupDate = task.cleanupAfter && !finished && formatPlanDate(locale, today, task.cleanupAfter);
+  const [cleanupPrefix, cleanupSuffix] = cleanupDate ? t("cleanup.after", { date: cleanupDate }).split(cleanupDate) : [];
   const locked = held && { inert: "" as unknown as boolean };
   return <Paper id={"row-" + path} elevation={0} onDoubleClick={event => { event.stopPropagation(); onDoubleClick(event); }}
     sx={{ bgcolor: "transparent", backgroundImage: "none", borderRadius: 0, borderBottom: 1, borderColor: "divider", minWidth: 0 }}>
@@ -52,9 +54,8 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
         alignItems: nested && metadata ? { sm: "center" } : "center" }}>
         <Box sx={{ flex: nested && urgent && !metadata ? { xs: "0 1 auto", sm: 1 } : 1, minWidth: 0, overflowWrap: "anywhere" }}>
           <Typography component="div" sx={{ lineHeight: 1.35, fontSize: "1.0625rem", textDecoration: finished ? "line-through" : undefined, color: finished ? "text.secondary" : "text.primary" }}><NoteMarkup source={task.title} mode="title"/></Typography>
-          {task.cleanupAfter && !finished && <Typography component="div" variant="body2" color="warning.dark">
-            {t("cleanup.after", { date: new Date(task.cleanupAfter + "T12:00").toLocaleDateString(locale,
-              { month: "long", day: "numeric", year: "numeric" }) })}
+          {cleanupDate && <Typography component="div" variant="body2" color="warning.dark">
+            {cleanupPrefix}<Box component="span" sx={{ whiteSpace: "nowrap" }}>{cleanupDate}</Box>{cleanupSuffix}
           </Typography>}
           {row.parent && !nested && <Typography component="div" variant="caption" color="text.secondary">{t("plan.supports", { title: toPlainText(row.parent.title) })}</Typography>}
         </Box>

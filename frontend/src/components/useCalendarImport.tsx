@@ -60,7 +60,11 @@ export function useCalendarImport({ importButtonRef, getTasks, ensureTasksLoaded
       changePhase("idle");
       if (!complete) return showToast?.(t("today.importPartly", { name: file.name }), "warning");
       showToast?.(calendarImportMessage(t, file.name, merged.length, file.skippedCount, kept, file.unknownZones), file.unknownZones ? "warning" : "success");
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "QuotaExceededError") {
+        changePhase(inDialog ? "asking" : "idle");
+        return;
+      }
       report(t("today.importError", { name: file.name }));
     }
   }

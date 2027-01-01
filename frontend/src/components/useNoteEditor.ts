@@ -8,6 +8,8 @@ type Draft = {
   original: string;
   text: string;
   offset: number;
+  storageFull?: boolean;
+  lost: () => void;
   save: (text: string, leaving: boolean) => void;
 };
 
@@ -25,8 +27,9 @@ export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: 
   function lost() {
     const draft = active.current;
     if (!draft) return;
+    const full = draft.storageFull;
     setEdit(undefined);
-    showToast?.(t("note.changedElsewhere"), "warning", {
+    showToast?.(t(full ? "app.storageFull" : "note.changedElsewhere"), full ? "error" : "warning", {
       copyFallbackText: draft.text,
       actionLabel: t("note.copyDraft"), onAction: () => copyToClipboard(draft.text),
     });
@@ -36,15 +39,30 @@ export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: 
     const draft = active.current;
     if (!draft) return;
     const text = draft.text.trim() ? draft.text : "";
-    if (draft.text !== draft.original && text !== draft.original) draft.save(text, leaving);
-    else {
+    if (draft.text !== draft.original && text !== draft.original) {
+      try {
+        draft.save(text, leaving);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "QuotaExceededError") {
+          active.current = { ...draft, storageFull: true };
+          renderEdit(active.current);
+        }
+        throw error;
+      }
+    } else {
       active.current = undefined;
       renderEdit(undefined);
     }
   }, []);
 
   useEffect(() => {
-    const leave = () => save(true);
+    const leave = () => {
+      try {
+        save(true);
+      } catch {
+        active.current?.lost();
+      }
+    };
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
@@ -82,7 +100,9 @@ export function useNoteEditor(unavailable: (id: string) => boolean, showToast?: 
         }
       }
     }
-    setEdit({ id, save, original: source, text: source, offset: source.slice(0, offset).replace(/\r\n/g, "\n").length });
+    const draft = active.current;
+    if (draft && draft.text !== draft.original) lost();
+    setEdit({ id, save, lost, original: source, text: source, offset: source.slice(0, offset).replace(/\r\n/g, "\n").length });
   }
   return { edit, setEdit, open, lost, save };
 }

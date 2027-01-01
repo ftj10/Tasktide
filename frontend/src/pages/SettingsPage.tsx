@@ -1,7 +1,7 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, type MouseEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type MouseEvent, useContext, useLayoutEffect, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   useMediaQuery,
   ListItemButton,
@@ -166,6 +166,7 @@ function SettingsTopics({
   const emailChanged = email.trim() !== savedEmail;
   const [cleanup, setCleanup] = useState<{ owner: string; enabled: boolean }>();
   const [savingCleanup, setSavingCleanup] = useState(false);
+  const cleanupHelpId = useId();
   const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -782,8 +783,17 @@ function SettingsTopics({
           </Stack>
         </div>
         {topic?.id === "tasks" && cleanup && cleanup.owner === signedInUsername &&
-          <FormControlLabel sx={{ mb: 2 }} label={t("cleanup.switch")} control={<Switch checked={cleanup.enabled}
-            disabled={savingCleanup} onChange={(_, enabled) => void changeCleanup(enabled)}/>}/>}
+          <Card variant="outlined" sx={{ mb: 2 }}>
+            <CardContent>
+              <Stack spacing={1} alignItems="flex-start">
+                <Typography component="h3" variant="h6">{t("cleanup.title")}</Typography>
+                <FormControlLabel label={t("cleanup.switch")} control={<Switch checked={cleanup.enabled}
+                  disabled={savingCleanup} onChange={(_, enabled) => void changeCleanup(enabled)}
+                  slotProps={{ input: { "aria-describedby": cleanupHelpId } }}/>}/>
+                <Typography id={cleanupHelpId} color="text.secondary">{t("cleanup.help")}</Typography>
+              </Stack>
+            </CardContent>
+          </Card>}
         {topic?.id === "tasks" && <TaskSettings username={username} isAdmin={isAdmin} tasks={tasks} getTasks={getTasks} setTasks={setTasks}
           onTaskDialogVisibilityChange={onTaskDialogVisibilityChange} ensureTasksLoaded={ensureTasksLoaded} onImportSuccess={onImportSuccess} showToast={showToast} />}
         <div hidden={topic?.id !== "ai"}>

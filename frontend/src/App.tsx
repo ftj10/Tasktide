@@ -61,6 +61,7 @@ import {
   isTaskCachePartial,
   routineReviewKey,
   hasSavedTaskList,
+  hasRoomForTaskSave,
   saveReminder,
   takeLostReminders,
   updateTask,
@@ -651,6 +652,11 @@ export default function App() {
     const old = new Map(previousTasks.map(task => [task.id, task]));
     nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
       ? { ...task, cleanupAfter: undefined } : task);
+    if (!hasRoomForTaskSave(old, nextTasks)) {
+      const message = t("app.storageFull");
+      showToast(message, "error");
+      throw new DOMException(message, "QuotaExceededError");
+    }
     saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
     tasksRef.current = nextTasks;
     setTasks(nextTasks);

@@ -25,7 +25,12 @@ export function InlineNoteEditor({ value, offset, onChange, onSave, onCancel, pa
   function save() {
     if (ended.current) return;
     ended.current = true;
-    onSave();
+    try {
+      onSave();
+    } catch (error) {
+      ended.current = false;
+      if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+    }
   }
   const { t } = useTranslation();
   useLayoutEffect(() => {

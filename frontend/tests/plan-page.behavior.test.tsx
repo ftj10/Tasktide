@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Task } from "../src/types";
 import { PlanPage } from "../src/pages/PlanPage";
+import { MissingEdit } from "../src/components/MissingEdit";
 import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import * as storage from "../src/app/storage";
@@ -1074,6 +1075,136 @@ it.each(["save", "delete", "confirm"])("reports a series that was deleted on ano
   expect(view.visibility).toHaveBeenLastCalledWith(false);
 });
 
+it("keeps the typed Plan edit for its account when a refresh removes the task", async () => {
+  storage.setAuth("tom");
+  const request = vi.spyOn(window, "fetch").mockResolvedValue(new Response());
+  const dispatch = vi.spyOn(window, "dispatchEvent");
+  const view = mount([project, step("Report", date, { syllabusImportBatchId: "batch" })]);
+  renderWithProviders(<MissingEdit owner="tom" reload={view.reload} />);
+  clickButton("Details for Report");
+  clickButton("Edit");
+  view.replace([project]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited report" } });
+  clickButton("Save");
+
+  const edit = storage.firstMissingEdit("tom");
+  const now = new Date().toISOString();
+  expect(edit).toMatchObject({ title: "Edited report", parentId: null, createdAt: now, updatedAt: now });
+  expect(view.toast).not.toHaveBeenCalledWith("This task was deleted.", "info");
+  expect(view.toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+  expect(edit?.id).toBeTruthy();
+  expect(edit?.id).not.toBe("Report");
+  expect(edit?.syllabusImportBatchId).toBeUndefined();
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "missing-task-edit" }));
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+  expect(view.current()).toEqual([project]);
+  const dialog = await screen.findByRole("dialog", { name: "Unsynced edit" });
+  expect(within(dialog).getByText("Edited report")).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
+  storage.setAuth("sam");
+  expect(storage.firstMissingEdit("sam")).toBeUndefined();
+  storage.setAuth("tom");
+  expect(storage.firstMissingEdit("tom")).toEqual(edit);
+});
+
+it("keeps a missing Plan edit for the signed-in account after the stored username changes", () => {
+  storage.setAuth("tom");
+  const view = mount([task("Report")]);
+  clickButton("Details for Report");
+  clickButton("Edit");
+  view.replace([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited report" } });
+  localStorage.setItem("tasktide_username", "sam");
+  clickButton("Save");
+
+  expect(view.toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+  storage.setAuth("sam");
+  expect(storage.firstMissingEdit("sam")).toBeUndefined();
+  storage.setAuth("tom");
+  expect(storage.firstMissingEdit("tom")).toMatchObject({ title: "Edited report" });
+});
+
+it("warns when a second missing edit is kept after choosing Later on Plan", async () => {
+  storage.setAuth("tom");
+  const second = task("Second");
+  const view = mount([task("First"), second]);
+  renderWithProviders(<MissingEdit owner="tom" reload={view.reload} />);
+  clickButton("Details for First");
+  clickButton("Edit");
+  view.replace([second]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited first" } });
+  clickButton("Save");
+  const dialog = await screen.findByRole("dialog", { name: "Unsynced edit" });
+  expect(within(dialog).getByText("Edited first")).toBeVisible();
+  clickButton("Later");
+  view.toast.mockClear();
+
+  clickButton("Details for Second");
+  clickButton("Edit");
+  view.replace([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited second" } });
+  clickButton("Save");
+
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByRole("dialog", { name: "Unsynced edit" })).toBeNull();
+  expect(view.toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+});
+
+it.each(["Entire series", "This day only"])("keeps only whole edits of a missing series on Plan with %s", scope => {
+  storage.setAuth("tom");
+  const view = mount([daily()]);
+  clickButton("Details for Class");
+  clickButton("Edit");
+  view.replace([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "New class" } });
+  clickButton("Save");
+  clickButton(scope);
+  expect(view.current()).toEqual([]);
+  if (scope === "Entire series") {
+    expect(storage.firstMissingEdit("tom")).toMatchObject({ title: "New class", type: "RECURRING", recurrence: { frequency: "DAILY" } });
+    expect(view.toast.mock.calls).toEqual([["Some task changes could not be saved.", "warning"]]);
+  } else {
+    expect(storage.firstMissingEdit("tom")).toBeUndefined();
+    expect(view.toast).toHaveBeenCalledWith("This task was deleted.", "info");
+  }
+});
+
+it("reports the deletion if storage cannot keep the missing edit", () => {
+  storage.setAuth("tom");
+  const view = mount([task("Report")]);
+  clickButton("Details for Report");
+  clickButton("Edit");
+  view.replace([]);
+  fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited report" } });
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key === "tasktide_missing_edits_v1:tom") throw new DOMException("Full", "QuotaExceededError");
+    setItem.call(this, key, value);
+  });
+  clickButton("Save");
+  expect(storage.firstMissingEdit("tom")).toBeUndefined();
+  expect(view.toast).toHaveBeenCalledWith("This task was deleted.", "info");
+  expect(view.visibility).toHaveBeenLastCalledWith(false);
+  expect(view.current()).toEqual([]);
+});
+
+it.each(["tick", "delete"])("reports a missing task without keeping an edit on %s", action => {
+  storage.setAuth("tom");
+  const view = mount([task("Report")]);
+  if (action === "delete") {
+    clickButton("Details for Report");
+    clickButton("Delete");
+    view.replace([]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  } else {
+    view.storeWithoutRender([]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Report" }));
+  }
+  expect(view.toast).toHaveBeenCalledWith("This task was deleted.", "info");
+  expect(storage.firstMissingEdit("tom")).toBeUndefined();
+  expect(view.current()).toEqual([]);
+});
+
 it("deletes a one-time task from its editor", () => {
   const view = mount([task("Report"), task("Keep")]);
   clickButton("Details for Report");
@@ -1991,11 +2122,20 @@ it("opens explanations in read-only finished Plan notes", () => {
   expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
 });
 
+it("shows short cleanup dates and includes the year only when it differs", () => {
+  mount([task("Old", { cleanupAfter: "2026-05-18" }), task("Later", { cleanupAfter: "2027-01-04" })]);
+  for (const date of ["May 18", "Jan 4, 2027"]) {
+    const warning = screen.getByText((_, element) => element?.textContent === "Deleted after " + date);
+    expect(warning).toBeVisible();
+    expect(within(warning).getByText(date)).toHaveStyle({ whiteSpace: "nowrap" });
+  }
+});
+
 it("announces approaching cleanup while folded and shows only server dates", () => {
   const view = mount([task("Old", { date: "2026-01-01", cleanupAfter: "2026-05-18" }),
     task("Later", { date: "2026-01-02", cleanupAfter: "2026-05-19" })]);
   fireEvent.click(screen.getByRole("button", { name: /Old unfinished.*1 will be deleted soon/ }));
-  expect(screen.getByText(/Will be deleted after May 18/)).toBeVisible();
+  expect(screen.getByText((_, element) => element?.textContent === "Deleted after May 18")).toBeVisible();
   view.replace([task("Old", { date: "2026-01-01", cleanupDisabled: true })]);
-  expect(screen.queryByText(/Will be deleted|90 days|deleted soon/)).toBeNull();
+  expect(screen.queryByText(/Deleted after|90 days|deleted soon/)).toBeNull();
 });

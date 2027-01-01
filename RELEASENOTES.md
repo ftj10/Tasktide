@@ -1,5 +1,18 @@
 # Release Notes
 
+## Version 2.19.1 – Update Released (2027-01-01)
+
+### Improvements
+- Improved: The warning on Plan for old tasks is shorter, and the switch for old unfinished tasks has its own card in Settings with a short explanation.
+
+### Fixes
+- Fixed: On a phone, the window for adding or changing tasks with AI stays above the keyboard, so the text field and Send remain visible.
+- Fixed: If a task is removed while you are editing it, what you typed is kept and you can save it as a new task.
+- Fixed: If an import fails halfway, none of its tasks are left behind, so you can simply try again.
+- Fixed: Corrections you make while reviewing a syllabus import are still there after you reload the page.
+- Fixed: When the storage of your device is full, TaskTide tells you that a change could not be saved instead of saying it was saved. Your text stays in the editor, and deleting still works to make room.
+- Fixed: Signing in right after signing out on a slow connection no longer signs you out again.
+
 ## Version 2.19.0 – Update Released (2027-01-01)
 
 ### What's New

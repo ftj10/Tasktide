@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@mui/material";
 import { lookThemes } from "../src/app/theme";
 import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
-import { saveSwitchedProfile } from "../src/app/storage";
+import { logoutUser, saveSwitchedProfile } from "../src/app/storage";
 import i18n from "../src/i18n";
 import { LookProvider } from "../src/components/LookProvider";
 import { LoginPage } from "../src/pages/LoginPage";
@@ -38,6 +38,77 @@ describe("LoginPage behavior", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title);
     expect(screen.getByRole("banner").querySelector(".plan-boat")).toBeInTheDocument();
   }
+
+  function startLogout(register = false) {
+    let finish!: () => void;
+    const pending = new Promise<Response>(resolve => { finish = () => resolve(new Response()); });
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/logout") return pending;
+      return Response.json({ username: "tom", role: "USER" });
+    });
+    vi.stubGlobal("fetch", request);
+    const logout = logoutUser();
+    const success = vi.fn();
+    renderWithProviders(<LoginPage onLoginSuccess={success} />);
+    const toggle = screen.getByRole("button", { name: "New here? Create an account" });
+    if (register) fireEvent.click(toggle);
+    const name = screen.getByRole("textbox");
+    fireEvent.change(name, { target: { value: "tom" } });
+    fireEvent.change(screen.getByLabelText(/Password/, { selector: "input" }), { target: { value: "password" } });
+    const submit = () => fireEvent.submit(name.closest("form")!);
+    return { finish, logout, request, success, toggle, submit };
+  }
+
+  it("waits for sign-out and ignores another submit and mode switch before one login", async () => {
+    const { finish, logout, request, success, toggle, submit } = startLogout();
+    submit();
+    expect(screen.getByRole("button", { name: "Please wait..." })).toBeDisabled();
+    fireEvent.click(toggle);
+    expectFrame("Welcome back");
+    submit();
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout"]);
+    await act(async () => { finish(); await logout; });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login"]);
+    expect(request).toHaveBeenLastCalledWith("/api/login", expect.objectContaining({ method: "POST", credentials: "include" }));
+    expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns from forgot password while sign-in waits for sign-out", async () => {
+    const { finish, logout, request, submit } = startLogout();
+    submit();
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    expectFrame("Forgot password?");
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("login.actions.switchToLogin") }));
+    expectFrame("Welcome back");
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout"]);
+    await act(async () => { finish(); await logout; });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login"]);
+  });
+
+  it("waits eight seconds only once for a stalled sign-out", async () => {
+    vi.useFakeTimers();
+    try {
+      const { request, submit, success } = startLogout();
+      submit();
+      await act(async () => { await vi.advanceTimersByTimeAsync(7999); });
+      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(success).toHaveBeenCalledTimes(1);
+      await act(async () => { submit(); });
+      expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login", "/api/login"]);
+      expect(success).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("registers immediately during sign-out", async () => {
+    const { request, finish, logout, submit } = startLogout(true);
+    await act(async () => { submit(); });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/register"]);
+    finish();
+    await logout;
+  });
 
   it("keeps the full login picture when this device uses Clean on Plan", () => {
     localStorage.setItem("tasktide_plan_view_v1", "clean");

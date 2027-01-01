@@ -3,6 +3,8 @@
 // EFFECT: Verifies cached tasks and queued writes keep the planner usable without API access
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { limitStorage } from "./limitedStorage";
+import { normalizeTasks } from "../src/app/tasks";
 import type { Task } from "../src/types";
 import {
   clearAuth,
@@ -11,6 +13,7 @@ import {
   flushPendingTaskSync,
   loadCachedTasks,
   loadSession,
+  hasRoomForTaskSave,
   hasSavedTaskList,
   isTaskCachePartial,
   loadTasks,
@@ -44,6 +47,35 @@ describe("offline storage behavior", () => {
     setAuth("tom");
     vi.restoreAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it.each([[0, "same"], [-1, "same"], [0, "书"], [-1, "书"]] as const)(
+    "counts normalized shrinkage, creates, edits and deletes with %i characters spare and title %s", (spare, title) => {
+      const before = [buildTask(), buildTask({ id: "old", description: "x".repeat(600) }), buildTask({ id: "same", title })];
+      saveCachedTasks(before);
+      const next = [{ ...before[0], title: "Changed" }, buildTask({ id: "new" }), { ...before[2], location: "" }];
+      const stored = { ...localStorage };
+      const growth = JSON.stringify(normalizeTasks(next)).length - localStorage.getItem("tasktide_tasks_cache_v1:tom")!.length;
+      const size = (title === "书" ? growth : Math.ceil(growth / 2)) + 2 * (JSON.stringify(next[0]).length + JSON.stringify(next[1]).length) + 200 + 1024;
+      const write = limitStorage("tasktide_save_probe".length + size + spare);
+      try {
+        expect(hasRoomForTaskSave(new Map(before.map(task => [task.id, task])), next)).toBe(spare === 0);
+        expect({ ...localStorage }).toEqual(stored);
+      } finally {
+        write.mockRestore();
+      }
+    });
+
+  it("skips the probe when a shrinking edit frees more than the queue and margin need", () => {
+    const before = buildTask({ description: "x".repeat(5000) });
+    saveCachedTasks([before]);
+    const write = limitStorage(0);
+    try {
+      expect(hasRoomForTaskSave(new Map([[before.id, before]]), [buildTask()])).toBe(true);
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it.each(["deadline", "once", "series", "single"] as const)("syncs only a reminder edit for %s", async scope => {
@@ -704,6 +736,27 @@ describe("offline storage behavior", () => {
     expect(await loadTasks()).toMatchObject([{ title: edited.title }]);
     expect(loadCachedTasks()).toMatchObject([{ title: edited.title }]);
     expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toContain(edited.title);
+  });
+
+  it("keeps a missing task update queued when storage cannot keep the edit", async () => {
+    const task = buildTask();
+    const edited = { ...task, title: "Queued title" };
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ error: "Task not found" }, { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const setItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    try {
+      await updateTask(edited, task);
+      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "PUT" });
+      expect(JSON.parse(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom") ?? "[]"))
+        .toMatchObject([{ type: "update", task: { id: task.id, title: edited.title } }]);
+      expect(localStorage.getItem("tasktide_missing_edits_v1:tom")).toBeNull();
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it("drops an API refusal and sends the next queued change", async () => {

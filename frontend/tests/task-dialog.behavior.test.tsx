@@ -1020,6 +1020,17 @@ it("leaves the focus in the name when Enter confirms Chinese input", () => {
   expect(screen.getByLabelText("Deadline (optional)")).toHaveFocus();
 });
 
+it("leaves the task window height alone on wide screens", () => {
+  setScreenWidth(1024);
+  vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { height: 384, offsetTop: 330, scale: 1 }));
+  try {
+    renderWithProviders(<TaskDialog open mode="create" defaultDateYmd={dialogDay} onSave={vi.fn()} onClose={vi.fn()}/>);
+    expect(screen.getByRole("dialog").style.height).toBe("");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("fits a phone held sideways above its keyboard", () => {
   setScreenWidth(844);
   const viewport = Object.assign(new EventTarget(), { height: 390, offsetTop: 0, scale: 1 });

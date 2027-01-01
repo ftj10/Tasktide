@@ -3,6 +3,7 @@
 // EFFECT: Verifies authentication, empty-array validation, happy path, and server-error handling
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const sift = require('sift');
 
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
@@ -26,9 +27,11 @@ test.afterEach(() => {
   resetStubs();
 });
 
+const userId = '507f1f77bcf86cd799439011';
+
 function stubAuth() {
   jwt.verify = (token, secret, callback) =>
-    callback(null, { userId: '507f1f77bcf86cd799439011', username: 'tom', role: 'USER' });
+    callback(null, { userId, username: 'tom', role: 'USER' });
 }
 
 const SAMPLE_TASK = {
@@ -166,6 +169,181 @@ test('behavior: tasks/batch - database error returns 500', async () => {
 
   assert.equal(result.statusCode, 500);
   assert.deepEqual(result.json, { error: 'Batch import failed' });
+});
+
+const batch = Array.from({ length: 5 }, (_, i) => ({ ...SAMPLE_TASK, id: `import-${i + 1}` }));
+const headers = { Authorization: 'Bearer valid-token' };
+const importBatch = (tasks = batch, auth = headers) => invokeApp(app, '/tasks/batch', { method: 'POST', body: { tasks }, headers: auth });
+
+function mockBatchStore(t, beforeRemoval) {
+  stubAuth();
+  const docs = [];
+  t.mock.method(Task, 'updateOne', async (filter, update, options) => {
+    const existing = docs.find(sift(filter));
+    if (!existing && !options.upsert) return { matchedCount: 0 };
+    if (!existing && docs.some(doc => doc.id === filter.id && doc.userId === filter.userId)) {
+      throw Object.assign(new Error('Duplicate task'), { code: 11000 });
+    }
+    const updatedAt = options.timestamps?.updatedAt === false ? new Date(update.$set.updatedAt) : new Date();
+    const saved = { ...update.$set, updatedAt };
+    if (existing) Object.assign(existing, saved);
+    else docs.push(saved);
+    return { upsertedCount: existing ? 0 : 1 };
+  });
+  const remove = async filter => {
+    const matches = sift(filter);
+    for (const doc of docs.filter(matches)) docs.splice(docs.indexOf(doc), 1);
+  };
+  t.mock.method(Task, 'deleteMany', remove);
+  if (beforeRemoval) Task.deleteMany.mock.mockImplementationOnce(async filter => {
+    await beforeRemoval();
+    return remove(filter);
+  }, 1);
+  return docs;
+}
+
+function failThirdWrite(t, beforeRemoval) {
+  const docs = mockBatchStore(t, beforeRemoval);
+  Task.updateOne.mock.mockImplementationOnce(async () => { throw new Error('Write failed'); }, 2);
+  return docs;
+}
+
+async function startHeldImport(t, tasks = batch) {
+  const docs = mockBatchStore(t);
+  const third = Promise.withResolvers();
+  Task.updateOne.mock.mockImplementationOnce(() => third.promise, 2);
+  const first = importBatch(tasks);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(docs.map(doc => doc.id), ['import-1', 'import-2', 'import-4', 'import-5']);
+  return { docs, first, fail: () => third.reject(new Error('Write failed')) };
+}
+
+test('behavior: overlapping retry saves all five tasks once after the first batch fails', async t => {
+  const { docs, first, fail } = await startHeldImport(t);
+  const retry = importBatch();
+  await new Promise(resolve => setImmediate(resolve));
+  fail();
+  assert.equal((await first).statusCode, 500);
+  assert.equal((await retry).statusCode, 201);
+  assert.deepEqual(docs.map(doc => doc.id).sort(), batch.map(task => task.id));
+});
+
+test('behavior: failed batch keeps a task edited on another device and removes untouched inserts', async t => {
+  const tasks = batch.map(task => ({ ...task }));
+  tasks[0].updatedAt = '2026-01-01T00:00:00.000Z';
+  delete tasks[1].updatedAt;
+  tasks[4].updatedAt = new Date(Date.now() + 60000).toISOString();
+  const { docs, first, fail } = await startHeldImport(t, tasks);
+  const edited = docs[0];
+  edited.title = 'Edited';
+  edited.updatedAt = new Date(tasks[3].updatedAt);
+  fail();
+  assert.equal((await first).statusCode, 500);
+  assert.deepEqual(docs, [edited]);
+});
+
+test('behavior: only the same user waits while a batch write is pending', async t => {
+  const { docs, first, fail } = await startHeldImport(t);
+  const retry = importBatch();
+  const other = '507f1f77bcf86cd799439012';
+  jwt.verify = (token, secret, callback) =>
+    callback(null, { userId: token === 'other' ? other : userId, username: 'tom', role: 'USER' });
+  const second = importBatch(batch, { Authorization: 'Bearer other' });
+  await new Promise(resolve => setImmediate(resolve));
+  const counts = [userId, other].map(id => docs.filter(doc => doc.userId === id).length);
+  fail();
+  assert.equal((await first).statusCode, 500);
+  assert.equal((await retry).statusCode, 201);
+  assert.equal((await second).statusCode, 201);
+  assert.deepEqual(counts, [4, 5]);
+});
+
+test('behavior: next batch waits for removal and can save after the failed import', async t => {
+  const removal = Promise.withResolvers();
+  const cleaning = Promise.withResolvers();
+  const docs = failThirdWrite(t, () => {
+    cleaning.resolve();
+    return removal.promise;
+  });
+  const first = importBatch();
+  await cleaning.promise;
+  const next = importBatch();
+  await new Promise(resolve => setImmediate(resolve));
+  const writes = Task.updateOne.mock.callCount();
+  removal.resolve();
+  assert.equal((await first).statusCode, 500);
+  assert.equal((await next).statusCode, 201);
+  assert.equal(writes, 5);
+  assert.deepEqual(docs.map(doc => doc.id).sort(), batch.map(task => task.id));
+});
+
+test('behavior: tasks/batch removes all new tasks when the third of five writes fails', async t => {
+  const docs = failThirdWrite(t);
+  const result = await importBatch();
+  assert.equal(result.statusCode, 500);
+  assert.deepEqual(result.json, { error: 'Batch import failed' });
+  assert.deepEqual(docs, []);
+
+  t.mock.method(Task, 'find', filter => ({ sort: () => ({ lean: () => docs.filter(sift(filter)) }) }));
+  t.mock.method(Task, 'countDocuments', async filter => docs.filter(sift(filter)).length);
+  const deleted = await invokeApp(app, '/tasks/deleted', { headers });
+  assert.equal(deleted.statusCode, 200);
+  assert.deepEqual(deleted.json.tasks, []);
+  assert.equal(deleted.json.older, 0);
+});
+
+test('behavior: failed batch keeps existing, ignored, unrelated and other users’ tasks', async t => {
+  const docs = failThirdWrite(t);
+  const existing = { id: batch[0].id, userId, title: 'Before' };
+  const ignored = { id: batch[4].id, userId, title: 'Later', updatedAt: new Date(Date.now() + 60000) };
+  const unrelated = { id: 'unrelated', userId };
+  const other = { id: batch[1].id, userId: 'another-user', updatedAt: new Date(batch[1].updatedAt) };
+  docs.push(existing, ignored, unrelated, other);
+
+  assert.equal((await importBatch()).statusCode, 500);
+  assert.deepEqual(docs, [existing, ignored, unrelated, other]);
+  assert.equal(existing.title, batch[0].title);
+  assert.equal(ignored.title, 'Later');
+});
+
+test('behavior: failed batch waits for a late insert before cleanup and response', async t => {
+  const docs = failThirdWrite(t);
+  let inserted = false;
+  Task.updateOne.mock.mockImplementationOnce(async (filter, update) => {
+    await new Promise(resolve => setImmediate(resolve));
+    docs.push({ ...update.$set, updatedAt: new Date(update.$set.updatedAt) });
+    inserted = true;
+    return { upsertedCount: 1 };
+  }, 4);
+  assert.equal((await importBatch()).statusCode, 500);
+  assert.equal(inserted, true);
+  assert.deepEqual(docs, []);
+});
+
+for (const cleanupFails of [false, true]) {
+  test(`behavior: retry saves five tasks once after cleanup ${cleanupFails ? 'fails' : 'succeeds'}`, async t => {
+    const docs = failThirdWrite(t);
+    if (cleanupFails) {
+      Task.deleteMany.mock.mockImplementationOnce(async () => { throw new Error('Cleanup failed'); }, 1);
+    }
+    const failed = await importBatch();
+    assert.equal(failed.statusCode, 500);
+    assert.deepEqual(failed.json, { error: 'Batch import failed' });
+    assert.equal(docs.length, cleanupFails ? 4 : 0);
+
+    const retry = await importBatch();
+    assert.equal(retry.statusCode, 201);
+    assert.deepEqual(retry.json, { created: 5 });
+    assert.deepEqual(docs.map(doc => doc.id).sort(), batch.map(task => task.id));
+  });
+}
+
+test('behavior: successful batch counts saved and new tasks and reports ignored tasks', async t => {
+  const docs = mockBatchStore(t);
+  docs.push({ id: batch[0].id, userId }, { id: batch[1].id, userId, updatedAt: new Date(Date.now() + 60000) });
+  const result = await importBatch();
+  assert.equal(result.statusCode, 201);
+  assert.deepEqual(result.json, { created: 4, stored: false });
 });
 
 test('behavior: task writes validate the whole request before retention and persistence', async (t) => {

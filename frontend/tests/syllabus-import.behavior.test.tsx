@@ -221,7 +221,9 @@ describe("SyllabusImportDialog behavior", () => {
     const add = screen.getByRole("button", { name: "Add 1 to Planner" });
     expect(add).toBeDisabled();
     await user.type(screen.getByLabelText("Name of the new item"), "Course");
-    expect(localStorage.getItem("syllabus_wizard_draft:student")).toBe(draft);
+    expect(JSON.parse(localStorage.getItem("syllabus_wizard_draft:student")!)).toMatchObject({
+      ...JSON.parse(draft!), review: { choice: { kind: "new", title: "Course" } },
+    });
     await user.click(add);
     await screen.findByRole("alert");
     await user.click(add);
@@ -246,7 +248,7 @@ describe("SyllabusImportDialog behavior", () => {
         ? [{ title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" }]
         : []);
     });
-    renderSyllabusImportDialog();
+    const dialog = renderSyllabusImportDialog();
     await user.type(screen.getByLabelText(/paste syllabus text/i), "Exam");
     await analyzeWithConsent(user);
     await user.click(await screen.findByRole("radio", { name: "A new one" }));
@@ -257,6 +259,10 @@ describe("SyllabusImportDialog behavior", () => {
     await user.click(screen.getByRole("button", { name: "Ask again" }));
     expect(await screen.findByRole("radio", { name: "A new one" })).toBeChecked();
     expect(screen.getByLabelText("Name of the new item")).toHaveValue("Course");
+    dialog.unmount();
+    renderSyllabusImportDialog();
+    await user.click(await screen.findByRole("button", { name: "Resume" }));
+    expect(await screen.findByLabelText("Name of the new item")).toHaveValue("Course");
     await user.click(screen.getByRole("button", { name: "Add 1 to Planner" }));
     expect(batches[1][0]).toEqual(batches[0][0]);
     expect(batches[1][1]).toMatchObject({ syllabusImportBatchId: batches[0][1].syllabusImportBatchId, parentId: batches[0][0].id });
@@ -727,7 +733,8 @@ describe("SyllabusImportDialog behavior", () => {
         batches.push(JSON.parse(String(init?.body)).tasks);
         return Response.json({}, { status: batches.length === 1 ? 500 : 201 });
       });
-      renderSyllabusImportDialog([{ ...course, horizon: "HORIZON" }]);
+      const current: Task[] = [{ ...course, horizon: "HORIZON" }];
+      const dialog = renderSyllabusImportDialog(current);
       await goToManualPaste(user);
       const draft = { title: "Exam", type: "once", sourceType: "final", confidence: "high", sourceText: "Exam" };
       fireEvent.change(screen.getByLabelText(/paste the json array/i), { target: { value: JSON.stringify([draft]) } });
@@ -746,6 +753,10 @@ describe("SyllabusImportDialog behavior", () => {
       expect(screen.getByRole("radio", { name: answer })).toBeChecked();
       if (answer === "A new one") expect(screen.getByLabelText("Name of the new item")).toHaveValue("New course");
       else expect(screen.getByRole("combobox", { name: "Bigger item" })).toHaveTextContent(course.title);
+      dialog.unmount();
+      renderSyllabusImportDialog(current);
+      await click("Resume");
+      expect(await screen.findByRole("radio", { name: answer })).toBeChecked();
       await click("Add 1 to Planner");
       const parentId = answer === "A new one" ? batches[0][0].id : course.id;
       const batchId = batches[0].at(-1)!.syllabusImportBatchId;

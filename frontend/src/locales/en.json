@@ -1,8 +1,10 @@
 {
   "cleanup": {
-    "switch": "Delete old unfinished tasks after 90 days",
+    "title": "Old unfinished tasks",
+    "switch": "Delete them after 90 days",
+    "help": "You see a warning on Plan at least 30 days before. Removed tasks stay in Recently deleted for 30 days.",
     "rule": "After 90 days, unfinished one-time tasks with a date can be deleted. You get at least 30 days’ warning. Turn this off in Settings under Tasks.",
-    "after": "Will be deleted after {{date}}",
+    "after": "Deleted after {{date}}",
     "soon": "{{count}} will be deleted soon",
     "group": "Cleaned up automatically",
     "days_one": "{{count}} day left",
@@ -66,6 +68,7 @@
     "signedOut": "You have been signed out. Your changes are kept on this device.",
     "signInAgain": "Sign in again",
     "loading": "Loading your data...",
+    "storageFull": "This device's storage is full. This change could not be saved.",
     "taskChangesRefused": "Some task changes could not be saved.",
     "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
   },

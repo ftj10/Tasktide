@@ -72,7 +72,7 @@ export function createApi(id, language) {
         for (const task of body.tasks) tasks.set(task.id, task);
         return { created: body.tasks.length };
       case "GET /api/session": return session;
-      case "GET /api/user/me": return { ...session, email: null, avatar: null, emailNotifications: false, shareTraining: false };
+      case "GET /api/user/me": return { ...session, email: null, avatar: null, emailNotifications: false, shareTraining: false, cleanupEnabled: true };
       case "GET /api/account-connections": return { connections: [] };
       case "GET /api/user/time-zone": return { repeatTimes: "keep", repeatTimeZone: null };
       case "GET /api/user/ai-key": return { available: true, key: null };

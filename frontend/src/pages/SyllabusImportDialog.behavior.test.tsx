@@ -30,7 +30,37 @@ function renderSyllabusImportDialog() {
   );
 }
 
-describe("SyllabusImportDialog ambiguity clarification", () => {
+const key = "syllabus_wizard_draft:student";
+const drafts = ["Quiz", "Essay", "Final"].map(title => ({
+  title, type: "once", date: "2027-04-01", sourceType: "assignment", confidence: "high", sourceText: title + " due",
+}));
+
+async function click(name: string | RegExp) {
+  fireEvent.click(await screen.findByRole("button", { name }));
+}
+
+async function openReview(reviewDrafts: object[] = drafts) {
+  const dialog = renderSyllabusImportDialog();
+  fireEvent.change(screen.getByLabelText(i18n.t("syllabus.pasteLabel")), { target: { value: "Course outline" } });
+  await click("Next");
+  await click(/Copy prompt to my AI/);
+  await click("Next");
+  await click(i18n.t("syllabus.promptNext"));
+  fireEvent.change(await screen.findByLabelText(i18n.t("syllabus.pasteJsonLabel")), { target: { value: JSON.stringify(reviewDrafts) } });
+  await click("Import Tasks");
+  return dialog;
+}
+
+async function correctReview() {
+  const dialog = await openReview();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+  fireEvent.change(await screen.findByDisplayValue("Quiz"), { target: { value: "Lab quiz" } });
+  await click("Save");
+  fireEvent.click((await screen.findAllByRole("button", { name: "Remove" }))[1]);
+  return dialog;
+}
+
+describe("SyllabusImportDialog", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     localStorage.clear();
@@ -42,6 +72,187 @@ describe("SyllabusImportDialog ambiguity clarification", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("resumes an edited first row, a removed second row and an unchanged third row", async () => {
+    const dialog = await correctReview();
+    dialog.unmount();
+    renderSyllabusImportDialog();
+    await click("Resume");
+    expect(await screen.findByText("Lab quiz")).toBeVisible();
+    expect(screen.getByText("Essay")).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByText("Final")).toHaveStyle({ textDecoration: "none" });
+    expect(screen.getByRole("button", { name: "Add 2 to Planner" })).toBeEnabled();
+  });
+
+  it("resumes a corrected weekly series and deadline, with the removal and new parent", async () => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response());
+    const dialog = await openReview([
+      {
+        title: "Weekly lab", type: "recurring", sourceType: "lab", confidence: "high", sourceText: "Lab every Monday",
+        termStart: "2027-04-05", weekdays: [1], excludedDates: ["2027-04-12", "2027-04-19"],
+      },
+      drafts[1],
+      drafts[2],
+    ]);
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByDisplayValue("Weekly lab");
+    fireEvent.change(screen.getByLabelText(i18n.t("common.startTimeOptional")), { target: { value: "09:30" } });
+    await click(i18n.t("dialog.more"));
+    fireEvent.change(screen.getByLabelText(i18n.t("common.locationOptional")), { target: { value: "Science Hall" } });
+    fireEvent.change(screen.getByLabelText(i18n.t("notifications.notify")), { target: { value: "15" } });
+    await click("Save");
+    await click(i18n.t("dialog.entireSeries"));
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[1]);
+    fireEvent.change(await screen.findByDisplayValue("Essay"), { target: { value: "Research essay" } });
+    await click(i18n.t("dialog.more"));
+    fireEvent.change(screen.getByLabelText(i18n.t("plan.deadline")), { target: { value: "2027-04-08" } });
+    await click("Save");
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Remove" }))[2]);
+    fireEvent.click(screen.getByRole("radio", { name: "A new one" }));
+    fireEvent.change(screen.getByLabelText("Name of the new item"), { target: { value: "Biology" } });
+
+    dialog.unmount();
+    renderSyllabusImportDialog();
+    await click("Resume");
+
+    expect(await screen.findByText("Research essay")).toBeVisible();
+    expect(screen.getByText("Final")).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.getByRole("radio", { name: "A new one" })).toBeChecked();
+    expect(screen.getByLabelText("Name of the new item")).toHaveValue("Biology");
+
+    await click("Add 2 to Planner");
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    const { tasks } = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(tasks).toMatchObject([
+      { title: "Biology" },
+      {
+        title: "Weekly lab", type: "RECURRING", location: "Science Hall", startTime: "09:30",
+        notifyBefore: 15,
+        recurrence: { frequency: "WEEKLY", weekdays: [1], until: null },
+        occurrenceOverrides: { "2027-04-12": { deleted: true }, "2027-04-19": { deleted: true } },
+      },
+      { title: "Research essay", type: "ONCE", deadline: "2027-04-08", parentId: tasks[0].id },
+    ]);
+  });
+
+  it("resumes the review saved after the Resume prompt opened", async () => {
+    const dialog = await correctReview();
+    dialog.unmount();
+    renderSyllabusImportDialog();
+    const resume = await screen.findByRole("button", { name: "Resume" });
+
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.review.items[0].task.title = "Updated lab quiz";
+    localStorage.setItem(key, JSON.stringify(saved));
+
+    fireEvent.click(resume);
+    expect(await screen.findByText("Updated lab quiz")).toBeVisible();
+    expect(screen.getByText("Essay")).toHaveStyle({ textDecoration: "line-through" });
+  });
+
+  it("shows an empty upload when the unfinished import disappears before Resume", async () => {
+    const dialog = await correctReview();
+    dialog.unmount();
+    renderSyllabusImportDialog();
+    const resume = await screen.findByRole("button", { name: "Resume" });
+
+    localStorage.removeItem(key);
+
+    fireEvent.click(resume);
+    expect(await screen.findByLabelText(i18n.t("syllabus.pasteLabel"))).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  });
+
+  it("resumes the chosen parent and retries the identical batch, then clears the account's review", async () => {
+    const request = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response());
+    const dialog = await correctReview();
+    fireEvent.click(screen.getByRole("radio", { name: "A new one" }));
+    fireEvent.change(screen.getByLabelText("Name of the new item"), { target: { value: "Biology" } });
+    await click("Add 2 to Planner");
+    await screen.findByText(i18n.t("syllabus.confirmError"));
+    const first = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(first.tasks).toMatchObject([
+      { title: "Biology" }, { title: "Lab quiz", parentId: first.tasks[0].id }, { title: "Final", parentId: first.tasks[0].id },
+    ]);
+    dialog.unmount();
+    localStorage.setItem("tasktide_username", "other");
+    const other = renderSyllabusImportDialog();
+    expect(await screen.findByLabelText(i18n.t("syllabus.pasteLabel"))).toHaveValue("");
+    expect(screen.queryByText("Resume")).toBeNull();
+    other.unmount();
+    localStorage.setItem("tasktide_username", "student");
+    renderSyllabusImportDialog();
+    await click("Resume");
+    expect(await screen.findByLabelText("Name of the new item")).toHaveValue("Biology");
+    await click("Add 2 to Planner");
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual(first);
+  });
+
+  it("stores a restore without replacing the original drafts or restarting the 24 hours", async () => {
+    const dialog = await openReview();
+    const original = JSON.parse(localStorage.getItem(key)!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    await click("Restore");
+    dialog.unmount();
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject(original);
+    renderSyllabusImportDialog();
+    await click("Resume");
+    expect(await screen.findByRole("button", { name: "Add 3 to Planner" })).toBeEnabled();
+    expect(screen.queryByText("Restore")).toBeNull();
+  });
+
+  it.each(["old", "wrong length", "invalid review", "invalid row", "invalid parent", "numeric location", "numeric description"])("uses the original rows for a review with %s data", async kind => {
+    const dialog = await correctReview();
+    fireEvent.click(screen.getByRole("radio", { name: "A new one" }));
+    dialog.unmount();
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    if (kind === "old") delete saved.review;
+    if (kind === "wrong length") saved.review.items.pop();
+    if (kind === "invalid review") saved.review = false;
+    if (kind === "invalid row") saved.review.items[0].task = null;
+    if (kind === "invalid parent") saved.review.choice.title = {};
+    if (kind === "numeric location") saved.review.items[0].task.location = 5;
+    if (kind === "numeric description") saved.review.items[0].task.description = 5;
+    localStorage.setItem(key, JSON.stringify(saved));
+    renderSyllabusImportDialog();
+    await click("Resume");
+    expect(await screen.findByText("Quiz")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add 3 to Planner" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: "No" })).toBeChecked();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    expect(await screen.findByDisplayValue("Quiz")).toBeVisible();
+  });
+
+  it("preserves the paid import and leaves a newer import alone", async () => {
+    const paid = {
+      wizardStep: "review", drafts, pasteText: "Outline", extractedText: "Outline", studyPreferences: "Read ahead",
+      paid: true, leftOut: ["Lab"], savedAt: Date.now() - 1000,
+    };
+    localStorage.setItem(key, JSON.stringify(paid));
+    renderSyllabusImportDialog();
+    await click("Resume");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Remove" }))[0]);
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ ...paid, review: expect.any(Object) });
+    const newer = JSON.stringify({ ...paid, savedAt: Date.now(), drafts: drafts.slice(1) });
+    localStorage.setItem(key, newer);
+    await click("Restore");
+    expect(localStorage.getItem(key)).toBe(newer);
+  });
+
+  it("keeps review changes in the open dialog when storage is full", async () => {
+    await openReview();
+    const original = localStorage.getItem(key);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    expect(screen.getByRole("button", { name: "Add 2 to Planner" })).toBeEnabled();
+    expect(localStorage.getItem(key)).toBe(original);
   });
 
   it("copies the original syllabus prompt when both class fields are blank", async () => {
