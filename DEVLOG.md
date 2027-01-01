@@ -1,5 +1,12 @@
 # Development Log
 
+## Unreleased: Help, videos and pictures for Clean
+Update Date: 2026-12-31
+
+- Three Help texts say to tap the field first, because in Clean the dates and "Add or change with AI" appear only then. They are right for Full as well.
+- `scripts/record-help.mjs` records in Clean, which new accounts find selected. All eight walkthroughs were recorded again in both languages. The phone picture in `README.md` shows Clean.
+- Nothing to do when moving to this version.
+
 ## Unreleased: Three choices on the first visit
 Update Date: 2026-12-31
 

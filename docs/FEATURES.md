@@ -166,5 +166,5 @@ The settings of the server are listed in the [README](../README.md#settings).
 ## Help videos and texts
 
 - The videos are in `frontend/public/help-walkthroughs/`, one for each language. The length of the Help Center is limited by `frontend/tests/help-center.behavior.test.ts`.
-- After a change to a page that a video shows, run `npm run record-help` in `frontend`. It takes about three minutes, needs Google Chrome, and clicks through the app with invented tasks and its own small stand-in for the backend. `npm run record-help -- move-item zh` records a single one.
+- After a change to a page that a video shows, run `npm run record-help` in `frontend`. It takes about three minutes, needs Google Chrome, and clicks through the app in Clean, with invented tasks and its own small stand-in for the backend. `npm run record-help -- move-item zh` records a single one.
 - `npm run texts` in `frontend` lists what needs translating.

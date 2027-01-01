@@ -160,6 +160,7 @@ function prepare(language, user, release, clock) {
   };
   delete Navigator.prototype.serviceWorker;
   localStorage.setItem("tasktide_look_v1", "day");
+  localStorage.setItem("tasktide_plan_view_v1", "clean");
   localStorage.setItem("i18nextLng", language);
   localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
   localStorage.setItem("tasktide_routine_review_v1:" + user.toLowerCase(), "1");
@@ -413,6 +414,7 @@ async function play(id, language, page, { api, check }) {
       await show(".fc-timegrid-event", text.water);
       break;
     case "add-with-ai": {
+      await tap({ selector: "#plan-capture-input" });
       await tap("textChanges.open");
       await tap("textChanges.anything");
       await type("textChanges.words", language === "zh" ? "今天给植物浇水，把整理照片移到明天。" : "Water the plants today. Move sorting photos to tomorrow.");

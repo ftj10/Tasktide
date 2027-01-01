@@ -609,7 +609,7 @@
       },
       "add-with-ai": {
         "title": "Add or change tasks with your AI",
-        "steps": "On Plan, choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nIf the AI asks you something, answer it there; then copy its last answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
+        "steps": "On Plan, tap the field at the top and choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nIf the AI asks you something, answer it there; then copy its last answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
       },
       "notify-me": {
         "title": "Choose when TaskTide notifies you",
@@ -657,7 +657,7 @@
       "title": "How To Use This Website",
       "step1": {
         "title": "Add it",
-        "text": "Type a task on Plan and press Enter. A date is optional. If you have a lot in your head, choose Add or change with AI and say it all at once."
+        "text": "Type a task at the top of Plan and press + or Enter. A date is optional: tap the field to choose one. If you have a lot in your head, choose Add or change with AI there and say it all at once."
       },
       "step2": {
         "title": "Let Plan sort it",
@@ -673,7 +673,7 @@
       },
       "step5": {
         "title": "Make it yours",
-        "text": "In Settings you turn on notifications, install TaskTide and choose the language and the text size. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
+        "text": "In Settings you choose how Plan looks, the colors, text size and language, turn on notifications and install TaskTide. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
       }
     },
     "faq": {
