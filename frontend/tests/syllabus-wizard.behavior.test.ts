@@ -94,6 +94,13 @@ describe("unfinished syllabus import", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
+  it.each([{ pasteText: {} }, { extractedText: [] }, { studyPreferences: 1 }, { drafts: [null] }])(
+    "does not offer an unreadable import with %j", fields => {
+      localStorage.setItem("syllabus_wizard_draft:student", JSON.stringify({ ...unfinished(), ...fields }));
+      expect(loadUnfinished("student")).toBeNull();
+    }
+  );
+
   it("returns what was saved for the same account, whatever the letter case", () => {
     const saved = unfinished();
     saveUnfinished("Student", saved);

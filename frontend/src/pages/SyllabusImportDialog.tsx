@@ -205,7 +205,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     });
   }, [untouched, owner]);
 
-  function keepUnfinished(step: UnfinishedImport["wizardStep"], drafts: SyllabusTaskDraft[], details?: Pick<UnfinishedImport, "leftOut" | "paid" | "studyPreferences">) {
+  function keepUnfinished(step: UnfinishedImport["wizardStep"], drafts: SyllabusTaskDraft[], details?: Pick<UnfinishedImport, "leftOut" | "paid" | "studyPreferences" | "review">) {
     if (!owner || getRecoveryUsername() !== owner) return;
     const savedAt = Date.now();
     known.current = savedAt;
@@ -236,13 +236,23 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     if (known.current && loadUnfinished(owner)?.savedAt === known.current) clearUnfinished(owner);
   }
 
-  function startReview() {
-    if (!review) setReview({ batchId: crypto.randomUUID(), parent: newOneTimeTask(null) });
+  function startReview(corrections?: UnfinishedImport["review"]) {
+    if (corrections) {
+      setChoice(corrections.choice);
+      setReview({
+        batchId: corrections.batchId,
+        parent: corrections.choice.kind === "new" ? corrections.choice.parent : newOneTimeTask(null),
+      });
+    } else if (!review) setReview({ batchId: crypto.randomUUID(), parent: newOneTimeTask(null) });
     setConfirmError(null);
     setWizardStep("review");
   }
 
-  function applyResume(saved: UnfinishedImport) {
+  function applyResume() {
+    const saved = loadUnfinished(owner);
+    known.current = saved?.savedAt;
+    setPendingResume(null);
+    if (!saved) return;
     setPasteText(saved.extractedText || saved.pasteText);
     setExtractedText(saved.extractedText || saved.pasteText);
     setStudyPreferences(saved.studyPreferences ?? "");
@@ -253,16 +263,14 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
         setPaidPrompt(buildTasksPrompt(saved.extractedText, saved.studyPreferences));
         setAsked(buildQuestionsPrompt(saved.extractedText, saved.studyPreferences, hasMultipleSections(saved.extractedText)));
       }
-      setReviewItems(
-        saved.drafts.map((draft) => ({
-          draft,
-          task: transformDraft(draft),
-          deleted: false,
-        }))
-      );
-      startReview();
+      const corrections = saved.review;
+      setReviewItems(saved.drafts.map((draft, i) => ({
+        draft,
+        task: corrections?.items[i].task ?? transformDraft(draft),
+        deleted: corrections?.items[i].deleted ?? false,
+      })));
+      startReview(corrections);
     }
-    setPendingResume(null);
   }
 
   function dismissResume() {
@@ -375,10 +383,13 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
   }
 
   function reviewResult({ drafts, leftOut }: ReturnType<typeof validatePastedJson>, paid: boolean) {
-    setReviewItems(drafts.map(draft => ({ draft, task: transformDraft(draft), deleted: false })));
+    const items = drafts.map(draft => ({ draft, task: transformDraft(draft), deleted: false }));
+    setReviewItems(items);
     setLeftOut(leftOut);
     setPaidPrompt(paid && drafts.length ? second : undefined);
-    if (drafts.length) keepUnfinished("review", drafts, { studyPreferences: preferences, leftOut, paid });
+    if (drafts.length) keepUnfinished("review", drafts, {
+      studyPreferences: preferences, leftOut, paid, review: reviewSnapshot(items, choice),
+    });
     else keepText();
     startReview();
   }
@@ -485,9 +496,23 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
     }
   }
 
+  function reviewSnapshot(items: ReviewItem[], answer: ParentChoice) {
+    if (!review) return undefined;
+    return { items: items.map(({ task, deleted }) => ({ task, deleted })), choice: answer, batchId: review.batchId };
+  }
+
+  function updateReview(items: ReviewItem[], answer = choice) {
+    setReviewItems(items);
+    setChoice(answer);
+    if (!review || !owner || getRecoveryUsername() !== owner) return;
+    const saved = loadUnfinished(owner);
+    if (!saved || saved.savedAt !== known.current) return;
+    saveUnfinished(owner, { ...saved, review: reviewSnapshot(items, answer) });
+  }
+
   function toggleDeleted(idx: number) {
-    setReviewItems((prev) =>
-      prev.map((item, i) =>
+    updateReview(
+      reviewItems.map((item, i) =>
         i === idx ? { ...item, deleted: !item.deleted } : item
       )
     );
@@ -572,7 +597,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
                     <Button
                       size="small"
                       color="inherit"
-                      onClick={() => applyResume(pendingResume)}
+                      onClick={applyResume}
                     >
                       {t("syllabus.resume")}
                     </Button>
@@ -847,7 +872,7 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
               </Typography>
               {!!leftOut.length && <Alert severity="warning">{t("syllabus.leftOut", { names: leftOut.join(", ") })}</Alert>}
               {review && oneTimeCount > 0 && <ImportParentChoice count={oneTimeCount} mixed={oneTimeCount < activeCount}
-                current={props.getTasks()} today={today} parent={review.parent} choice={choice} onChange={answer => { setChoice(answer); setConfirmError(null); }} disabled={loading} />}
+                current={props.getTasks()} today={today} parent={review.parent} choice={choice} onChange={answer => { updateReview(reviewItems, answer); setConfirmError(null); }} disabled={loading} />}
               {reviewItems.map((item, idx) => (
                 <Card
                   key={`${item.draft.sourceText}-${idx}`}
@@ -1055,8 +1080,8 @@ function SyllabusWizard(props: SyllabusImportDialogProps) {
           }}
           onSave={(updatedTask) => {
             if (editingIdx === null) return;
-            setReviewItems((prev) =>
-              prev.map((item, i) =>
+            updateReview(
+              reviewItems.map((item, i) =>
                 i === editingIdx
                   ? { ...item, task: { ...updatedTask, trackCompletion: updatedTask.trackCompletion ?? item.task.trackCompletion } }
                   : item
