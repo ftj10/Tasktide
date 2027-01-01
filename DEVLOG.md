@@ -1,5 +1,11 @@
 # Development Log
 
+## Unreleased: Calendar repeat counts and Week times
+Update Date: 2026-12-31
+
+- `ics.ts` turns COUNT into the last scheduled date before exclusions, using the existing repeat intervals and skipping nonexistent dates. No stored format changes. Import again to correct older imports.
+- `WeekPage.tsx` uses the task start for desktop time-grid labels without an end. FullCalendar still gets a block end for layout.
+
 ## Unreleased: Help, videos and pictures for Clean
 Update Date: 2026-12-31
 

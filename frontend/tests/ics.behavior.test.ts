@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
+import { getTaskOccurrence } from "../src/app/tasks";
 import { calendarImportMessage, mergeImportedTasks, parseIcsTasks, saveCalendarBatch, tasksToIcs } from "../src/app/ics";
 import type { Task } from "../src/types";
 
@@ -298,4 +299,40 @@ it("re-imports the file schedule while keeping the travel choice, and sends zone
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it.each([
+  ["20260105", "DAILY;COUNT=1", "2026-01-05"],
+  ["20260105", "DAILY;INTERVAL=2;COUNT=4", "2026-01-11"],
+  ["20260105", "WEEKLY;BYDAY=WE,MO;INTERVAL=2;COUNT=3", "2026-01-19"],
+  ["20260131", "MONTHLY;COUNT=3", "2026-05-31"],
+  ["20260115", "MONTHLY;BYMONTHDAY=15,1;COUNT=2", "2026-02-01"],
+  ["20240229", "YEARLY;COUNT=2", "2028-02-29"],
+  ["20260105", "DAILY", null],
+])("imports %s with %s before applying exclusions", (start, rule, until) => {
+  const result = parseIcsTasks(`BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:counted
+DTSTART;VALUE=DATE:${start}
+SUMMARY:Walk
+RRULE:FREQ=${rule}
+EXDATE;VALUE=DATE:20260107
+END:VEVENT
+END:VCALENDAR`);
+  expect(result.tasks[0].recurrence?.until).toBe(until);
+});
+
+it("counts partial first weeks and excludes skipped days without extending the series", () => {
+  const [task] = parseIcsTasks(`BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:partial
+DTSTART;VALUE=DATE:20260107
+SUMMARY:Walk
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;INTERVAL=2;COUNT=3
+EXDATE;VALUE=DATE:20260119
+END:VEVENT
+END:VCALENDAR`).tasks;
+  expect(task.recurrence?.until).toBe("2026-01-21");
+  const days = ["05", "07", "12", "14", "19", "21", "26", "28"];
+  expect(days.filter(day => getTaskOccurrence(task, "2026-01-" + day))).toEqual(["07", "21"]);
 });

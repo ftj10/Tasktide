@@ -157,6 +157,19 @@ describe("WeekPage behavior", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each([
+    ["09:00", undefined, "9:00 AM – 10:00 AM", "9:00 AM"],
+    ["23:30", undefined, "11:30 PM – 11:59 PM", "11:30 PM"],
+    ["23:30", "23:59", "11:30 PM – 11:59 PM", "11:30 PM – 11:59 PM"],
+  ])("shows only real end times in desktop Week for %s to %s", (startTime, endTime, timeText, expected) => {
+    const date = dayjs().format("YYYY-MM-DD");
+    renderWithProviders(<WeekPage tasks={[{ id: "walk", title: "Walk", type: "ONCE", date, beginDate: date,
+      startTime, endTime, createdAt: date, updatedAt: date }]} setTasks={vi.fn()} />);
+    const props = calendarRenderProps.find(p => p?.events[0]?.title === "Walk")!;
+    renderWithProviders(<div data-testid="label">{props.eventContent!({ event: props.events[0], timeText })}</div>);
+    expect(screen.getByTestId("label").textContent).toBe(expected + "Walk");
+  });
+
   it("opens all hours near now, the first timed task or eight, keeping the selected view across pages", () => {
     setScreenWidth(390);
     vi.setSystemTime(new Date("2026-12-02T14:30:00"));

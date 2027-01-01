@@ -8,7 +8,7 @@ import type { RepeatFrequency, Task, TaskOccurrenceOverride, TaskRecurrence } fr
 import { isYmd, toYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
 import { getUndoneDeletions } from "./storage";
-import { isAfterDeadline, normalizeTask } from "./tasks";
+import { isAfterDeadline, MAX_REPEAT_INTERVAL, normalizeTask } from "./tasks";
 import { here, isSameZone, local, moment, repeatZone, shownTask, startMoment } from "./timeZones";
 import { windowsZones } from "./windowsZones";
 
@@ -356,7 +356,10 @@ export function parseIcsTasks(source: string, current: Task[] = []): IcsImportRe
     if ([event, ...exceptions].some(({ start }) => start?.unknownZone)) unknownZones += 1;
     const start = inZone(event.start, zone);
     const end = event.end && inZone(event.end, zone);
-    const recurrence = parseRecurrenceRule(event.rule, event.start, start, zone);
+    const series = parseRecurrenceRule(event.rule, event.start, start, zone);
+    const recurrence = series?.recurrence;
+    const occurrenceOverrides = buildOccurrenceOverrides(event, exceptions, zone, start, resolveEndTime(start, end));
+    for (const date of series?.beforeStart ?? []) occurrenceOverrides[date] = { deleted: true };
     const repeats = !!recurrence;
 
     tasks.push(
@@ -367,11 +370,11 @@ export function parseIcsTasks(source: string, current: Task[] = []): IcsImportRe
         type: repeats ? "RECURRING" : "ONCE",
         timeZone: own,
         timeMode: !timed ? null : repeats ? (timed.zone && own !== here && (named || own === "UTC") ? "follow" : null) : timed.zone ? null : "keep",
-        beginDate: start.dateYmd,
+        beginDate: series?.beginDate ?? start.dateYmd,
         endDate: repeats ? undefined : resolveEventEndDate(start, end),
         date: repeats ? undefined : start.dateYmd,
         recurrence: recurrence ?? { frequency: "NONE", interval: 1, until: null },
-        occurrenceOverrides: buildOccurrenceOverrides(event, exceptions, zone, start, resolveEndTime(start, end)),
+        occurrenceOverrides,
         weekday: recurrence?.frequency === "WEEKLY" && recurrence.weekdays?.length === 1 ? recurrence.weekdays[0] : undefined,
         emergency: event.emergency ?? 5,
         completedAt: null,
@@ -760,7 +763,7 @@ function parseRecurrenceRule(
   written: ParsedIcsDate,
   start: ParsedIcsDate,
   zone: string | null
-): TaskRecurrence | undefined {
+) {
   const parts = Object.fromEntries(
     (value ?? "").split(";").map((part) => {
       const [key, rawPartValue = ""] = part.split("=");
@@ -775,7 +778,7 @@ function parseRecurrenceRule(
   const interval = Number(parts.INTERVAL || "1");
   const recurrence: TaskRecurrence = {
     frequency,
-    interval: Number.isFinite(interval) && interval > 0 ? interval : 1,
+    interval: Number.isInteger(interval) && interval > 0 ? interval : 1,
     until: parseRruleUntil(parts.UNTIL, written, zone, shift),
   };
 
@@ -797,7 +800,50 @@ function parseRecurrenceRule(
     recurrence.monthDays = monthDays;
   }
 
-  return recurrence;
+  const beforeStart: string[] = [];
+  const count = Number(parts.COUNT);
+  if (!recurrence.until && Number.isSafeInteger(count) && count > 0) {
+    if (frequency === "WEEKLY" && interval > 1) {
+      const firstDay = WEEKDAY_MAP[parts.WKST] ?? 1;
+      const offset = (weekdayNumberFromDate(written.dateYmd) - firstDay + 7) % 7;
+      for (let i = offset; i > 0; i--) {
+        const date = dayjs(start.dateYmd).subtract(i, "day").format("YYYY-MM-DD");
+        if (recurrence.weekdays?.includes(weekdayNumberFromDate(date))) beforeStart.push(date);
+      }
+    }
+    recurrence.until = countedEnd(beforeStart[0] ?? start.dateYmd, recurrence, count + beforeStart.length);
+  }
+  return { recurrence, beginDate: beforeStart[0] ?? start.dateYmd, beforeStart };
+}
+
+// INPUT: first local date, supported repeat rule and number of occurrences before exclusions
+// OUTPUT: last scheduled day within the calendar range
+// EFFECT: none
+function countedEnd(first: string, rule: TaskRecurrence, count: number) {
+  const start = dayjs(first);
+  const interval = Math.min(MAX_REPEAT_INTERVAL, rule.interval ?? 1);
+  const last = "9999-12-31";
+  if (rule.frequency === "DAILY" || rule.frequency === "WEEKLY") {
+    const offsets = rule.frequency === "DAILY" ? [0] : Array.from({ length: 7 }, (_, i) => i)
+      .filter(i => rule.weekdays?.includes((weekdayNumberFromDate(first) - 1 + i) % 7 + 1));
+    if (!offsets.length) return first;
+    const cycle = Math.floor((count - 1) / offsets.length);
+    const days = cycle * interval * (rule.frequency === "DAILY" ? 1 : 7) + offsets[(count - 1) % offsets.length];
+    return days > dayjs(last).diff(start, "day") ? last : start.add(days, "day").format("YYYY-MM-DD");
+  }
+
+  const yearly = rule.frequency === "YEARLY";
+  const days = yearly ? [start.date()] : [...new Set(rule.monthDays)].sort((a, b) => a - b);
+  if (!days.length) return first;
+  const step = interval * (yearly ? 12 : 1);
+  for (let month = start.startOf("month"); month.year() <= 9999; month = month.add(step, "month")) {
+    const end = month.daysInMonth();
+    for (const day of days) {
+      if (day > end || month.date(day).isBefore(start)) continue;
+      if (--count === 0) return month.date(day).format("YYYY-MM-DD");
+    }
+  }
+  return last;
 }
 
 function mapRruleFrequency(value: string | undefined): RepeatFrequency | undefined {
