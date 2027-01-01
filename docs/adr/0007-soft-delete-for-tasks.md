@@ -38,3 +38,7 @@ Option 2: soft-delete via `deletedAt` field on the Task document.
 - Refusals the user can meet in normal use are 410 (too late) and 404 (nothing to restore), because the app treats 401 and 403 as a lost login.
 - Both cleanups use one filter: a deleted task is kept for 30 days after deletion whatever its completion date, and a restored one for 30 days after restoring, also when it was deleted and brought back since.
 - This replaces two statements above: the deletion answer is now a short message without the task, and there is a recovery flow in the app.
+
+## Addition (2026-12-31) — Automatic cleanup
+
+[ADR 0012](0012-automatic-task-cleanup.md) extends owner recovery to 30 days only for automatic removals. An offline PUT or POST can revive such a task. Manual deletion keeps its existing rules.

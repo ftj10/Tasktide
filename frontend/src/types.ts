@@ -28,6 +28,8 @@ export type TaskOccurrenceOverride = {
 };
 
 export type Task = {
+  cleanupAfter?: string;
+  cleanupDisabled?: boolean;
   timeZone?: string | null;
   timeMode?: "follow" | "keep" | null;
   id: string;

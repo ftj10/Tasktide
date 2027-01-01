@@ -750,14 +750,15 @@ describe("offline storage behavior", () => {
     if (sends) expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
   });
 
-  it("finishes a queued deletion when another device already deleted the task", async () => {
+  it("sends a queued manual deletion even when cleanup already hid the task", async () => {
     const task = buildTask();
     const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("offline"))
-      .mockResolvedValueOnce(Response.json([]));
+      .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(new Response());
     vi.stubGlobal("fetch", fetchMock);
     await deleteTask(task.id);
     expect(await flushPendingTaskSync()).toBe(0);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
     expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull();
   });
 
@@ -865,4 +866,29 @@ it("sends nothing after a successful account switch until the page reloads", asy
 
   expect(store.canSend()).toBe(false);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("acknowledges warnings only on a successful task load and keeps the token out of the cache", async () => {
+  clearAuth();
+  setAuth("tom");
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json([{ ...buildTask(), cleanupToken: "receipt", cleanupAfter: "2027-03-01" }]))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetcher);
+  await loadTasks();
+  expect(fetcher.mock.calls[0][1].headers["X-Task-Cleanup"]).toBe("1");
+  expect(fetcher.mock.calls[1][0]).toBe("/api/tasks/cleanup-received");
+  expect(loadCachedTasks()[0]).not.toHaveProperty("cleanupToken");
+  expect(loadCachedTasks()[0].cleanupAfter).toBe("2027-03-01");
+});
+
+it("does not acknowledge a server warning hidden by a queued local edit", async () => {
+  clearAuth();
+  setAuth("tom");
+  const task = buildTask({ title: "Pending" });
+  localStorage.setItem("tasktide_tasks_sync_queue_v1:tom", JSON.stringify([{ type: "update", task }]));
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(Response.json([{ ...task, title: "Server", cleanupToken: "receipt", cleanupAfter: "2027-03-01" }]));
+  vi.stubGlobal("fetch", fetcher);
+  expect((await loadTasks())[0].title).toBe("Pending");
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });

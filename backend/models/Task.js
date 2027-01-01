@@ -45,6 +45,8 @@ const taskSchema = new mongoose.Schema({
   completedAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null },
   deletionId: String,
+  automatic: Boolean,
+  cleanup: { type: new mongoose.Schema({ token: String, after: String, revision: String, confirmed: Boolean }, { _id: false }) },
   restoredAt: Date,
   restoredBy: String,
   done: { type: Boolean, default: undefined },

@@ -57,7 +57,7 @@ test('behavior: tasks/batch/:batchId DELETE - soft-deletes matching tasks and re
   assert.deepEqual(capturedFilter, {
     userId: '507f1f77bcf86cd799439011',
     syllabusImportBatchId: 'my-batch-uuid',
-    deletedAt: null,
+    $or: [{ deletedAt: null }, { automatic: true }],
   });
   assert.equal(capturedPayload.$set.deletedAt instanceof Date, true);
 });

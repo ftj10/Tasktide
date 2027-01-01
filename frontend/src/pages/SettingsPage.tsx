@@ -164,6 +164,8 @@ function SettingsTopics({
   const [savedEmail, setSavedEmail] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const emailChanged = email.trim() !== savedEmail;
+  const [cleanup, setCleanup] = useState<{ owner: string; enabled: boolean }>();
+  const [savingCleanup, setSavingCleanup] = useState(false);
   const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -175,6 +177,23 @@ function SettingsTopics({
   const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername) || signedInUsername;
   const username = recoveryOwner || t("settings.account.unknownUser");
   const isAdmin = isAdminUser();
+  async function changeCleanup(enabled: boolean) {
+    if (savingCleanup || !signedInUsername || signedInUsername !== getUsername()) return;
+    const generation = getAuthGeneration();
+    setSavingCleanup(true);
+    try {
+      const response = await fetch(API_URL + "/user/cleanup", { method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+      if (!response.ok || (await response.json()).enabled !== enabled) throw new Error();
+      if (generation !== getAuthGeneration() || signedInUsername !== getUsername()) return;
+      setCleanup({ owner: signedInUsername, enabled });
+      onImportSuccess();
+    } catch {
+      if (generation === getAuthGeneration()) showToast(t("restore.failed"), "error");
+    } finally {
+      setSavingCleanup(false);
+    }
+  }
   const [lastAdmin, setLastAdmin] = useState<string | null>(null);
   useEffect(() => {
     if (signedInUsername || !recoveryOwner) setLastAdmin(isAdmin ? signedInUsername : null);
@@ -193,6 +212,7 @@ function SettingsTopics({
     let cancelled = false;
     const generation = getAuthGeneration();
     setTraining(undefined);
+    setCleanup(undefined);
     const current = () => !cancelled && generation === getAuthGeneration() && signedInUsername === getUsername();
 
     async function loadUserProfile() {
@@ -200,6 +220,9 @@ function SettingsTopics({
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!current()) return;
+      if (signedInUsername && data.username === signedInUsername && typeof data.cleanupEnabled === "boolean") {
+        setCleanup({ owner: signedInUsername, enabled: data.cleanupEnabled });
+      }
       setTraining({ owner: signedInUsername, enabled: (!data.username || data.username === signedInUsername)
         && typeof data.shareTraining === "boolean" ? data.shareTraining : null });
       setEmail(data.email ?? "");
@@ -758,6 +781,9 @@ function SettingsTopics({
             {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
           </Stack>
         </div>
+        {topic?.id === "tasks" && cleanup && cleanup.owner === signedInUsername &&
+          <FormControlLabel sx={{ mb: 2 }} label={t("cleanup.switch")} control={<Switch checked={cleanup.enabled}
+            disabled={savingCleanup} onChange={(_, enabled) => void changeCleanup(enabled)}/>}/>}
         {topic?.id === "tasks" && <TaskSettings username={username} isAdmin={isAdmin} tasks={tasks} getTasks={getTasks} setTasks={setTasks}
           onTaskDialogVisibilityChange={onTaskDialogVisibilityChange} ensureTasksLoaded={ensureTasksLoaded} onImportSuccess={onImportSuccess} showToast={showToast} />}
         <div hidden={topic?.id !== "ai"}>

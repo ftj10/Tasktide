@@ -18,7 +18,7 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 - Tasks with the priority Urgent or High have a flag. Other levels show no mark here.
 - A task needs only a title. An empty Plan shows how to add the first one. Tasks are added at the top of the page or inside a section, ticked with a 5-second Undo, and moved to another day or section.
 - One-time tasks can have a deadline and can support a bigger task. A bigger task lists its steps and shows the nearest one with the time left. Finishing or deleting it keeps the steps.
-- Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished.
+- Unfinished one-time tasks that need ticking are overdue from the day after their last day. Those more than 30 days overdue are listed under Old unfinished. Plan shows cleanup dates and counts tasks due for cleanup within 14 days.
 - Today's tasks without a checkbox are summed up in one line. Every repeating task has at most one open row, including its latest missed day within 30 days.
 
 ### Add or change with AI
@@ -76,7 +76,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - **Email Notifications.** Whether to get emails, off at first.
 - **Time zone.** Whether repeating tasks keep their clock time or follow the user.
 - **Your AI key.** Stores an own Claude API key, encrypted on the server. It is never shown again.
-- **Recently deleted.** Brings back what was deleted in the last hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
+- **Recently deleted.** Brings back automatic removals for 30 days and manual deletions for one hour, one task or everything deleted together. After that it opens a question to the admin with the text prepared. It needs a connection.
 - **Calendar files.** Imports `.ics` files and exports all tasks, open ones, or a range of days.
 - **Plan:** Clean or Full, see Plan above. For this device only.
 - **Choose everything again** at the end of Look and language opens the first window with the current choices and clears any unfinished custom minutes in Notifications.
@@ -114,7 +114,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 ## Without a connection
 
 - Plan, Day and Reminders open offline after they were loaded once. Other pages say so if they have not been loaded on the device before.
-- Tasks and reminders can be added, changed, finished and deleted. The changes are sent later. Several edits of the same task become one, and a newer version on the server is not overwritten.
+- Tasks and reminders can be added, changed, finished and deleted. The changes are sent later. An offline edit brings back an automatically removed task during recovery. If the task is gone, the device offers Save as new task, Later or Discard. Several edits of the same task become one, and a newer version on the server is not overwritten.
 
 ## For admins
 
@@ -157,7 +157,7 @@ The settings of the server are listed in the [README](../README.md#settings).
 ## Stored data
 
 - Finished and deleted tasks are removed for good 30 days later, restored ones 30 days after restoring at the earliest. A deleted task stays those 30 days even if it was finished long before.
-- Unfinished tasks that need ticking are never removed. One-time tasks without a checkbox go about 30 days after their last day. Repeating tasks stay until they are deleted, but changes to single days are removed after 30 days.
+- Automatic cleanup is on by default in Settings under Tasks. It applies to dated, unfinished one-time tasks needing a tick without open steps. It waits at least 90 days from the latest date, deadline or edit and 30 days after a compatible device receives the warning. Turning it off cancels warnings. One-time tasks without a checkbox go about 30 days after their last day. Repeating tasks stay until they are deleted, but changes to single days are removed after 30 days.
 - Times are stored with the time zone they were written in. They are converted only for display (`frontend/src/app/timeZones.ts`) and for the message before a start.
 - Older tasks of the types `TEMPORARY` and `PERMANENT` stay readable.
 - `npm run backup:dataset` saves users, tasks, reminders, help questions and training examples into `backend/backups`, or into the folder in `DATASET_BACKUP_DIR`. AI keys and links between accounts are left out. `backup:dataset:auto` does it every day.

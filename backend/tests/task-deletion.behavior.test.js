@@ -166,7 +166,7 @@ test('Undo works for a task whose days lie after its deadline', async () => {
 test('PUT cannot set who deleted or restored a task', async () => {
   docs.push(stored());
   await call('PUT', '/tasks/a', incoming({ deletedAt: minutes(0), deletionId: 'mine', restoredAt: minutes(0), restoredBy: 'me' }));
-  assert.deepEqual([docs[0].title, docs[0].deletedAt], ['New', null]);
+  assert.deepEqual([docs[0].title, docs[0].deletedAt ?? null], ['New', null]);
   for (const field of ['deletionId', 'restoredAt', 'restoredBy']) assert.equal(Object.hasOwn(docs[0], field), false);
 });
 
@@ -174,5 +174,86 @@ test('the task list does not ask for deletion and restore details', async () => 
   let projection;
   Task.find = async (_, fields) => { projection = fields; return []; };
   await call('GET', '/tasks');
-  assert.deepEqual(projection, { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0 });
+  assert.deepEqual(projection, { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0, automatic: 0, cleanup: 0 });
+});
+
+test('an offline edit revives an automatic deletion only, and cannot set a warning or mark', async () => {
+  docs.push(stored({ automatic: true, updatedAt: minutes(-60), deletedAt: minutes(-10), deletionId: 'auto' }));
+  const edit = incoming({ cleanup: { confirmed: true }, automatic: true, cleanupAfter: '2020-01-01' });
+  assert.equal((await call('PUT', '/tasks/a', edit)).statusCode, 200);
+  assert.equal(docs[0].title, 'New');
+  for (const field of ['automatic', 'cleanup', 'cleanupAfter', 'deletionId', 'deletedAt']) assert.ok(!docs[0][field]);
+  docs[0].deletedAt = minutes(-10);
+  assert.equal((await call('PUT', '/tasks/a', edit)).statusCode, 404);
+});
+
+test('automatic cleanup never lets an older edit replace a later version', async () => {
+  for (const method of ['PUT', 'POST']) {
+    docs = [stored({ updatedAt: minutes(-20), automatic: true, deletedAt: minutes(-10) })];
+    await call(method, method === 'PUT' ? '/tasks/a' : '/tasks', incoming());
+    assert.equal(docs[0].title, 'Old');
+    assert.ok(docs[0].automatic);
+  }
+});
+
+test('manual removal of a cleaned task prevents later offline revival', async () => {
+  docs.push(stored({ automatic: true, updatedAt: minutes(-60), deletedAt: minutes(-10), deletionId: 'auto' }));
+  await call('DELETE', '/tasks/a?deletion=manual');
+  await call('PUT', '/tasks/a', incoming());
+  assert.equal(docs[0].title, 'Old');
+  assert.equal(docs[0].deletionId, 'manual');
+  assert.ok(!docs[0].automatic);
+});
+
+test('old completed and legacy edits are protected from immediate expiry on recovery', async () => {
+  const { getExpiredTaskFilter } = require('../taskRetention');
+  const expired = sift(getExpiredTaskFilter());
+  const edit = incoming({ completedAt: minutes(-60000), updatedAt: minutes(-60000) });
+  docs.push(stored({ automatic: true, deletedAt: minutes(-10), updatedAt: minutes(-70000) }));
+  await call('PUT', '/tasks/a', edit);
+  assert.ok(docs[0].restoredAt);
+  assert.equal(expired(docs[0]), false);
+  let insert;
+  Task.updateOne = async (filter, update) => { insert = update.$setOnInsert; return { upsertedCount: 1 }; };
+  const response = await call('POST', '/tasks/recover-copy', { ...edit, id: 'copy', date: '2026-03-02', deadline: '2026-03-01' });
+  assert.equal(response.json.id, 'copy');
+  assert.ok(insert.restoredAt);
+  assert.equal(expired(insert), false);
+});
+
+test('deleting an import also covers automatically removed tasks in the batch', async () => {
+  docs.push(stored({ syllabusImportBatchId: 's', automatic: true, deletedAt: minutes(-10), updatedAt: minutes(-60) }));
+  await call('DELETE', '/tasks/batch/s?deletion=manual');
+  await call('PUT', '/tasks/a', incoming());
+  assert.equal(docs[0].title, 'Old');
+  assert.equal(docs[0].deletionId, 'manual');
+});
+
+for (const method of ['POST', 'PUT']) {
+  test(method + ' keeps the newest offline edit across both revival orders', async () => {
+    for (const order of [[-20, -30], [-30, -20]]) {
+      docs = [stored({ automatic: true, deletedAt: minutes(-10), updatedAt: minutes(-60) })];
+      for (const minute of order) {
+        await call(method, method === 'PUT' ? '/tasks/a' : '/tasks', incoming({ title: String(minute), updatedAt: minutes(minute).toISOString() }));
+        docs[0].updatedAt = new Date(docs[0].updatedAt);
+      }
+      assert.equal(docs[0].title, '-20');
+    }
+  });
+}
+
+test('a newer PUT survives a concurrent revival between its two writes', async () => {
+  docs.push(stored({ updatedAt: minutes(-60), automatic: true, deletedAt: minutes(-10) }));
+  const write = Task.findOneAndUpdate;
+  let first = true;
+  Task.findOneAndUpdate = async (...args) => {
+    const result = await write(...args);
+    if (first) {
+      first = false;
+      docs[0] = stored({ updatedAt: minutes(-40), title: 'Earlier' });
+    }
+    return result;
+  };
+  assert.equal((await call('PUT', '/tasks/a', incoming())).statusCode, 200);
+  assert.equal(docs[0].title, 'New');
 });

@@ -345,12 +345,15 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
     showToast?.(t("toast.taskDone"), "success", { durationMs: 5000, actionLabel: t("note.undo"), onAction: () => reopen(finish, wasOpen) });
   }
   function heading(key: Fold, level: "h2" | "h3", count?: number) {
+    const soon = key === "old" ? groups.old.filter(({ task }) => task.cleanupAfter &&
+      task.cleanupAfter <= dayjs(today).add(14, "day").format("YYYY-MM-DD")).length : 0;
     return <Typography component={level} sx={level === "h2" ? { fontSize: key === "next" ? "1.5rem" : "1.25rem", fontWeight: 700, minWidth: 0 } :
       { ...groupHeading, mt: 1, color: key === "overdue" ? "warning.dark" : "text.secondary" }}>
       <Button id={"heading-" + key} aria-expanded={folds[key]} onClick={() => toggle(key)} color="inherit"
         startIcon={<ExpandMoreIcon sx={{ transform: folds[key] ? undefined : "rotate(-90deg)" }}/>}
         sx={{ font: "inherit", maxWidth: "calc(100% + 4px)", letterSpacing: "inherit", textTransform: "inherit", textAlign: "left", minHeight: 44, px: 0.5, ml: -0.5 }}>
-        <Box component="span" sx={{ minWidth: 0, overflowWrap: "break-word" }}>{t("plan."+key)}{count !== undefined && ' ('+count+')'}</Box>
+        <Box component="span" sx={{ minWidth: 0, overflowWrap: "break-word" }}>{t("plan."+key)}{count !== undefined && ' ('+count+')'}
+          {soon > 0 && " · " + t("cleanup.soon", { count: soon })}</Box>
       </Button>
     </Typography>;
   }
@@ -529,6 +532,8 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
             {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
               {group === "overdue" || group === "old" || group === "done" ? <>
                 {heading(group, "h3", groups[group].length)}{folds[group] && <>
+                  {group === "old" && !groups.old.some(row => row.task.cleanupDisabled) &&
+                    <Typography variant="body2" color="text.secondary">{t("cleanup.rule")}</Typography>}
                   {group === "old" && <Button id="clear-old" color="error" sx={{ minHeight: 44 }} onClick={listOld}>{t("plan.clear")}</Button>}
                   {renderRows(group)}
                 </>}

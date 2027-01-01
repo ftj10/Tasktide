@@ -152,6 +152,7 @@ test('behavior: GET /user/me returns username and role', async () => {
     email: null,
     emailNotifications: false,
     shareTraining: true,
+    cleanupEnabled: true,
     avatar: null,
   });
 });

@@ -750,7 +750,7 @@ test('behavior: task create stores one task for the authenticated user', async (
       userId: 'user-1',
       completedAt: null,
     },
-    $unset: { ...unsetOnce, endDate: 1 },
+    $unset: { ...unsetOnce, endDate: 1, cleanup: 1 },
   });
   assert.deepEqual(updateOptions, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
 });
@@ -815,7 +815,7 @@ for (const [name, method, path, stored, incoming, schedule, unset] of [
     const expected = { ...identity, title: 'Meeting', ...schedule, completedAt: null };
     assert.equal(result.statusCode, path === '/tasks/batch' ? 201 : 200);
     assert.deepEqual(write.filter, { ...identity, deletedAt: null });
-    assert.deepEqual(write.update, { $set: expected, $unset: unset });
+    assert.deepEqual(write.update, { $set: expected, $unset: { ...unset, cleanup: 1 } });
     assert.ok(Object.keys(unset).every(field => !Object.hasOwn(write.update.$set, field)));
     assert.deepEqual(saved, expected);
     assert.deepEqual(write.options, method === 'PUT'
@@ -1053,7 +1053,8 @@ test('behavior: PUT for an unknown task returns 404 without upserting', async ()
   });
   assert.equal(result.statusCode, 404);
   assert.deepEqual(result.json, { error: 'Task not found' });
-  assert.deepEqual(write.filter, { id: 'missing', userId: 'user-1', deletedAt: null });
+  assert.deepEqual(write.filter, { id: 'missing', userId: 'user-1', automatic: true, deletedAt: { $ne: null }, updatedAt: { $lte: write.filter.updatedAt.$lte } });
+  assert.ok(write.filter.updatedAt.$lte instanceof Date);
   assert.ok(!write.options.upsert);
 });
 

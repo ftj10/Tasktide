@@ -1,5 +1,13 @@
 # Development Log
 
+## Unreleased: Old unfinished tasks and offline recovery
+Update Date: 2026-12-31
+
+- `oldTasks.js` prepares warnings for compatible clients. The server waits for a receipt after caching before the retention scheduler can soft-delete anything. Each edit clears the warning and each switch change invalidates earlier receipts. No backfill is needed.
+- Plan shows dates and counts. Settings controls cleanup and groups automatic removals for 30-day recovery. Task writes ignore client-supplied cleanup fields. Only automatic removals get the new offline revival rule.
+- `storage.ts` saves rejected missing-task edits by account. `MissingEdit` offers a new copy, postponement or confirmed discard. Recreating missing records silently would risk reversing a manual deletion. Saving the copy needs a connection. An insert-only write with a stable ID prevents duplicate retries. Recovered ticks and older appointments get the normal restore grace. A later manual delete supersedes automatic cleanup.
+- The receipt proves delivery to a device, not that the user read Plan. Browser checks and new walkthrough recordings are pending.
+
 ## Unreleased: Calendar repeat counts and Week times
 Update Date: 2026-12-31
 

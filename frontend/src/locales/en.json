@@ -1,4 +1,24 @@
 {
+  "cleanup": {
+    "switch": "Delete old unfinished tasks after 90 days",
+    "rule": "After 90 days, unfinished one-time tasks with a date can be deleted. You get at least 30 days’ warning. Turn this off in Settings under Tasks.",
+    "after": "Will be deleted after {{date}}",
+    "soon": "{{count}} will be deleted soon",
+    "group": "Cleaned up automatically",
+    "days_one": "{{count}} day left",
+    "days_other": "{{count}} days left"
+  },
+  "missingEdit": {
+    "title": "Unsynced edit",
+    "reason": "The original task is gone. This copy is on this device. Choose Later to see it again when you reopen TaskTide.",
+    "save": "Save as new task",
+    "later": "Later",
+    "discard": "Discard",
+    "question": "Discard this edit?",
+    "warning": "This removes the copy on this device. You can’t undo this.",
+    "confirm": "Discard edit",
+    "failed": "Couldn’t save the copy. Check your connection and try again."
+  },
   "restore": {
     "recent": "Recently deleted",
     "admin": "Restore for a user",
@@ -688,11 +708,11 @@
       },
       "oldTasks": {
         "question": "Where are overdue and very old tasks?",
-        "answer": "A task you have to tick becomes overdue the day after its last day, and is under Overdue on Plan. After 30 days, a one-time task moves to Old unfinished, near the bottom of Up Next. A repeating task shows only its latest missed day."
+        "answer": "On Plan, tasks move to Overdue after their last day and one-time tasks to Old unfinished after 30 days. Check there for deletion dates. A repeating task shows only its latest missed day."
       },
       "autoDelete": {
         "question": "Which tasks does TaskTide delete by itself?",
-        "answer": "Finished tasks are removed 30 days after you finished them. One-time tasks without a checkbox, such as appointments, are removed 30 days after their last day. Unfinished tasks that need a tick are never removed. Repeating tasks stay too, but ticks, skips and changes of single days are cleared after 30 days."
+        "answer": "Finished tasks are removed 30 days after you finished them. One-time tasks without a checkbox are removed 30 days after their last day. Dated unfinished one-time tasks may go after 90 days and at least 30 days’ warning unless you turn this off in Settings under Tasks. You can restore them for 30 days in Recently deleted. Repeating tasks stay, but ticks, skips and changes of single days are cleared after 30 days."
       },
       "getBack": {
         "question": "I deleted something. How do I get it back?",
@@ -716,7 +736,7 @@
       },
       "colors": {
         "question": "What do the red outline and the gray tasks mean?",
-        "answer": "A red outline or ring is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
+        "answer": "Red marks tasks missed in the last 30 days. Gray tasks are finished if checked, otherwise they need no tick or are over 30 days late. Cleanup removes tasks from Calendar too."
       },
       "timeZone": {
         "question": "Which times change when I travel?",

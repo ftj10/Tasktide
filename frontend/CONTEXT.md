@@ -135,15 +135,15 @@ A Task that needs ticking and has missed its scheduled day, or its Deadline when
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
-A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour it is also listed under **Recently Deleted**.
+A Task removed manually or by Automatic Cleanup but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour after manual deletion or 30 days after Automatic Cleanup it is listed under **Recently Deleted**.
 _Avoid_: Trashed task, archived task
 
 **Recently Deleted**:
-The section in Settings with the user's own Soft-Deleted Tasks of the last hour, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older ones can only be restored by an admin, under "Restore for a user".
+The section in Settings with the user's own Soft-Deleted Tasks from the last hour and automatic removals from the last 30 days, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older manual deletions can only be restored by an admin, under "Restore for a user".
 _Avoid_: Trash, recycle bin
 
 **Task Retention Window**:
-The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
+The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Automatic Cleanup can remove dated unfinished One-Time Tasks needing ticks after 90 days and 30 days of warning on Plan. Settings allows opting out. An unsynced edit to a missing task can be saved as a new task on the device that made it. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
 
 **Text Change**:

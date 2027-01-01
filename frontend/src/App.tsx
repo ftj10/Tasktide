@@ -93,6 +93,7 @@ import { ReminderPage } from "./pages/ReminderPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
 import { FirstWindow } from "./components/FirstWindow";
+import { MissingEdit } from "./components/MissingEdit";
 import { useAutoOpenWhenIdle } from "./components/useAutoOpenWhenIdle";
 import { ONBOARDING_STORAGE_KEY } from "./app/helpCenter";
 
@@ -647,6 +648,9 @@ export default function App() {
   function handleSetTasks(nextTasks: Task[]) {
     if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
+    const old = new Map(previousTasks.map(task => [task.id, task]));
+    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
+      ? { ...task, cleanupAfter: undefined } : task);
     saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
     tasksRef.current = nextTasks;
     setTasks(nextTasks);
@@ -1386,6 +1390,7 @@ export default function App() {
   );
   return <>
     {releaseNotes}
+    {username && !waitingForSetup && !releaseNotesOpen && <MissingEdit key={session} owner={username} reload={reloadTasksFromServer}/>}
     <NotificationSettingsContext.Provider value={{ ...(notifySettings ?? defaultSettings), ...unsavedSettings,
       failed: failedSettings, forgetFailure, save: chooseSettings }}>
       {planner}
