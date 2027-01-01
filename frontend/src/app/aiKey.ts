@@ -34,7 +34,7 @@ export async function changeAiKey(owner: string, method: "PUT" | "POST" | "DELET
 
 const askReasons = new Set(["wrong_key", "enter_again", "workspace", "no_credit", "busy", "often", "running", "no_model", "declined", "too_long"]);
 
-export async function askClaude(owner: string, revision: string, prompt: string, signal: AbortSignal): Promise<{ text: string } | { reason: string }> {
+export async function askClaude(owner: string, revision: string, prompt: string | { role: "user" | "assistant"; content: string }[], signal: AbortSignal): Promise<{ text: string } | { reason: string }> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   const timer = setTimeout(abort, 150000);
@@ -44,7 +44,7 @@ export async function askClaude(owner: string, revision: string, prompt: string,
     const response = await fetch((import.meta.env.VITE_API_URL || "/api") + "/ai/ask", {
       method: "POST", credentials: "include", signal: controller.signal,
       headers: { "x-tasktide-account": encodeURIComponent(owner), "Content-Type": "application/json" },
-      body: JSON.stringify({ revision, prompt }),
+      body: JSON.stringify(typeof prompt === "string" ? { revision, prompt } : { revision, messages: prompt }),
     });
     if ([401, 403, 409].includes(response.status)) return { reason: "changed" };
     const data = await response.json();

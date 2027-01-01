@@ -51,7 +51,8 @@ export async function saveTrainingPreference(shareTraining: boolean) {
   return response.ok;
 }
 
-export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: Task[], saved: Task[]) {
+export function reviewedChanges(draft: TextDraft, selected: ChangeRow[], before: Task[], saved: Task[]) {
+  let omitted = false;
   const names = new Map(draft.snapshot?.tasks.map(({ id }, index) => [id, "T" + (index + 1)]));
   const parents = new Set(selected.map(row => row.task?.parentId ?? row.change?.set.parent));
   selected.forEach(({ task }, index) => {
@@ -99,7 +100,10 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
         else if (field === "note" && proposal.addNote && value === [old, proposal.addNote].filter(Boolean).join("\n").trim()) {
           delete patch.note;
           appended = proposal.addNote;
-        } else return;
+        } else {
+          delete patch[field];
+          omitted = true;
+        }
       }
       const wasMultiDay = original?.beginDate && original.endDate && original.endDate > original.beginDate;
       if (patch.endDate === patch.date && !wasMultiDay) delete patch.endDate;
@@ -114,7 +118,12 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
     const shownDay = day && source?.type === "RECURRING" ? shownRepetition(normalizeTask(source), day).shownDay : day;
     return { action, task: target, day: shownDay, set: hasFields ? patch : undefined, addNote: appended || undefined };
   });
-  if (changes.some(change => !change)) return;
+  return { changes: changes.filter(change => change !== undefined), omitted: omitted || changes.some(change => !change) };
+}
+
+export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: Task[], saved: Task[]) {
+  const { changes, omitted } = reviewedChanges(draft, selected, before, saved);
+  if (omitted) return;
   const marker = "\nMy open tasks:\n";
   const start = draft.prompt.indexOf(marker);
   const wordsMarker = "\nWhat I say:\n";
@@ -122,5 +131,7 @@ export function exampleContent(draft: TextDraft, selected: ChangeRow[], before: 
   if (wordsStart < 0) return;
   const end = wordsStart - 1;
   const taskList = draft.snapshot && start >= 0 && end > start ? draft.prompt.slice(start + marker.length, end).replace(/,"timeZone":"[^"]*"/g, "") : "";
-  return { changes, taskList, words: draft.prompt.slice(wordsStart + wordsMarker.length) };
+  const words = draft.chat?.map(message => message.role + ": " + (message.text || message.content)).join("\n")
+    ?? draft.prompt.slice(wordsStart + wordsMarker.length);
+  return { changes, taskList, words };
 }

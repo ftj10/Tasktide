@@ -21,7 +21,7 @@ The free-text body of a Task (`description`) or a Reminder (`content`). Stored a
 _Avoid_: Description (outside code), content, details
 
 **Ask Endpoint**:
-`POST /ai/ask` — sends one text that the app has built to Claude with the User's own key and returns the answer or a short reason. It serves "Add or change with AI" and the syllabus import, knows nothing about either, and stores neither text nor answer.
+`POST /ai/ask` — sends a syllabus prompt or alternating user and assistant messages to Claude with the User's own key and returns the answer or a short reason. It serves "Add or change with AI" and the syllabus import, knows nothing about either, and stores neither text nor answer.
 _Avoid_: Syllabus endpoint, AI proxy
 
 **Batch Import Endpoint**:

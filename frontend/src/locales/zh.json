@@ -648,7 +648,7 @@
       },
       "own-key": {
         "title": "使用你自己的 Claude 密钥",
-        "steps": "打开「设置」里的「AI」，在「你的 AI 密钥」中点链接到 Anthropic 创建密钥。\n在那里设置消费上限，因为每次使用都由 Anthropic 向你收费。\n粘贴密钥，点「保存」。\n之后在「用 AI 添加或修改」中会出现「问 Claude」，不用再复制。"
+        "steps": "打开「设置」里的「AI」，在「你的 AI 密钥」中点链接到 Anthropic 创建密钥。\n在那里设置消费上限，因为每次使用都由 Anthropic 向你收费。\n粘贴密钥，点「保存」。\n在「用 AI 添加或修改」中点「发送」，就可以对话并核对更改。"
       }
     },
     "taskNotifications": {
@@ -739,7 +739,7 @@
       },
       "aiSees": {
         "question": "AI 能看到我的哪些任务？",
-        "answer": "没有自己的密钥时，TaskTide 不会向 AI 发送任何内容，文字由你自己复制和粘贴。有密钥时，只有在你点「问 Claude」或「发送给 Claude」之后，文字才会发送给 Anthropic，发送前可以先看。只有勾选「让 AI 看到我未完成的任务」才会包含你的任务，而且不会包含备注、地点和具体时间。"
+        "answer": "没有自己的密钥时，TaskTide 不会向 AI 发送任何内容，文字由你自己复制和粘贴。有密钥时，只有在你点「发送」、「显示更改」或「发送给 Claude」之后，对话才会发送给 Anthropic。只有勾选「让 AI 看到我未完成的任务」才会包含你的任务，而且不会包含备注、地点和具体时间。"
       },
       "keySafe": {
         "question": "我的 API 密钥安全吗？要花多少钱？",
@@ -751,7 +751,7 @@
       },
       "training": {
         "question": "哪些内容会用来训练 TaskTide 自己的 AI？",
-        "answer": "确认「用 AI 添加或修改」的更改时，TaskTide 会保存你写的内容、你提供的任务列表、AI 的回答和这些更改。其他用户看不到。你可以在同一个窗口或「设置」的「AI」中关闭，也可以删除已保存的全部内容。"
+        "answer": "确认「用 AI 添加或修改」的更改时，TaskTide 会保存双方的聊天内容或你写的内容和粘贴的回答，以及你分享的任务列表和这些更改。其他用户看不到。你可以在同一个窗口或「设置」的「AI」中关闭，也可以删除已保存的全部内容。"
       },
       "importedTasks": {
         "question": "我导入的任务在哪里？",
@@ -826,7 +826,8 @@
     "keep": "保留",
     "deleted": "已删除保存的示例。",
     "deleteError": "无法删除已保存的示例。",
-    "details": "你写的内容、分享的任务列表、AI 的回答和你确认的更改只会保存用于训练 TaskTide 自己的 AI，应用中的其他人无法查看。",
+    "details": "确认后，我们会保存双方的聊天内容或你写的内容和粘贴的回答，以及你分享的任务列表和确认的更改，仅用于训练 TaskTide 自己的 AI。其他用户无法查看。",
+    "chat": "双方的聊天内容、你分享的任务列表和确认的更改将用于训练 TaskTide 自己的 AI。",
     "notice": "你写的内容、AI 的回答和这些更改会用来训练 TaskTide 自己的 AI。",
     "noticeList": "你写的内容、你提供的任务列表、AI 的回答和这些更改会用来训练 TaskTide 自己的 AI。",
     "off": "不参与训练",
@@ -856,14 +857,25 @@
     "withTasksHint": "AI 可以建议修改任务。它会看到标题、日期、截止日期、重复方式、关联、你对通知和勾选的选择，以及最近 7 天内完成的任务。如果某个重复任务使用其他时区，它还会看到那个时区和你的时区。它看不到备注、地点或具体时间。",
     "listLoading": "正在加载任务…",
     "listMissing": "任务没有完整加载，AI 暂时看不到它们。",
-    "ask": "问 Claude",
+    "ask": "发送",
+    "chat": "与 Claude 对话",
+    "you": "你",
+    "chatReady": "更改已列出，请核对",
+    "showChanges": "显示更改",
+    "keepTalking": "继续聊",
+    "chatLimit": "这段对话已达到上限。请确认更改或重新开始。",
+    "reloadTasks": "重新加载任务",
+    "privateEdits": "有些修改涉及隐私或无法发送。要保留它们，请点「检查回答」并确认。新的回答会替换这些修改。",
+    "reply": "你的回复",
+    "stop": "停止",
+    "reconnect": "请检查网络连接和 Claude 密钥后继续。",
     "copyInstead": "改用复制",
     "tryAgain": "再试一次",
-    "sends": "你写的内容会用你的密钥（末四位 {{last4}}）发送给 Anthropic，由 Anthropic 向你收费。",
-    "sendsTasks": "你写的内容、未完成的任务和最近 7 天完成的任务会用你的密钥（末四位 {{last4}}）发送给 Anthropic。备注不会发送。由 Anthropic 向你收费。",
+    "sends": "你写的内容会用你的密钥（末四位 {{last4}}）发送给 Anthropic。Anthropic 按消息逐条收费。",
+    "sendsTasks": "你写的内容、未完成的任务和最近 7 天完成的任务会用你的密钥（末四位 {{last4}}）发送给 Anthropic。备注不会发送。Anthropic 按消息逐条收费。",
     "showSent": "查看发送的内容",
     "hideSent": "收起发送的内容",
-    "waiting": "Claude 正在处理，最多可能需要两分钟。",
+    "waiting": "Claude 正在思考，最多可能需要两分钟。",
     "cancelled": "已取消。你写的内容还在。Claude 已经完成的部分，Anthropic 可能仍会收费。",
     "ownKey": "有了自己的 API 密钥，TaskTide 可以替你问 Claude。",
     "toSettings": "打开设置",

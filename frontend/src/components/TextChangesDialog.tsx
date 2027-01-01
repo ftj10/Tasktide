@@ -10,8 +10,8 @@ import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import { useAiKey } from "../app/useAiKey";
 import { askClaude } from "../app/aiKey";
-import { buildPrompt, buildSnapshot, clearDraft, loadDraft, saveDraft, type TextDraft } from "../app/changePrompt";
-import { saveTrainingPreference, exampleContent, sendTrainingExample } from "../app/training";
+import { buildPrompt, buildSnapshot, clearDraft, loadDraft, saveDraft, type ChatMessage, type TextDraft } from "../app/changePrompt";
+import { saveTrainingPreference, reviewedChanges, exampleContent, sendTrainingExample } from "../app/training";
 import { findPlace } from "../app/plan";
 import { formatPlanDate } from "../app/date";
 import { toPlainText } from "../app/noteMarkup";
@@ -98,6 +98,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }, []);
   const [saved] = useState<TextDraft | null>(() => {
     const value = loadDraft(owner);
+    if (value?.chat) return value.day === today ? value : { ...value, answer: undefined };
     if (value && (value.day !== today || !value.answer)) {
       if (value.source) return { ...emptyDraft(value.words), withTasks: value.withTasks };
       return { ...value, step: value.answer ? "write" : value.step, answer: undefined };
@@ -105,6 +106,11 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     return value;
   });
   const [draft, setDraft] = useState(() => saved ?? emptyDraft(words));
+  const [talking, setTalking] = useState(!!saved?.chat);
+  const [privateEdits, setPrivateEdits] = useState(false);
+  const [unreadable, setUnreadable] = useState("");
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState<"replace" | "startOver">("replace");
   const [asking, setAsking] = useState(() => !!words && !!saved?.words.trim() && saved.words !== words);
   const [open, setOpen] = useState(true);
@@ -120,7 +126,22 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const [deleting, setDeleting] = useState<Map<string, RowCheck>>();
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState<"yes" | "failed">();
+  useEffect(() => {
+    if (!draft.chat || !review || draft.day === today) return;
+    setDeleting(undefined);
+    setTalking(true);
+    setReviewing(false);
+    setReview(undefined);
+    setAnswer("");
+    setDraft(previous => ({ ...previous, answer: undefined }));
+  }, [draft.chat, draft.day, review, today]);
   const step = reviewing ? "review" : draft.step === "prompt" && draft.day !== today ? "write" : draft.step;
+  const inChat = talking && step === "write";
+  useEffect(() => {
+    if (!inChat || waiting || asking) return;
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    input.current?.focus();
+  }, [inChat, waiting, asking, draft.chat]);
   const checks = useMemo(() => lastChecks ?? deleting ?? (review && checkRows(review.rows, visible, today, list === "ready")),
     [lastChecks, deleting, review, visible, today, list]);
   const selected = review?.rows.filter(row => checks?.get(row.key)?.included) ?? [];
@@ -150,6 +171,12 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     return () => { left = true; };
   }, []);
 
+  async function reloadTasks() {
+    setList("loading");
+    const ready = await load.current?.().catch(() => false);
+    setList(ready ? "ready" : "missing");
+  }
+
   const restoring = useRef(!!saved?.answer);
   useEffect(() => {
     if (!restoring.current || !draft.answer || list === "loading" || asking) return;
@@ -158,7 +185,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     const parsed = parseAnswer(draft.answer, draft.snapshot, current, today);
     if ("error" in parsed) {
       setAnswer("");
-      setDraft(draft.source ? { ...emptyDraft(draft.words), withTasks: draft.withTasks } : { ...draft, answer: undefined });
+      setDraft(draft.source && !draft.chat ? { ...emptyDraft(draft.words), withTasks: draft.withTasks } : { ...draft, answer: undefined });
       return;
     }
     setRefresh(current === tasks ? undefined : { rendered: tasks, current });
@@ -169,6 +196,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   function change(next: Partial<TextDraft>) {
     restoring.current = false;
     setFailure("");
+    setUnreadable("");
     const value = { ...draft, ...next };
     setDraft(value);
     if (!owner || getRecoveryUsername() !== owner) return;
@@ -178,12 +206,16 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   function edit(next: Partial<TextDraft>) {
     setReview(undefined);
     if (draft.answer) setAnswer("");
-    change({ ...(draft.source ? { prompt: "", snapshot: null } : {}), answer: undefined, source: undefined, ...next });
+    setTalking(false);
+    change({ chat: undefined, feedback: undefined, reply: undefined, ...(draft.source ? { prompt: "", snapshot: null } : {}), answer: undefined, source: undefined, ...next });
   }
   function startWith(text: string) {
     restoring.current = false;
     setFailure("");
     setShowSent(false);
+    setTalking(false);
+    setUnreadable("");
+    setPrivateEdits(false);
     setDraft(emptyDraft(text));
     setAnswer("");
     setError(undefined);
@@ -198,10 +230,10 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   const includeTasks = draft.withTasks && list === "ready";
   function prepare(current: Task[], mode: "claude" | "copy" = "claude") {
     const day = localDay();
-    const snapshot = includeTasks ? buildSnapshot(current, day, draft.snapshot) : null;
+    const snapshot = includeTasks ? buildSnapshot(current, day, draft.day === day ? draft.snapshot : null) : null;
     return { day, snapshot, prompt: buildPrompt(draft.words, day, snapshot ? { snapshot, tasks: current } : undefined, mode) };
   }
-  const preview = step === "write" && offered && showSent && !waiting ? prepare(tasks) : undefined;
+  const preview = step === "write" && !inChat && offered && showSent && !waiting ? prepare(tasks) : undefined;
   function makePrompt() {
     setCopied(undefined);
     edit({ step: "prompt", ...prepare(getTasks(), "copy") });
@@ -212,15 +244,53 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     setWaiting(false);
     setFailure("cancelled");
   }
-  async function ask() {
-    if (pending.current || disabled || !stored?.usable || !navigator.onLine || !ownAccount()) return;
-    const sent = preview ?? prepare(getTasks());
-    if (sent.prompt.length > 400000) return setFailure("askError.too_long");
+  function rememberChoices(rows: ParsedChanges["rows"], continuing = false) {
+    const included = checkRows(rows, visible, today, list === "ready");
+    const kept = reviewedChanges(draft, rows.filter(row => included.get(row.key)?.included), visible, applyChanges(visible, rows, today));
+    setPrivateEdits(kept.omitted);
+    const answer = !continuing && kept.changes.length ? JSON.stringify({ list: draft.snapshot?.code, changes: kept.changes }) : undefined;
+    change({ answer, feedback: "My reviewed changes for the preceding list. Keep only these, omit all unchecked changes: " +
+      JSON.stringify(kept.changes) });
+  }
+  function keepTalking() {
+    if (!review || !draft.chat) return;
+    if (draft.chat.length >= 60 || draft.chat.reduce((n, item) => n + item.content.length, 0) >= 400000) {
+      return setNotice(t("textChanges.chatLimit"));
+    }
+    rememberChoices(review.rows, true);
+    setTalking(true);
+    setReviewing(false);
+  }
+  const blocked = inChat ? draft.withTasks && list !== "ready" : disabled;
+  const message = inChat ? draft.reply ?? "" : draft.words;
+  function enter(event: React.KeyboardEvent) {
+    if (isMobile || !offered || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) void ask();
+  }
+  async function ask(words = message) {
+    if (pending.current || blocked || !words.trim() || !stored?.usable || !navigator.onLine || !ownAccount()) return;
+    const current = getTasks();
+    const previous = inChat ? draft.chat ?? [] : [];
+    const sent = preview && current === tasks ? preview : prepare(current);
+    let content = sent.prompt;
+    if (inChat) {
+      const refreshList = draft.day !== sent.day || draft.snapshot !== sent.snapshot;
+      if (refreshList) {
+        const list = sent.snapshot ? { snapshot: sent.snapshot, tasks: current } : undefined;
+        sent.prompt = buildPrompt(words, sent.day, list);
+      } else sent.prompt = draft.prompt;
+      content = [draft.feedback, refreshList ? "Only the following date and list count. Discard all previous task codes.\n" + sent.prompt : words]
+        .filter(Boolean).join("\n");
+    }
+    const next: ChatMessage = { role: "user", content, text: words };
+    const messages = [...previous, next].map(({ role, content }) => ({ role, content }));
+    change(inChat ? { reply: words } : {});
+    if (messages.length > 60 || messages.reduce((n, item) => n + item.content.length, 0) > 400000) return setFailure("askError.too_long");
     const controller = new AbortController();
     pending.current = controller;
     setWaiting(true);
-    change({});
-    const result = await askClaude(owner, stored.revision, sent.prompt, controller.signal);
+    const result = await askClaude(owner, stored.revision, messages, controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
     setWaiting(false);
@@ -231,8 +301,21 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       return;
     }
     const parsed = parseAnswer(result.text, sent.snapshot, reviewTasks(), localDay());
-    if ("error" in parsed) return setFailure("error." + parsed.error);
-    change({ ...sent, step: "write", answer: result.text, source: "claude" });
+    const failed = "error" in parsed;
+    if (failed && (parsed.error !== "notJson" || !/\p{L}/u.test(result.text) || /"changes"\s*:|^\s*(?:\{["\s}]|\[\s*\{|```json)/i.test(result.text))) {
+      setUnreadable(result.text);
+      return setFailure("error." + parsed.error);
+    }
+    setPrivateEdits(false);
+    const chat: ChatMessage[] = [...previous, next, { role: "assistant", content: result.text, text: failed ? result.text : "" }];
+    const ready = !failed && sent.day === localDay();
+    change({ ...sent, chat, reply: "", feedback: undefined, step: "write", answer: ready ? result.text : undefined, source: "claude" });
+    setTalking(true);
+    if (!ready) {
+      setAnswer("");
+      setReview(undefined);
+      return;
+    }
     setAnswer(result.text);
     setReview({ ...parsed, answer: result.text });
     setReviewing(true);
@@ -264,13 +347,14 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       }
       setReview({ ...parsed, answer });
     }
-    change({ answer });
+    if (!draft.chat) change({ answer });
+    else setFailure("");
     setReviewing(true);
   }
   const showTraining = step === "review" && sharing && ownAccount() && navigator.onLine;
   const trainingNotice = showTraining ? (
     <Box sx={{ flexShrink: 0, px: 1.5, pt: 1, typography: "caption", color: "text.secondary" }}>
-      <div>{t(draft.snapshot ? "training.noticeList" : "training.notice")}</div>
+      <div>{t(draft.chat ? "training.chat" : draft.snapshot ? "training.noticeList" : "training.notice")}</div>
       <Stack direction="row" alignItems="center" justifyContent="space-between">
         <Button size="small" sx={{ minHeight: 44 }} onClick={turnOff}>{t("training.off")}</Button>
         {!draft.source && <Stack component="label" direction="row" spacing={1} alignItems="center">
@@ -288,6 +372,10 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     <Typography variant="caption" sx={{ px: 2, pt: 1 }}>{t("training." + turnedOff)}</Typography> : null;
   function confirm() {
     if (!review || !checks || confirmed.current) return;
+    if (draft.chat && draft.day !== localDay()) {
+      setDeleting(undefined);
+      return keepTalking();
+    }
     if (removed.length && !deleting) return setDeleting(checks);
     setDeleting(undefined);
     if (!canSend() || (getUsername() ?? "") !== owner) return setNotice(t("textChanges.accountChanged"));
@@ -314,7 +402,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
       return setNotice(t("textChanges.saveFailed"));
     }
     confirmed.current = true;
-    if (content && ownAccount() && navigator.onLine) sendTrainingExample(owner, {
+    if (content && (!draft.chat || content.words.length <= 200000) && ownAccount() && navigator.onLine) sendTrainingExample(owner, {
       ...content, answer: review.json, source: draft.source || source || undefined, language: i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en",
     });
     setLastChecks(checks);
@@ -330,6 +418,7 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
   }
   function back() {
     if (step === "review") {
+      setTalking(false);
       setReview(previous => previous && { ...previous, duplicates: new Set(previous.rows.flatMap(row => checks?.get(row.key)?.duplicate ? [row.key] : [])) });
       return setReviewing(false);
     }
@@ -346,9 +435,16 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
     <QuestionDialog step={waiting ? "waiting" : step === "write" && offered ? "ask" : step} open={open} fullScreen={isMobile} fullWidth maxWidth="sm" aria-labelledby="text-changes-title" slotProps={{ transition: { onExited } }}
       onClose={(_, reason) => { if (!pending.current && (step !== "review" || reason !== "backdropClick")) setOpen(false); }}>
       <DialogTitle id="text-changes-title">{t("textChanges.title." + step)}</DialogTitle>
-      <DialogContent dividers>
-        {step === "write" && <Stack spacing={2}>
-          <TextField autoFocus disabled={waiting} multiline minRows={5} fullWidth label={t("textChanges.words")} helperText={t("textChanges.wordsHint")} value={draft.words}
+      <DialogContent dividers ref={log}>
+        {inChat && <Stack role="log" aria-live="polite" aria-label={t("textChanges.chat")} spacing={1.5}>
+          {draft.chat?.map((item, index) => <Box key={index} sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+            ...(item.role === "user" ? { alignSelf: "flex-end", maxWidth: "90%", bgcolor: "action.hover", borderRadius: 2, p: 1.5 } : {}) }}>
+            <Typography variant="subtitle2">{item.role === "user" ? t("textChanges.you") : "Claude"}</Typography>
+            {item.text || t("textChanges.chatReady")}
+          </Box>)}
+        </Stack>}
+        {step === "write" && !inChat && <Stack spacing={2}>
+          <TextField autoFocus onKeyDown={enter} disabled={waiting} multiline minRows={5} fullWidth label={t("textChanges.words")} helperText={t("textChanges.wordsHint")} value={draft.words}
             InputLabelProps={{ shrink: true }} onChange={event => edit({ words: event.target.value, step: "write" })}/>
           <Box>
             <FormControlLabel sx={{ minHeight: 44 }} label={t("textChanges.withTasks")} control={<Checkbox disabled={waiting || list !== "ready"} checked={draft.withTasks && list !== "missing"}
@@ -381,23 +477,44 @@ export function TextChangesDialog({ tasks, getTasks, setTasks, today, ensureTask
         {reviewing && review && checks && <TextChangesReview rows={review.rows} checks={checks} tasks={visible} today={today} otherList={review.otherList} noList={review.noList} summary={summary()}
           onChange={(key, next) => {
             setNotice("");
-            setReview(previous => previous && { ...previous, rows: previous.rows.map(row => row.key === key ? { ...row, ...next } : row) });
+            const rows = review.rows.map(row => row.key === key ? { ...row, ...next } : row);
+            if (draft.chat) rememberChoices(rows);
+            setReview({ ...review, rows });
           }}/>}
+        {unreadable && <Box sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{unreadable}</Box>}
+        {inChat && !waiting && <>
+          {!draft.snapshot && <FormControlLabel sx={{ minHeight: 44 }} label={t("textChanges.withTasks")}
+            control={<Checkbox disabled={list !== "ready"} checked={draft.withTasks} onChange={event => change({ withTasks: event.target.checked })}/>}/>}
+          {list !== "ready" && <Typography>{t(list === "loading" ? "textChanges.listLoading" : "textChanges.listMissing")}</Typography>}
+          {list === "missing" && <Button sx={{ minHeight: 44 }} onClick={reloadTasks}>{t("textChanges.reloadTasks")}</Button>}
+          {privateEdits && review && <Alert severity="warning">{t("textChanges.privateEdits")}</Alert>}
+          {!offered && (stored !== undefined || !navigator.onLine) && <Typography>{t("textChanges.reconnect")}</Typography>}
+        </>}
       </DialogContent>
+      {inChat && !waiting && <Stack sx={{ px: 2, pt: 1 }} spacing={1}>
+        {review && <Button sx={{ minHeight: 44 }} onClick={check}>{t("textChanges.check")}</Button>}
+        {!review && !message.trim() && <Button sx={{ minHeight: 44 }} disabled={!offered || blocked}
+          onClick={() => void ask(t("textChanges.showChanges"))}>{t("textChanges.showChanges")}</Button>}
+        <TextField multiline maxRows={3} inputRef={input} label={t("textChanges.reply")} value={message}
+          onChange={event => change({ reply: event.target.value })} onKeyDown={enter}/>
+      </Stack>}
       {waiting && <Typography role="status" sx={{ px: 2, pt: 1 }}>{t("textChanges.waiting")}</Typography>}
       {step === "write" && failure && <Alert severity={failure === "cancelled" ? "info" : "error"}>{t("textChanges." + failure, { count: MAX_CHANGES })}
         {["askError.wrong_key", "askError.enter_again"].includes(failure) && settings}</Alert>}
       {step === "review" && notice && <Alert severity="warning" sx={{ borderRadius: 0 }}>{notice}</Alert>}
       {!deleting && trainingNotice}
-      {waiting ? <DialogActions key="waiting"><Button autoFocus sx={{ minHeight: 44 }} onClick={cancel}>{t("common.cancel")}</Button></DialogActions> :
+      {waiting ? <DialogActions key="waiting"><Button autoFocus sx={{ minHeight: 44 }} onClick={cancel}>{t("textChanges.stop")}</Button></DialogActions> :
       <DialogActions disableSpacing={step === "write" && !!offered} sx={{ flexWrap: "wrap", gap: 0.5, "& button": { minHeight: 44 } }}>
         {draft.words.trim() && <Button color="inherit" sx={{ mr: "auto !important" }} onClick={() => { setFailure(""); setQuestion("startOver"); setAsking(true); }}>{t("textChanges.startOver")}</Button>}
-        {step !== "write" && <Button onClick={back}>{t("textChanges.back")}</Button>}
+        {step !== "write" && !draft.chat && <Button onClick={back}>{t("textChanges.back")}</Button>}
         <Button onClick={() => setOpen(false)}>{t("common.close")}</Button>
         {step === "write" && draft.prompt && !draft.source && <Button onClick={() => change({ step: "paste" })}>{t("textChanges.havePrompt")}</Button>}
-        {step === "write" && <>
+        {step === "review" && draft.chat && <Button onClick={keepTalking}>{t("textChanges.keepTalking")}</Button>}
+        {inChat && <Button variant="contained" disabled={!offered || blocked || !message.trim()} onClick={() => void ask()}>
+          {t(failure ? "textChanges.tryAgain" : "textChanges.ask")}</Button>}
+        {step === "write" && !inChat && <>
           {draft.source && review && <Button variant="contained" onClick={check}>{t("textChanges.check")}</Button>}
-          {offered && <Button variant={draft.source ? "outlined" : "contained"} disabled={disabled} onClick={ask}>
+          {offered && <Button variant={draft.source ? "outlined" : "contained"} disabled={disabled} onClick={() => void ask()}>
             {t(failure ? "textChanges.tryAgain" : "textChanges.ask")}</Button>}
           <Button variant={offered ? "outlined" : "contained"} disabled={disabled} onClick={makePrompt}>
             {t(offered ? "textChanges.copyInstead" : "common.next")}</Button>

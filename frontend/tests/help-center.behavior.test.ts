@@ -34,7 +34,7 @@ const facts = [
  ["help.faq.linkedAccounts.answer","works both ways and brings along accounts that are already linked","关联是双向的，已经关联的其他账号也会一起加入"],
  ["help.faq.linkedAccounts.answer","use each other's API key","使用彼此的 API 密钥"],
  ["help.faq.linkedAccounts.answer","it can come back","可能会再次出现"],
- ["help.faq.aiSees.answer","only after you choose Ask Claude or Send to Claude","只有在你点「问 Claude」或「发送给 Claude」之后"],
+ ["help.faq.aiSees.answer","only after you choose Send, Show the changes or Send to Claude","只有在你点「发送」、「显示更改」或「发送给 Claude」之后"],
  ["help.faq.keySafe.answer","sends one short check without your tasks","只会发送一条很短的检查消息，不包含你的任务"],
  ["help.faq.signedOut.answer","kept on this device. Sign in again with the same account","保留在这台设备上。请用同一个账号重新登录"],
  ["help.faq.getBack.answer","A single day of a repeating task is not listed; only Undo brings it back","重复任务的某一天不会列在那里，只能用「撤销」恢复"],

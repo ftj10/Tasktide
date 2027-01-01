@@ -18,7 +18,7 @@ const task = { ...newOneTimeTask(null, "Book"), title: "Book", note: "private no
 const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
 const write = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
-const ready = () => screen.findByRole("button", { name: "Ask Claude" });
+const ready = () => screen.findByRole("button", { name: "Send" });
 const reviewed = () => screen.findByRole("checkbox", { name: "Add Study" });
 const mount = (tasks = [task], ensureTasksLoaded?: () => Promise<boolean>) =>
   renderWithProviders(<TextChangesDialog tasks={tasks} getTasks={() => tasks} setTasks={save} today={day}
@@ -97,31 +97,31 @@ it.each([false, true])("previews and sends the same prompt, then shares only the
   expect(prompt.includes("Book")).toBe(withTasks);
   expect(prompt).not.toContain("private note");
   expect(screen.getByText(/ending in Z9qX/).textContent?.includes("Notes")).toBe(withTasks);
-  const send = button("Ask Claude");
+  const send = button("Send");
   fireEvent.click(send);
   fireEvent.click(send);
   expect(await reviewed()).toBeChecked();
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask).toHaveBeenCalledWith("/api/ai/ask", expect.objectContaining({ method: "POST", credentials: "include",
-    headers: expect.objectContaining({ "x-tasktide-account": "ann" }), body: JSON.stringify({ revision: key.revision, prompt }) }));
+    headers: expect.objectContaining({ "x-tasktide-account": "ann" }), body: JSON.stringify({ revision: key.revision, messages: [{ role: "user", content: prompt }] }) }));
   expect(loadDraft("ann")).toMatchObject({ step: "write", answer, source: "claude", prompt, day });
   for (const value of [key.last4, key.revision, key.savedAt]) expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(value);
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(button("Turn off")).toBeVisible();
   click("Add 1 task");
-  expect(training).toHaveBeenCalledWith(expect.objectContaining({ source: "claude", answer, words: "Study tonight" }));
+  expect(training).toHaveBeenCalledWith(expect.objectContaining({ source: "claude", answer, words: "user: Study tonight\nassistant: " + answer }));
   expect(loadDraft("ann")).toBeNull();
 });
 
-it("sends the JSON-only prompt when the preview is closed", async () => {
+it("sends the chat prompt when the preview is closed", async () => {
   mount();
   await ready();
   write("Study tonight");
   expect(button("Show what is sent")).toBeVisible();
-  click("Ask Claude");
+  click("Send");
   expect(await reviewed()).toBeChecked();
   expect(ask).toHaveBeenCalledTimes(1);
-  const { prompt } = JSON.parse(ask.mock.calls[0][1].body);
+  const prompt = JSON.parse(ask.mock.calls[0][1].body).messages[0].content;
   expect(prompt).toContain("Answer with one JSON object and nothing else:");
   expect(prompt).not.toContain("Work in this order:");
 });
@@ -131,7 +131,7 @@ it("reviews and saves the same tasks by asking and pasting", async () => {
     const view = mount([]);
     await ready();
     write("study");
-    if (automatic) click("Ask Claude");
+    if (automatic) click("Send");
     else {
       click("Copy instead");
       click("I have the answer");
@@ -154,19 +154,19 @@ it.each(["cancel", "leave", "switch", "end", "renew", "pagehide"])("locks while 
   const view = mount();
   await ready();
   write("stay");
-  click("Ask Claude");
-  expect(screen.getByRole("status")).toHaveTextContent("Claude is working");
+  click("Send");
+  expect(screen.getByRole("status")).toHaveTextContent("Claude is thinking");
   expect(screen.getByRole("textbox")).toBeDisabled();
   expect(screen.getByRole("checkbox")).toBeDisabled();
-  expect(screen.getAllByRole("button")).toEqual([button("Cancel")]);
-  expect(button("Cancel")).toHaveFocus();
-  fireEvent.keyDown(button("Cancel"), { key: "Escape" });
+  expect(screen.getAllByRole("button")).toEqual([button("Stop")]);
+  expect(button("Stop")).toHaveFocus();
+  fireEvent.keyDown(button("Stop"), { key: "Escape" });
   const backdrop = document.querySelector(".MuiDialog-container")!;
   fireEvent.mouseDown(backdrop);
   fireEvent.click(backdrop);
-  expect(button("Cancel")).toBeVisible();
+  expect(button("Stop")).toBeVisible();
   if (action === "cancel") {
-    click("Cancel");
+    click("Stop");
     expect(screen.getByRole("alert")).toHaveTextContent("Cancelled");
     expect(screen.getByRole("alert")).toHaveClass("MuiAlert-standardInfo");
   } else if (action === "leave") {
@@ -183,7 +183,7 @@ it.each(["cancel", "leave", "switch", "end", "renew", "pagehide"])("locks while 
   } else act(() => setAuth(action === "renew" ? "ann" : "bob"));
   if (action === "cancel" || action === "leave" || action === "pagehide") expect(ask.mock.calls[0][1].signal.aborted).toBe(true);
   await act(async () => wait.resolve(Response.json({ text: answer })));
-  expect(screen.queryByText(/Claude is working/)).toBeNull();
+  expect(screen.queryByText(/Claude is thinking/)).toBeNull();
   if (action === "end" || action === "renew") {
     expect(await reviewed()).toBeChecked();
     expect(loadDraft("ann")?.answer).toBe(answer);
@@ -199,30 +199,31 @@ it.each(["cancel", "leave", "switch", "end", "renew", "pagehide"])("locks while 
   expect(ask).toHaveBeenCalledTimes(1);
 });
 
-it.each(["words", "tasks", "copy", "reset"])("keeps corrections across Back and drops the asked answer on %s", async action => {
+it.each(["words", "tasks", "reset"])("keeps chat and corrections until a confirmed reset (%s)", async action => {
   mount();
   await ready();
   write("study");
-  click("Ask Claude");
+  click("Send");
   await reviewed();
   fireEvent.click(screen.getByRole("button", { name: /^Study/ }));
   click("Edit: Study");
   fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), { target: { value: "Read" } });
   click("Save");
   await screen.findByRole("checkbox", { name: "Add Read" });
-  click("Back");
-  expect(screen.queryByText("I have the answer")).toBeNull();
+  expect(screen.queryByText("Back")).toBeNull();
+  click("Keep talking");
   click("Check the answer");
   expect(screen.getByRole("checkbox", { name: "Add Read" })).toBeChecked();
-  click("Back");
+  click("Keep talking");
   if (action === "words") write("new");
   if (action === "tasks") fireEvent.click(screen.getByRole("checkbox"));
-  if (action === "copy") click("Copy instead");
   if (action === "reset") { click("Start over"); click("Start over"); }
   const draft = loadDraft("ann");
-  expect(draft?.source).toBeUndefined();
-  expect(draft?.answer).toBeUndefined();
-  if (action !== "copy") expect(draft?.prompt).toBeFalsy();
+  if (action === "reset") expect(draft).toBeNull();
+  else {
+    expect(draft?.chat).toHaveLength(2);
+    expect(draft?.feedback).toContain("Read");
+  }
   expect(ask).toHaveBeenCalledTimes(1);
 });
 
@@ -232,15 +233,15 @@ it.each([true, false])("rechecks the saved list against today's tasks on remount
   write("change");
   fireEvent.click(screen.getByRole("checkbox"));
   ask.mockImplementationOnce(async (_, init) => Response.json({ text: JSON.stringify({
-    list: /"list": "(\w+)"/.exec(JSON.parse(init.body).prompt)![1], changes: [{ action: "edit", task: "T1", set: { title: "Read" } }],
+    list: /"list": "(\w+)"/.exec(JSON.parse(init.body).messages[0].content)![1], changes: [{ action: "edit", task: "T1", set: { title: "Read" } }],
   }) }));
-  click("Ask Claude");
-  await screen.findByText("Back");
+  click("Send");
+  await screen.findByText("Keep talking");
   view.unmount();
   const wait = pending<boolean>();
   mount([{ ...task, updatedAt: "later" }], loading ? () => wait.promise : undefined);
   if (loading) {
-    expect(screen.queryByText("Back")).toBeNull();
+    expect(screen.queryByText("Keep talking")).toBeNull();
     await act(async () => wait.resolve(true));
   }
   expect(await screen.findByText(/has changed since you copied/)).toBeVisible();
@@ -263,7 +264,7 @@ it("opens review even if saving the answer fails", async () => {
   await ready();
   write("study");
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
-  click("Ask Claude");
+  click("Send");
   expect(await reviewed()).toBeChecked();
 });
 
@@ -274,7 +275,7 @@ it("handles delayed key state and reconnects without sending or losing words", a
   write("stay");
   expect(button("Next")).toBeEnabled();
   await act(async () => wait.resolve(Response.json({ available: true, key })));
-  fireEvent.click(button("Ask Claude"), { detail: 1 });
+  fireEvent.click(button("Send"), { detail: 1 });
   expect(ask).not.toHaveBeenCalled();
   online(false);
   expect(button("Next")).toBeEnabled();
@@ -306,7 +307,7 @@ it.each(reasons)("shows %s on the write step, and clears it when editing", async
   await ready();
   lookup.mockResolvedValueOnce(Response.json({ available: true, key: { ...key, last4: "new4", revision: "new" } }));
   write("study");
-  click("Ask Claude");
+  click("Send");
   expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("textChanges.askError." + reason));
   if (reason === "changed") await screen.findByText(/ending in new4/);
   expect(button("Try again")).toBeEnabled();
@@ -314,19 +315,19 @@ it.each(reasons)("shows %s on the write step, and clears it when editing", async
   expect(!!screen.queryByRole("link")).toBe(["wrong_key", "enter_again"].includes(reason));
   write("again");
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(button("Ask Claude")).toBeEnabled();
+  expect(button("Send")).toBeEnabled();
 });
 
 it("refuses oversized prompts locally and keeps unreadable answers out of the draft", async () => {
   mount();
   await ready();
   write("字".repeat(400001));
-  click("Ask Claude");
+  click("Send");
   expect(screen.getByRole("alert")).toHaveTextContent("too much");
   expect(ask).not.toHaveBeenCalled();
   write("study");
   ask.mockResolvedValueOnce(Response.json({ text: "?" }));
-  click("Ask Claude");
+  click("Send");
   expect(await screen.findByRole("alert")).toHaveTextContent(/can't read this answer/);
   expect(loadDraft("ann")?.answer).toBeUndefined();
   expect(button("Try again")).toBeEnabled();
@@ -340,7 +341,7 @@ it("ignores an older key lookup that completes after reconnecting", async () => 
   online(true);
   await ready();
   await act(async () => old.resolve(Response.json({ available: true, key: null })));
-  expect(button("Ask Claude")).toBeVisible();
+  expect(button("Send")).toBeVisible();
 });
 
 it("requires a fresh key after a conflict and sends only on another click", async () => {
@@ -350,7 +351,7 @@ it("requires a fresh key after a conflict and sends only on another click", asyn
   const fresh = pending<Response>();
   lookup.mockReturnValueOnce(fresh.promise);
   write("study");
-  click("Ask Claude");
+  click("Send");
   await screen.findByRole("alert");
   expect(screen.queryByText("Try again")).toBeNull();
   expect(screen.queryByText(/ending in Z9qX/)).toBeNull();
@@ -368,7 +369,7 @@ it("stops on pagehide and reopens only the words while the list is still loading
   await ready();
   write("keep");
   fireEvent.click(screen.getByRole("checkbox"));
-  click("Ask Claude");
+  click("Send");
   fireEvent(window, new Event("pagehide"));
   expect(ask.mock.calls[0][1].signal.aborted).toBe(true);
   view.unmount();
@@ -380,7 +381,7 @@ it("stops on pagehide and reopens only the words while the list is still loading
     wait.resolve(Response.json({ text: answer }));
     loading.resolve(true);
   });
-  expect(button("Ask Claude")).toBeEnabled();
+  expect(button("Send")).toBeEnabled();
   expect(screen.getByRole("textbox")).toHaveValue("keep");
   expect(loadDraft("ann")?.answer).toBeUndefined();
   expect(ask).toHaveBeenCalledTimes(1);
@@ -401,8 +402,8 @@ it("updates the preview when tasks change and reviews against the list at send t
   rerender(dialog());
   const prompt = document.querySelector("pre")!.textContent!;
   expect(prompt).toContain("Changed");
-  click("Ask Claude");
-  expect(JSON.parse(ask.mock.calls[0][1].body).prompt).toBe(prompt);
+  click("Send");
+  expect(JSON.parse(ask.mock.calls[0][1].body).messages[0].content).toBe(prompt);
   tasks = [{ ...task, title: "Later", updatedAt: "later" }];
   rerender(dialog());
   await act(async () => wait.resolve(Response.json({ text: JSON.stringify({
@@ -427,7 +428,7 @@ it("unticks a duplicate that arrived while Claude was working before the list re
   renderWithProviders(<TextChangesDialog tasks={current} getTasks={() => current} setTasks={save} today={day} onExited={vi.fn()}/>);
   await ready();
   write("study");
-  click("Ask Claude");
+  click("Send");
   current = [{ ...task, title: "Study" }];
   await act(async () => wait.resolve(Response.json({ text: answer })));
   expect(await reviewed()).not.toBeChecked();
@@ -439,13 +440,14 @@ it("clears the previous list warning when asking again", async () => {
   renderWithProviders(<TextChangesDialog tasks={current} getTasks={() => current} setTasks={save} today={day} onExited={vi.fn()}/>);
   await ready();
   write("study");
-  click("Ask Claude");
+  click("Send");
   await reviewed();
   current = [{ ...task, title: "Study" }];
   click("Add 1 task");
   expect(screen.getByText(/Your tasks have changed in the meantime/)).toBeVisible();
-  click("Back");
-  click("Ask Claude");
+  click("Keep talking");
+  write("Try this again");
+  click("Send");
   await reviewed();
   expect(screen.queryByText(/Your tasks have changed in the meantime/)).toBeNull();
 });
@@ -476,11 +478,11 @@ it("hides the copy privacy message when going offline while waiting", async () =
   mount();
   await ready();
   write("study");
-  click("Ask Claude");
+  click("Send");
   online(false);
-  expect(screen.getByRole("status")).toHaveTextContent("Claude is working");
+  expect(screen.getByRole("status")).toHaveTextContent("Claude is thinking");
   expect(screen.queryByText(i18n.t("textChanges.privacy"))).toBeNull();
-  click("Cancel");
+  click("Stop");
   await act(async () => wait.resolve(Response.json({ text: answer })));
 });
 
@@ -489,6 +491,222 @@ it("keeps the empty answer message for Ask Claude", async () => {
   await ready();
   write("Study");
   ask.mockResolvedValueOnce(Response.json({ text: '{"changes":[]}' }));
-  click("Ask Claude");
+  click("Send");
   expect(await screen.findByRole("alert")).toHaveTextContent("This answer contains no changes.");
+});
+
+it("resumes a question, shares tasks later and sends both sides only after confirmation", async () => {
+  const question = "Which {dinner}? <b>Friday</b> or Sunday?";
+  ask.mockResolvedValueOnce(Response.json({ text: question }));
+  const view = mount();
+  await ready();
+  write("Move the dinner to Saturday");
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", isComposing: true });
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", shiftKey: true });
+  expect(ask).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  expect(await screen.findByRole("log")).toHaveTextContent(question);
+  expect(screen.getByRole("textbox")).toHaveFocus();
+  expect(button("Send")).toBeDisabled();
+  write("Friday");
+  view.unmount();
+  expect(loadDraft("bob")).toBeNull();
+  mount();
+  await ready();
+  expect(screen.getByRole("textbox")).toHaveValue("Friday");
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Send");
+  await reviewed();
+  const messages = JSON.parse(ask.mock.lastCall![1].body).messages;
+  expect(messages).toHaveLength(3);
+  expect(messages[1]).toEqual({ role: "assistant", content: question });
+  expect(messages[2].content).toContain("Book");
+  expect(messages[2].content).not.toContain("private note");
+  expect(save).not.toHaveBeenCalled();
+  expect(training).not.toHaveBeenCalled();
+  click("Add 1 task");
+  expect(training.mock.calls[0][0].words).toContain(question + "\nuser: Friday");
+  expect(loadDraft("ann")).toBeNull();
+});
+
+it("sends only corrected and selected proposals on the next turn, retrying the same words", async () => {
+  ask.mockResolvedValueOnce(Response.json({ text: JSON.stringify({ changes: [
+    { action: "add", title: "Study" }, { action: "add", title: "Skip" },
+  ] }) }));
+  mount();
+  await ready();
+  write("Plan");
+  click("Send");
+  await reviewed();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Add Skip" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Study/ }));
+  click("Edit: Study");
+  fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), { target: { value: "Read" } });
+  click("Save");
+  await screen.findByRole("checkbox", { name: "Add Read" });
+  click("Keep talking");
+  write("Make it 7 pm");
+  ask.mockRejectedValueOnce(new Error());
+  click("Send");
+  await screen.findByRole("alert");
+  expect(screen.getByRole("textbox")).toHaveValue("Make it 7 pm");
+  click("Try again");
+  await reviewed();
+  const last = JSON.parse(ask.mock.lastCall![1].body).messages.at(-1).content;
+  expect(last).toContain("Read");
+  expect(last).not.toContain("Skip");
+  expect(last).toContain("7 pm");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("refreshes yesterday's list before requesting changes and skips oversized training", async () => {
+  const view = mount();
+  await ready();
+  write("a".repeat(200001));
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Send");
+  await reviewed();
+  view.unmount();
+  const draft = loadDraft("ann")!;
+  saveDraft("ann", { ...draft, day: "2020-02-01" });
+  mount([{ ...task, title: "New title", updatedAt: "2026-12-29" }]);
+  await ready();
+  expect(screen.queryByRole("checkbox", { name: "Add Study" })).toBeNull();
+  click("Show the changes");
+  await reviewed();
+  const last = JSON.parse(ask.mock.lastCall![1].body).messages.at(-1).content;
+  expect(last).toContain("New title");
+  expect(last).toContain(day);
+  click("Add 1 task");
+  expect(training).not.toHaveBeenCalled();
+});
+
+it("keeps a stopped reply, replaces a changed list and rejects proposals using its old code", async () => {
+  const tasks = [task];
+  const wait = pending<Response>();
+  ask.mockResolvedValueOnce(Response.json({ text: "Which book?" })).mockReturnValueOnce(wait.promise);
+  mount(tasks);
+  await ready();
+  write("Move the book");
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Send");
+  await screen.findByRole("log");
+  const old = loadDraft("ann")!.snapshot!.code;
+  write("Tomorrow");
+  click("Send");
+  click("Stop");
+  expect(screen.getByRole("textbox")).toHaveValue("Tomorrow");
+  await act(async () => wait.resolve(Response.json({ text: answer })));
+  expect(loadDraft("ann")?.chat).toHaveLength(2);
+  tasks[0] = { ...task, updatedAt: "later", title: "Updated" };
+  ask.mockResolvedValueOnce(Response.json({ text: JSON.stringify({ list: old, changes: [
+    { action: "delete", task: "T1" }, { action: "add", title: "Study" },
+  ] }) }));
+  click("Try again");
+  await reviewed();
+  expect(JSON.parse(ask.mock.lastCall![1].body).messages[2].content).toContain("Updated");
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  click("Turn off");
+  click("Add 1 task");
+  expect(training).not.toHaveBeenCalled();
+  expect(save.mock.calls[0][0]).toHaveLength(2);
+});
+
+it("returns an open review to chat when the day rolls over", async () => {
+  let today = day;
+  const dialog = () => <MemoryRouter><TextChangesDialog tasks={[task]} getTasks={() => [task]} setTasks={save} today={today} onExited={vi.fn()}/></MemoryRouter>;
+  const view = render(dialog());
+  await ready();
+  write("Study");
+  click("Send");
+  await reviewed();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Add Study" }));
+  today = dayjs().add(1, "day").format("YYYY-MM-DD");
+  view.rerender(dialog());
+  expect(await screen.findByRole("button", { name: "Show the changes" })).toBeVisible();
+  expect(loadDraft("ann")?.feedback).toContain("[]");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("keeps the review available at the chat limit", async () => {
+  const view = mount();
+  await ready();
+  write("Study");
+  click("Send");
+  await reviewed();
+  view.unmount();
+  const draft = loadDraft("ann")!;
+  saveDraft("ann", { ...draft, chat: Array(30).fill(draft.chat).flat() });
+  mount();
+  await reviewed();
+  click("Keep talking");
+  expect(screen.getByRole("alert")).toHaveTextContent(/limit/);
+  click("Add 1 task");
+  expect(save).toHaveBeenCalledOnce();
+});
+
+it("retries loading a previously shared list without sending a stale one", async () => {
+  ask.mockResolvedValueOnce(Response.json({ text: "Which book?" }));
+  const view = mount();
+  await ready();
+  write("Book");
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Send");
+  await screen.findByRole("log");
+  view.unmount();
+  mount([task], vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true));
+  await ready();
+  write("This book");
+  expect(button("Send")).toBeDisabled();
+  click("Reload tasks");
+  await waitFor(() => expect(button("Send")).toBeEnabled());
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+it("preserves safe changes when a private correction cannot go with the next message", async () => {
+  mount();
+  await ready();
+  write("Change priority");
+  fireEvent.click(screen.getByRole("checkbox"));
+  ask.mockImplementationOnce(async (_, init) => Response.json({ text: JSON.stringify({
+    list: /"list": "(\w+)"/.exec(JSON.parse(init.body).messages[0].content)![1],
+    changes: [{ action: "edit", task: "T1", set: { priority: 2 } }, { action: "add", title: "Study" }],
+  }) }));
+  click("Send");
+  await reviewed();
+  fireEvent.click(screen.getByRole("button", { name: /^Book Change/ }));
+  click("Edit: Book");
+  fireEvent.change(screen.getByLabelText("Description (Optional)"), { target: { value: "Never share this" } });
+  click("Save");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  click("Keep talking");
+  expect(screen.getByRole("alert")).toHaveTextContent(/private/);
+  expect(loadDraft("ann")?.feedback).toContain("Study");
+  expect(loadDraft("ann")?.feedback).not.toContain("Never share this");
+  click("Check the answer");
+  click("Apply 2 changes");
+  expect(save.mock.calls[0][0]).toContainEqual(expect.objectContaining({ description: "Never share this" }));
+});
+
+it("reopens selected corrections without spending another message after reaching the limit", async () => {
+  const view = mount();
+  await ready();
+  write("Study");
+  ask.mockResolvedValueOnce(Response.json({ text: JSON.stringify({ changes: [
+    { action: "add", title: "Study" }, { action: "add", title: "Skip" },
+  ] }) }));
+  click("Send");
+  await reviewed();
+  const draft = loadDraft("ann")!;
+  view.unmount();
+  saveDraft("ann", { ...draft, chat: Array(30).fill(draft.chat).flat() });
+  const capped = mount();
+  await reviewed();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Add Skip" }));
+  capped.unmount();
+  mount();
+  await reviewed();
+  click("Add 1 task");
+  expect(ask).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][0]).toHaveLength(2);
 });

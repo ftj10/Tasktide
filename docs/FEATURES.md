@@ -25,9 +25,9 @@ Everything TaskTide can do now, by page, and what to know when running it. What 
 
 - Turns free text into changes: add, edit, finish, reopen and delete tasks, and change or skip single days of a series.
 - TaskTide writes a prompt to copy into any AI chat. If something is not clear, the AI asks up to three short questions first and sums up its plan. TaskTide reads the pasted last answer, or a whole pasted conversation, and shows every change as old → new before saving. Deleting needs a second confirmation.
-- With an own Claude API key, `Ask Claude` opens the same review without copying. It answers at once and does not ask back. The window says before what is sent and with which key. Without a key TaskTide sends nothing to an AI here.
+- With your own Claude API key, choose Send to get changes or a question. You can discuss a plan, choose Show the changes and go back with Keep talking. Your selections and corrections go with the next message. Each message uses your key. Stop keeps your text. The chat stays in this browser for seven days per account, until you confirm or start over. Without a key TaskTide sends nothing to an AI here.
 - The user can let the AI see the open tasks and what was finished in the last 7 days: titles, days, repetition, links, and the settings for notifications, ticking and time zone. It never sees notes, places or times of day.
-- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote, the list they shared, the changes that the AI proposed and the confirmed ones. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
+- Confirmed changes are stored on the server to train TaskTide's own AI: what the user wrote (both sides of an in-app chat), the list they shared, the changes that the AI proposed and the confirmed ones. This is on by default and announced above the confirm button. It can be turned off there or in Settings, where stored examples can also be deleted.
 - The same menu opens the syllabus import.
 
 ## Tasks everywhere
@@ -148,7 +148,7 @@ The settings of the server are listed in the [README](../README.md#settings).
 ## AI key
 
 - `AI_KEY_SECRET` encrypts the keys of the users. Make one with `openssl rand -base64 32` and keep it: if it changes, every stored key has to be entered again. Without it the server runs and the card in Settings is hidden.
-- `POST /ai/ask` sends one text with the user's key, at most 20 times an hour and 100 times a day for each account. An answer can take two minutes, so a proxy in front of the server must allow that much silence. See [ADR 0010](adr/0010-stored-api-keys.md).
+- `POST /ai/ask` sends a chat or a syllabus prompt with the user's key, together at most 40 times an hour and 100 times a day for each account. An answer can take two minutes, so a proxy in front of the server must allow that much silence. See [ADR 0010](adr/0010-stored-api-keys.md).
 
 ## Emails
 

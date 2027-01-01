@@ -37,7 +37,8 @@ async function request(key, prompt, { maxTokens, timeout, signal }, checking) {
     });
     const message = await client.beta.messages.stream({
       model: 'claude-opus-5-6', output_config: { effort: 'medium' }, max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt }],
+      ...(Array.isArray(prompt) ? { messages: prompt, cache_control: { type: 'ephemeral' } }
+        : { messages: [{ role: 'user', content: prompt }] }),
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     }, { signal: combined, timeout }).finalMessage();
     if (checking) return {};

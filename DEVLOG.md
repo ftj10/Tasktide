@@ -1,5 +1,12 @@
 # Development Log
 
+## Unreleased: Task chat with a personal key
+Update Date: 2027-01-01
+
+- `TextChangesDialog.tsx` keeps one chat in the existing seven-day draft. Questions are plain text. Changes still go through review and the extra deletion check. The next turn includes reviewed choices using the same privacy filters as training. A changed list or day replaces the task codes. Safe selected rows can reopen on the same day. Private corrections stay in the open review and are omitted from follow-ups. No migration is needed.
+- `server.js` accepts alternating messages alongside the existing syllabus prompt format. Both share a rolling 40 requests per hour and 100 per day per account. `claude.js` requests ephemeral caching for chats. No server chat history is needed.
+- With sharing enabled, `training.ts` includes both speakers after confirmation. Chats over 200,000 characters are skipped and the existing request byte limit also applies. The chat stays local on Stop. Live answers, caching, charges and phone keyboard placement need separate checks.
+
 ## Unreleased: Old unfinished tasks and offline recovery
 Update Date: 2026-12-31
 

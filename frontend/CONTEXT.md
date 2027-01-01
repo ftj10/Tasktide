@@ -146,8 +146,11 @@ _Avoid_: Trash, recycle bin
 The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Automatic Cleanup can remove dated unfinished One-Time Tasks needing ticks after 90 days and 30 days of warning on Plan. Settings allows opting out. An unsynced edit to a missing task can be saved as a new task on the device that made it. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
 
+**Task Chat**:
+One conversation in Add or change with AI, kept in this browser for seven days per account. It uses the user's own Claude key. A reply can be a question, a suggestion or a Change List. Confirm ends the chat. Keep talking sends the reviewed choices with the next message.
+
 **Text Change**:
-One entry of an AI's pasted answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
+One entry of an AI's answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
 _Avoid_: AI task, command, Draft
 
 **Change List**:
@@ -155,7 +158,7 @@ The Text Changes of one answer, at most 100. It carries the code of the list of 
 _Avoid_: Import, batch, Draft
 
 **Training Example**:
-What is stored when a Change List is confirmed while sharing is on: the user's words, the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
+What is stored when a Change List is confirmed while sharing is on: the user's words (both sides in a Task Chat), the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
 _Avoid_: Log, history, feedback
 
 **Own Classes**:

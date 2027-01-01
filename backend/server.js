@@ -860,7 +860,7 @@ function countAsk(userId) {
     if (!times.length) asks.delete(id);
   }
   const times = asks.get(userId) ?? [];
-  if (times.length >= 100 || times.at(-20) > now - 3600000) return false;
+  if (times.length >= 100 || times.at(-40) > now - 3600000) return false;
   times.push(now);
   asks.set(userId, times);
   return true;
@@ -871,11 +871,21 @@ app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
   const controller = new AbortController();
   res.once('close', () => controller.abort());
   const error = await new Promise(resolve => askJson(req, res, resolve));
-  const { prompt, revision } = req.body ?? {};
+  const { prompt, messages, revision } = req.body ?? {};
   if (error?.status === 413 || (typeof prompt === 'string' && prompt.length > 400000)) {
     return res.status(422).json({ reason: 'too_long' });
   }
-  if (error || typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
+  if (error) return res.status(400).end();
+  if (messages !== undefined) {
+    if (prompt !== undefined || !Array.isArray(messages) || messages.length > 60 || messages.length % 2 !== 1 ||
+        messages.some((item, i) => item?.role !== (i % 2 ? 'assistant' : 'user') ||
+          typeof item.content !== 'string' || !item.content.trim() || Object.keys(item).length !== 2)) {
+      return res.status(400).end();
+    }
+    if (messages.reduce((total, item) => total + item.content.length, 0) > 400000) {
+      return res.status(422).json({ reason: 'too_long' });
+    }
+  } else if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
   const reason = takeAiPlace(userId);
   if (reason) return res.status(429).json({ reason });
   try {
@@ -886,7 +896,7 @@ app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
     if (!await accountStillCurrent(req.user)) return res.status(409).json({ reason: 'changed' });
     if (res.destroyed || controller.signal.aborted) return;
     if (!countAsk(userId)) return res.status(429).json({ reason: 'often' });
-    const result = await claude.ask(key, prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
+    const result = await claude.ask(key, messages ?? prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
     return res.status(result.reason ? 422 : 200).json(result);
   } catch {
     return res.status(503).end();
