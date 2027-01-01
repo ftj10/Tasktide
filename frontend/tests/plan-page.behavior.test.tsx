@@ -1991,11 +1991,20 @@ it("opens explanations in read-only finished Plan notes", () => {
   expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
 });
 
+it("shows short cleanup dates and includes the year only when it differs", () => {
+  mount([task("Old", { cleanupAfter: "2026-05-18" }), task("Later", { cleanupAfter: "2027-01-04" })]);
+  for (const date of ["May 18", "Jan 4, 2027"]) {
+    const warning = screen.getByText((_, element) => element?.textContent === "Deleted after " + date);
+    expect(warning).toBeVisible();
+    expect(within(warning).getByText(date)).toHaveStyle({ whiteSpace: "nowrap" });
+  }
+});
+
 it("announces approaching cleanup while folded and shows only server dates", () => {
   const view = mount([task("Old", { date: "2026-01-01", cleanupAfter: "2026-05-18" }),
     task("Later", { date: "2026-01-02", cleanupAfter: "2026-05-19" })]);
   fireEvent.click(screen.getByRole("button", { name: /Old unfinished.*1 will be deleted soon/ }));
-  expect(screen.getByText(/Will be deleted after May 18/)).toBeVisible();
+  expect(screen.getByText((_, element) => element?.textContent === "Deleted after May 18")).toBeVisible();
   view.replace([task("Old", { date: "2026-01-01", cleanupDisabled: true })]);
-  expect(screen.queryByText(/Will be deleted|90 days|deleted soon/)).toBeNull();
+  expect(screen.queryByText(/Deleted after|90 days|deleted soon/)).toBeNull();
 });

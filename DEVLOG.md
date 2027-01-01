@@ -5,6 +5,8 @@ Update Date: 2027-01-01
 
 - `useKeyboardFit.ts` holds the rule that a full-screen window follows the visible area on a phone. `TaskDialog.tsx` had it alone; `TextChangesDialog.tsx` now uses it too, so the keyboard no longer hides Send or the newest chat message. Measured in the iPhone simulator before the fix: the window kept 714 points while 384 were visible. The chat scrolls to its end when a message arrives or the visible area gets smaller (and then brings the reply field into view), and keeps the reading place when the area grows or only moves. Outside the chat both windows bring the focused field into view. Like the task window, the AI window is now full screen on a phone held sideways (`max-height: 500px`); whether Enter sends still depends on the width alone.
 - The reply field of the chat keeps its label small from the start. Safari did not redraw the gap in the border when the label moved up after the field got the focus by code.
+- `PlanRow.tsx` shows the deletion warning as "Deleted after Jan 4", with the same short date as the row's own date (`formatPlanDate`), and the date cannot break in the middle. The long form needed two lines on a phone.
+- `SettingsPage.tsx` puts the cleanup switch into a card "Old unfinished tasks" with one line about the warning and about Recently deleted; the line is the switch's description for screen readers.
 - Known limit: on a phone held sideways in Safari the keyboard leaves only a strip of the window; the window then scrolls to the field that has the focus. Checked upright in the iPhone simulator; not checked on a real iPhone or on Android.
 
 ## Version 2.19.0: Release

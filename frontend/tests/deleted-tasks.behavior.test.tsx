@@ -748,15 +748,34 @@ it("separates automatic cleanup and shows days remaining", async () => {
   expect(screen.getByRole("button", { name: /Restore all 2/ })).toBeVisible();
 });
 
-it("changes cleanup only after the account accepts the switch", async () => {
-  fetcher.mockImplementation(async url => Response.json(String(url).endsWith("/user/me") ?
-    { username: "ann", cleanupEnabled: true } : { enabled: false }));
+it("hides the old unfinished tasks card when the account setting is unknown", async () => {
+  fetcher.mockResolvedValue(Response.json({ username: "ann" }));
+  await act(async () => { settings(); });
+  expect(screen.queryByRole("heading", { name: "Old unfinished tasks" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /delete .* after 90 days/i })).toBeNull();
+});
+
+it("explains cleanup and changes it only after the account accepts the switch", async () => {
+  let finish!: (response: Response) => void;
+  fetcher.mockImplementation(async url => {
+    if (String(url).endsWith("/user/me")) return Response.json({ username: "ann", cleanupEnabled: true });
+    if (String(url).endsWith("/user/cleanup")) return new Promise(resolve => { finish = resolve; });
+    return Response.json({});
+  });
   settings();
-  const control = await screen.findByLabelText("Delete old unfinished tasks after 90 days");
-  await waitFor(() => expect(control).toBeChecked());
+  const control = await screen.findByRole("checkbox", { name: "Delete them after 90 days" });
+  const help = "You see a warning on Plan at least 30 days before. Removed tasks stay in Recently deleted for 30 days.";
+  expect(screen.getByRole("heading", { name: "Old unfinished tasks" })).toBeVisible();
+  expect(screen.getByText(help)).toBeVisible();
+  expect(control).toHaveAccessibleDescription(help);
+  expect(control).toBeChecked();
   fireEvent.click(control);
-  await waitFor(() => expect(control).not.toBeChecked());
+  expect(control).toBeDisabled();
+  expect(control).toBeChecked();
   expect(fetcher).toHaveBeenCalledWith("/api/user/cleanup", expect.objectContaining({
     credentials: "include", method: "PUT", body: JSON.stringify({ enabled: false }),
   }));
+  finish(Response.json({ enabled: false }));
+  await waitFor(() => expect(control).not.toBeChecked());
+  expect(control).toBeEnabled();
 });
