@@ -11,6 +11,7 @@ const { promisify } = require('node:util');
 const jwt = require('jsonwebtoken');
 
 const Task = require('./models/Task');
+const { showWarnings, confirmWarnings } = require('./oldTasks');
 const User = require('./models/User');
 const TrainingExample = require('./models/TrainingExample');
 const AiKey = require('./models/AiKey');
@@ -446,7 +447,7 @@ async function findTaskWriteError(tasks, userId, options = {}) {
 }
 
 function buildTaskUpdate(taskPayload, userId, previous) {
-  const { done, deletedAt, deletionId, restoredAt, restoredBy, ...nextTaskPayload } = taskPayload ?? {};
+  const { done, deletedAt, deletionId, restoredAt, restoredBy, automatic, cleanup, cleanupAfter, cleanupDisabled, cleanupToken, ...nextTaskPayload } = taskPayload ?? {};
   for (const field of TASK_DATE_FIELDS) {
     if (nextTaskPayload[field] === '') nextTaskPayload[field] = null;
   }
@@ -470,7 +471,7 @@ function buildTaskUpdate(taskPayload, userId, previous) {
     : nextTaskPayload.completedAt === ''
     ? null
     : nextTaskPayload.completedAt ?? (done ? nextTaskPayload.updatedAt ?? nextTaskPayload.createdAt ?? new Date().toISOString() : null);
-  const unset = { done: 1 };
+  const unset = { done: 1, cleanup: 1 };
   const deadline = 'deadline' in nextTaskPayload ? nextTaskPayload.deadline : previous?.deadline;
   if (isRecurringTask || (('deadline' in nextTaskPayload || 'deadlineNotice' in nextTaskPayload) &&
       (!deadline || (!taskType && ['RECURRING', 'PERMANENT'].includes(previous?.type))))) unset.deadlineNotice = 1;
@@ -494,6 +495,11 @@ function buildTaskUpdate(taskPayload, userId, previous) {
     $set: { ...nextTaskPayload, userId, completedAt: nextCompletedAt },
     $unset: unset,
   };
+}
+
+function activeTaskFilter(own, update) {
+  const edit = update.$set.updatedAt;
+  return { ...own, deletedAt: null, ...(edit && { $or: [{ updatedAt: null }, { updatedAt: { $lte: new Date(edit) } }] }) };
 }
 
 // INPUT: task update
@@ -522,15 +528,20 @@ async function saveNewTask(task, userId, undoneDeletions = []) {
   const leftOvers = Object.keys(Task.schema.paths).map(path => path.split('.')[0]).filter(field => !kept.has(field));
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await Task.updateOne({ ...own, deletedAt: null }, update, { upsert: true, setDefaultsOnInsert: true, ...options });
+      const result = await Task.updateOne(activeTaskFilter(own, update), update, { upsert: true, setDefaultsOnInsert: true, ...options });
       return result.upsertedCount > 0 ? 'created' : 'saved';
     } catch (error) {
       if (error?.code !== 11000) throw error;
     }
+    const unset = { ...update.$unset, ...Object.fromEntries(leftOvers.map(field => [field, 1])) };
+    const automatic = await Task.updateOne(
+      { ...own, automatic: true, deletedAt: { $ne: null }, updatedAt: { $lte: editTime } },
+      { $set: { ...update.$set, restoredAt: new Date() }, $unset: unset }, options
+    );
+    if (automatic.matchedCount) return 'saved';
     const revived = await Task.updateOne(
-      { ...own, $or: [{ deletedAt: { $lt: editTime } }, { deletedAt: { $ne: null }, deletionId: { $in: undoneDeletions } }] },
-      { $set: update.$set, $unset: { ...update.$unset, ...Object.fromEntries(leftOvers.map(field => [field, 1])) } },
-      options
+      { ...own, automatic: { $ne: true }, $or: [{ deletedAt: { $lt: editTime } }, { deletedAt: { $ne: null }, deletionId: { $in: undoneDeletions } }] },
+      { $set: update.$set, $unset: unset }, options
     );
     if (revived.matchedCount) return 'saved';
   }
@@ -849,7 +860,7 @@ function countAsk(userId) {
     if (!times.length) asks.delete(id);
   }
   const times = asks.get(userId) ?? [];
-  if (times.length >= 100 || times.at(-20) > now - 3600000) return false;
+  if (times.length >= 100 || times.at(-40) > now - 3600000) return false;
   times.push(now);
   asks.set(userId, times);
   return true;
@@ -860,11 +871,21 @@ app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
   const controller = new AbortController();
   res.once('close', () => controller.abort());
   const error = await new Promise(resolve => askJson(req, res, resolve));
-  const { prompt, revision } = req.body ?? {};
+  const { prompt, messages, revision } = req.body ?? {};
   if (error?.status === 413 || (typeof prompt === 'string' && prompt.length > 400000)) {
     return res.status(422).json({ reason: 'too_long' });
   }
-  if (error || typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
+  if (error) return res.status(400).end();
+  if (messages !== undefined) {
+    if (prompt !== undefined || !Array.isArray(messages) || messages.length > 60 || messages.length % 2 !== 1 ||
+        messages.some((item, i) => item?.role !== (i % 2 ? 'assistant' : 'user') ||
+          typeof item.content !== 'string' || !item.content.trim() || Object.keys(item).length !== 2)) {
+      return res.status(400).end();
+    }
+    if (messages.reduce((total, item) => total + item.content.length, 0) > 400000) {
+      return res.status(422).json({ reason: 'too_long' });
+    }
+  } else if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).end();
   const reason = takeAiPlace(userId);
   if (reason) return res.status(429).json({ reason });
   try {
@@ -875,7 +896,7 @@ app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
     if (!await accountStillCurrent(req.user)) return res.status(409).json({ reason: 'changed' });
     if (res.destroyed || controller.signal.aborted) return;
     if (!countAsk(userId)) return res.status(429).json({ reason: 'often' });
-    const result = await claude.ask(key, prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
+    const result = await claude.ask(key, messages ?? prompt, { maxTokens: 32000, timeout: 120000, signal: controller.signal });
     return res.status(result.reason ? 422 : 200).json(result);
   } catch {
     return res.status(503).end();
@@ -1000,6 +1021,33 @@ app.put('/user/notifications', authenticateToken, async (req, res) => {
   }
 });
 
+app.put('/user/cleanup', authenticateToken, restoreHandler(async (req, res) => {
+  const { enabled } = req.body ?? {};
+  if (typeof enabled !== 'boolean') return res.sendStatus(400);
+  const userId = req.user.userId;
+  const result = await User.updateOne({ _id: userId }, { $set: { cleanupEnabled: enabled, cleanupRevision: randomUUID() } });
+  if (!result.matchedCount) return res.sendStatus(404);
+  await Task.updateMany({ userId, cleanup: { $exists: true } }, { $unset: { cleanup: 1 } }, { timestamps: false });
+  res.json({ enabled });
+}));
+
+app.post('/tasks/recover-copy', authenticateToken, restoreHandler(async (req, res) => {
+  const error = findTaskError([req.body], { isStored: () => true });
+  if (error) return res.status(400).json({ error });
+  const userId = req.user.userId;
+  const { $set } = buildTaskUpdate(req.body, userId);
+  const now = new Date();
+  const copy = { ...$set, createdAt: now, updatedAt: now, restoredAt: now };
+  await Task.updateOne({ userId, id: copy.id }, { $setOnInsert: copy },
+    { upsert: true, runValidators: true, timestamps: false });
+  res.json({ id: copy.id });
+}));
+
+app.post('/tasks/cleanup-received', authenticateToken, restoreHandler(async (req, res) => {
+  await confirmWarnings(req.user.userId, req.body?.token);
+  res.sendStatus(204);
+}));
+
 app.put('/user/training', authenticateToken, async (req, res) => {
   const shareTraining = req.body?.shareTraining;
   if (typeof shareTraining !== 'boolean') return res.sendStatus(400);
@@ -1026,6 +1074,7 @@ app.get('/user/me', authenticateToken, async (req, res) => {
       email: user.email ?? null,
       emailNotifications: Boolean(user.emailNotifications),
       shareTraining: user.shareTraining !== false,
+      cleanupEnabled: user.cleanupEnabled !== false,
       avatar: user.avatar ?? null,
     });
   } catch (err) {
@@ -1254,10 +1303,17 @@ app.post('/logout', (req, res) => {
 const restoreHour = 60 * 60 * 1000;
 const nonemptyString = value => typeof value === 'string' && Boolean(value.trim());
 
+function recoverable(now) {
+  return { $or: [
+    { deletedAt: { $gt: new Date(now - restoreHour), $lte: now } },
+    { automatic: true, deletedAt: { $gt: getTaskRetentionCutoff(now), $lte: now } },
+  ] };
+}
+
 async function restoreDeleted(filter, now, username) {
   const result = await Task.updateMany(filter, {
     $set: { deletedAt: null, restoredAt: now, updatedAt: now, restoredBy: username },
-    $unset: { deletionId: 1 },
+    $unset: { deletionId: 1, automatic: 1, cleanup: 1 },
   }, { timestamps: false });
   return result.modifiedCount;
 }
@@ -1282,10 +1338,10 @@ app.post('/tasks/restore', authenticateToken, restoreHandler(async (req, res) =>
   const now = new Date();
   const cutoff = new Date(now - restoreHour);
   const filter = { userId: req.user.userId, [key]: req.body[key] };
-  const restored = await restoreDeleted({ ...filter, deletedAt: { $gt: cutoff, $lte: now } }, now, req.user.username);
+  const restored = await restoreDeleted({ ...filter, ...recoverable(now) }, now, req.user.username);
   let tooLate = 0;
   try {
-    tooLate = await Task.countDocuments({ ...filter, deletedAt: { $ne: null, $lte: cutoff } });
+    tooLate = await Task.countDocuments({ ...filter, deletedAt: { $ne: null, $lte: cutoff }, $nor: recoverable(now).$or });
   } catch (error) {
     if (!restored) throw error;
   }
@@ -1294,10 +1350,11 @@ app.post('/tasks/restore', authenticateToken, restoreHandler(async (req, res) =>
 }));
 
 async function listDeleted(filter, limit, own = false) {
-  const fields = 'id title date beginDate deletedAt deletionId -_id' + (own ? ' type startTime timeZone timeMode' : '');
+  const fields = 'id title date beginDate deletedAt deletionId -_id' + (own ? ' type startTime timeZone timeMode automatic' : '');
   const query = Task.find(filter, fields).sort({ deletedAt: -1, id: 1 });
   if (limit) query.limit(limit);
-  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId, type, startTime, timeZone, timeMode }) => ({
+  return (await query.lean()).map(({ id, title, date, beginDate, deletedAt, deletionId, type, startTime, timeZone, timeMode, automatic }) => ({
+    ...(own && automatic && { automatic: true }),
     id, title, date: date || beginDate || null, deletedAt, deletionId: deletionId ?? null,
     ...(own && type === 'ONCE' && date !== null && timeZone && { type, startTime, timeZone, timeMode }),
   }));
@@ -1308,11 +1365,11 @@ app.get('/tasks/deleted', authenticateToken, restoreHandler(async (req, res) => 
   const cutoff = new Date(now - restoreHour);
   const userId = req.user.userId;
   const [rows, older] = await Promise.all([
-    listDeleted({ userId, deletedAt: { $gt: cutoff, $lte: now } }, undefined, true),
-    Task.countDocuments({ userId, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: cutoff } }),
+    listDeleted({ userId, ...recoverable(now) }, undefined, true),
+    Task.countDocuments({ userId, automatic: { $ne: true }, deletedAt: { $gte: getTaskRetentionCutoff(now), $lte: cutoff } }),
   ]);
   res.json({ now, older, tasks: rows.map(task => ({
-    ...task, restorableUntil: new Date(task.deletedAt.getTime() + restoreHour),
+    ...task, restorableUntil: new Date(task.deletedAt.getTime() + (task.automatic ? 720 : 1) * restoreHour),
   })) });
 }));
 
@@ -1363,9 +1420,10 @@ app.post('/admin/restore', adminRestoreAccess, validateRestoreIds, restoreHandle
 app.get('/tasks', authenticateToken, async (req, res) => {
   try {
     await cleanupTasksForUser(req.user.userId);
-    const tasks = await Task.find({ userId: req.user.userId, deletedAt: null },
-      { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0 });
-    res.status(200).json(tasks);
+    const compatible = req.get('X-Task-Cleanup') === '1';
+    const query = Task.find({ userId: req.user.userId, deletedAt: null },
+      { _id: 0, __v: 0, userId: 0, deletedAt: 0, deletionId: 0, restoredAt: 0, restoredBy: 0, automatic: 0, ...(!compatible && { cleanup: 0 }) });
+    res.status(200).json(compatible ? await showWarnings(req.user.userId, await query.lean()) : await query);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch" });
   }
@@ -1429,12 +1487,19 @@ app.put('/tasks/:id', authenticateToken, async (req, res) => {
         if (override.notifyBefore != null && !override.startTime) update.$unset[`occurrenceOverrides.${day}.notifyBefore`] = 1;
       }
     }
-    const updatedTask = await Task.findOneAndUpdate(
-      { id: req.params.id, userId: req.user.userId, deletedAt: null },
-      update,
-      { returnDocument: 'after', runValidators: true, ...keepEditTime(update) }
-    );
+    const own = { id: req.params.id, userId: req.user.userId };
+    const options = { returnDocument: 'after', runValidators: true, ...keepEditTime(update) };
+    const writeActive = () => Task.findOneAndUpdate(activeTaskFilter(own, update), update, options);
+    const updatedTask = await writeActive() ??
+      await Task.findOneAndUpdate({ ...own, automatic: true, deletedAt: { $ne: null },
+        updatedAt: { $lte: new Date(update.$set.updatedAt ?? Date.now()) } }, {
+        $set: { ...update.$set, restoredAt: new Date() },
+        $unset: { ...update.$unset, deletedAt: 1, deletionId: 1, automatic: 1 },
+      }, options) ?? (update.$set.updatedAt && await writeActive());
 
+    if (!updatedTask && update.$set.updatedAt && await Task.exists({ ...own, updatedAt: { $gt: new Date(update.$set.updatedAt) } })) {
+      return res.json({ stored: false });
+    }
     if (!updatedTask) return res.status(404).json({ error: "Task not found" });
 
     res.status(200).json({ message: "Updated" });
@@ -1451,8 +1516,9 @@ app.delete('/tasks/batch/:batchId', authenticateToken, async (req, res) => {
     const result = await Task.updateMany({
       userId: req.user.userId,
       syllabusImportBatchId: req.params.batchId,
-      deletedAt: null,
+      $or: [{ deletedAt: null }, { automatic: true }],
     }, {
+      $unset: { automatic: 1, cleanup: 1 },
       $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() },
     });
     res.status(200).json({ deleted: result.modifiedCount ?? result.matchedCount ?? 0 });
@@ -1468,8 +1534,8 @@ app.delete('/tasks/:id', authenticateToken, async (req, res) => {
   try {
     const own = { id: req.params.id, userId: req.user.userId };
     const deletedTask = await Task.findOneAndUpdate(
-      { ...own, deletedAt: null },
-      { $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() } }
+      { ...own, $or: [{ deletedAt: null }, { automatic: true }] },
+      { $unset: { automatic: 1, cleanup: 1 }, $set: { deletedAt: new Date(), deletionId: readDeletionIds(req.query.deletion)[0] ?? randomUUID() } }
     );
 
     if (!deletedTask && !(await Task.exists(own))) return res.status(404).json({ error: "Task not found" });

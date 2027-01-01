@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, Stack, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 import { RELEASE_NOTES, LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "../app/releaseNotes";
+import { useAutoOpenWhenIdle } from "./useAutoOpenWhenIdle";
 
 type Props = {
   username: string;
-  desktopMenu?: boolean;
+  historyRef?: Ref<{ openHistory: (opener: HTMLElement) => void }>;
+  onMissingHistoryOpener?: () => void;
+  taskStatus?: "unknown" | "empty" | "has-tasks";
   onVisibilityChange?: (open: boolean) => void;
   suppressAutoOpen?: boolean;
 };
@@ -45,14 +48,22 @@ export function ReleaseNotesCenter(props: Props) {
   const { t, i18n } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { onVisibilityChange } = props;
-  useEffect(() => {
-    onVisibilityChange?.(dialogOpen || drawerOpen);
-    return () => onVisibilityChange?.(false);
-  }, [dialogOpen, drawerOpen, onVisibilityChange]);
+  const { historyRef, onVisibilityChange, suppressAutoOpen, taskStatus = "has-tasks", username } = props;
+  const historyTitle = useId();
+  const historyOpener = useRef<HTMLElement | null>(null);
+  useImperativeHandle(historyRef, () => ({
+    openHistory(opener) {
+      historyOpener.current = opener;
+      opener.focus({ preventScroll: true });
+      setDrawerOpen(true);
+    },
+  }), []);
+  const open = dialogOpen || drawerOpen;
+  useEffect(() => { onVisibilityChange?.(open); }, [open, onVisibilityChange]);
+  useEffect(() => () => onVisibilityChange?.(false), [onVisibilityChange]);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const latestRelease = RELEASE_NOTES[0];
-  const seenKey = useMemo(() => getReleaseNotesSeenKey(props.username), [props.username]);
+  const seenKey = getReleaseNotesSeenKey(username);
   const groupedLatestChanges = latestRelease ? groupReleaseChanges(latestRelease.changes[currentLanguage]) : [];
   const sectionLabels: Record<ReleaseSectionKey, string> = {
     features: t("release.sections.features"),
@@ -60,38 +71,30 @@ export function ReleaseNotesCenter(props: Props) {
     fixes: t("release.sections.fixes"),
   };
 
-  const checkSeenState = useCallback(() => {
-    if (!props.username || !LATEST_RELEASE_ID) return;
-    if (props.suppressAutoOpen) {
-      setDialogOpen(false);
-      return;
-    }
-    const seenReleaseId = localStorage.getItem(seenKey);
-    setDialogOpen(seenReleaseId !== LATEST_RELEASE_ID);
-  }, [props.suppressAutoOpen, props.username, seenKey]);
-
+  const unseen = Boolean(username && LATEST_RELEASE_ID && localStorage.getItem(seenKey) !== LATEST_RELEASE_ID);
   useEffect(() => {
-    checkSeenState();
-
-    window.addEventListener("releaseNotesAck", checkSeenState);
-    return () => window.removeEventListener("releaseNotesAck", checkSeenState);
-  }, [checkSeenState]);
-
-  function markLatestSeen() {
-    if (!LATEST_RELEASE_ID) return;
-    localStorage.setItem(seenKey, LATEST_RELEASE_ID);
-    window.dispatchEvent(new Event("releaseNotesAck"));
-  }
+    if (unseen && taskStatus === "empty" && !dialogOpen) localStorage.setItem(seenKey, LATEST_RELEASE_ID);
+  }, [dialogOpen, seenKey, taskStatus, unseen]);
+  const openNews = useCallback(() => setDialogOpen(true), []);
+  useAutoOpenWhenIdle(unseen && taskStatus === "has-tasks" && !suppressAutoOpen && !open, openNews);
 
   function handleCloseDialog() {
-    markLatestSeen();
+    if (LATEST_RELEASE_ID) localStorage.setItem(seenKey, LATEST_RELEASE_ID);
     setDialogOpen(false);
   }
 
   function handleOpenHistory() {
-    markLatestSeen();
-    setDialogOpen(false);
+    handleCloseDialog();
     setDrawerOpen(true);
+  }
+
+  function restoreHistoryFocus() {
+    const opener = historyOpener.current;
+    historyOpener.current = null;
+    if (!opener || opener.isConnected) return;
+    const active = document.activeElement;
+    const paper = document.getElementById(historyTitle)?.closest('[role="dialog"]');
+    if (active === document.body || paper?.contains(active)) props.onMissingHistoryOpener?.();
   }
 
   function formatDate(date: string) {
@@ -104,17 +107,13 @@ export function ReleaseNotesCenter(props: Props) {
 
   return (
     <>
-      <Button color="inherit" onClick={() => setDrawerOpen(true)} sx={props.desktopMenu ? { justifyContent: "flex-start", pl: 4.5 } : { mr: 1 }}>
-        {t("release.toolbar")}
-      </Button>
-
       {latestRelease ? (
         <Dialog open={dialogOpen} onClose={handleCloseDialog} fullWidth maxWidth="sm">
           <DialogTitle>{t("release.dialogTitle")}</DialogTitle>
-          <DialogContent>
+          <DialogContent sx={{ overflowWrap: "anywhere" }}>
             <Stack spacing={2} sx={{ pt: 1 }}>
               <Box>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 0.5 }}>
                   <Typography component="h3" variant="h6">{latestRelease.title[currentLanguage]}</Typography>
                   <Chip size="small" label={latestRelease.version} />
                 </Stack>
@@ -141,24 +140,28 @@ export function ReleaseNotesCenter(props: Props) {
               </Stack>
             </Stack>
           </DialogContent>
-          <DialogActions>
+          <DialogActions disableSpacing sx={{ flexWrap: "wrap", gap: 1 }}>
             <Button onClick={handleCloseDialog}>{t("common.close")}</Button>
             <Button variant="contained" onClick={handleOpenHistory}>{t("release.viewHistory")}</Button>
           </DialogActions>
         </Dialog>
       ) : null}
 
-      <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
-        <Box sx={{ width: { xs: 320, sm: 420 }, p: 3 }}>
+      <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)}
+        slotProps={{
+          paper: { "aria-labelledby": historyTitle, sx: { width: { xs: 320, sm: 420 }, maxWidth: "100%" } },
+          transition: { onExited: restoreHistoryFocus },
+        }}>
+        <Box sx={{ p: 3, overflowWrap: "anywhere" }}>
           <Stack spacing={3}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography component="h2" variant="h6">{t("release.historyTitle")}</Typography>
+            <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="space-between" alignItems="center">
+              <Typography id={historyTitle} component="h2" variant="h6">{t("release.historyTitle")}</Typography>
               <Button onClick={() => setDrawerOpen(false)}>{t("common.close")}</Button>
             </Stack>
 
             {RELEASE_NOTES.map((note, index) => (
               <Box key={note.id} sx={{ pb: 2, borderBottom: index === RELEASE_NOTES.length - 1 ? "none" : "1px solid", borderColor: "divider" }}>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 1 }}>
                   <Typography component="h3" variant="subtitle1" fontWeight="bold">{note.title[currentLanguage]}</Typography>
                   <Chip size="small" label={note.version} />
                   {index === 0 ? <Chip size="small" color="primary" label={t("release.latestBadge")} /> : null}

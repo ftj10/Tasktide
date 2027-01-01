@@ -1,69 +1,6 @@
-// INPUT: translation function for help and onboarding copy
-// OUTPUT: shared onboarding and help-center content definitions
-// EFFECT: Keeps activation messaging and walkthrough content aligned across the app shell and Help Center
 import type { TFunction } from "i18next";
 
 export const ONBOARDING_STORAGE_KEY = "tasktide:onboarding:v1.18.4";
-
-export type OnboardingTooltipStep = {
-  id: string;
-  targets: string[];
-  title: string;
-  text: string;
-  forceAction?: boolean;
-  expectedAction?: string;
-};
-
-export function getOnboardingSteps(t: TFunction): OnboardingTooltipStep[] {
-  return [
-    {
-      id: "add-task",
-      targets: ["#plan-capture"],
-      title: t("onboarding.steps.addTask.title"),
-      text: t("onboarding.steps.addTask.text"),
-    },
-    {
-      id: "task-list",
-      targets: ["#heading-next"],
-      title: t("onboarding.steps.taskList.title"),
-      text: t("onboarding.steps.taskList.text"),
-    },
-    {
-      id: "language-switch",
-      targets: ["[data-onboarding='language-switch-button']", "#settings-look", "#nav-settings-desktop", "#nav-settings-mobile"],
-      title: t("onboarding.steps.languageSwitch.title"),
-      text: t("onboarding.steps.languageSwitch.text"),
-    },
-    {
-      id: "download-app",
-      targets: ["[data-onboarding='download-app-button']", "#settings-install", "#nav-settings-desktop", "#nav-settings-mobile"],
-      title: t("onboarding.steps.downloadApp.title"),
-      text: t("onboarding.steps.downloadApp.text"),
-    },
-    {
-      id: "open-calendar",
-      targets: ["#nav-calendar-desktop", "#nav-calendar-mobile"],
-      title: t("onboarding.steps.openCalendar.title"),
-      text: t("onboarding.steps.openCalendar.text"),
-      forceAction: true,
-      expectedAction: "open-calendar",
-    },
-    {
-      id: "open-help",
-      targets: ["[data-onboarding='help-center-button']", "#nav-help-desktop", "#nav-help-mobile"],
-      title: t("onboarding.steps.openHelp.title"),
-      text: t("onboarding.steps.openHelp.text"),
-      forceAction: true,
-      expectedAction: "open-help-center",
-    },
-    {
-      id: "notification-toggle",
-      targets: ["[data-onboarding='notification-toggle-button']"],
-      title: t("onboarding.steps.notificationToggle.title"),
-      text: t("onboarding.steps.notificationToggle.text"),
-    },
-  ];
-}
 
 export type HelpCenterItem = {
   id: string;

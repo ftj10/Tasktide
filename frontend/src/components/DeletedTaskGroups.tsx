@@ -3,7 +3,7 @@ import { Box, Button, Checkbox, FormControlLabel, Stack, Typography } from "@mui
 import { useTranslation } from "react-i18next";
 import { toPlainText } from "../app/noteMarkup";
 
-export type DeletedTask = { id: string; title: string; date: string | null; deletedAt: string; deletionId: string | null; restorableUntil?: string };
+export type DeletedTask = { automatic?: boolean; id: string; title: string; date: string | null; deletedAt: string; deletionId: string | null; restorableUntil?: string };
 type Props = {
   tasks: DeletedTask[];
   busy: boolean;
@@ -37,7 +37,7 @@ export function DeletedTaskGroups({ tasks, now, restore, busy, selected, toggle 
       const left = now === undefined ? 0 : group.reduce((min, task) => Math.min(min, Date.parse(task.restorableUntil!)), Infinity) - now;
       return <Stack key={key} spacing={1} sx={{ borderBottom: 1, borderColor: "divider", pb: 1 }}>
         {now !== undefined && <Typography variant="caption" color="text.secondary">
-          {left < 60000 ? t("restore.less") : t("restore.minutes", { count: Math.floor(left / 60000) })}
+          {first.automatic ? t("cleanup.days", { count: Math.max(1, Math.ceil(left / 86400000)) }) : left < 60000 ? t("restore.less") : t("restore.minutes", { count: Math.floor(left / 60000) })}
         </Typography>}
         {toggle && <Typography variant="caption" color="text.secondary">{t("restore.deleted", {
           time: new Date(first.deletedAt).toLocaleString(i18n.language, {

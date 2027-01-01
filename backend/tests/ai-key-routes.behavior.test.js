@@ -375,6 +375,24 @@ async function ask(body, options = {}, id = 'a') {
   return [result.statusCode, result.json];
 }
 
+test('chat accepts alternating text only and caches the conversation', async t => {
+  const { revision } = prepare(t);
+  const user = { role: 'user', content: 'Dinner' };
+  const reply = { role: 'assistant', content: 'Which one?' };
+  const messages = [user, reply, { ...user, content: 'Friday' }];
+  for (const bad of [null, [], [null], [reply], [user, user, user], [user, reply], [{ ...user, content: ' ' }],
+    [{ ...user, thinking: 'hidden' }], [{ ...user, role: 'system' }], Array.from({ length: 61 }, (_, i) => i % 2 ? reply : user)]) {
+    assert.deepEqual(await ask({ revision, messages: bad }), [400, null]);
+  }
+  assert.deepEqual(await ask({ revision, messages, prompt }), [400, null]);
+  assert.deepEqual(await ask({ revision, messages: [user, reply, { ...user, content: '字'.repeat(400000) }] }), [422, { reason: 'too_long' }]);
+  assert.deepEqual(await ask({ revision, messages }), success);
+  assert.equal(fetch.mock.callCount(), 1);
+  const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  assert.deepEqual(sent.messages, messages);
+  assert.deepEqual(sent.cache_control, { type: 'ephemeral' });
+});
+
 test('ask validates damaged JSON, exact byte and prompt limits and sends all Chinese characters', async t => {
   const body = prepare(t);
   for (const value of [undefined, 3, {}, '  \n']) assert.deepEqual(await ask({ ...body, prompt: value }), [400, null]);
@@ -434,8 +452,8 @@ test('rolling hour and day limits count only sent requests and expire per accoun
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   const often = [429, { reason: 'often' }];
-  for (let hour = 0; hour < 5; hour++) {
-    for (let i = 0; i < 20; i++) assert.deepEqual(await ask(body), success);
+  for (const count of [40, 40, 20]) {
+    for (let i = 0; i < count; i++) assert.deepEqual(await ask(body), success);
     now += 3599999;
     assert.deepEqual(await ask(body), often);
     now++;
@@ -444,7 +462,7 @@ test('rolling hour and day limits count only sent requests and expire per accoun
   const other = require('../aiKeys').seal('b', key);
   rows.set('b', other);
   assert.deepEqual(await ask({ prompt, revision: other.revision }, {}, 'b'), success);
-  now += 19 * 3600000;
+  now += 21 * 3600000;
   assert.deepEqual(await ask(body), success);
   assert.equal(fetch.mock.callCount(), 102);
 });
@@ -454,7 +472,7 @@ test('session changed during upload sends nothing and leaves all asks available'
   const onRead = () => { users.get('a').sessionKey = 'expired'; };
   assert.deepEqual(await ask(body, { onRead }), changed);
   assert.equal(fetch.mock.callCount(), 0);
-  for (let n = 0; n < 20; n++) assert.deepEqual(await ask(body), success);
+  for (let n = 0; n < 40; n++) assert.deepEqual(await ask(body), success);
 });
 
 test('disconnect before send costs nothing, during streaming aborts, and timeout is two minutes', async t => {
@@ -482,6 +500,6 @@ test('disconnect before send costs nothing, during streaming aborts, and timeout
     assert.equal(aborted, true);
     assert.deepEqual(await pending, [422, { reason: 'no_answer' }]);
   }
-  for (let n = 0; n < 18; n++) assert.deepEqual(await ask(body), success);
+  for (let n = 0; n < 38; n++) assert.deepEqual(await ask(body), success);
   assert.deepEqual(await ask(body), [429, { reason: 'often' }]);
 });

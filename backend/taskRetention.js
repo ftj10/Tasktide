@@ -2,6 +2,7 @@
 // OUTPUT: retention cutoff helpers, cleanup routines, and a background scheduler
 // EFFECT: Keeps completed task records recoverable for 30 days, then prunes expired task history
 const Task = require('./models/Task');
+const { cleanOldTasks } = require('./oldTasks');
 
 const TASK_RETENTION_DAYS = 30;
 const DEFAULT_TASK_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -139,7 +140,7 @@ async function cleanupTaskRetention({
 // EFFECT: Runs retention cleanup in the background so expired task history is purged without user interaction
 function startTaskRetentionScheduler({
   intervalMs = DEFAULT_TASK_RETENTION_INTERVAL_MS,
-  runCleanup = cleanupTaskRetention,
+  runCleanup = async () => { await cleanOldTasks(); await cleanupTaskRetention(); },
   setIntervalFn = setInterval,
   clearIntervalFn = clearInterval,
   logger = console,

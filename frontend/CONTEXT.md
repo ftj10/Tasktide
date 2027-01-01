@@ -135,19 +135,22 @@ A Task that needs ticking and has missed its scheduled day, or its Deadline when
 _Avoid_: Late task, missed task
 
 **Soft-Deleted Task**:
-A Task that the user has explicitly deleted but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour it is also listed under **Recently Deleted**.
+A Task removed manually or by Automatic Cleanup but which remains in the database with `deletedAt` set. Invisible in all UI views. Permanently removed 30 days after `deletedAt`. Undo in the message after deleting brings it back as a new version, also offline. For one hour after manual deletion or 30 days after Automatic Cleanup it is listed under **Recently Deleted**.
 _Avoid_: Trashed task, archived task
 
 **Recently Deleted**:
-The section in Settings with the user's own Soft-Deleted Tasks of the last hour, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older ones can only be restored by an admin, under "Restore for a user".
+The section in Settings with the user's own Soft-Deleted Tasks from the last hour and automatic removals from the last 30 days, grouped by deletion. Restoring there needs a connection and brings the tasks back as they were. Older manual deletions can only be restored by an admin, under "Restore for a user".
 _Avoid_: Trash, recycle bin
 
 **Task Retention Window**:
-The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Unfinished Tasks that need ticking have no age limit. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
+The 30 days a Task is kept after completion or deletion. For a Schedule-Only One-Time Task the window starts after its last scheduled day. Automatic Cleanup can remove dated unfinished One-Time Tasks needing ticks after 90 days and 30 days of warning on Plan. Settings allows opting out. An unsynced edit to a missing task can be saved as a new task on the device that made it. Recurring Tasks stay until deleted, while their per-day ticks, skips and edits are kept for 30 days.
 _Avoid_: Grace period, cleanup window
 
+**Task Chat**:
+One conversation in Add or change with AI, kept in this browser for seven days per account. It uses the user's own Claude key. A reply can be a question, a suggestion or a Change List. Confirm ends the chat. Keep talking sends the reviewed choices with the next message.
+
 **Text Change**:
-One entry of an AI's pasted answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
+One entry of an AI's answer: a Task to add, or a change to an existing one (edit, one Occurrence, skip, finish, reopen, delete). It is plain data until the user confirms it in the review, and every rule is checked twice: when the answer is read and again on the current Tasks when it is confirmed.
 _Avoid_: AI task, command, Draft
 
 **Change List**:
@@ -155,12 +158,16 @@ The Text Changes of one answer, at most 100. It carries the code of the list of 
 _Avoid_: Import, batch, Draft
 
 **Training Example**:
-What is stored when a Change List is confirmed while sharing is on: the user's words, the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
+What is stored when a Change List is confirmed while sharing is on: the user's words (both sides in a Task Chat), the list they shared, the AI's answer and the confirmed Text Changes. It is used only to train TaskTide's own AI. The review says so before confirming, and sharing can be turned off there or in Settings.
 _Avoid_: Log, history, feedback
 
 **Own Classes**:
 The section and the weekly lectures, labs and tutorials that the user may enter in the Study Preferences of a syllabus import, so that classes of other sections are left out.
 _Avoid_: Schedule, timetable
+
+**Plan View**:
+How Plan looks on one device: Clean or Full. Clean has a low picture and shows the dates and AI only while the field is used. Full shows everything all the time and applies without a choice.
+_Avoid_: mode, simple view, compact mode
 
 **Look**:
 The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); it can also follow the light or dark setting of the device, or stay the same all the time. The choice is kept per device, not per account.

@@ -178,6 +178,27 @@ async function claimLegacyChanges(owner: string) {
   localStorage.removeItem(TASK_CACHE_KEY);
 }
 
+const MISSING_EDITS = "tasktide_missing_edits_v1";
+
+export function firstMissingEdit(username: string) {
+  if (!canSend() || account() !== normalizeAccount(username)) return undefined;
+  return readJsonStorage<Task[]>(accountKey(MISSING_EDITS, account()), [])[0];
+}
+
+export async function resolveMissingEdit(username: string, edit: Task, save: boolean) {
+  if (firstMissingEdit(username)?.id !== edit.id) throw new Error("Edit changed");
+  const key = accountKey(MISSING_EDITS, account());
+  if (save) {
+    const response = await requestOk("/tasks/recover-copy", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) });
+    if ((await response.json()).id !== edit.id) throw new Error("Copy refused");
+  }
+  const remaining = readJsonStorage<Task[]>(key, []).filter(item => item.id !== edit.id);
+  if (remaining.length) writeJsonStorage(key, remaining);
+  else localStorage.removeItem(key);
+  window.dispatchEvent(new Event("missing-task-edit"));
+}
+
 function getPendingTaskSyncQueue(owner = account()) {
   return readJsonStorage<PendingTaskSync[]>(accountKey(TASK_SYNC_QUEUE_KEY, owner), []);
 }
@@ -282,7 +303,7 @@ async function isOutdated(entry: PendingTaskSync, readServerTasks: () => Promise
   if (!Number.isFinite(time)) return false;
   const serverTask = (await readServerTasks()).get(getPendingTaskId(entry));
   if (serverTask) return Date.parse(serverTask.updatedAt) > time;
-  return entry.type === "delete" && entry.replaced?.type !== "create";
+  return false;
 }
 
 function sameEntry(first: PendingTaskSync | undefined, second: PendingTaskSync) {
@@ -388,6 +409,18 @@ async function drainTaskQueue(owner: string) {
       if (!refused) {
         failed.push(entry);
         continue;
+      }
+      if (entry.type === "update" && error instanceof RequestError && (error.status === 404 || error.apiError === "Invalid deadline")) {
+        const key = accountKey(MISSING_EDITS, owner);
+        const edits = readJsonStorage<Task[]>(key, []);
+        const now = new Date().toISOString();
+        try {
+          writeJsonStorage(key, [...edits, { ...entry.task, id: newDeletionId(), createdAt: now, updatedAt: now,
+            parentId: null, syllabusImportBatchId: undefined }]);
+          window.dispatchEvent(new Event("missing-task-edit"));
+        } catch {
+          break;
+        }
       }
       result.refused++;
     } finally {
@@ -721,7 +754,10 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
   if (account() !== owner) throw new Error("Account changed");
   if (refused) onRefused?.(refused);
   try {
-    const serverTasks = normalizeTasks(await requestJson<Task[]>('/tasks'));
+    const rows = await requestJson<(Task & { cleanupToken?: string })[]>("/tasks", { headers: { "X-Task-Cleanup": "1" } });
+    const token = rows.find(row => row.cleanupToken)?.cleanupToken;
+    for (const row of rows) delete row.cleanupToken;
+    const serverTasks = normalizeTasks(rows);
     if (account() !== owner) throw new Error("Account changed");
     const byId = new Map(serverTasks.map(task => [task.id, task]));
     for (const entry of getPendingTaskSyncQueue()) {
@@ -729,7 +765,12 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
       else byId.set(entry.task.id, entry.task);
     }
     const tasks = [...byId.values()];
-    if (shouldCache()) saveCachedTasks(tasks);
+    if (shouldCache()) {
+      saveCachedTasks(tasks);
+      if (token && canSend() && serverTasks.every(row => !row.cleanupAfter || byId.get(row.id) === row)) void requestOk("/tasks/cleanup-received", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+      }).catch(() => {});
+    }
     return tasks;
   } catch (error) {
     const cachedTasks = loadCachedTasks();

@@ -14,6 +14,7 @@ import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
+import { LookProvider } from "../src/components/LookProvider";
 import App from "../src/App";
 import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
@@ -89,6 +90,7 @@ it("renders lazy components inside a chunk error boundary", () => {
 describe("App behavior", () => {
   beforeEach(async () => {
     localStorage.clear();
+    localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
     setScreenWidth(1024);
     storageMocks.loadSession.mockReset().mockResolvedValue({ username: "tom", role: "USER" });
@@ -154,7 +156,7 @@ describe("App behavior", () => {
     for (const device of ["desktop", "mobile"]) {
       expect(Array.from(document.querySelectorAll(`[id^="nav-"][id$="-${device}"][aria-current="page"]`), el => el.id))
         .toEqual(active ? [`nav-${active}-${device}`] : []);
-      expect(document.getElementById(`nav-help-${device}`)).toHaveAttribute("data-onboarding", "help-center-button");
+      expect(document.getElementById(`nav-help-${device}`)).toHaveAttribute("href", "/help");
     }
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(document.querySelector(width < 900 ? "header h1" : "main h1")).toHaveTextContent(title);
@@ -190,6 +192,29 @@ describe("App behavior", () => {
     expect(menu).toHaveStyle({ backgroundColor: theme.palette.menu, overflowY: "auto", left: "0px", height: "calc(100dvh - 100%)" });
     expect(menu.parentElement).toHaveStyle({ position: "sticky", top: "0px" });
     expect(document.querySelector("main")).toHaveStyle({ maxWidth: "956px" });
+  });
+
+  it.each([320, 899, 900, 1280])("gives Clean one Plan heading and date at %i px", async width => {
+    setScreenWidth(width);
+    localStorage.setItem("tasktide_plan_view_v1", "clean");
+    renderWithProviders(<LookProvider><App/></LookProvider>);
+    await screen.findByRole("textbox", { name: "Quick capture" });
+    const header = document.querySelector(".MuiAppBar-root")!;
+    const strip = document.querySelector("main header")!;
+    const title = width < 900 ? header : strip;
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(title.querySelector("h1")).toHaveTextContent("Plan");
+    expect(title).toHaveTextContent(new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date()));
+    expect(header.querySelector(".MuiAvatar-root")).toBeNull();
+    expect(header).not.toHaveTextContent("Hi, tom!");
+    expect(header).not.toHaveTextContent("Updates");
+    expect(strip.querySelector(".plan-boat")).toBeInTheDocument();
+    expect(strip.querySelector("rect")).toBeNull();
+    localStorage.setItem("tasktide_plan_view_v1", "full");
+    fireEvent(window, new StorageEvent("storage", { key: "tasktide_plan_view_v1" }));
+    expect(header.querySelector(".MuiAvatar-root")).toBeInTheDocument();
+    expect(strip.querySelector("h1")).toHaveTextContent("Plan");
+    expect(screen.getByRole("button", { name: "Tomorrow" })).toBeVisible();
   });
 
   it("leaves Plan uncapped and the phone greeting on a plain sky background", async () => {
@@ -816,7 +841,8 @@ describe("App behavior", () => {
     }
   });
 
-  it("waits for the tour, release announcement and history before asking once", async () => {
+  it("waits for the first window, release announcement and history before asking once", async () => {
+    localStorage.removeItem("tasktide:onboarding:v1.18.4");
     localStorage.removeItem("release-notes-seen:tom");
     storageMocks.loadTasks.mockResolvedValue([{ id: "class", title: "Class", type: "RECURRING",
       beginDate: "2020-01-01", recurrence: { frequency: "WEEKLY" } }]);
@@ -1193,48 +1219,6 @@ describe("App behavior", () => {
     expect(screen.getByRole("heading", { name: "设置" })).toBeInTheDocument();
   });
 
-  it("shows onboarding once and stores completion after the user finishes it", async () => {
-    const user = userEvent.setup();
-
-    renderWithProviders(<App />);
-
-    expect(screen.queryByText("What's New")).not.toBeInTheDocument();
-    expect(await screen.findByRole("dialog", { name: "Quick tour" })).toBeInTheDocument();
-    expect(screen.getByText("Type a task here and press Enter. It does not need a date.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Up Next shows today first, then the days that follow. Tick a task when it is done.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Change the app language between English and Chinese.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Install TaskTide for quicker access from your home screen.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getAllByRole("link", { name: "Calendar" })[0]);
-    await screen.findByText("6 / 7");
-    await user.click(screen.getAllByRole("link", { name: "Help" })[0]);
-    await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 4000 }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Quick tour" })).not.toBeInTheDocument();
-    });
-    expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
-  }, 15000);
-
-  it("does not finish the tour when opening Settings early, and still allows Skip", async () => {
-    renderWithProviders(<App />);
-    await screen.findByText("1 / 7");
-    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
-    await screen.findByRole("heading", { name: "Settings" });
-    expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBeNull();
-    fireEvent.click(screen.getAllByRole("link", { name: "Plan" })[0]);
-    await screen.findByText("1 / 7");
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
-  });
-
   describe("Calendar navigation", () => {
     const viewKey = "tasktide_calendar_view_v1";
     const entries = () => [...screen.getByLabelText("Mobile navigation").querySelectorAll("a")];
@@ -1273,19 +1257,20 @@ describe("App behavior", () => {
         .toBe(width === 320 ? "min(1.25rem,5.5vw)" : "min(2.125rem,3vw)");
     });
 
-    it("aligns the desktop Updates label with Help and keeps the phone button centered", async () => {
+    it("aligns Updates below Help in the desktop sidebar and leaves Help at the right of the phone header", async () => {
       renderWithProviders(<App />);
       await screen.findByRole("heading", { level: 1 });
       const help = document.getElementById("nav-help-desktop");
       const desktop = within(document.querySelector("aside")!).getByRole("button", { name: "Updates" });
-      const mobile = within(document.querySelector("header")!).getByRole("button", { name: "Updates" });
+      const mobileHelp = document.getElementById("nav-help-mobile")!;
       const helpIcon = help!.querySelector(".MuiButton-startIcon")!;
       const helpTextInset = parseFloat(getComputedStyle(help!).paddingLeft)
         + parseFloat(getComputedStyle(helpIcon.firstElementChild!).fontSize)
         + parseFloat(getComputedStyle(helpIcon).marginRight)
         + parseFloat(getComputedStyle(helpIcon).marginLeft);
       expect(desktop).toHaveStyle({ justifyContent: "flex-start", paddingLeft: helpTextInset + "px" });
-      expect(mobile).toHaveStyle({ justifyContent: "center" });
+      expect(help!.nextElementSibling).toBe(desktop);
+      expect(mobileHelp.parentElement!.lastElementChild).toBe(mobileHelp);
     });
 
     it.each([["/", "Plan"], ["/day", "Calendar"], ["/week", "Calendar"], ["/month", "Calendar"], ["/reminders", "Reminders"]])("marks the entry for %s", async (route, name) => {
@@ -1382,64 +1367,6 @@ describe("App behavior", () => {
       fireEvent.click((await screen.findAllByRole("link", { name: "Plan" }))[0]);
       expect(calendar()).toHaveAttribute("href", "/week");
     });
-  });
-
-  it.each([
-    [1024, false, "day", "en"], [1024, true, "week", "zh"], [390, false, "month", "en"], [390, true, "week", "zh"],
-  ] as const)("points the tour at visible targets at %i px, with tasks: %s, through %s, in %s", async (width, withTasks, view, language) => {
-    await i18n.changeLanguage(language);
-    setScreenWidth(width);
-    localStorage.setItem("tasktide_calendar_view_v1", view);
-    const phone = width < 900;
-    const device = phone ? "mobile" : "desktop";
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      return this.closest(phone ? "[id$=-desktop]" : "[id$=-mobile]") ? new DOMRect(0, 0, 0, 0) : new DOMRect(20, 20, 100, 40);
-    });
-    const seen: string[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.id || this.getAttribute("data-onboarding")!); };
-    const day = dayjs().format("YYYY-MM-DD");
-    if (withTasks) storageMocks.loadTasks.mockResolvedValue([{ id: "a", title: "Item", type: "ONCE", date: day, createdAt: day, updatedAt: day }]);
-    try {
-      renderWithProviders(<App />);
-      const target = (id: string) => waitFor(() => expect(seen[seen.length - 1]).toBe(id));
-      const next = () => fireEvent.click(screen.getByRole("button", { name: language === "zh" ? "下一步" : "Next" }));
-      for (const id of ["plan-capture", "heading-next", "nav-settings-" + device, "nav-settings-" + device]) { await target(id); next(); }
-      await target("nav-calendar-" + device);
-      fireEvent.click(document.getElementById("nav-calendar-" + device)!);
-      await target("nav-help-" + device);
-      fireEvent.click(document.getElementById("nav-help-" + device)!);
-      await screen.findByText("7 / 7", {}, { timeout: 4000 });
-      await target("notification-toggle-button");
-      expect(document.querySelector("[data-onboarding='notification-toggle-button']")).toHaveAttribute("href", "/settings/notifications");
-      if (language === "en") {
-        fireEvent.click(screen.getByRole("link", { name: "Open notification settings" }));
-        await screen.findByRole("heading", { name: "Settings" });
-        expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
-      } else {
-        fireEvent.click(await screen.findByRole("button", { name: "完成" }));
-      }
-      expect(localStorage.getItem("tasktide:onboarding:v1.18.4")).toBe("done");
-    } finally {
-      Element.prototype.scrollIntoView = original;
-      vi.restoreAllMocks();
-      setScreenWidth(1024);
-    }
-  }, 15000);
-
-  it("starts the tour once Plan opens when another page was opened first", async () => {
-    renderWithProviders(<App />, "/settings");
-    await screen.findByRole("heading", { name: "Settings" });
-    expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
-    fireEvent.click(document.getElementById("nav-plan-mobile")!);
-    expect(await screen.findByText("1 / 7")).toBeVisible();
-  });
-
-  it("does not auto-open release notes for first-time users", async () => {
-    renderWithProviders(<App />);
-
-    expect(await screen.findByRole("dialog", { name: "Quick tour" })).toBeInTheDocument();
-    expect(screen.queryByText("What's New")).not.toBeInTheDocument();
   });
 
   it("renders mobile bottom navigation on small screens", async () => {

@@ -1,49 +1,17 @@
 // INPUT: help-center translation function
-// OUTPUT: behavior coverage for onboarding and walkthrough definitions
-// EFFECT: Verifies shared Help Center content exposes the expected tour and support entries
+// OUTPUT: behavior coverage for walkthrough definitions
+// EFFECT: Verifies shared Help Center content exposes the expected support entries
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 
 import i18n from "../src/i18n";
 import en from "../src/locales/en.json";
-import { getHelpCenterData, getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
+import { getHelpCenterData, ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 
 const t = ((key: string) => key) as TFunction;
 
 describe("help center data behavior", () => {
-  it("returns seven onboarding steps with required content fields", () => {
-    const steps = getOnboardingSteps(t);
-
-    expect(steps).toHaveLength(7);
-    for (const step of steps) {
-      expect(step.id).toEqual(expect.any(String));
-      expect(step.targets.length).toBeGreaterThan(0);
-      expect(step.title).toEqual(expect.any(String));
-      expect(step.text).toEqual(expect.any(String));
-    }
-  });
-
-  it("requires the Calendar and Help Center actions during onboarding", () => {
-    const steps = getOnboardingSteps(t);
-
-    expect(steps.find((step) => step.id === "open-calendar")).toMatchObject({
-      forceAction: true,
-      expectedAction: "open-calendar",
-    });
-    expect(steps.find((step) => step.id === "open-help")).toMatchObject({
-      forceAction: true,
-      expectedAction: "open-help-center",
-    });
-  });
-
-  it("resolves onboarding titles and instructions", () => {
-    for (const step of getOnboardingSteps(i18n.t)) {
-      expect(step.title).not.toMatch(/^(help|onboarding)\./);
-      expect(step.text).not.toMatch(/^(help|onboarding)\./);
-    }
-  });
-
   it("exports a non-empty onboarding storage key", () => {
     expect(ONBOARDING_STORAGE_KEY).toEqual(expect.any(String));
     expect(ONBOARDING_STORAGE_KEY.length).toBeGreaterThan(0);
@@ -66,7 +34,7 @@ const facts = [
  ["help.faq.linkedAccounts.answer","works both ways and brings along accounts that are already linked","关联是双向的，已经关联的其他账号也会一起加入"],
  ["help.faq.linkedAccounts.answer","use each other's API key","使用彼此的 API 密钥"],
  ["help.faq.linkedAccounts.answer","it can come back","可能会再次出现"],
- ["help.faq.aiSees.answer","only after you choose Ask Claude or Send to Claude","只有在你点「问 Claude」或「发送给 Claude」之后"],
+ ["help.faq.aiSees.answer","only after you choose Send, Show the changes or Send to Claude","只有在你点「发送」、「显示更改」或「发送给 Claude」之后"],
  ["help.faq.keySafe.answer","sends one short check without your tasks","只会发送一条很短的检查消息，不包含你的任务"],
  ["help.faq.signedOut.answer","kept on this device. Sign in again with the same account","保留在这台设备上。请用同一个账号重新登录"],
  ["help.faq.getBack.answer","A single day of a repeating task is not listed; only Undo brings it back","重复任务的某一天不会列在那里，只能用「撤销」恢复"],

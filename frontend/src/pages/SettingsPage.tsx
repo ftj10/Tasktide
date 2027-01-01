@@ -1,7 +1,7 @@
 // INPUT: account/session actions, task list, import hooks, install prompt state, and avatar state
 // OUTPUT: Settings page for account, language, install, import, export, and profile photo workflows
 // EFFECT: Centralizes planner account and utility actions outside the main navigation shell
-import { type FormEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type MouseEvent, useContext, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   useMediaQuery,
   ListItemButton,
@@ -42,14 +42,16 @@ import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import InstallMobileRoundedIcon from "@mui/icons-material/InstallMobileRounded";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import { useTranslation } from "react-i18next";
 
+import { RELEASE_NOTES } from "../app/releaseNotes";
 import { currentPushEndpoint } from "../app/pushNotifications";
 import { useDeviceNotifications } from "../components/useDeviceNotifications";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { AiKeyCard } from "../components/AiKeyCard";
-import { AppearanceCard } from "../components/AppearanceCard";
+import { AppearanceCard, LanguageSwitch } from "../components/AppearanceCard";
 import { TimeZoneCard } from "../components/TimeZoneCard";
 import { TrainingCard } from "../components/TrainingCard";
 import { AdminRestore } from "../components/AdminRestore";
@@ -95,6 +97,9 @@ type SettingsPageProps = {
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPromptConsumed: () => void;
   onLogout: () => void;
+  firstWindowOpen?: boolean;
+  onChooseAgain?: () => void;
+  onOpenReleaseHistory?: (event: MouseEvent<HTMLElement>) => void;
   avatarUrl: string | null;
   onAvatarChange: (url: string | null) => void;
 };
@@ -131,6 +136,9 @@ function SettingsTopics({
   installPrompt,
   onInstallPromptConsumed,
   onLogout,
+  onOpenReleaseHistory,
+  firstWindowOpen = false,
+  onChooseAgain,
   avatarUrl,
   onAvatarChange,
 }: SettingsPageProps) {
@@ -156,6 +164,8 @@ function SettingsTopics({
   const [savedEmail, setSavedEmail] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const emailChanged = email.trim() !== savedEmail;
+  const [cleanup, setCleanup] = useState<{ owner: string; enabled: boolean }>();
+  const [savingCleanup, setSavingCleanup] = useState(false);
   const [training, setTraining] = useState<{ owner: string | null; enabled: boolean | null }>();
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -167,6 +177,23 @@ function SettingsTopics({
   const recoveryOwner = useSyncExternalStore(subscribeToProfileChanges, getRecoveryUsername) || signedInUsername;
   const username = recoveryOwner || t("settings.account.unknownUser");
   const isAdmin = isAdminUser();
+  async function changeCleanup(enabled: boolean) {
+    if (savingCleanup || !signedInUsername || signedInUsername !== getUsername()) return;
+    const generation = getAuthGeneration();
+    setSavingCleanup(true);
+    try {
+      const response = await fetch(API_URL + "/user/cleanup", { method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+      if (!response.ok || (await response.json()).enabled !== enabled) throw new Error();
+      if (generation !== getAuthGeneration() || signedInUsername !== getUsername()) return;
+      setCleanup({ owner: signedInUsername, enabled });
+      onImportSuccess();
+    } catch {
+      if (generation === getAuthGeneration()) showToast(t("restore.failed"), "error");
+    } finally {
+      setSavingCleanup(false);
+    }
+  }
   const [lastAdmin, setLastAdmin] = useState<string | null>(null);
   useEffect(() => {
     if (signedInUsername || !recoveryOwner) setLastAdmin(isAdmin ? signedInUsername : null);
@@ -185,6 +212,7 @@ function SettingsTopics({
     let cancelled = false;
     const generation = getAuthGeneration();
     setTraining(undefined);
+    setCleanup(undefined);
     const current = () => !cancelled && generation === getAuthGeneration() && signedInUsername === getUsername();
 
     async function loadUserProfile() {
@@ -192,6 +220,9 @@ function SettingsTopics({
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!current()) return;
+      if (signedInUsername && data.username === signedInUsername && typeof data.cleanupEnabled === "boolean") {
+        setCleanup({ owner: signedInUsername, enabled: data.cleanupEnabled });
+      }
       setTraining({ owner: signedInUsername, enabled: (!data.username || data.username === signedInUsername)
         && typeof data.shareTraining === "boolean" ? data.shareTraining : null });
       setEmail(data.email ?? "");
@@ -497,7 +528,7 @@ function SettingsTopics({
   const desktop = useMediaQuery("(min-width:900px)");
   const location = useLocation();
   const navigate = useNavigate();
-  const device = useDeviceNotifications(recoveryOwner);
+  const device = useDeviceNotifications(recoveryOwner, !firstWindowOpen);
   const status = device.state === "enableError" || device.state === "disableError" ? "unconfirmed" : device.state;
   const topics = [
     { id: "account", name: t("settings.account.title"), detail: t("settings.topics.account", { username }), icon: <Avatar src={avatarUrl || undefined} sx={{ bgcolor: "primary.main", color: "primary.contrastText" }}>{username[0]?.toUpperCase()}</Avatar> },
@@ -509,6 +540,7 @@ function SettingsTopics({
     { id: "install", name: t("settings.install.action"), detail: t("settings.topics.install"), icon: <InstallMobileRoundedIcon /> },
     ...(showAdmin ? [{ id: "admin", name: t("settings.account.role.admin"), detail: t("settings.topics.admin"), icon: <AdminPanelSettingsRoundedIcon /> }] : []),
   ];
+  const updates = { id: "updates", name: t("release.toolbar"), detail: RELEASE_NOTES[0]?.version, icon: <HistoryRoundedIcon /> };
   const path = location.pathname.replace(/^\/settings\/?/, "").replace(/\/$/, "");
   const topic = topics.find(item => item.id === (path || (desktop ? "account" : "")));
   const legacy = location.hash === "#ai-key" ? "ai" : location.hash === "#notifications" ? "notifications" : null;
@@ -538,22 +570,35 @@ function SettingsTopics({
       display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "280px minmax(0, 1fr)" }, gap: 2 }}>
       <nav ref={list} hidden={!desktop && !!topic} aria-label={t("settings.title")}>
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper" }}>
-          {topics.map(({ id, name, detail, icon }) => (
-            <ListItemButton key={id} component={Link} to={"/settings/" + id}
-              id={"settings-" + id}
-              selected={topic?.id === id} aria-current={topic?.id === id ? "page" : undefined}
-              state={{ listKey: location.key }}
-              onClick={() => { if (!path) { listKey.current = location.key; scroll.current = window.scrollY; } }}
-              sx={{ minHeight: 56, gap: 1.25, px: 1.5, "& + &": { borderTop: 1, borderColor: "divider" },
-                "&.Mui-selected": { bgcolor: "inset" } }}>
-              <Box aria-hidden="true" sx={{ color: "primary.main", bgcolor: "inset", borderRadius: "50%", width: 40, height: 40, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</Box>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography fontWeight={700}>{name}</Typography>
-                <Typography variant="body2" color="text.secondary">{detail}</Typography>
-              </Box>
-              {!desktop && <ChevronRightRoundedIcon />}
-            </ListItemButton>
-          ))}
+          {(!desktop && !topic && onOpenReleaseHistory ? [...topics, updates] : topics).map(({ id, name, detail, icon }) => {
+            const content = (
+              <>
+                <Box component="span" aria-hidden="true" sx={{ color: "primary.main", bgcolor: "inset", borderRadius: "50%", width: 40, height: 40, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</Box>
+                <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography component="span" display="block" fontWeight={700}>{name}</Typography>
+                  <Typography component="span" display="block" variant="body2" color="text.secondary">{detail}</Typography>
+                </Box>
+              </>
+            );
+            const sx = { minHeight: 56, gap: 1.25, px: 1.5, "& + &": { borderTop: 1, borderColor: "divider" },
+              "&.Mui-selected": { bgcolor: "inset" } };
+            return id === updates.id ? (
+              <ListItemButton key={id} id="settings-updates" component="button" type="button" onClick={onOpenReleaseHistory}
+                sx={{ ...sx, width: "100%", textAlign: "start", borderTop: 1, borderColor: "divider" }}>
+                {content}
+              </ListItemButton>
+            ) : (
+              <ListItemButton key={id} component={Link} to={"/settings/" + id}
+                id={"settings-" + id}
+                selected={topic?.id === id} aria-current={topic?.id === id ? "page" : undefined}
+                state={{ listKey: location.key }}
+                onClick={() => { if (!path) { listKey.current = location.key; scroll.current = window.scrollY; } }}
+                sx={sx}>
+                {content}
+                {!desktop && <ChevronRightRoundedIcon />}
+              </ListItemButton>
+            );
+          })}
         </Box>
         <Button startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}
           sx={{ mt: 1.5, mx: "auto", display: "flex" }}>{t("nav.logout")}</Button>
@@ -714,7 +759,7 @@ function SettingsTopics({
         </div>
         <div hidden={topic?.id !== "notifications"}>
           <Stack spacing={2}>
-            {recoveryOwner && <NotificationsCard {...device} />}
+            {recoveryOwner && <NotificationsCard {...device} firstWindowOpen={firstWindowOpen} />}
           </Stack>
         </div>
         <div hidden={topic?.id !== "look"}>
@@ -722,14 +767,13 @@ function SettingsTopics({
             <AppearanceCard />
 
             <Box>
-              <Typography component="h3" id="language-title" fontWeight={700} sx={{ mb: 1 }}>{t("settings.language.title")}</Typography>
-              <Stack direction="row" role="group" aria-labelledby="language-title" id="language-switch-settings"
-                data-onboarding="language-switch-button" sx={{ bgcolor: "inset", borderRadius: 6, p: 0.5 }}>
-                {(["en", "zh"] as const).map(language => <Button key={language} aria-pressed={currentLanguage === language}
-                  variant={currentLanguage === language ? "contained" : "text"} sx={{ flex: 1, borderRadius: 6, minHeight: 44 }}
-                  onClick={() => void i18n.changeLanguage(language)}>{language === "en" ? "English" : "中文"}</Button>)}
-              </Stack>
+              <Typography component="h3" fontWeight={700} sx={{ mb: 1 }}>{t("settings.language.title")}</Typography>
+              <LanguageSwitch />
             </Box>
+            <Button variant="outlined" onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              onChooseAgain?.();
+            }}>{t("firstWindow.again")}</Button>
           </Stack>
         </div>
         <div hidden={topic?.id !== "time-zone"}>
@@ -737,6 +781,9 @@ function SettingsTopics({
             {recoveryOwner && saveRepeatTimes && <TimeZoneCard key={`zone:${recoveryOwner}`} save={saveRepeatTimes} pending={savingRepeat} failed={repeatFailed} />}
           </Stack>
         </div>
+        {topic?.id === "tasks" && cleanup && cleanup.owner === signedInUsername &&
+          <FormControlLabel sx={{ mb: 2 }} label={t("cleanup.switch")} control={<Switch checked={cleanup.enabled}
+            disabled={savingCleanup} onChange={(_, enabled) => void changeCleanup(enabled)}/>}/>}
         {topic?.id === "tasks" && <TaskSettings username={username} isAdmin={isAdmin} tasks={tasks} getTasks={getTasks} setTasks={setTasks}
           onTaskDialogVisibilityChange={onTaskDialogVisibilityChange} ensureTasksLoaded={ensureTasksLoaded} onImportSuccess={onImportSuccess} showToast={showToast} />}
         <div hidden={topic?.id !== "ai"}>
@@ -753,7 +800,7 @@ function SettingsTopics({
                 <Stack spacing={2}>
                   <Typography component="h3" variant="h6">{t("settings.install.title")}</Typography>
                   {installFallback && <Alert severity="info" sx={{ whiteSpace: "pre-line" }}>{installFallback}</Alert>}
-                  <Button id="install-web-app-settings" data-onboarding="download-app-button" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
+                  <Button id="install-web-app-settings" variant="outlined" startIcon={<InstallMobileRoundedIcon />} onClick={handleInstallApp}>
                     {t("settings.install.action")}
                   </Button>
                 </Stack>

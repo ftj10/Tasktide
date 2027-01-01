@@ -472,3 +472,42 @@ it("remembers explicit sizes before paint and measures device text again on retu
     localStorage.removeItem(key);
   }
 });
+
+it("offers Plan before Appearance and follows this device's choice across tabs", async () => {
+  await i18n.changeLanguage("en");
+  const key = "tasktide_plan_view_v1";
+  localStorage.removeItem(key);
+  render(<LookProvider><AppearanceCard/></LookProvider>);
+  const [plan, appearance] = screen.getAllByRole("radiogroup");
+  expect(plan).toHaveAccessibleName("Plan");
+  expect(appearance).toHaveAccessibleName("Appearance");
+  const clean = screen.getByRole("radio", { name: "Clean" });
+  const full = screen.getByRole("radio", { name: "Full" });
+  expect(full).toBeChecked();
+  fireEvent.click(clean);
+  expect(localStorage.getItem(key)).toBe("clean");
+  expect(clean).toBeChecked();
+  for (const value of ["unknown", "clean"]) {
+    localStorage.setItem(key, value);
+    fireEvent(window, new StorageEvent("storage", { key }));
+    expect(value === "clean" ? clean : full).toBeChecked();
+  }
+  fireEvent.click(full);
+  expect(localStorage.getItem(key)).toBe("full");
+  localStorage.removeItem(key);
+});
+
+it("lets the user change Plan for this session when storage is blocked", () => {
+  const blocked = () => { throw new Error("blocked"); };
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+  try {
+    render(<LookProvider><AppearanceCard/></LookProvider>);
+    expect(screen.getByRole("radio", { name: "Full" })).toBeChecked();
+    const clean = screen.getByRole("radio", { name: "Clean" });
+    fireEvent.click(clean);
+    expect(clean).toBeChecked();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

@@ -6,7 +6,6 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useLocation } from "react-router-dom";
-import { getOnboardingSteps } from "../src/app/helpCenter";
 import i18n from "../src/i18n";
 import { HelpPage } from "../src/pages/HelpPage";
 import { readQuestion, renderWithProviders } from "./test-utils";
@@ -272,14 +271,11 @@ describe("HelpPage behavior", () => {
     }
   });
 
-  it.each([["en", "Open notification settings"], ["zh", "打开通知设置"]])("links the tour to Settings in %s", async (language, name) => {
+  it.each([["en", "Open notification settings"], ["zh", "打开通知设置"]])("links Help to Settings in %s", async (language, name) => {
     await i18n.changeLanguage(language);
     renderWithProviders(<HelpPage />);
     const link = await screen.findByRole("link", { name });
     expect(link).toHaveAttribute("href", "/settings/notifications");
-    expect(link).toHaveAttribute("data-onboarding", "notification-toggle-button");
-    const last = getOnboardingSteps(i18n.t).at(-1)!;
-    expect(document.querySelector(last.targets[0])).toBe(link);
   });
 
   it("keeps the draft when posting a question fails", async () => {

@@ -118,21 +118,27 @@ it("waits for a successful first task load and retries after reconnect", async (
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
 });
 
-it.each([0, 1])("waits for release history from toolbar copy %i", async index => {
-  localStorage.setItem(getReleaseNotesSeenKey(" Tom "), LATEST_RELEASE_ID);
-  tasksAvailable = false;
-  renderWithProviders(<App/>);
-  await screen.findByRole("heading", { name: "Plan" });
-  const updates = await screen.findAllByText("Updates", { selector: "button" });
-  expect(updates).toHaveLength(2);
-  fireEvent.click(updates[index]);
-  expect(await screen.findByText("Release History")).toBeVisible();
-  tasksAvailable = true;
-  await act(async () => { fireEvent(window, new Event("focus")); });
-  expect(screen.queryByText(title)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
-});
+it.each([[1280, "/"], [390, "/settings"]] as const)(
+  "waits for release history on a %i px screen at %s", async (width, route) => {
+    setScreenWidth(width);
+    localStorage.setItem(getReleaseNotesSeenKey(" Tom "), LATEST_RELEASE_ID);
+    tasksAvailable = false;
+    let go!: ReturnType<typeof useNavigate>;
+    function History() { go = useNavigate(); return null; }
+    renderWithProviders(<><History/><App/></>, route);
+    const updates = width < 900
+      ? await screen.findByRole("button", { name: /^Updates/ })
+      : await screen.findByRole("button", { name: "Updates" });
+    fireEvent.click(updates);
+    expect(await screen.findByText("Release History")).toBeVisible();
+    if (route !== "/") act(() => go("/"));
+    tasksAvailable = true;
+    await act(async () => { fireEvent(window, new Event("focus")); });
+    expect(screen.queryByText(title)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
+  },
+);
 
 it.each(["server", "cache"] as const)("uses the %s outcome of a task read spanning reconnect", async source => {
   localStorage.setItem(getReleaseNotesSeenKey(" Tom "), LATEST_RELEASE_ID);
@@ -164,7 +170,7 @@ it.each(["server", "cache"] as const)("uses the %s outcome of a task read spanni
   expect(await screen.findByRole("checkbox", { name: "Fresh rent" })).toBeEnabled();
 });
 
-it("shows What's New then review when another tab finished the tour before login", async () => {
+it("shows What's New then review when another tab finished the first window before login", async () => {
   localStorage.removeItem(ONBOARDING_STORAGE_KEY);
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
   renderWithProviders(<App/>);
@@ -175,7 +181,7 @@ it("shows What's New then review when another tab finished the tour before login
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
   await screen.findAllByRole("dialog", { name: "What's New" });
   expect(screen.queryByText(title)).toBeNull();
-  expect(screen.queryByRole("dialog", { name: "Quick tour" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "How should Plan look?" })).toBeNull();
   fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
   expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
 });

@@ -1990,3 +1990,12 @@ it("opens explanations in read-only finished Plan notes", () => {
   fireEvent.doubleClick(screen.getByText("Why"));
   expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
 });
+
+it("announces approaching cleanup while folded and shows only server dates", () => {
+  const view = mount([task("Old", { date: "2026-01-01", cleanupAfter: "2026-05-18" }),
+    task("Later", { date: "2026-01-02", cleanupAfter: "2026-05-19" })]);
+  fireEvent.click(screen.getByRole("button", { name: /Old unfinished.*1 will be deleted soon/ }));
+  expect(screen.getByText(/Will be deleted after May 18/)).toBeVisible();
+  view.replace([task("Old", { date: "2026-01-01", cleanupDisabled: true })]);
+  expect(screen.queryByText(/Will be deleted|90 days|deleted soon/)).toBeNull();
+});

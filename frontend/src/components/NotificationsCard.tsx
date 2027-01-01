@@ -3,23 +3,35 @@ import { defaultSettings, NotificationSettingsContext, minutesOf, notifyChoice, 
 import { useContext, useEffect, useState } from "react";
 import { Box, Button, Card, CardContent, FormControlLabel, Switch, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { useOnline } from "./useOnline";
 import type { useDeviceNotifications } from "./useDeviceNotifications";
 
-export function NotificationsCard({ state, slowCheck, checked, toggle }: ReturnType<typeof useDeviceNotifications>) {
+export function DeviceSwitch({ state, slowCheck, checked, toggle, disabled }: ReturnType<typeof useDeviceNotifications> & { disabled?: boolean }) {
+  const { t } = useTranslation();
+  return <>
+    <FormControlLabel sx={{ minHeight: 44 }} label={t("settings.notifications.device")}
+      control={<Switch slotProps={{ input: { role: "switch" } }} checked={checked}
+        disabled={disabled || state === "checking" || state === "denied" || state === "unsupported"}
+        onChange={() => void toggle()} />} />
+    <Typography aria-live="polite" variant="body2" color="text.secondary">
+      {t("settings.notifications." + state)}
+      {(state === "unconfirmed" || (state === "checking" && slowCheck)) && <Button disabled={disabled} size="small" sx={{ minHeight: 44 }} onClick={() => void toggle(true)}>
+        {t("settings.notifications.turnOff")}
+      </Button>}
+    </Typography>
+  </>;
+}
+
+export function NotificationsCard({ firstWindowOpen, ...device }: ReturnType<typeof useDeviceNotifications> & { firstWindowOpen: boolean }) {
   const { t } = useTranslation();
   const { save, failed, forgetFailure, ...settings } = useContext(NotificationSettingsContext);
   const [times, setTimes] = useState<{ morningTime?: string; eveningTime?: string }>({});
   const [draft, setDraft] = useState<NotifyChoice>();
-  const [online, setOnline] = useState(navigator.onLine);
+  const online = useOnline();
+
   useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
+    if (firstWindowOpen) setDraft(undefined);
+  }, [firstWindowOpen]);
 
   function commit(choice?: NotifyChoice) {
     const minutes = choice === undefined ? null : minutesOf(choice);
@@ -41,16 +53,7 @@ export function NotificationsCard({ state, slowCheck, checked, toggle }: ReturnT
 
   return <Card variant="outlined" id="notifications">
     <CardContent>
-      <FormControlLabel sx={{ minHeight: 44 }} label={t("settings.notifications.device")}
-        control={<Switch slotProps={{ input: { role: "switch" } }} checked={checked}
-          disabled={state === "checking" || state === "denied" || state === "unsupported"}
-          onChange={() => void toggle()} />} />
-      <Typography aria-live="polite" variant="body2" color="text.secondary">
-        {t("settings.notifications." + state)}
-        {(state === "unconfirmed" || (state === "checking" && slowCheck)) && <Button size="small" sx={{ minHeight: 44 }} onClick={() => void toggle(true)}>
-          {t("settings.notifications.turnOff")}
-        </Button>}
-      </Typography>
+      <DeviceSwitch {...device} />
       {(["morningTime", "eveningTime"] as const).map(name => {
         const label = t("settings.notifications." + name);
         const on = settings[name] !== "off";

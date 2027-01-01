@@ -177,7 +177,7 @@ export function syncPushSubscription(locale: string, reason: "start" | "sync" | 
   return enqueue(async (): Promise<NotificationState> => {
     if (!current()) return "off";
     if (permission) {
-      const granted = await permission;
+      const granted = Notification.permission === "granted" ? "granted" : await permission;
       if (!current()) return "off";
       if (granted !== "granted") return granted === "denied" ? "denied" : "enableError";
       remember(NOTIFICATIONS_OFF, null);

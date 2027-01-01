@@ -57,3 +57,14 @@ export function measureText() {
     probe.remove();
   }
 }
+
+export type PlanView = "clean" | "full";
+export const PLAN_VIEW_KEY = "tasktide_plan_view_v1";
+
+export function readPlanView(): PlanView {
+  try {
+    return localStorage.getItem(PLAN_VIEW_KEY) === "clean" ? "clean" : "full";
+  } catch {
+    return "full";
+  }
+}

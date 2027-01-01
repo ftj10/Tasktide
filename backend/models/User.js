@@ -37,6 +37,8 @@ const userSchema = new mongoose.Schema({
   eveningTime: String,
   repeatTimes: { type: String, enum: ['keep', 'follow'] },
   repeatTimeZone: String,
+  cleanupEnabled: Boolean,
+  cleanupRevision: String,
   shareTraining: { type: Boolean },
   emailNotifications: { type: Boolean, default: false },
   passwordResetToken: { type: String, default: null },

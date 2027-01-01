@@ -52,6 +52,10 @@ export function PlanRow({ path, nested, steps, onAddStep, row, date, endDate, to
         alignItems: nested && metadata ? { sm: "center" } : "center" }}>
         <Box sx={{ flex: nested && urgent && !metadata ? { xs: "0 1 auto", sm: 1 } : 1, minWidth: 0, overflowWrap: "anywhere" }}>
           <Typography component="div" sx={{ lineHeight: 1.35, fontSize: "1.0625rem", textDecoration: finished ? "line-through" : undefined, color: finished ? "text.secondary" : "text.primary" }}><NoteMarkup source={task.title} mode="title"/></Typography>
+          {task.cleanupAfter && !finished && <Typography component="div" variant="body2" color="warning.dark">
+            {t("cleanup.after", { date: new Date(task.cleanupAfter + "T12:00").toLocaleDateString(locale,
+              { month: "long", day: "numeric", year: "numeric" }) })}
+          </Typography>}
           {row.parent && !nested && <Typography component="div" variant="caption" color="text.secondary">{t("plan.supports", { title: toPlainText(row.parent.title) })}</Typography>}
         </Box>
         {(urgent || metadata) && <Box sx={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 0.5,

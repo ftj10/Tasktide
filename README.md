@@ -1,6 +1,6 @@
 # TaskTide
 
-Current version: `v2.18.0`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
+Current version: `v2.19.0`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
 
 TaskTide is a planner for daily tasks, long-term plans and reminders. It runs in the browser, can be installed on a phone, works without a connection, and speaks English and Simplified Chinese.
 
@@ -16,7 +16,7 @@ TaskTide is a planner for daily tasks, long-term plans and reminders. It runs in
 
 ## Main features
 
-- **Plan:** one page for today, the next months and long-term goals. A task needs only a title, and small steps can support a bigger task. The picture at the top shows how much of today is done.
+- **Plan:** one page for today, the next months and long-term goals. A task needs only a title, and small steps can support a bigger task. The picture at the top shows how much of today is done. Clean shows the tasks first, Full shows everything at once.
 - **Calendar:** Day, Week and Month, with repeating tasks and changes to single days.
 - **Change tasks with AI:** describe what should change, check every change, then save. It works with any AI chat by copy and paste, or directly with your own Claude API key.
 - **Import:** calendar files, and course outlines as text, PDF, CSV or Word. Export to other calendar apps.

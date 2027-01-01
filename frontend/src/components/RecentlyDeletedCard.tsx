@@ -144,13 +144,19 @@ function RecentList({ username, isAdmin, reload, showToast, open, setOpen }: Pro
       if (mounted.current) setBusy(false);
     }
   }
+  const rows = data?.tasks.map(task => task.type === "ONCE" ? shownTask({ ...task, type: task.type }) : task) ?? [];
+  const automatic = rows.filter(task => task.automatic);
   return <Card variant="outlined"><Accordion expanded={open} onChange={(_, value) => setOpen(value)}>
     <AccordionSummary component="button" ref={summary} expandIcon={<ExpandMore/>}><Typography variant="h6" component="span">{t("restore.recent")}</Typography></AccordionSummary>
     <AccordionDetails><Stack spacing={1}>
       {open && !data && !error && <div role="status">{t("restore.loading")}</div>}
       {error && <div role="alert">{t(error)} <Button onClick={load}>{t("restore.retry")}</Button></div>}
       {data && <>
-        {data.tasks.length ? <DeletedTaskGroups tasks={data.tasks.map(task => task.type === "ONCE" ? shownTask({ ...task, type: task.type }) : task)} now={now} restore={restore} busy={busy}/> : t("restore.empty")}
+        {data.tasks.length ? <DeletedTaskGroups tasks={rows.filter(task => !task.automatic)} now={now} restore={restore} busy={busy}/> : t("restore.empty")}
+        {automatic.length > 0 && <>
+          <Typography component="h4" fontWeight={700}>{t("cleanup.group")}</Typography>
+          <DeletedTaskGroups tasks={automatic} now={now} restore={restore} busy={busy}/>
+        </>}
         {data.older > 0 && <div>{t("restore.older", { count: data.older })} {t(isAdmin ? "restore.adminHint" : "restore.userHint", { count: data.older })}
           {!isAdmin && <Button component={Link} to="/help?ask=restore">{t("restore.ask")}</Button>}</div>}
       </>}

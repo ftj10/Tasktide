@@ -10,6 +10,7 @@ import { lookThemes } from "../src/app/theme";
 import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
 import { saveSwitchedProfile } from "../src/app/storage";
 import i18n from "../src/i18n";
+import { LookProvider } from "../src/components/LookProvider";
 import { LoginPage } from "../src/pages/LoginPage";
 import { renderWithProviders } from "./test-utils";
 
@@ -37,6 +38,18 @@ describe("LoginPage behavior", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title);
     expect(screen.getByRole("banner").querySelector(".plan-boat")).toBeInTheDocument();
   }
+
+  it("keeps the full login picture when this device uses Clean on Plan", () => {
+    localStorage.setItem("tasktide_plan_view_v1", "clean");
+    try {
+      renderWithProviders(<LookProvider><LoginPage onLoginSuccess={vi.fn()} /></LookProvider>);
+      expectFrame("Welcome back");
+      expect(screen.getByText("Your day and your big plans in one calm place.")).toBeVisible();
+      expect(screen.getByRole("banner").querySelector(".plan-flag")).toBeNull();
+    } finally {
+      localStorage.removeItem("tasktide_plan_view_v1");
+    }
+  });
 
   it.each(["day", "night"] as const)("shows the %s sea without any progress", look => {
     const theme = lookThemes[look];

@@ -437,7 +437,9 @@ export function WeekPage(props: {
           const timedLine = isTimed && look !== "missed"
             ? look === "open" ? getPriority(theme, item?.emergency).fillLine : theme.palette.pastLine
             : undefined;
-          const timeText = viewMode === "dayGrid" && item?.type === "RECURRING" && item.endTime && item.endDate > item.shownDay
+          const timeText = !isMobileSlice && viewMode === "timeGrid" && item?.startTime && !item.endTime
+            ? formatTaskTime(item.startTime, i18n.resolvedLanguage)
+            : viewMode === "dayGrid" && item?.type === "RECURRING" && item.endTime && item.endDate > item.shownDay
             ? formatTaskTime(item.startTime, i18n.resolvedLanguage) + " – " + formatTaskTime(item.endTime, i18n.resolvedLanguage) : eventInfo.timeText;
 
           return (

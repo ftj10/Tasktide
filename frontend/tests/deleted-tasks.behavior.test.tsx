@@ -735,3 +735,28 @@ it("keeps the session when an admin action is forbidden", async () => {
   expect(await screen.findByText(i18n.t("restore.forbidden"))).toBeVisible();
   expect(getUsername()).toBe("ann");
 });
+
+it("separates automatic cleanup and shows days remaining", async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ now, older: 0, tasks: [row(0), ...rows(2).map(item => ({
+    ...item, id: "auto"+item.id, automatic: true, deletionId: "cleanup", restorableUntil: "2020-01-30T00:00:00Z",
+  }))] }));
+  recent();
+  click("Recently deleted");
+  expect(await screen.findByText("Cleaned up automatically")).toBeVisible();
+  expect(screen.getByText("29 days left")).toBeVisible();
+  expect(screen.getByText("42 minutes left")).toBeVisible();
+  expect(screen.getByRole("button", { name: /Restore all 2/ })).toBeVisible();
+});
+
+it("changes cleanup only after the account accepts the switch", async () => {
+  fetcher.mockImplementation(async url => Response.json(String(url).endsWith("/user/me") ?
+    { username: "ann", cleanupEnabled: true } : { enabled: false }));
+  settings();
+  const control = await screen.findByLabelText("Delete old unfinished tasks after 90 days");
+  await waitFor(() => expect(control).toBeChecked());
+  fireEvent.click(control);
+  await waitFor(() => expect(control).not.toBeChecked());
+  expect(fetcher).toHaveBeenCalledWith("/api/user/cleanup", expect.objectContaining({
+    credentials: "include", method: "PUT", body: JSON.stringify({ enabled: false }),
+  }));
+});

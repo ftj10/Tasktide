@@ -1,5 +1,21 @@
 # Release Notes
 
+## Version 2.19.0 – Update Released (2027-01-01)
+
+### What's New
+- Added: Choose Clean or Full for Plan in Settings under Look and language. Clean leaves more room for tasks and shows dates and AI options when you tap the task field.
+- Added: With your own Claude key, you can discuss a plan, review the changes and choose Keep talking to adjust them before you confirm.
+- Added: TaskTide can remove unfinished one-time tasks with a date after at least 90 days. Plan shows a warning at least 30 days ahead. You can turn this off in Settings under Tasks or restore removed tasks from Recently deleted for 30 days.
+
+### Improvements
+- Improved: One window on your first visit lets you choose how Plan looks, set the language and text size, and decide whether to receive notifications.
+- Improved: On phones, find Updates in Settings. New accounts no longer see old announcements when they sign in.
+- Improved: If you edit a task offline and it is permanently gone when you reconnect, you can save your edit as a new task.
+
+### Fixes
+- Fixed: Imported calendar events that repeat a set number of times now stop after the last occurrence.
+- Fixed: On a computer, Week shows only the start time when you did not set an end time.
+
 ## Version 2.18.0 – Update Released (2026-12-31)
 
 ### What's New

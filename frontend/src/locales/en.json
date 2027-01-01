@@ -1,4 +1,24 @@
 {
+  "cleanup": {
+    "switch": "Delete old unfinished tasks after 90 days",
+    "rule": "After 90 days, unfinished one-time tasks with a date can be deleted. You get at least 30 days’ warning. Turn this off in Settings under Tasks.",
+    "after": "Will be deleted after {{date}}",
+    "soon": "{{count}} will be deleted soon",
+    "group": "Cleaned up automatically",
+    "days_one": "{{count}} day left",
+    "days_other": "{{count}} days left"
+  },
+  "missingEdit": {
+    "title": "Unsynced edit",
+    "reason": "The original task is gone. This copy is on this device. Choose Later to see it again when you reopen TaskTide.",
+    "save": "Save as new task",
+    "later": "Later",
+    "discard": "Discard",
+    "question": "Discard this edit?",
+    "warning": "This removes the copy on this device. You can’t undo this.",
+    "confirm": "Discard edit",
+    "failed": "Couldn’t save the copy. Check your connection and try again."
+  },
   "restore": {
     "recent": "Recently deleted",
     "admin": "Restore for a user",
@@ -158,6 +178,7 @@
     "noDate": "No date",
     "placement": "Where it shows on Plan",
     "empty": "Nothing coming up.",
+    "emptyPlan": "Nothing coming up. Type a task at the top and press +.",
     "details": "Details for {{title}}"
   },
   "nav": {
@@ -261,6 +282,12 @@
       "aiDetail": "Your Claude key, training examples",
       "install": "Put it on your home screen",
       "admin": "Email all users, restore tasks"
+    },
+    "plan": {
+      "clean": "Clean",
+      "cleanDetail": "Your tasks first. Dates and AI appear when you tap the field.",
+      "full": "Full",
+      "fullDetail": "The large picture, dates and AI always in view."
     },
     "appearance": {
       "title": "Appearance",
@@ -602,7 +629,7 @@
       },
       "add-with-ai": {
         "title": "Add or change tasks with your AI",
-        "steps": "On Plan, choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nIf the AI asks you something, answer it there; then copy its last answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
+        "steps": "On Plan, tap the field at the top and choose Add or change with AI, then Anything else, say what you want, and tick “Let the AI see my open tasks” if existing tasks should change.\nChoose Next, or Copy instead if you stored a key, then Copy, and paste the text into any AI you use.\nIf the AI asks you something, answer it there; then copy its last answer, choose I have the answer and paste it.\nLook through the list, untick what you don't want, then confirm; nothing changes before that."
       },
       "notify-me": {
         "title": "Choose when TaskTide notifies you",
@@ -638,7 +665,7 @@
       },
       "own-key": {
         "title": "Use your own Claude key",
-        "steps": "Open Settings, then AI, and under Your AI key follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI you now see Ask Claude, so there is nothing to copy."
+        "steps": "Open Settings, then AI, and under Your AI key follow the link to create a key at Anthropic.\nSet a spending limit there, because Anthropic charges you for every use.\nPaste the key and choose Save.\nIn Add or change with AI, choose Send to chat and review changes."
       }
     },
     "taskNotifications": {
@@ -650,7 +677,7 @@
       "title": "How To Use This Website",
       "step1": {
         "title": "Add it",
-        "text": "Type a task on Plan and press Enter. A date is optional. If you have a lot in your head, choose Add or change with AI and say it all at once."
+        "text": "Type a task at the top of Plan and press + or Enter. A date is optional: tap the field to choose one. If you have a lot in your head, choose Add or change with AI there and say it all at once."
       },
       "step2": {
         "title": "Let Plan sort it",
@@ -666,7 +693,7 @@
       },
       "step5": {
         "title": "Make it yours",
-        "text": "In Settings you turn on notifications, install TaskTide and choose the language and the text size. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
+        "text": "In Settings you choose how Plan looks, the colors, text size and language, turn on notifications and install TaskTide. Without a connection you can keep working on tasks and reminders; they are saved when you are online again."
       }
     },
     "faq": {
@@ -681,11 +708,11 @@
       },
       "oldTasks": {
         "question": "Where are overdue and very old tasks?",
-        "answer": "A task you have to tick becomes overdue the day after its last day, and is under Overdue on Plan. After 30 days, a one-time task moves to Old unfinished, near the bottom of Up Next. A repeating task shows only its latest missed day."
+        "answer": "On Plan, tasks move to Overdue after their last day and one-time tasks to Old unfinished after 30 days. Check there for deletion dates. A repeating task shows only its latest missed day."
       },
       "autoDelete": {
         "question": "Which tasks does TaskTide delete by itself?",
-        "answer": "Finished tasks are removed 30 days after you finished them. One-time tasks without a checkbox, such as appointments, are removed 30 days after their last day. Unfinished tasks that need a tick are never removed. Repeating tasks stay too, but ticks, skips and changes of single days are cleared after 30 days."
+        "answer": "Finished tasks are removed 30 days after you finished them. One-time tasks without a checkbox are removed 30 days after their last day. Dated unfinished one-time tasks may go after 90 days and at least 30 days’ warning unless you turn this off in Settings under Tasks. You can restore them for 30 days in Recently deleted. Repeating tasks stay, but ticks, skips and changes of single days are cleared after 30 days."
       },
       "getBack": {
         "question": "I deleted something. How do I get it back?",
@@ -709,7 +736,7 @@
       },
       "colors": {
         "question": "What do the red outline and the gray tasks mean?",
-        "answer": "A red outline or ring is a task you missed in the last 30 days. Gray with a check means finished. Gray without a check means it needed no tick, or was left unfinished for more than 30 days."
+        "answer": "Red marks tasks missed in the last 30 days. Gray tasks are finished if checked, otherwise they need no tick or are over 30 days late. Cleanup removes tasks from Calendar too."
       },
       "timeZone": {
         "question": "Which times change when I travel?",
@@ -729,7 +756,7 @@
       },
       "aiSees": {
         "question": "What does the AI see of my tasks?",
-        "answer": "Without your own key, TaskTide sends nothing to an AI: you copy the text and paste it yourself. With a key, the text goes to Anthropic only after you choose Ask Claude or Send to Claude, and you can read it first. Your tasks are in it only if you tick “Let the AI see my open tasks”, and never their notes, places or times."
+        "answer": "Without your own key, TaskTide sends nothing to an AI: you copy the text and paste it yourself. With a key, Anthropic gets the conversation only after you choose Send, Show the changes or Send to Claude. Your tasks are in it only if you tick “Let the AI see my open tasks”, and never their notes, places or times."
       },
       "keySafe": {
         "question": "Is my API key safe, and what does it cost?",
@@ -741,7 +768,7 @@
       },
       "training": {
         "question": "What is saved to train TaskTide's own AI?",
-        "answer": "When you confirm changes from Add or change with AI, TaskTide saves your words, the task list you shared, the AI's answer and the changes. Other users can't see it. You can turn it off in the same window or in Settings, under AI, and delete everything saved so far."
+        "answer": "When you confirm changes from Add or change with AI, TaskTide saves both sides of the chat or your words and the pasted answer, any shared task list and the changes. Other users can't see it. You can turn it off in the same window or in Settings, under AI, and delete everything saved so far."
       },
       "importedTasks": {
         "question": "Where did my imported tasks go?",
@@ -816,7 +843,8 @@
     "keep": "Keep",
     "deleted": "Stored examples deleted.",
     "deleteError": "Could not delete stored examples.",
-    "details": "We store what you wrote, the task list you shared, the AI’s answer and what you confirmed only to train TaskTide’s own AI, and nobody else in the app can see them.",
+    "details": "After you confirm, we store both sides of the chat or your words and the pasted answer, any shared task list and the changes to train TaskTide’s own AI. Other users cannot see them.",
+    "chat": "Both sides of this chat, any shared task list and the confirmed changes help train TaskTide’s own AI.",
     "notice": "What you wrote, the AI's answer and these changes help train TaskTide's own AI.",
     "noticeList": "What you wrote, the task list you shared, the AI's answer and these changes help train TaskTide's own AI.",
     "off": "Turn off",
@@ -846,14 +874,25 @@
     "withTasksHint": "The AI can suggest changes. It sees titles, days, deadlines, repetition, links, your choices for notifications and ticking, and what you finished in the last 7 days. If a repeating task follows another time zone, it also sees that zone and yours. Notes, locations and times stay private.",
     "listLoading": "Loading your tasks…",
     "listMissing": "Your tasks couldn't be loaded completely, so the AI can't see them now.",
-    "ask": "Ask Claude",
+    "ask": "Send",
+    "chat": "Conversation with Claude",
+    "you": "You",
+    "chatReady": "Changes ready for review",
+    "showChanges": "Show the changes",
+    "keepTalking": "Keep talking",
+    "chatLimit": "This chat has reached its limit. Confirm the changes or start over.",
+    "reloadTasks": "Reload tasks",
+    "privateEdits": "Some edits are private or cannot be sent. Choose Check the answer to save them before continuing. A new answer will replace them.",
+    "reply": "Your reply",
+    "stop": "Stop",
+    "reconnect": "To continue, check your connection and your Claude key.",
     "copyInstead": "Copy instead",
     "tryAgain": "Try again",
-    "sends": "Your words go to Anthropic with your key ending in {{last4}}. Anthropic charges you for it.",
-    "sendsTasks": "Your words, your open tasks and the ones finished in the last 7 days go to Anthropic with your key ending in {{last4}}. Notes are not sent. Anthropic charges you for it.",
+    "sends": "Your words go to Anthropic with your key ending in {{last4}}. Anthropic charges for each message.",
+    "sendsTasks": "Your words, your open tasks and the ones finished in the last 7 days go to Anthropic with your key ending in {{last4}}. Notes are not sent. Anthropic charges for each message.",
     "showSent": "Show what is sent",
     "hideSent": "Hide what is sent",
-    "waiting": "Claude is working on it. This can take up to two minutes.",
+    "waiting": "Claude is thinking… This can take up to two minutes.",
     "cancelled": "Cancelled. Your words are still here. Anthropic may still charge for what Claude already did.",
     "ownKey": "With your own API key, TaskTide can ask Claude for you.",
     "toSettings": "Open Settings",
@@ -1232,39 +1271,26 @@
     "pasteJsonNext": "Import Tasks",
     "pasteJsonError": "Could not read the task list. Check that the answer includes a JSON array of tasks."
   },
-  "onboarding": {
-    "title": "Quick tour",
+  "firstWindow": {
+    "again": "Choose everything again",
     "skip": "Skip",
-    "done": "Done",
-    "steps": {
-      "addTask": {
-        "title": "Add a task",
-        "text": "Type a task here and press Enter. It does not need a date."
-      },
-      "taskList": {
-        "title": "Your tasks",
-        "text": "Up Next shows today first, then the days that follow. Tick a task when it is done."
-      },
-      "languageSwitch": {
-        "title": "Switch language",
-        "text": "Change the app language between English and Chinese."
-      },
-      "downloadApp": {
-        "title": "Download app",
-        "text": "Install TaskTide for quicker access from your home screen."
-      },
-      "openCalendar": {
-        "title": "Open Calendar",
-        "text": "Tap Calendar to see your tasks by day, week or month."
-      },
-      "openHelp": {
-        "title": "Open Help Center",
-        "text": "Tap Help to find guides, walkthroughs, and answers."
-      },
-      "notificationToggle": {
-        "title": "Task notifications",
-        "text": "Open Settings to turn on notifications for this device."
-      }
-    }
+    "back": "Back",
+    "start": "Start planning",
+    "step": "Step {{step}} of 3",
+    "plan": "How should Plan look?",
+    "planDetail": "You can change everything later in Settings.",
+    "appearance": "Colors and text size",
+    "appearanceDetail": "The screen changes at once, so you see what you choose.",
+    "notifications": "Should TaskTide notify you?",
+    "notificationsDetail": "A message before a task starts, one in the morning and one in the evening. Nothing to say means no message.",
+    "before": "Before a task starts",
+    "minutes": "15 minutes",
+    "hour": "1 hour",
+    "never": "Not at all",
+    "ios": "On iPhone and iPad, add TaskTide to the Home Screen first.",
+    "how": "Show me how",
+    "offline": "Notifications need the internet. You can turn them on later in Settings.",
+    "phoneHelp": "Questions later? Tap ? at the top.",
+    "desktopHelp": "Questions later? Open Help on the left."
   }
 }

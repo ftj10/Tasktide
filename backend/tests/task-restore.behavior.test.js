@@ -183,3 +183,16 @@ test('both admin routes reject NUL in a username before querying it', async t =>
   }
   assert.equal(lookup.mock.callCount(), 0);
 });
+
+test('automatic removal gives the owner 30 days and never inflates the older count', async t => {
+  mockList(t);
+  docs.push(task('old', 29*1440, { automatic: true, deletionId: 'group' }),
+    task('expired', 31*1440, { automatic: true }), task('manual', 61));
+  const { json } = await call('/tasks/deleted');
+  assert.equal(json.older, 1);
+  assert.deepEqual(json.tasks.map(row => row.id), ['old']);
+  assert.equal(json.tasks[0].automatic, true);
+  assert.equal((await call('/tasks/restore', { deletionId: 'group' })).statusCode, 200);
+  assert.equal(docs[0].automatic, undefined);
+  assert.equal((await call('/tasks/restore', { id: 'expired' })).statusCode, 410);
+});

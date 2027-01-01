@@ -28,7 +28,7 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { lazy, Suspense, type MouseEvent, useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
@@ -87,12 +87,15 @@ import { areTasksEqual } from "./app/tasks";
 import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 import { ReleaseNotesCenter } from "./components/ReleaseNotesCenter";
 import { LATEST_RELEASE_ID, getReleaseNotesSeenKey } from "./app/releaseNotes";
-import { PlanPage } from "./pages/PlanPage";
+import { LookContext } from "./app/lookContext";
+import { PlanDate, PlanPage } from "./pages/PlanPage";
 import { ReminderPage } from "./pages/ReminderPage";
 import { TodayPage } from "./pages/TodayPage";
 import { LoginPage } from "./pages/LoginPage";
-import { OnboardingTooltip } from "./components/OnboardingTooltip";
-import { getOnboardingSteps, ONBOARDING_STORAGE_KEY } from "./app/helpCenter";
+import { FirstWindow } from "./components/FirstWindow";
+import { MissingEdit } from "./components/MissingEdit";
+import { useAutoOpenWhenIdle } from "./components/useAutoOpenWhenIdle";
+import { ONBOARDING_STORAGE_KEY } from "./app/helpCenter";
 
 const WeekPage = lazy(() =>
   import("./pages/WeekPage").then((module) => ({ default: module.WeekPage }))
@@ -177,10 +180,15 @@ function rememberedView() {
   }
 }
 
+function alreadyFinished() {
+  try { return localStorage.getItem(ONBOARDING_STORAGE_KEY) === "done"; } catch { return false; }
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const { planView } = useContext(LookContext);
   const desktop = useMediaQuery("(min-width:900px)");
   const currentView = calendarViews.find(view => "/" + view === location.pathname);
   const [lastView, setLastView] = useState(rememberedView);
@@ -355,6 +363,7 @@ export default function App() {
   const hasRefusedChanges = useRef(false);
   const sessionGeneration = useRef(0);
   const loadedGeneration = useRef(-1);
+  const [loadedTaskGeneration, setLoadedTaskGeneration] = useState(-1);
   const reviewLoadedGeneration = useRef(-1);
   const taskReload = useRef<Promise<void> | undefined>(undefined);
   const reminderReload = useRef<Promise<void> | undefined>(undefined);
@@ -363,7 +372,6 @@ export default function App() {
   const lastNotificationCheckRef = useRef<number | null>(null);
   const currentLanguage = i18n.resolvedLanguage?.startsWith("zh") ? "zh" : "en";
   const mobileNavZIndex = 1700;
-  const [onboardingForceSignal, setOnboardingForceSignal] = useState<string | null>(null);
   const [copyFallback, setCopyFallback] = useState<string>();
   const toastId = useRef(0);
   const [toast, setToast] = useState<ToastNotice>();
@@ -378,16 +386,43 @@ export default function App() {
     if (session === sessionGeneration.current) showToast(...notice);
   }, [session, showToast]);
   const canUseBackgroundPush = supportsPushNotifications();
-  const onboardingSteps = getOnboardingSteps(t);
-  const [tourDone, setTourDone] = useState(() => localStorage.getItem(ONBOARDING_STORAGE_KEY) === "done");
-  const finishTour = useCallback(() => setTourDone(true), []);
-  const shouldSuppressReleaseNotes = !tourDone;
-  const [phoneReleaseOpen, setPhoneReleaseOpen] = useState(false);
-  const [desktopReleaseOpen, setDesktopReleaseOpen] = useState(false);
+  const [firstWindow, setFirstWindow] = useState<"automatic" | "manual" | null>(null);
+  const [finished, setFinished] = useState(false);
+  const done = finished || alreadyFinished();
+  const showFirstWindow = useCallback(() => {
+    if (!alreadyFinished()) setFirstWindow("automatic");
+  }, []);
+  useEffect(() => {
+    function syncFirstWindow({ key }: StorageEvent) {
+      if (key !== ONBOARDING_STORAGE_KEY || !alreadyFinished()) return;
+      setFinished(true);
+      setFirstWindow(current => current === "automatic" ? null : current);
+    }
+    window.addEventListener("storage", syncFirstWindow);
+    return () => window.removeEventListener("storage", syncFirstWindow);
+  }, []);
+  useAutoOpenWhenIdle(isAuthenticated && isLoaded && !done && !firstWindow, showFirstWindow);
+  function finishFirstWindow(start: boolean) {
+    setFinished(true);
+    setFirstWindow(null);
+    if (start) navigate("/");
+    try { localStorage.setItem(ONBOARDING_STORAGE_KEY, "done"); } catch { return; }
+  }
+  const waitingForSetup = !done || !!firstWindow;
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const releaseHistory = useRef<{ openHistory: (opener: HTMLElement) => void }>(null);
+  function openReleaseHistory(event: MouseEvent<HTMLElement>) {
+    releaseHistory.current?.openHistory(event.currentTarget);
+  }
+  function restoreReleaseHistoryFocus() {
+    const updates = document.getElementById(desktop ? "nav-updates-desktop" : "settings-updates");
+    (updates ?? document.getElementById("nav-help-mobile"))?.focus({ preventScroll: true });
+  }
+
   const [closedReviews, setClosedReviews] = useState<ReadonlySet<string>>(() => new Set());
   const reviewKey = routineReviewKey(username);
   function reviewIsDue() {
-    if (!tourDone || phoneReleaseOpen || desktopReleaseOpen || copyFallback !== undefined ||
+    if (waitingForSetup || releaseNotesOpen || copyFallback !== undefined ||
       navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
     if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
     try { return !localStorage.getItem(reviewKey); } catch { return true; }
@@ -396,16 +431,6 @@ export default function App() {
     setClosedReviews(previous => new Set(previous).add(reviewKey));
     try { localStorage.setItem(reviewKey, "1"); } catch { return; }
   }
-
-  useEffect(() => {
-    if (currentView) {
-      setOnboardingForceSignal("open-calendar");
-    } else if (location.pathname === "/help") {
-      setOnboardingForceSignal("open-help-center");
-    } else {
-      setOnboardingForceSignal(null);
-    }
-  }, [currentView, location.pathname]);
 
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {
@@ -435,6 +460,10 @@ export default function App() {
 
   const reloadTasksFromServer = useCallback(() => {
     const generation = sessionGeneration.current;
+    function markTasksLoaded() {
+      loadedGeneration.current = generation;
+      setLoadedTaskGeneration(generation);
+    }
     async function refresh() {
       for (;;) {
         const writes = taskSyncQueue.current;
@@ -446,14 +475,14 @@ export default function App() {
         const reconnectsAtStart = reconnectCount.current;
         let fromCache = false;
         const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
-          if (generation === sessionGeneration.current && hasSavedTaskList()) loadedGeneration.current = generation;
+          if (isCurrent() && hasSavedTaskList()) markTasksLoaded();
           throw error;
         }));
         if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
         tasksRef.current = serverTasks;
         const complete = !isTaskCachePartial();
-        if (complete) loadedGeneration.current = generation;
-        reviewLoadedGeneration.current = complete && !fromCache && navigator.onLine !== false ? generation : -1;
+        if (complete) markTasksLoaded();
+        reviewLoadedGeneration.current = complete && !fromCache ? generation : -1;
         setTasks(serverTasks);
         if (hasRefusedChanges.current) {
           hasRefusedChanges.current = false;
@@ -619,6 +648,9 @@ export default function App() {
   function handleSetTasks(nextTasks: Task[]) {
     if (session !== sessionGeneration.current) return;
     const previousTasks = tasksRef.current;
+    const old = new Map(previousTasks.map(task => [task.id, task]));
+    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
+      ? { ...task, cleanupAfter: undefined } : task);
     saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
     tasksRef.current = nextTasks;
     setTasks(nextTasks);
@@ -827,6 +859,7 @@ export default function App() {
     setToast(undefined);
     setDraftNotices([]);
     setCopyFallback(undefined);
+    setFirstWindow(null);
     setIsAuthenticated(false);
     setTasks([]);
     setReminders([]);
@@ -885,8 +918,15 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const taskStatus = loadedTaskGeneration !== session ? "unknown" : tasks.length > 0 ? "has-tasks"
+    : reviewLoadedGeneration.current === session && !isTaskCachePartial() ? "empty" : "unknown";
+  const releaseNotes = (
+    username && <ReleaseNotesCenter key={session} username={username} suppressAutoOpen={waitingForSetup}
+      historyRef={releaseHistory} onVisibilityChange={setReleaseNotesOpen} onMissingHistoryOpener={restoreReleaseHistoryFocus}
+      taskStatus={taskStatus} />
+  );
   if (!isLoaded && location.pathname !== "/reminders") {
-    return (
+    const loading = (
       <Box
         sx={{
           minHeight: "100dvh",
@@ -911,6 +951,7 @@ export default function App() {
         </Typography>
       </Box>
     );
+    return <>{releaseNotes}{loading}</>;
   }
 
   const navigationItems = [
@@ -927,7 +968,8 @@ export default function App() {
   const activePath = active?.to;
   const title = active?.label ?? (location.pathname === "/help" ? t("help.title")
     : location.pathname === "/admin/email" ? t("adminEmail.title") : null);
-  const subtitle = activePath === "/reminders"
+  const fullPlan = activePath === "/" && planView === "full";
+  const subtitle = activePath === "/" ? <PlanDate/> : activePath === "/reminders"
     ? t("reminder.openCount", { count: reminders.filter(item => !item.done).length })
     : activePath === "/stats" ? t("stats.subtitle") : null;
   const heading = (
@@ -946,7 +988,7 @@ export default function App() {
 
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
-  return (
+  const planner = (
     <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
       <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
         {expiredOwner && (
@@ -961,9 +1003,9 @@ export default function App() {
         <AppBar position="static" sx={{ ...(location.pathname === "/" && { boxShadow: "none", borderBottom: 0 }), display: { xs: "flex", md: "none" } }}>
           <Toolbar sx={{
             minHeight: 64, px: 2, gap: 1,
-            ...(activePath !== "/" && { "@media (max-width:389px)": { px: 1, gap: 0.5 } }),
+            ...(!fullPlan && { "@media (max-width:389px)": { px: 1, gap: 0.5 } }),
           }}>
-            {activePath === "/" ? (<>
+            {fullPlan ? (<>
               <Avatar
                 src={avatarUrl || undefined}
                 sx={{
@@ -997,12 +1039,9 @@ export default function App() {
               </Box>
             </>) : !desktop && heading}
             <IconButton component={Link} to="/help" id="nav-help-mobile" aria-label={t("nav.help")}
-              data-onboarding="help-center-button" color="inherit">
+              color="inherit" sx={{ minHeight: 44 }}>
               <HelpOutlineIcon />
             </IconButton>
-            {username ? (
-              <ReleaseNotesCenter onVisibilityChange={setPhoneReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-            ) : null}
           </Toolbar>
         </AppBar>
         <Box
@@ -1089,12 +1128,14 @@ export default function App() {
 
               <Stack spacing={1}>
                 <Button component={Link} to="/help" id="nav-help-desktop" startIcon={<HelpOutlineIcon />}
-                  data-onboarding="help-center-button" sx={{ justifyContent: "flex-start", px: 1.5, color: "text.primary" }}>
+                  sx={{ justifyContent: "flex-start", px: 1.5, color: "text.primary" }}>
                   {t("nav.help")}
                 </Button>
-                {username ? (
-                  <ReleaseNotesCenter desktopMenu onVisibilityChange={setDesktopReleaseOpen} username={username} suppressAutoOpen={shouldSuppressReleaseNotes} />
-                ) : null}
+                {desktop && username && (
+                  <Button id="nav-updates-desktop" color="inherit" onClick={openReleaseHistory} sx={{ justifyContent: "flex-start", pl: 4.5 }}>
+                    {t("release.toolbar")}
+                  </Button>
+                )}
               </Stack>
             </Stack>
         </Box>
@@ -1139,7 +1180,6 @@ export default function App() {
                 )}
                 <ChunkErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PageLoadingFallback />}>
-                  <NotificationSettingsContext.Provider value={{ ...(notifySettings ?? defaultSettings), ...unsavedSettings, failed: failedSettings, forgetFailure, save: chooseSettings }}>
                   <Routes>
                     <Route
                       path="/reminders"
@@ -1221,14 +1261,16 @@ export default function App() {
                           showToast={showSessionToast}
                           installPrompt={installPrompt}
                           onInstallPromptConsumed={() => setInstallPrompt(null)}
+                          firstWindowOpen={!!firstWindow}
+                          onChooseAgain={() => setFirstWindow("manual")}
                           onLogout={handleLogout}
+                          onOpenReleaseHistory={username ? openReleaseHistory : undefined}
                           avatarUrl={avatarUrl}
                           onAvatarChange={setAvatarUrl}
                         />
                       }
                     />
                   </Routes>
-                  </NotificationSettingsContext.Provider>
                   </Suspense>
                 </ChunkErrorBoundary>
               </Box>
@@ -1298,8 +1340,6 @@ export default function App() {
           ))}
         </BottomNavigation>
       </Paper>
-      <OnboardingTooltip onComplete={finishTour} steps={onboardingSteps} storageKey={ONBOARDING_STORAGE_KEY} forceAdvanceSignal={onboardingForceSignal}
-        completeOnLastStep={activePath === "/settings"} />
       {[toast, draftNotices[0]].map(notice => {
         if (!notice) return null;
         const { options } = notice;
@@ -1348,4 +1388,15 @@ export default function App() {
       </Dialog>
     </Box>
   );
+  return <>
+    {releaseNotes}
+    {username && !waitingForSetup && !releaseNotesOpen && <MissingEdit key={session} owner={username} reload={reloadTasksFromServer}/>}
+    <NotificationSettingsContext.Provider value={{ ...(notifySettings ?? defaultSettings), ...unsavedSettings,
+      failed: failedSettings, forgetFailure, save: chooseSettings }}>
+      {planner}
+      {firstWindow && <FirstWindow owner={username} savedLead={notifySettings?.notifyBefore} empty={firstWindow === "automatic" && taskStatus === "empty"}
+        install={installPrompt ? () => { void installPrompt.prompt(); setInstallPrompt(null); } : undefined}
+        onFinish={finishFirstWindow} />}
+    </NotificationSettingsContext.Provider>
+  </>;
 }

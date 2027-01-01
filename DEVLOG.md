@@ -1,5 +1,70 @@
 # Development Log
 
+## Version 2.19.0: Release
+Update Date: 2027-01-01
+
+- Both packages, the README, the public notes and the in-app history share one version. The release test compares each English point and the number of Chinese points. The agent guide now names the first window and the current GitHub repository.
+- Deploy the backend first for chat and cleanup support. No database migration is required.
+
+## Version 2.19.0: Task chat with a personal key
+Update Date: 2027-01-01
+
+- `TextChangesDialog.tsx` keeps one chat in the existing seven-day draft. Questions are plain text. Changes still go through review and the extra deletion check. The next turn includes reviewed choices using the same privacy filters as training. A changed list or day replaces the task codes. Safe selected rows can reopen on the same day. Private corrections stay in the open review and are omitted from follow-ups. No migration is needed.
+- `server.js` accepts alternating messages alongside the existing syllabus prompt format. Both share a rolling 40 requests per hour and 100 per day per account. `claude.js` requests ephemeral caching for chats. No server chat history is needed.
+- With sharing enabled, `training.ts` includes both speakers after confirmation. Chats over 200,000 characters are skipped and the existing request byte limit also applies. The chat stays local on Stop. Live answers, caching, charges and phone keyboard placement need separate checks.
+
+## Version 2.19.0: Old unfinished tasks and offline recovery
+Update Date: 2026-12-31
+
+- `oldTasks.js` prepares warnings for compatible clients. The server waits for a receipt after caching before the retention scheduler can soft-delete anything. Each edit clears the warning and each switch change invalidates earlier receipts. No backfill is needed.
+- Plan shows dates and counts. Settings controls cleanup and groups automatic removals for 30-day recovery. Task writes ignore client-supplied cleanup fields. Only automatic removals get the new offline revival rule.
+- `storage.ts` saves rejected missing-task edits by account. `MissingEdit` offers a new copy, postponement or confirmed discard. Recreating missing records silently would risk reversing a manual deletion. Saving the copy needs a connection. An insert-only write with a stable ID prevents duplicate retries. Recovered ticks and older appointments get the normal restore grace. A later manual delete supersedes automatic cleanup.
+- The receipt proves delivery to a device, not that the user read Plan. Browser checks and new walkthrough recordings are pending.
+
+## Version 2.19.0: Calendar repeat counts and Week times
+Update Date: 2026-12-31
+
+- `ics.ts` turns COUNT into the last scheduled date before exclusions, using the existing repeat intervals and skipping nonexistent dates. No stored format changes. Import again to correct older imports.
+- `WeekPage.tsx` uses the task start for desktop time-grid labels without an end. FullCalendar still gets a block end for layout.
+
+## Version 2.19.0: Help, videos and pictures for Clean
+Update Date: 2026-12-31
+
+- Three Help texts say to tap the field first, because in Clean the dates and "Add or change with AI" appear only then. They are right for Full as well.
+- `scripts/record-help.mjs` records in Clean, which new accounts find selected. All eight walkthroughs were recorded again in both languages. The phone picture in `README.md` shows Clean.
+- Nothing to do when moving to this version.
+
+## Version 2.19.0: Three choices on the first visit
+Update Date: 2026-12-31
+
+- `App.tsx` loads `FirstWindow.tsx` with the app so it works offline and on any page. It replaces the seven tour boxes, their targets and forced navigation. The old completion key still applies across accounts. Logout leaves unfinished setup unfinished. If the browser refuses storage, completion lasts for the running app.
+- The first window uses the same task result and `useAutoOpenWhenIdle` as news. Only a complete, empty server answer can suggest Clean, and a saved Plan view wins. The selected card is saved on a tap or when leaving step one. News and then routine review wait for setup.
+- `AppearanceCard.tsx` shares the language, look and size controls. `NotificationsCard.tsx` shares the device switch, including the slow check. The window and Settings use one notification settings provider for saves and failures. Settings checks the device again when the window closes.
+- `useDeviceNotifications.ts` now lives in Settings and the first window separately. Each check gets its own three-second timer. A completed switch operation notifies other views of the same account even after its view unmounts. In `pushNotifications.ts`, a queued enable uses permission already granted by an earlier prompt.
+- `NotificationsCard.tsx` clears unfinished minutes when setup opens. A settings read or an earlier save can finish while someone types. Only the first window needs the stored lead, so it receives that value separately from the displayed default.
+- `FirstWindow.tsx` captures pointer presses within the former dialog bounds for 400 ms after closing. This works with reduced motion and leaves focus, keyboard activation and the next dialog free of any overlay. It compares the time of the press, because a busy or hidden page runs the timer that removes the guard late.
+- Known limit: if a browser leaves the first permission question open forever when a second one replaces it, the switch stays off until a reload. It was like this before. Not checked in Firefox.
+- `SettingsPage.tsx` can reopen the window with current choices. `PlanPage.tsx` gives the first-task hint only when every group is empty, including scheduled tasks. No account data or server changes are needed.
+
+## Version 2.19.0: Updates in Settings, and no old news for new accounts
+Update Date: 2026-12-31
+
+- **Why.** On a phone "Updates" took a fifth of the top bar, though it is needed once in a few weeks. And someone who had just registered was told what changed in versions they never used (issue 87).
+- **One window.** `App.tsx` renders `ReleaseNotesCenter` once, beside the page. Before, the top bar and the side bar each had their own, with their own window. The buttons call `openHistory` through a ref. So it opens on every page, and turning a tablet doesn't close it. On a phone the button is the last line of Settings, on a computer it stays in the side bar.
+- **Who gets the news.** `App.tsx` waits for a complete task list in the current session. It can use a complete saved list with tasks offline. A locally added task or a partial saved list still needs a complete answer from the server. If the server answers completely and there are none, the release counts as seen.
+- **When it opens.** `ReleaseNotesCenter` uses `useAutoOpenWhenIdle` to wait for focused fields and open windows on every page. Focus events and DOM changes let it retry as soon as the screen is free. The release stays unseen while it waits, so routine review waits too.
+- **Accepted.** Someone who deleted or cleaned up every task also gets no news by itself; it stays in Updates.
+
+## Version 2.19.0: Clean and Full on Plan
+Update Date: 2026-12-31
+
+- **Why.** On a phone in Safari only one task stood above the page bar of Plan. The picture, the dates and the AI button came first. Every other page already shows its content at once, so only Plan gets a second view (issue 86).
+- **Clean and Full.** `LookContext` keeps the choice beside look and text size, in the browser under `tasktide_plan_view_v1`. Without a value it is Full, so nobody is switched. `App.tsx` reads it too, because on a phone the top bar shows the name and the date in Clean. `Sea.tsx` has `clean` for the low strip; the login page uses the same picture and does not set it.
+- **The panel.** In Clean the dates and "Add or change with AI" float under the field, so no row of the list moves under a finger. In a first version they pushed the list down by 106 px. While a step stands alone between field and list, the panel stands in the page and stays open, because it would cover that step or move it.
+- **No hidden date.** Leaving the empty field, or Escape, closes the panel and clears the date. With text everything stays. `PlanCapture.tsx` keeps focus on presses in Clean's field padding, the gap above the dates and the panel, with both inputs handling their own presses. The date picker of a phone takes the focus away for a moment, so when the date input loses the focus, the panel stays until something outside is used.
+- **Focus.** When the AI window or the syllabus import closes, focus returns to its button if visible, or to Up Next. Clean uses the same fallback if the syllabus import fails to load and focus is on the page body. `PlanPage.tsx` keeps the review waiting while focus returns from the Clean AI menu and while the syllabus import loads. The review also waits in both views while the capture field has focus, including when a window blur leaves it active.
+- **Decided against** a clean mode for the whole app, and against a strip without a picture: the progress of the day would be lost.
+
 ## Version 2.18.0: Release
 Update Date: 2026-12-31
 
