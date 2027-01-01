@@ -516,20 +516,26 @@ function readDeletionIds(value) {
   return typeof value === 'string' ? value.split(',').filter(id => /^[A-Za-z0-9-]{1,64}$/.test(id)) : [];
 }
 
-// INPUT: raw task payload, the user id, and the deletions this save undoes
+// INPUT: raw task payload, user id, deletions to undo and optional list of batch inserts
 // OUTPUT: "created", "saved", or "ignored"
 // EFFECT: Saves a task; a deleted one comes back as the new version only when it is named or newer than its deletion
-async function saveNewTask(task, userId, undoneDeletions = []) {
+async function saveNewTask(task, userId, undoneDeletions = [], inserts) {
   const update = buildTaskUpdate(task, userId);
   const own = { id: update.$set.id, userId };
-  const options = { runValidators: true, ...keepEditTime(update) };
+  const active = activeTaskFilter(own, update);
   const editTime = new Date(update.$set.updatedAt ?? Date.now());
+  if (inserts) update.$set.updatedAt ??= editTime;
+  const options = { runValidators: true, ...keepEditTime(update) };
   const kept = new Set(['_id', '__v', 'type', 'createdAt', 'updatedAt', 'restoredAt', 'restoredBy', ...Object.keys(update.$set)]);
   const leftOvers = Object.keys(Task.schema.paths).map(path => path.split('.')[0]).filter(field => !kept.has(field));
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await Task.updateOne(activeTaskFilter(own, update), update, { upsert: true, setDefaultsOnInsert: true, ...options });
-      return result.upsertedCount > 0 ? 'created' : 'saved';
+      const result = await Task.updateOne(active, update, { upsert: true, setDefaultsOnInsert: true, ...options });
+      if (result.upsertedCount > 0) {
+        inserts?.push({ id: own.id, updatedAt: editTime });
+        return 'created';
+      }
+      return 'saved';
     } catch (error) {
       if (error?.code !== 11000) throw error;
     }
@@ -908,6 +914,8 @@ app.post('/ai/ask', authenticateToken, checkAiAccount, async (req, res) => {
 const trainingWrites = new Map();
 
 const subscriptionWrites = new Map();
+
+const batchWrites = new Map();
 
 async function withWrite(writes, key, write) {
   const pending = (writes.get(key) ?? Promise.resolve()).then(write, write);
@@ -1455,12 +1463,22 @@ app.post('/tasks/batch', authenticateToken, async (req, res) => {
     const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
     if (tasks.length === 0) return res.status(400).json({ error: 'tasks array is required' });
     if (tasks.length > BATCH_IMPORT_MAX) return res.status(400).json({ error: `Batch size exceeds maximum of ${BATCH_IMPORT_MAX}` });
-    const error = await findTaskWriteError(tasks, req.user.userId);
-    if (error) return res.status(400).json({ error });
-    await cleanupTasksForUser(req.user.userId);
-    const results = await Promise.all(tasks.map(task => saveNewTask(task, req.user.userId, readDeletionIds(req.body.undo))));
-    const ignored = results.filter(result => result === 'ignored').length;
-    res.status(201).json({ created: tasks.length - ignored, ...(ignored && { stored: false }) });
+    const userId = req.user.userId;
+    await withWrite(batchWrites, userId, async () => {
+      const error = await findTaskWriteError(tasks, userId);
+      if (error) return res.status(400).json({ error });
+      await cleanupTasksForUser(userId);
+      const undo = readDeletionIds(req.body.undo);
+      const inserts = [];
+      const results = await Promise.allSettled(tasks.map(task => saveNewTask(task, userId, undo, inserts)));
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) {
+        if (inserts.length) await Task.deleteMany({ userId, $or: inserts });
+        throw failure.reason;
+      }
+      const ignored = results.filter(result => result.value === 'ignored').length;
+      res.status(201).json({ created: tasks.length - ignored, ...(ignored && { stored: false }) });
+    });
   } catch (err) {
     res.status(500).json({ error: 'Batch import failed' });
   }
