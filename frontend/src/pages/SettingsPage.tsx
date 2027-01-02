@@ -76,6 +76,9 @@ import {
   resumeTaskSync,
   removeStoredProfile,
   saveSwitchedProfile,
+  hasSignOutMark,
+  stampRemaining,
+  waitForOtherLogout,
 } from "../app/storage";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -321,6 +324,8 @@ function SettingsTopics({
     pauseTaskSync();
 
     try {
+      while (stampRemaining()) await waitForOtherLogout();
+      if (recoveryOwner && hasSignOutMark(recoveryOwner)) return;
       const response = await fetch(`${API_URL}/account-switch`, {
         method: "POST",
         credentials: "include",

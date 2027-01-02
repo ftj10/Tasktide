@@ -190,7 +190,7 @@ A note in the browser that this device signed out of an account. While it is the
 _Avoid_: Logged-out flag, tombstone
 
 **Request Stamp**:
-A short-lived note that a sign-out is talking to the server right now, fresh for 10 seconds. It permits nothing; it only keeps a second sign-out and a registration for notifications from starting meanwhile.
+A short-lived note that a sign-out is talking to the server right now, fresh for 10 seconds. It permits nothing; it only keeps a second sign-out, a sign-in, an account switch and a registration for notifications from starting meanwhile.
 _Avoid_: Lock, pending sign-out
 
 ## Relationships

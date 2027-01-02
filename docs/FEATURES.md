@@ -110,6 +110,7 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - The app starts in the language of the browser. It can be changed in Settings, on the login page and on the page for a new password.
 - Forgotten passwords are reset by a link in an email, if the server can send emails.
 - Logout in Settings removes this account's tasks, reminders and AI drafts from the browser, and the account from the list for switching. It needs a connection, sends what still waits first, and asks before it removes a change that could not be sent or an unfinished import. The look, the language and the other settings of the device stay, and so do other saved accounts: on a shared computer, sign out of each one.
+- After a sign-out, other open tabs of that account reload to the sign-in page, and a later start removes copies of that account a tab may have written meanwhile. The next start of that account without a connection shows the sign-in page, not its tasks. Signing in and switching accounts wait up to 10 seconds for a sign-out that is still talking to the server.
 - The server sends every answer with `Cache-Control: no-store`, so the browser keeps no answer with account data in its network cache.
 - When a login expires, nothing is removed: the device keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
 

@@ -15,7 +15,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { AuthFrame } from "../components/AuthFrame";
 import { useTranslation } from "react-i18next";
-import { addSavedAccount, getAuthGeneration, setAuth, waitForLogout } from "../app/storage";
+import { addSavedAccount, getAuthGeneration, setAuth, stampRemaining, waitForOtherLogout } from "../app/storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -65,10 +65,9 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     const normalizedUsername = username.trim();
 
     try {
-      const pending = !isRegistering && waitForLogout();
-      if (pending) {
+      if (!isRegistering && stampRemaining()) {
         waitingForLogout.current = true;
-        await pending;
+        while (stampRemaining()) await waitForOtherLogout();
         waitingForLogout.current = false;
       }
       const response = await fetch(`${API_URL}${endpoint}`, {

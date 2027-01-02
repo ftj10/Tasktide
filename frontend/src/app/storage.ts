@@ -301,8 +301,19 @@ export function resumeTaskSync() {
 // OUTPUT: unsubscribe function
 // EFFECT: Reports when another window signs in to a different account
 export function onAccountChangedElsewhere(onChange: () => void, onSession?: (expired: string | null) => void) {
+  let reloading = false;
+  function checkMark() {
+    if (!account() || !hasSignOutMark(account())) return false;
+    if (!reloading) {
+      reloading = true;
+      cancelWaitingSignOut();
+      onChange();
+    }
+    return true;
+  }
   function handleStorage(event: StorageEvent) {
-    if (event.key !== USERNAME_KEY) return;
+    if (event.key !== USERNAME_KEY && event.key !== accountKey("tasktide_signed_out", account())) return;
+    if (checkMark() || event.key !== USERNAME_KEY) return;
     if (event.newValue && normalizeAccount(event.newValue) !== account()) {
       cancelWaitingSignOut();
       return onChange();
@@ -314,7 +325,14 @@ export function onAccountChangedElsewhere(onChange: () => void, onSession?: (exp
     onSession?.(expiredUsername);
   }
   window.addEventListener("storage", handleStorage, true);
-  return () => window.removeEventListener("storage", handleStorage, true);
+  const visible = () => { if (document.visibilityState === "visible") checkMark(); };
+  window.addEventListener("focus", checkMark, true);
+  document.addEventListener("visibilitychange", visible, true);
+  return () => {
+    window.removeEventListener("storage", handleStorage, true);
+    window.removeEventListener("focus", checkMark, true);
+    document.removeEventListener("visibilitychange", visible, true);
+  };
 }
 
 function getPendingTaskId(entry: PendingTaskSync) {
@@ -810,17 +828,26 @@ export function clearAuth() {
 // EFFECT: Restores the current browser session from the HttpOnly auth cookie
 export async function loadSession(renewedSession = false): Promise<SessionProfile | null> {
   activeAccount = normalizeAccount(getUsername());
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith("tasktide_signed_out:")) continue;
+    const owner = key.slice("tasktide_signed_out:".length);
+    if (owner && hasSignOutMark(owner)) clearAccountCopies(owner);
+  }
+  const marked = activeAccount && hasSignOutMark(activeAccount);
+  const stillMarked = () => marked && hasSignOutMark(activeAccount);
+  const deadline = Date.now() + 8000;
   showLegacyCache(activeAccount);
   const generation = authGeneration;
   const hasSwitchedElsewhere = () => normalizeAccount(getUsername()) !== activeAccount;
   try {
-    const response = await fetch(`${API_URL}/session`, {
-      credentials: "include",
-    });
+    const request = fetch(`${API_URL}/session`, { credentials: "include" });
+    const response = marked ? await withinLimit(request, 8000) : await request;
+    if (!response) throw new Error("Session timed out");
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
 
     if (response.status === 401 || response.status === 403) {
+      if (marked && !hasSignOutMark(activeAccount)) return loadSession();
       if (passwordChange) {
         const renewed = await passwordChange;
         if (renewed === authGeneration && !hasSwitchedElsewhere()) return loadSession(true);
@@ -835,9 +862,16 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
       throw new Error("Failed to load session");
     }
 
-    const session = (await response.json()) as SessionProfile;
+    const body: Promise<SessionProfile> = response.json();
+    const session = marked ? await withinLimit(body, deadline - Date.now()) : await body;
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
+    if (stillMarked() && (!session || normalizeAccount(session.username) !== activeAccount)) {
+      clearAuth();
+      activeAccount = "";
+      return null;
+    }
+    if (!session) throw new Error("Failed to load session");
     if (!renewedSession || session.username !== getUsername() || session.role !== getUserRole()) {
       setAuth(session.username, session.role);
     }
@@ -846,6 +880,11 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
     const savedProfile = getSavedSessionProfile();
+    if (stillMarked()) {
+      clearAuth();
+      activeAccount = "";
+      return null;
+    }
     if (savedProfile) {
       return savedProfile;
     }
@@ -853,19 +892,6 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
     console.error("Failed to load session", error);
     return null;
   }
-}
-
-let runningLogout: Promise<void> | undefined;
-
-export function waitForLogout() {
-  const request = runningLogout;
-  if (!request) return;
-  let timer: number;
-  const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 8000); });
-  return Promise.race([request, timeout]).finally(() => {
-    window.clearTimeout(timer);
-    if (runningLogout === request) runningLogout = undefined;
-  });
 }
 
 async function withinLimit<T>(work: Promise<T>, ms: number, abort?: () => void) {
@@ -876,16 +902,11 @@ async function withinLimit<T>(work: Promise<T>, ms: number, abort?: () => void) 
   return Promise.race([work, timeout]).finally(() => window.clearTimeout(timer));
 }
 
-export async function logoutUser() {
+export function logoutUser() {
   const controller = new AbortController();
-  const response = withinLimit(fetch(`${API_URL}/logout`, {
+  return withinLimit(fetch(`${API_URL}/logout`, {
     method: "POST", credentials: "include", signal: controller.signal,
   }).then(answer => answer.status === 200, () => false), 8000, () => controller.abort());
-  const request = response.then(() => {});
-  runningLogout = request;
-  const accepted = await response;
-  if (runningLogout === request) runningLogout = undefined;
-  return accepted;
 }
 
 const SIGNING_OUT = "tasktide_signing_out";
@@ -956,11 +977,21 @@ function attemptClear(clear: () => void) {
   try { clear(); } catch (error) { console.error(error); }
 }
 
-function clearSignedOutAccount(owner: string, shown: ReturnType<typeof signOutSnapshot>, removeStamp: () => void) {
+function clearAccountCopies(owner: string) {
   for (const key of [accountKey(TASK_CACHE_KEY, owner), accountKey(PARTIAL_CACHE_KEY, owner),
     accountKey(REMINDER_CACHE, owner), textChangesKey(owner)]) {
     attemptClear(() => localStorage.removeItem(key));
   }
+}
+
+function clearSignedOutAccount(owner: string, shown: ReturnType<typeof signOutSnapshot>, removeStamp: () => void) {
+  const mark = () => localStorage.setItem(accountKey("tasktide_signed_out", owner), "1");
+  const tryMark = () => {
+    try { mark(); return true; } catch { return false; }
+  };
+  let marked = tryMark();
+  clearAccountCopies(owner);
+  marked = marked || tryMark();
   for (const [key, value] of shown.values) {
     attemptClear(() => {
       if (value !== null && localStorage.getItem(key) === value) localStorage.removeItem(key);
@@ -981,7 +1012,7 @@ function clearSignedOutAccount(owner: string, shown: ReturnType<typeof signOutSn
     for (const key of [USERNAME_KEY, ROLE_KEY]) attemptClear(() => localStorage.removeItem(key));
   });
   profileGeneration = ++authGeneration;
-  const mark = () => localStorage.setItem(accountKey("tasktide_signed_out", owner), "1");
+  if (marked) return;
   try { mark(); } catch {
     removeStamp();
     attemptClear(mark);

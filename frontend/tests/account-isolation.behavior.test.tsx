@@ -788,3 +788,77 @@ it("can still switch to a second saved account after signing out of the first", 
   expect(localStorage.getItem("tasktide_username")).toBe("bob");
   for (const [key, value] of Object.entries(other)) expect(localStorage.getItem(key)).toBe(value);
 });
+
+it.each(["success", "failure", "stale"])("settles a switch during another tab's sign-out on %s", async outcome => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  const stamp = "tasktide_signing_out";
+  const raw = JSON.stringify({ id: "other", time: Date.now() - (outcome === "stale" ? 10001 : 0) });
+  localStorage.setItem(stamp, raw);
+  await switchToBob();
+  const switches = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/account-switch");
+  if (outcome !== "stale") {
+    expect(switches()).toHaveLength(0);
+    if (outcome === "success") {
+      localStorage.removeItem("tasktide_username");
+      localStorage.removeItem("tasktide_user_role");
+      localStorage.setItem("tasktide_signed_out:ann", "1");
+      fireEvent(window, new StorageEvent("storage", { key: "tasktide_username", oldValue: "ann" }));
+      fireEvent(window, new StorageEvent("storage", { key: "tasktide_signed_out:ann", newValue: "1" }));
+      expect(reload).toHaveBeenCalledOnce();
+      expect(screen.queryByText(/You have been signed out/)).toBeNull();
+    }
+    localStorage.removeItem(stamp);
+    await act(async () => { fireEvent(window, new StorageEvent("storage", { key: stamp })); });
+  } else expect(localStorage.getItem(stamp)).toBe(raw);
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(switches()).toHaveLength(outcome === "success" ? 0 : 1);
+  expect(localStorage.getItem("tasktide_username")).toBe(outcome === "success" ? null : "bob");
+});
+
+it("restores a linked switch token without restoring copies until the switch succeeds", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  const mark = "tasktide_signed_out:bob";
+  const draft = "tasktide_text_changes_v1:bob";
+  localStorage.setItem(mark, "1");
+  localStorage.setItem(CACHE + ":bob", "old");
+  localStorage.removeItem("tasktide_username");
+  localStorage.removeItem("tasktide_user_role");
+  const api = fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) =>
+    url.endsWith("/account-connections") ? Response.json({ connections: [{ username: "bob", switchToken: "linked" }] }) : api(url, init))
+    .mockResolvedValueOnce(new Response(null, { status: 401 })));
+  const page = renderWithProviders(<App />, "/week");
+  fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "ann" } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  await screen.findByText("Week page");
+  await waitFor(() => expect(localStorage.getItem("savedAccounts")).toContain("linked"));
+  expect(localStorage.getItem(mark)).toBe("1");
+  expect(localStorage.getItem(CACHE + ":bob")).toBeNull();
+  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Switch Account" }, { timeout: 4000 }));
+  fireEvent.click(await screen.findByRole("button", { name: "bob" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(fetch).toHaveBeenCalledWith("/api/account-switch", expect.objectContaining({
+    body: JSON.stringify({ username: "bob", switchToken: "linked" }),
+  }));
+  expect(localStorage.getItem(mark)).toBeNull();
+  page.unmount();
+  vi.resetModules();
+  const { default: Reopened } = await import("../src/App");
+  renderWithProviders(<Reopened />, "/week");
+  await screen.findByText("Week page");
+  const { saveDraft } = await import("../src/app/changePrompt");
+  saveDraft("bob", { words: "new", day: "2027-01-02", withTasks: false, step: "write", prompt: "", snapshot: null });
+  fireEvent.focus(window);
+  expect(reload).toHaveBeenCalledOnce();
+  const storage = await import("../src/app/storage");
+  await waitFor(() => expect(localStorage.getItem(CACHE + ":bob")).toBe("[]"));
+  await storage.loadSession();
+  expect(localStorage.getItem(CACHE + ":bob")).toBe("[]");
+  expect(localStorage.getItem(draft)).toContain("new");
+});

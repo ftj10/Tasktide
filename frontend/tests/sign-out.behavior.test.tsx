@@ -1124,6 +1124,200 @@ it("waits for the reminder before counting a broken task queue", async () => {
   expect(ask.mock.calls[0]).toEqual([expect.objectContaining({ count: 1 })]);
 });
 
+it("reloads quietly on another tab's mark with an AI window open", async () => {
+  localStorage.setItem("tasktide_plan_view_v1", "full");
+  renderWithProviders(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add or change with AI" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Anything else" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "What do you want to add or change?" }), { target: { value: "Private words" } });
+  for (const name of copies) localStorage.removeItem(name + ":ann");
+  storage.removeStoredProfile();
+  localStorage.setItem(mark, "1");
+  fireEvent(window, new StorageEvent("storage", { key: mark, newValue: "1" }));
+  expect(reload).toHaveBeenCalledOnce();
+  fireEvent(window, new StorageEvent("storage", { key: "tasktide_username", oldValue: "ann" }));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/You have been signed out/)).toBeNull();
+  expect(localStorage.getItem(copies[3] + ":ann")).toBeNull();
+  storage.saveCachedTasks([]);
+  writeDrafts();
+  expect(storage.enqueueTaskChanges([], [], ["later"])).toBe(true);
+  expect(localStorage.getItem(queue)).toContain("later");
+  for (const name of copies) expect(localStorage.getItem(name + ":ann")).toBeNull();
+});
+
+it("writes the mark before it removes the profile, so another tab never sees the account without it", async () => {
+  const button = await settings();
+  const seen: (string | null)[] = [];
+  const remove = Storage.prototype.removeItem;
+  const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key: string) {
+    if (key === "tasktide_username") seen.push(localStorage.getItem(mark));
+    remove.call(this, key);
+  });
+  logout.resolve(new Response());
+  fireEvent.click(button);
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 4000 });
+  spy.mockRestore();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen).toEqual(seen.map(() => "1"));
+  expect(storage.getUsername()).toBeNull();
+});
+
+it("writes the mark before the profile also when the storage had no room until the copy was removed", async () => {
+  const button = await settings();
+  const write = limitStorage(0);
+  const seen: (string | null)[] = [];
+  const remove = Storage.prototype.removeItem;
+  const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key: string) {
+    if (key === "tasktide_username") seen.push(localStorage.getItem(mark));
+    remove.call(this, key);
+  });
+  try {
+    logout.resolve(new Response());
+    fireEvent.click(button);
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 4000 });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).toEqual(seen.map(() => "1"));
+  } finally {
+    spy.mockRestore();
+    write.mockRestore();
+  }
+});
+
+it.each(["focus", "visibilitychange"])("reloads a sleeping signed-out tab on %s", async event => {
+  await settings();
+  storage.removeStoredProfile();
+  localStorage.setItem(mark, "1");
+  fireEvent(event === "focus" ? window : document, new Event(event));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/You have been signed out/)).toBeNull();
+});
+
+it("cleans only exact copies of all marked accounts on a signed-out start", async () => {
+  storage.removeStoredProfile();
+  for (const owner of ["ann", "bob", "anna"]) {
+    storage.addSavedAccount(owner, owner + "-token");
+    if (owner !== "anna") localStorage.setItem("tasktide_signed_out:" + owner, "1");
+    for (const key of [queue, reminders, edits, draft, ...copies.map(name => name + ":ann")]) {
+      localStorage.setItem(key.replace(":ann", ":" + owner), JSON.stringify({ savedAt: Date.now(), chat: [owner] }));
+    }
+  }
+  const kept = contents();
+  for (const owner of ["ann", "bob"]) for (const name of copies) delete kept[name + ":" + owner];
+  server.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect(await storage.loadSession()).toBeNull();
+  expect(contents()).toEqual(kept);
+});
+
+it.each(["same", "different", "401", "offline", "500"])("checks a marked profile against the session on start: %s", async result => {
+  storage.addSavedAccount("ann", "linked");
+  const saved = localStorage.getItem("savedAccounts");
+  localStorage.setItem(mark, "1");
+  for (const name of copies) localStorage.setItem(name + ":ann", "old");
+  if (result === "different") server.mockResolvedValueOnce(Response.json({ username: "bob", role: "USER" }));
+  if (result === "offline") server.mockRejectedValueOnce(new TypeError("offline"));
+  if (result === "401" || result === "500") server.mockResolvedValueOnce(new Response(null, { status: Number(result) }));
+  renderWithProviders(<App />, "/settings");
+  if (result === "same") {
+    await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 });
+    expect(localStorage.getItem(mark)).toBeNull();
+    await waitFor(() => expect(localStorage.getItem(copies[0] + ":ann")).toBe("[]"));
+    fireEvent.focus(window);
+    expect(reload).not.toHaveBeenCalled();
+  } else {
+    await screen.findByLabelText(/^Username/);
+    expect(storage.getUsername()).toBeNull();
+    expect(localStorage.getItem("tasktide_user_role")).toBeNull();
+    expect(localStorage.getItem(mark)).toBe("1");
+    for (const name of copies) expect(localStorage.getItem(name + ":ann")).toBeNull();
+    expect(server.mock.calls.some(([url]) => url.endsWith("/tasks"))).toBe(false);
+  }
+  expect(localStorage.getItem("savedAccounts")).toBe(saved);
+});
+
+it("does not open a marked profile if the session never answers", async () => {
+  vi.useFakeTimers();
+  localStorage.setItem(mark, "1");
+  server.mockReturnValueOnce(pendingResponse().promise);
+  renderWithProviders(<App />);
+  await advance(10000);
+  expect(storage.getUsername()).toBeNull();
+  expect(screen.getByLabelText(/^Username/)).toBeInTheDocument();
+  expect(localStorage.getItem(mark)).toBe("1");
+});
+
+it.each([0, 10001])("restores notifications without focus after starting with a stamp aged %i ms", async age => {
+  pushDevice();
+  vi.useFakeTimers();
+  const raw = JSON.stringify({ id: "interrupted", time: Date.now() - age });
+  localStorage.setItem(stamp, raw);
+  storage.addSavedAccount("ann", "token");
+  storage.saveCachedTasks([]);
+  localStorage.setItem(copies[2] + ":ann", JSON.stringify([reminder]));
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.endsWith("/reminders") ? Response.json([reminder]) : server(url, init));
+  writeDrafts();
+  saveDraft("ann", { words: "private", withTasks: false, step: "write", prompt: "", day: "2027-01-02", snapshot: null });
+  const before = contents();
+  renderWithProviders(<App />);
+  await advance(0);
+  expect(screen.getAllByRole("link", { name: "Settings" }).length).toBeGreaterThan(0);
+  if (!age) {
+    await advance(9999);
+    expect(pushPosts()).toHaveLength(0);
+    await advance(1);
+  }
+  expect(pushPosts()).toHaveLength(1);
+  expect(localStorage.getItem(stamp)).toBe(raw);
+  expect(localStorage.getItem(mark)).toBeNull();
+  expect(contents()).toMatchObject(before);
+});
+
+it("starts another sign-out immediately after the previous stamp expired", async () => {
+  const button = await settings();
+  vi.useFakeTimers();
+  localStorage.setItem(stamp, JSON.stringify({ id: "interrupted", time: Date.now() - 10001 }));
+  fireEvent.click(button);
+  await advance(0);
+  expect(server.mock.calls.filter(([url]) => url.endsWith("/logout"))).toHaveLength(1);
+  await act(async () => logout.resolve(new Response()));
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it("keeps unmarked account data byte for byte when startup gets a 401", async () => {
+  storage.addSavedAccount("ann", "token");
+  writeDrafts();
+  for (const key of [queue, reminders, edits, ...copies.slice(0, 3).map(name => name + ":ann")]) localStorage.setItem(key, "[]");
+  const before = contents();
+  delete before.tasktide_username;
+  delete before.tasktide_user_role;
+  server.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect(await storage.loadSession()).toBeNull();
+  expect(contents()).toEqual(before);
+});
+
+it("keeps a new copy and AI draft through focus and the next start after signing back in", async () => {
+  storage.removeStoredProfile();
+  localStorage.setItem(mark, "1");
+  server.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  const page = renderWithProviders(<App />);
+  fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "ann" } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
+  server.mockResolvedValueOnce(Response.json({ username: "ann", role: "USER" }));
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  await waitFor(() => expect(localStorage.getItem(copies[0] + ":ann")).toBe("[]"));
+  saveDraft("ann", { words: "new", day: "2027-01-02", withTasks: false, step: "write", prompt: "", snapshot: null });
+  await act(async () => { fireEvent.focus(window); });
+  expect(reload).not.toHaveBeenCalled();
+  page.unmount();
+  server.mockRejectedValueOnce(new TypeError("offline"));
+  renderWithProviders(<App />);
+  await screen.findAllByRole("link", { name: "Settings" });
+  expect(localStorage.getItem(mark)).toBeNull();
+  expect(localStorage.getItem(copies[0] + ":ann")).toBe("[]");
+  expect(localStorage.getItem(copies[3] + ":ann")).toContain("new");
+});
+
 it("a linked account can restore the token without restoring copies or clearing the mark", async () => {
   storage.setAuth("bob");
   localStorage.setItem(mark, "1");
@@ -1144,4 +1338,45 @@ it("a linked account can restore the token without restoring copies or clearing 
   await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(storage.getUsername()).toBe("ann");
   expect(localStorage.getItem(mark)).toBeNull();
+});
+
+it("keeps a profile that another tab signed in while a marked start was waiting", async () => {
+  vi.useFakeTimers();
+  localStorage.setItem(mark, "1");
+  server.mockReturnValueOnce(pendingResponse().promise);
+  const start = storage.loadSession();
+  await advance(1000);
+  localStorage.removeItem(mark);
+  await advance(8000);
+  expect(await start).not.toBeNull();
+  expect(storage.getUsername()).toBe("ann");
+});
+
+it("opens a profile without a mark as before when the session answers null", async () => {
+  server.mockResolvedValueOnce(Response.json(null));
+  expect(await storage.loadSession()).not.toBeNull();
+  expect(storage.getUsername()).toBe("ann");
+});
+
+it("asks the server again when a marked start gets a late 401 after another tab signed in", async () => {
+  localStorage.setItem(mark, "1");
+  const slow = pendingResponse();
+  server.mockReturnValueOnce(slow.promise);
+  server.mockResolvedValueOnce(Response.json({ username: "ann", role: "USER" }));
+  const start = storage.loadSession();
+  localStorage.removeItem(mark);
+  slow.resolve(new Response(null, { status: 401 }));
+  expect(await start).toEqual(expect.objectContaining({ username: "ann" }));
+  expect(storage.getUsername()).toBe("ann");
+});
+
+it("keeps the profile when a marked start gets an empty answer after another tab signed in", async () => {
+  localStorage.setItem(mark, "1");
+  const slow = pendingResponse();
+  server.mockReturnValueOnce(slow.promise);
+  const start = storage.loadSession();
+  localStorage.removeItem(mark);
+  slow.resolve(Response.json(null));
+  expect(await start).not.toBeNull();
+  expect(storage.getUsername()).toBe("ann");
 });
