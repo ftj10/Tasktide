@@ -244,21 +244,41 @@ describe("the saving queue", () => {
     expect(server.get(task.id)).toMatchObject({ deletionId: "server" });
   });
 
+  it.each(["missing", "partial"])("undoes the whole syllabus from page ids with a %s copy", async state => {
+    const lessons = ["Exam", "Essay"].map(id => build(id, { syllabusImportBatchId: "course" }));
+    for (const lesson of lessons) server.set(lesson.id, lesson);
+    if (state === "partial") saveCachedTasks([lessons[0], task], false);
+    clockSkew = 5 * 60_000;
+    await deleteSyllabusBatch("course", lessons.map(lesson => lesson.id));
+    expect(log).toEqual(["DELETE"]);
+    if (state === "missing") {
+      expect(localStorage.getItem("tasktide_tasks_cache_v1:ann")).toBeNull();
+    } else {
+      expect(loadCachedTasks().map(item => item.id)).toEqual([task.id]);
+      expect(localStorage.getItem("tasktide_tasks_cache_partial_v1:ann")).toBe("true");
+    }
+    for (const lesson of lessons) {
+      expect(server.get(lesson.id)?.deletedAt).toBeDefined();
+      await undo(lesson);
+      expect(server.get(lesson.id)?.deletedAt).toBeUndefined();
+    }
+  });
+
   it("sends waiting changes before deleting a syllabus, and deletes nothing when one cannot be sent", async () => {
     const lesson = { ...edited, syllabusImportBatchId: "s" };
     server.set(task.id, { ...lesson, title: "First", updatedAt: ago(60) });
     saveCachedTasks([lesson, build("other")]);
     online = false;
     await updateTask(lesson);
-    await expect(deleteSyllabusBatch("s")).rejects.toThrow();
+    await expect(deleteSyllabusBatch("s", [lesson.id])).rejects.toThrow();
     online = true;
     refuse = method => method === "PUT" ? 500 : undefined;
-    await expect(deleteSyllabusBatch("s")).rejects.toThrow();
+    await expect(deleteSyllabusBatch("s", [lesson.id])).rejects.toThrow();
     expect(server.get(task.id)?.deletedAt).toBeUndefined();
     refuse = undefined;
     log = [];
     clockSkew = 5 * 60_000;
-    await deleteSyllabusBatch("s");
+    await deleteSyllabusBatch("s", [lesson.id]);
     expect(log).toEqual(["PUT Edited", "DELETE"]);
     expect(server.get(task.id)?.deletionId).not.toBe("server");
     expect(loadCachedTasks().map(item => item.id)).toEqual(["other"]);

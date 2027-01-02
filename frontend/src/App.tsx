@@ -32,6 +32,7 @@ import { lazy, Suspense, type MouseEvent, useCallback, useContext, useEffect, us
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
@@ -55,11 +56,10 @@ import {
   loadTasks,
   logoutUser,
   onAccountChangedElsewhere,
+  onTaskCacheRefusal,
   rolloverIfNeeded,
   saveCachedTasks,
-  isTaskCachePartial,
   routineReviewKey,
-  hasSavedTaskList,
   saveReminder,
   takeLostReminders,
 } from "./app/storage";
@@ -350,6 +350,8 @@ export default function App() {
   }, [forgetFailure, saveSettings]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [noOfflineCopy, setNoOfflineCopy] = useState(false);
+  useEffect(() => onTaskCacheRefusal(setNoOfflineCopy), []);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -421,7 +423,7 @@ export default function App() {
   const reviewKey = routineReviewKey(username);
   function reviewIsDue() {
     if (waitingForSetup || releaseNotesOpen || copyFallback !== undefined ||
-      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
+      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey)) return false;
     if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
     try { return !localStorage.getItem(reviewKey); } catch { return true; }
   }
@@ -472,16 +474,27 @@ export default function App() {
         if (!isCurrent()) continue;
         const reconnectsAtStart = reconnectCount.current;
         let fromCache = false;
-        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
-          if (isCurrent() && hasSavedTaskList()) markTasksLoaded();
+        let complete = true;
+        let loadedTasks: Task[];
+        try {
+          loadedTasks = await loadTasks(() => {
+            if (generation === sessionGeneration.current) hasRefusedChanges.current = true;
+          }, isCurrent, isComplete => {
+            fromCache = true;
+            complete = isComplete;
+          });
+        } catch (error) {
+          if (generation === sessionGeneration.current && reconnectCount.current !== reconnectsAtStart) continue;
           throw error;
-        }));
+        }
+        const serverTasks = rolloverIfNeeded(loadedTasks);
         if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
-        tasksRef.current = serverTasks;
-        const complete = !isTaskCachePartial();
-        if (complete) markTasksLoaded();
-        reviewLoadedGeneration.current = complete && !fromCache ? generation : -1;
-        setTasks(serverTasks);
+        if (complete || loadedGeneration.current !== generation) {
+          tasksRef.current = serverTasks;
+          if (complete) markTasksLoaded();
+          reviewLoadedGeneration.current = fromCache ? -1 : generation;
+          setTasks(serverTasks);
+        }
         if (hasRefusedChanges.current) {
           hasRefusedChanges.current = false;
           showToast(translations.t("app.taskChangesRefused"), "warning");
@@ -854,6 +867,7 @@ export default function App() {
     setCopyFallback(undefined);
     setFirstWindow(null);
     setIsAuthenticated(false);
+    setNoOfflineCopy(false);
     setTasks([]);
     setReminders([]);
     setIsLoaded(false);
@@ -911,8 +925,9 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const tasksIncomplete = isLoaded && loadedTaskGeneration !== session;
   const taskStatus = loadedTaskGeneration !== session ? "unknown" : tasks.length > 0 ? "has-tasks"
-    : reviewLoadedGeneration.current === session && !isTaskCachePartial() ? "empty" : "unknown";
+    : reviewLoadedGeneration.current === session ? "empty" : "unknown";
   const releaseNotes = (
     username && <ReleaseNotesCenter key={session} username={username} suppressAutoOpen={waitingForSetup}
       historyRef={releaseHistory} onVisibilityChange={setReleaseNotesOpen} onMissingHistoryOpener={restoreReleaseHistoryFocus}
@@ -1136,6 +1151,12 @@ export default function App() {
 
       <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: location.pathname === "/" ? 0 : { xs: 0, sm: 2, md: 0 } }}>
           <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + min(env(safe-area-inset-bottom), 12px))", md: 0 } }}>
+            {(tasksIncomplete || noOfflineCopy) && (
+              <Stack role="status" direction="row" spacing={1} sx={{ px: 2, py: 1, bgcolor: "panel", color: "warning.main", typography: "body2" }}>
+                <InfoOutlinedIcon fontSize="small" />
+                <span>{tasksIncomplete ? t("app.tasksNotLoaded") : t("app.noOfflineCopy")}</span>
+              </Stack>
+            )}
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: location.pathname === "/" ? 0 : { xs: 2, md: 0 } }}>
                 {(currentView || (desktop && activePath !== "/")) && (
@@ -1198,7 +1219,7 @@ export default function App() {
                     <Route
                       path="/"
                       element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
-                        <PlanPage ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
+                        <PlanPage tasksIncomplete={tasksIncomplete} ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
                           getTasks={() => tasksRef.current}
                           tasks={pageTasks}
                           setTasks={handleSetTasks}

@@ -18,6 +18,12 @@ describe("help center data behavior", () => {
   });
 });
 
+it("explains when offline use needs storage space", () => {
+  expect(en.help.faq.offline.answer.split(".")[0]).toBe(
+    "Yes, once you have opened it online on this device while signed in, as long as the device's storage is not full",
+  );
+});
+
 it("defines every text key the app uses", () => {
   const files = import.meta.glob("../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const missing = Object.values(files).flatMap(source => [...source.matchAll(/\bt\(\s*"([\w-]+(?:\.[\w-]+)+)"(?!\s*,\s*")/g)].map(match => match[1]))

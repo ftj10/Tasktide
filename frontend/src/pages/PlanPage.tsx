@@ -111,10 +111,10 @@ export function PlanDate() {
 type Props = {
   tasks: Task[]; getTasks: () => Task[]; setTasks: (next: Task[]) => void; showToast?: ShowToast;
   reviewIsDue?: () => boolean; onReviewClose?: () => void;
-  ensureTasksLoaded?: () => Promise<boolean>; reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
+  tasksIncomplete?: boolean; ensureTasksLoaded?: () => Promise<boolean>; reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
 };
 
-export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
+export function PlanPage({ tasksIncomplete, tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const clean = useContext(LookContext).planView === "clean";
   const [today, time] = useMinute().split(" ");
@@ -527,7 +527,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         <Box component="section">
           {sectionHeading("next")}
           {folds.next && <>
-            {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>
+            {!tasksIncomplete && nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>
               {t(groups.scheduled.length || groups.horizon.length || groups.direction.length ? "plan.empty" : "plan.emptyPlan")}
             </Typography>}
             {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>

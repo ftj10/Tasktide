@@ -488,6 +488,8 @@ describe("offline storage behavior", () => {
     expect((await loadTasks()).map(item => item.id)).toEqual([task.id]);
     expect((await loadTasks()).map(item => item.id)).toEqual([task.id]);
     saveCachedTasks([]);
+    expect((await loadTasks()).map(item => item.id)).toEqual([task.id]);
+    localStorage.removeItem(cacheKey);
     await expect(loadTasks()).rejects.toThrow();
   });
 
@@ -813,6 +815,34 @@ describe("offline storage behavior", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
 
     await expect(loadTasks()).resolves.toMatchObject([{ id: task.id, title: task.title }]);
+  });
+
+  it("does not treat an unreadable copy as an empty plan", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    localStorage.setItem(cacheKey, "[");
+    expect(hasSavedTaskList()).toBe(false);
+    await expect(loadTasks()).rejects.toThrow();
+  });
+
+  it("applies waiting additions and deletions to both direct and fallback reads", async () => {
+    const added = buildTask({ id: "new" });
+    saveCachedTasks([buildTask({ id: "gone" })]);
+    localStorage.setItem(queueKey, JSON.stringify([{ type: "create", task: added }, { type: "delete", taskId: "gone" }]));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    expect(loadCachedTasks().map(task => task.id)).toEqual(["new"]);
+    expect((await loadTasks()).map(task => task.id)).toEqual(["new"]);
+  });
+
+  it("requires a stored copy for fallback, including a complete empty one", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    localStorage.setItem(marker, "true");
+    localStorage.setItem(queueKey, JSON.stringify([{ type: "create", task: buildTask() }]));
+    expect([isTaskCachePartial(), hasSavedTaskList()]).toEqual([false, false]);
+    await expect(loadTasks()).rejects.toThrow();
+    saveCachedTasks([]);
+    expect(loadCachedTasks()).toMatchObject([{ title: "Offline task" }]);
+    localStorage.removeItem(queueKey);
+    await expect(loadTasks()).resolves.toEqual([]);
   });
 
   it("tells a saved empty list from one made before any list loaded", () => {

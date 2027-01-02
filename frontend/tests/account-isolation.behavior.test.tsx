@@ -15,6 +15,7 @@ import i18n from "../src/i18n";
 import type { ShowToast } from "../src/app/toast";
 import type { Reminder, Task } from "../src/types";
 import { renderWithProviders } from "./test-utils";
+import { limitStorage } from "./limitedStorage";
 import { setScreenWidth } from "./setup";
 
 const QUEUE = "tasktide_tasks_sync_queue_v1";
@@ -90,6 +91,57 @@ async function switchToBob() {
   fireEvent.click(await screen.findByRole("button", { name: "Switch Account" }, { timeout: 4000 }));
   fireEvent.click(await screen.findByRole("button", { name: "bob" }));
 }
+
+it("sends both tabs' additions after one tab evicts the copy without warning the other tab", async () => {
+  stored[0].description = "x".repeat(5000);
+  const first = renderWithProviders(<App />, "/week");
+  await screen.findByText("Week page");
+  const a = week;
+  vi.resetModules();
+  const { default: SecondApp } = await import("../src/App");
+  const second = renderWithProviders(<SecondApp />, "/week");
+  await waitFor(() => expect(screen.getAllByText("Week page")).toHaveLength(2));
+  const b = week;
+  expect(b.setTasks).not.toBe(a.setTasks);
+  const refused = "This device's storage is full. TaskTide can't keep your tasks for offline use right now.";
+  const offline = vi.fn().mockRejectedValue(new TypeError("offline"));
+  const online = fetch;
+  vi.stubGlobal("fetch", offline);
+  const write = limitStorage(0);
+  try {
+    await act(async () => { a.setTasks([...a.tasks, buildTask("First")]); });
+    expect(localStorage.getItem(CACHE + ":ann")).toBeNull();
+    expect(first.container).toHaveTextContent(refused);
+    expect(second.container).not.toHaveTextContent(refused);
+    await act(async () => { b.setTasks([...b.tasks, buildTask("Second")]); });
+    expect(JSON.parse(localStorage.getItem(QUEUE + ":ann")!)).toMatchObject([
+      { task: { title: "First" } }, { task: { title: "Second" } },
+    ]);
+    expect(localStorage.getItem(CACHE + ":ann")).toBeNull();
+    first.unmount();
+    vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
+      const response = await online(url, options);
+      if (url === "/api/tasks" && options?.method === "POST") stored.push(JSON.parse(String(options.body)));
+      return response;
+    });
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(finishFirst).toBeDefined());
+    await settle();
+    expect(sent).toEqual(["ann:First", "ann:Second"]);
+    expect(week.tasks.map(task => task.title)).toEqual(["Saved", "First", "Second"]);
+    expect(localStorage.getItem(QUEUE + ":ann")).toBeNull();
+    expect(localStorage.getItem(CACHE + ":ann")).toBeNull();
+    second.unmount();
+    vi.stubGlobal("fetch", offline);
+    renderWithProviders(<SecondApp />, "/week");
+    expect(await screen.findByText("Not all of your tasks could be loaded. Check your connection.")).toBeVisible();
+    expect(screen.queryByText(refused)).toBeNull();
+    await screen.findByText("Week page");
+    expect(week.tasks).toEqual([]);
+  } finally {
+    write.mockRestore();
+  }
+});
 
 it("keeps a waiting task for its account when switching accounts", async () => {
   await openWeekWithTwoWaitingTasks();
@@ -278,6 +330,31 @@ async function logOutAndSignInAsBob() {
   fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
   await waitFor(() => expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument());
 }
+
+it("clears the offline copy warning when another account signs in after logout", async () => {
+  const { saveCachedTasks } = await import("../src/app/storage");
+  renderWithProviders(<App />, "/settings");
+  await waitFor(() => expect(localStorage.getItem(CACHE + ":ann")).not.toBeNull());
+  const write = limitStorage(0);
+  try {
+    act(() => { expect(saveCachedTasks([{ ...stored[0], description: "x".repeat(5000) }])).toBe(false); });
+  } finally {
+    write.mockRestore();
+  }
+  const refused = "This device's storage is full. TaskTide can't keep your tasks for offline use right now.";
+  expect(screen.getByText(refused)).toBeVisible();
+  localStorage.setItem(CACHE + ":bob", "[]");
+  const answer = fetch;
+  const readBobTasks = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", (url: string, options?: RequestInit) =>
+    cookie === "bob" && url === "/api/tasks" ? readBobTasks() : answer(url, options));
+  await logOutAndSignInAsBob();
+  fireEvent.click(screen.getAllByRole("link", { name: "Reminders" })[0]);
+  expect(await screen.findByText("Reminder page")).toBeVisible();
+  expect(readBobTasks).toHaveBeenCalledOnce();
+  expect(localStorage.getItem("tasktide_username")).toBe("bob");
+  expect(screen.queryByText(refused)).toBeNull();
+});
 
 it("does not import a waiting calendar file into the next account or show its message there", async () => {
   const batches = intercept(() => cookie === "ann" ? new Response(null, { status: 500 }) : undefined);

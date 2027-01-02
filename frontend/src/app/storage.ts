@@ -234,7 +234,9 @@ function writeWithRoom(owner: string, key: string, value: unknown) {
   try {
     localStorage.setItem(key, data);
   } catch {
+    const hadCopy = localStorage.getItem(accountKey(TASK_CACHE_KEY, owner)) !== null;
     removeTaskCache(owner);
+    if (hadCopy && owner === account()) for (const listener of taskCacheListeners) listener(true);
     try {
       localStorage.setItem(key, data);
     } catch {
@@ -375,6 +377,21 @@ const flushing = new Map<string, Promise<QueueResult>>();
 
 type QueueResult = { refused: number; skipped: number };
 
+const taskCacheListeners = new Set<(refused: boolean) => void>();
+
+export function onTaskCacheRefusal(change: (refused: boolean) => void) {
+  function onStorage(event: StorageEvent) {
+    if ((event.key === accountKey(TASK_CACHE_KEY, account()) || event.key === accountKey(PARTIAL_CACHE_KEY, account())) &&
+      hasSavedTaskList()) change(false);
+  }
+  taskCacheListeners.add(change);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    taskCacheListeners.delete(change);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 // INPUT: task list, and whether it is based on a list that really loaded
 // OUTPUT: persisted browser task cache
 // EFFECT: Keeps the most recent planner tasks available when the app is opened without a network connection
@@ -385,26 +402,45 @@ export function saveCachedTasks(tasks: Task[], complete = true) {
     if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
     writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
     if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
-    return true;
   } catch {
     removeTaskCache(owner);
+    for (const listener of taskCacheListeners) listener(true);
     return false;
   }
+  if (complete) for (const listener of taskCacheListeners) listener(false);
+  return true;
+}
+
+function readTaskCopy() {
+  const owner = account();
+  const tasks = readJsonStorage<Task[] | null>(accountKey(TASK_CACHE_KEY, owner), null);
+  if (!Array.isArray(tasks)) return;
+  const complete = localStorage.getItem(accountKey(PARTIAL_CACHE_KEY, owner)) === null;
+  return { tasks: [...withWaitingChanges(normalizeTasks(tasks)).values()], complete };
 }
 
 export function isTaskCachePartial() {
-  return localStorage.getItem(accountKey(PARTIAL_CACHE_KEY, account())) !== null;
+  return readTaskCopy()?.complete === false;
 }
 
 export function hasSavedTaskList() {
-  return localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) !== null && !isTaskCachePartial();
+  return readTaskCopy()?.complete === true;
+}
+
+function withWaitingChanges(tasks: Task[]) {
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  for (const entry of getPendingTaskSyncQueue()) {
+    if (entry.type === "delete") byId.delete(entry.taskId);
+    else byId.set(entry.task.id, entry.task);
+  }
+  return byId;
 }
 
 // INPUT: none
 // OUTPUT: cached task list
 // EFFECT: Restores planner tasks from browser storage when the backend cannot be reached
 export function loadCachedTasks(): Task[] {
-  return normalizeTasks(readJsonStorage<Task[]>(accountKey(TASK_CACHE_KEY, account()), []));
+  return readTaskCopy()?.tasks ?? [];
 }
 
 // INPUT: pending task mutations
@@ -829,7 +865,7 @@ async function sendLogout() {
 // INPUT: none
 // OUTPUT: task list from the backend
 // EFFECT: Hydrates the signed-in planner with the user's saved tasks
-export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true, onCacheFallback?: () => void): Promise<Task[]> {
+export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true, onCacheFallback?: (complete: boolean) => void): Promise<Task[]> {
   const owner = account();
   const refused = await flushPendingTaskSync();
   if (account() !== owner) throw new Error("Account changed");
@@ -840,11 +876,7 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
     for (const row of rows) delete row.cleanupToken;
     const serverTasks = normalizeTasks(rows);
     if (account() !== owner) throw new Error("Account changed");
-    const byId = new Map(serverTasks.map(task => [task.id, task]));
-    for (const entry of getPendingTaskSyncQueue()) {
-      if (entry.type === "delete") byId.delete(entry.taskId);
-      else byId.set(entry.task.id, entry.task);
-    }
+    const byId = withWaitingChanges(serverTasks);
     const tasks = [...byId.values()];
     if (shouldCache() && saveCachedTasks(tasks)) {
       if (token && canSend() && serverTasks.every(row => !row.cleanupAfter || byId.get(row.id) === row)) void requestOk("/tasks/cleanup-received", {
@@ -853,10 +885,10 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
     }
     return tasks;
   } catch (error) {
-    const cachedTasks = loadCachedTasks();
-    if (account() === owner && cachedTasks.length) {
-      onCacheFallback?.();
-      return cachedTasks;
+    const copy = account() === owner && readTaskCopy();
+    if (copy) {
+      onCacheFallback?.(copy.complete);
+      return copy.tasks;
     }
     console.error("Failed to load from server", error);
     throw error;
@@ -905,10 +937,10 @@ export async function sendTaskChanges(): Promise<number | void> {
 export const updateTask: (task: Task, previousTask?: Task) => Promise<number | void> =
   task => persistTaskWrite(enqueueTaskChanges([], [task], []));
 
-// INPUT: syllabus import batch id, and what to do when a waiting change was refused
+// INPUT: syllabus import batch id, task ids from the page, and what to do when a waiting change was refused
 // OUTPUT: delete completion
 // EFFECT: Sends the waiting changes, then deletes all tasks of one syllabus import; deletes nothing while such a change cannot be sent
-export async function deleteSyllabusBatch(batchId: string, onRefused?: () => void): Promise<void> {
+export async function deleteSyllabusBatch(batchId: string, taskIds: string[], onRefused?: () => void): Promise<void> {
   const owner = account();
   const isIncluded = (task?: Task) => task?.syllabusImportBatchId === batchId;
   if (await flushPendingTaskSync()) onRefused?.();
@@ -917,9 +949,11 @@ export async function deleteSyllabusBatch(batchId: string, onRefused?: () => voi
     throw new Error("Unsent changes");
   }
   const deletionId = newDeletionId();
-  for (const task of loadCachedTasks().filter(isIncluded)) rememberDeletion(task.id, deletionId, owner);
+  for (const id of taskIds) rememberDeletion(id, deletionId, owner);
   await requestOk(`/tasks/batch/${encodeURIComponent(batchId)}?deletion=${deletionId}`, { method: 'DELETE' });
-  if (account() === owner) saveCachedTasks(loadCachedTasks().filter(task => !isIncluded(task)), !isTaskCachePartial());
+  if (account() !== owner) return;
+  const copy = readTaskCopy();
+  if (copy) saveCachedTasks(copy.tasks.filter(task => !isIncluded(task)), copy.complete);
 }
 
 // INPUT: task id, and the id shared by all tasks deleted together

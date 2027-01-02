@@ -205,7 +205,7 @@ it("reports a failed syllabus deletion and reloads after each try", async () => 
   expect(view.toast.mock.lastCall?.[0]).toBe(i18n.t("toast.syllabusDeleteFailed"));
   expect(view.reload).toHaveBeenCalledOnce();
   await act(async () => { button.click(); });
-  expect(remove).toHaveBeenCalledWith("import", expect.any(Function));
+  expect(remove).toHaveBeenCalledWith("import", ["Class", "Exam"], expect.any(Function));
   expect(view.reload).toHaveBeenCalledTimes(2);
 });
 

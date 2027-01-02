@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 
-import { ThemeProvider } from "@mui/material/styles";
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
 import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
@@ -178,6 +178,16 @@ describe("App behavior", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("TaskTide");
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Reset Password");
     expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it.each(["day", "night"] as const)("keeps the task status readable in the %s look", async look => {
+    const theme = lookThemes[look];
+    storageMocks.loadTasks.mockRejectedValue(new TypeError("offline"));
+    renderWithProviders(<ThemeProvider theme={theme}><App /></ThemeProvider>);
+    const line = (await screen.findByText(i18n.t("app.tasksNotLoaded"))).closest<HTMLElement>('[role="status"]')!;
+    expect(line).toBe(document.querySelector("main")?.firstElementChild);
+    const style = getComputedStyle(line);
+    expect(getContrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(["day", "night"] as const)("keeps the %s desktop menu at the window edge and centers the page", async look => {

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "../src/i18n";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { loadCachedTasks, setAuth, saveCachedTasks } from "../src/app/storage";
+import { firstMissingEdit, loadCachedTasks, setAuth, saveCachedTasks } from "../src/app/storage";
 import type { Task } from "../src/types";
 import App from "../src/App";
 import { HelpPage } from "../src/pages/HelpPage";
@@ -95,6 +95,153 @@ describe("offline mode behavior", () => {
 
   const marker = "tasktide_tasks_cache_partial_v1:tom";
 
+  async function setupTaskServer() {
+    setupBaseAuth();
+    const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
+    storageMocks.loadTasks.mockImplementation(actual.loadTasks);
+    storageMocks.loadSession.mockResolvedValue({ username: "tom", role: "USER" });
+    storageMocks.loadReminders.mockResolvedValue([]);
+  }
+
+  it("shows the waiting title over a stale copy and sends it together with the next tick", async () => {
+    await setupTaskServer();
+    const old: Task = { id: "book", title: "Old title", type: "ONCE", date: "2026-05-03", createdAt: "2026-05-01", updatedAt: "2026-05-01" };
+    saveCachedTasks([old]);
+    localStorage.setItem(queueKey, JSON.stringify([
+      { type: "update", task: { ...old, title: "New title" } },
+    ]));
+    let online = false;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    const sent: Task[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (!online) throw new TypeError("Offline");
+      if (init?.method === "PUT") sent.push(JSON.parse(init.body));
+      return Response.json(url === "/api/tasks" ? sent : {});
+    }));
+    renderWithProviders(<App />, "/day?date=2026-05-03");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "New title" }));
+    expect(sent).toEqual([]);
+    online = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(sent).toEqual([expect.objectContaining({ title: "New title", completedAt: expect.any(String) })]);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  const noCopy = "This device's storage is full. TaskTide can't keep your tasks for offline use right now.";
+  const incomplete = "Not all of your tasks could be loaded. Check your connection.";
+  const emptyPlan = "Nothing coming up. Type a task at the top and press +.";
+
+  it("retries a failed first load without a copy after reconnecting during the request", async () => {
+    await setupTaskServer();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    let failFirst!: (error: Error) => void;
+    const first = new Promise<Response>((_, reject) => { failFirst = reject; });
+    const readTasks = vi.fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce(Response.json([{ id: "reconnected", title: "Reconnected task", type: "ONCE" }]));
+    vi.stubGlobal("fetch", vi.fn(async url => url === "/api/tasks" ? readTasks() : Response.json([])));
+    renderWithProviders(<App />);
+    await waitFor(() => expect(readTasks).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    connection.mockReturnValue(true);
+    fireEvent(window, new Event("online"));
+    expect(readTasks).toHaveBeenCalledOnce();
+    await act(async () => { failFirst(new TypeError("offline")); });
+    expect(readTasks).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Reconnected task")).toBeVisible();
+    expect(screen.queryByText(incomplete)).toBeNull();
+  });
+
+  it("hides both empty messages when the partial copy contains only a horizon task", async () => {
+    await setupTaskServer();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    saveCachedTasks([{ id: "horizon", title: "Future project", type: "ONCE", horizon: "HORIZON",
+      createdAt: "2026-05-01", updatedAt: "2026-05-01" }], false);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    renderWithProviders(<App />);
+    expect(await screen.findByText(incomplete)).toBeVisible();
+    const horizon = screen.getByRole("button", { name: "On the Horizon (1)" }).closest("section")!;
+    expect(within(horizon).getByText("Future project")).toBeVisible();
+    expect(screen.queryByText("Nothing coming up.")).toBeNull();
+    expect(screen.queryByText(emptyPlan)).toBeNull();
+  });
+
+  it.each(["/", "/day", "/week", "/month", "/reminders", "/stats", "/help", "/settings"])(
+    "shows one passive task status on %s and clears it after a successful load", async route => {
+      await setupTaskServer();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let available = false;
+      vi.stubGlobal("fetch", vi.fn(async url => {
+        if (url !== "/api/tasks") return Response.json([]);
+        if (!available) throw new TypeError("offline");
+        return Response.json([{ id: "one", title: "Reading", type: "ONCE", description: "x".repeat(5000) }]);
+      }));
+      localStorage.setItem("filler", "x".repeat(10000));
+      limitStorage(0);
+      renderWithProviders(<App />, route);
+      async function checkStatus(message: string) {
+        const status = (await screen.findByText(message)).closest<HTMLElement>('[role="status"]')!;
+        expect(status).toBeVisible();
+        expect(status).not.toHaveFocus();
+        expect(status.querySelector("svg")).toBeTruthy();
+        expect(within(status).queryByRole("button")).toBeNull();
+        expect(screen.queryByText(message === incomplete ? noCopy : incomplete)).toBeNull();
+      }
+      await checkStatus(incomplete);
+      act(() => { expect(saveCachedTasks([], false)).toBe(false); });
+      await checkStatus(incomplete);
+      available = true;
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      await checkStatus(noCopy);
+      localStorage.removeItem("filler");
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.queryByText(noCopy)).toBeNull();
+      expect(screen.queryByText(incomplete)).toBeNull();
+    },
+  );
+
+  it("keeps an offline addition partial across visits until the server list loads", async () => {
+    await setupTaskServer();
+    let online = false;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const saved: Task[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (!online) throw new TypeError("offline");
+      if (url === "/api/tasks" && init?.method === "POST") saved.push(JSON.parse(init.body));
+      return Response.json(saved);
+    }));
+    const first = renderWithProviders(<App />);
+    expect(await screen.findByText(incomplete)).toBeVisible();
+    expect(screen.queryByText(emptyPlan)).toBeNull();
+    const input = screen.getByRole("textbox", { name: "Quick capture" });
+    fireEvent.change(input, { target: { value: "New offline task" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(localStorage.getItem(marker)).toBe("true");
+    expect(JSON.parse(localStorage.getItem(queueKey)!)).toMatchObject([{ type: "create", task: { title: "New offline task" } }]);
+    first.unmount();
+    renderWithProviders(<App />);
+    expect(await screen.findByText("New offline task")).toBeVisible();
+    expect(screen.getByText(incomplete)).toBeVisible();
+    expect(screen.queryByText(noCopy)).toBeNull();
+    online = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByText(incomplete)).toBeNull();
+    expect(screen.queryByText(noCopy)).toBeNull();
+    expect(localStorage.getItem(marker)).toBeNull();
+    expect(saved).toMatchObject([{ title: "New offline task" }]);
+  });
+
+  it("shows the empty plan offline with a complete empty copy", async () => {
+    await setupTaskServer();
+    saveCachedTasks([]);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    renderWithProviders(<App />);
+    expect(await screen.findByText(emptyPlan)).toBeVisible();
+    expect(screen.queryByText(incomplete)).toBeNull();
+  });
+
   it("treats the server list as complete when the old partial copy cannot be replaced", async () => {
     setupBaseAuth();
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
@@ -104,7 +251,11 @@ describe("offline mode behavior", () => {
     const task: Task = { id: "load", title: "Old", type: "ONCE", date: "2026-05-03", createdAt: "2026-05-01", updatedAt: "2026-05-01" };
     saveCachedTasks([task], false);
     const server = { ...task, title: "Current", description: "x".repeat(5000), cleanupToken: "receipt" };
-    const fetcher = vi.fn(async (url: string) => Response.json(url === "/api/tasks" ? [server] : []));
+    let available = true;
+    const fetcher = vi.fn(async (url: string) => {
+      if (!available && url === "/api/tasks") throw new TypeError("Offline");
+      return Response.json(url === "/api/tasks" ? [server] : []);
+    });
     vi.stubGlobal("fetch", fetcher);
     localStorage.setItem("filler", "x".repeat(20000));
     limitStorage(0);
@@ -114,7 +265,19 @@ describe("offline mode behavior", () => {
     expect(localStorage.getItem(cacheKey)).toBeNull();
     expect(localStorage.getItem(marker)).toBeNull();
     expect(fetcher.mock.calls.map(([url]) => url)).not.toContain("/api/tasks/cleanup-received");
+    expect(screen.getByText(noCopy)).toBeVisible();
+    available = false;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByText("Current")).toBeVisible();
+    expect(screen.queryByText(incomplete)).toBeNull();
     localStorage.removeItem("filler");
+    saveCachedTasks([task], false);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByText("Current")).toBeVisible();
+    expect(screen.queryByText("Old")).toBeNull();
+    expect(screen.queryByText(incomplete)).toBeNull();
+    expect(screen.getByText(noCopy)).toBeVisible();
     fireEvent.click(box);
     await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
     expect(loadCachedTasks()).toMatchObject([{ title: "Current", completedAt: expect.any(String) }]);
@@ -141,7 +304,11 @@ describe("offline mode behavior", () => {
     }));
     const write = limitStorage(100000);
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    const settled = () => waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    const settled = () => waitFor(() => {
+      expect(localStorage.getItem(queueKey)).toBeNull();
+      expect(screen.queryByText(noCopy)).toBeNull();
+      expect(screen.queryByText(incomplete)).toBeNull();
+    });
     fireEvent.click(screen.getAllByRole("button", { name: "Add Task" })[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Added" } });
     click("Save");
@@ -168,6 +335,7 @@ describe("offline mode behavior", () => {
     expect(copies).toEqual([[...original, added], [...original, edited], original, [...original, restored], [...original, restored]]);
     expect({ ...localStorage }).toEqual({ ...before, [cacheKey]: JSON.stringify([...original, restored]) });
     expect(write.mock.calls.filter(([key]) => key === queueKey)).toHaveLength(4);
+    expect(screen.queryByText(noCopy)).toBeNull();
     expect(screen.queryByText(full)).toBeNull();
   });
 
@@ -193,8 +361,16 @@ describe("offline mode behavior", () => {
     expect(sent).toEqual([["/api/tasks/book", "PUT", [{ type: "update", task: expect.objectContaining({ title: "Read more" }) }]]]);
     expect(localStorage.getItem(cacheKey)).toBeNull();
     expect(localStorage.getItem(marker)).toBeNull();
+    expect(screen.getByText(noCopy)).toBeVisible();
     expect({ ...localStorage }).toMatchObject(protectedKeys);
     expect(write.mock.calls.map(([key]) => key)).not.toContain("tasktide_save_probe");
+    localStorage.setItem(marker, "true");
+    localStorage.setItem(cacheKey, "[]");
+    fireEvent(window, new StorageEvent("storage", { key: cacheKey, newValue: "[]" }));
+    expect(screen.getByText(noCopy)).toBeVisible();
+    localStorage.removeItem(marker);
+    fireEvent(window, new StorageEvent("storage", { key: marker, newValue: null }));
+    expect(screen.queryByText(noCopy)).toBeNull();
   });
 
   it.each(["full", "evict", "healthy"])("stores a Day import in one write or leaves it untouched, storage=%s", async mode => {
@@ -224,6 +400,7 @@ describe("offline mode behavior", () => {
     const imported = writes.map(write => JSON.parse(String(write.body)));
     expect(JSON.parse(saves[0][1])).toEqual(imported.map(task => ({ type: "create", task })));
     if (mode === "healthy") {
+      expect(screen.queryByText(noCopy)).toBeNull();
       expect({ ...localStorage }).toEqual({ ...before, [cacheKey]: JSON.stringify([...JSON.parse(before[cacheKey]), ...imported]) });
     }
   });
@@ -360,6 +537,7 @@ describe("offline mode behavior", () => {
     expect(writes).toEqual([]);
     expect(localStorage.getItem(cacheKey)).toBeNull();
     expect(localStorage.getItem(queueKey)).toBe(queue);
+    expect(screen.queryByText(noCopy)).toBeNull();
     localStorage.removeItem(queueKey);
     localStorage.removeItem("junk");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -401,9 +579,11 @@ describe("offline mode behavior", () => {
     expect(write.mock.calls.filter(([key]) => key === queueKey)).toHaveLength(1);
     expect(localStorage.getItem(cacheKey)).toBeNull();
     expect(localStorage.getItem(marker)).toBeNull();
+    expect(screen.getByText(noCopy)).toBeVisible();
     localStorage.removeItem("filler");
     fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
     await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
+    expect(screen.queryByText(noCopy)).toBeNull();
     expect(loadCachedTasks()[0]).toMatchObject({ description: "First chapter一", completedAt: expect.any(String) });
   });
 
@@ -429,10 +609,55 @@ describe("offline mode behavior", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Read more" } });
     expect(localStorage.getItem("defaultMapProvider")).toBeNull();
+    expect(localStorage.getItem(cacheKey)).not.toBeNull();
+    localStorage.setItem("filler", "x".repeat(5000));
     limitStorage(0);
     refusedSave(() => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     expect(screen.getByLabelText("Task name")).toHaveValue("Read more");
     expect(writes).toEqual([]);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(screen.getByText(noCopy)).toBeVisible();
+    localStorage.removeItem("filler");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Task updated")).toBeVisible();
+    expect(loadCachedTasks()).toMatchObject([{ title: "Read more" }]);
+    expect(localStorage.getItem(marker)).toBeNull();
+    expect(screen.queryByText(noCopy)).toBeNull();
+  });
+
+  it("warns when keeping an edit to a deleted Plan task evicts the copy, until the next save", async () => {
+    await setupTaskServer();
+    localStorage.setItem("defaultMapProvider", "google");
+    const task: Task = { id: "report", title: "Report", type: "ONCE", createdAt: "2026-05-01", updatedAt: "2026-05-01" };
+    const remaining = { ...task, id: "read", title: "Read", description: "x".repeat(5000) };
+    let server = [task, remaining];
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (url === "/api/tasks" && options?.method === "POST") server = [...server, JSON.parse(options.body)];
+      return Response.json(url === "/api/tasks" ? server : []);
+    }));
+    renderWithProviders(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Details for Report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    server = [remaining];
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(loadCachedTasks()).toMatchObject([{ title: "Read" }]);
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited report" } });
+    localStorage.setItem("filler", "x".repeat(10000));
+    limitStorage(0);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(firstMissingEdit("tom")).toMatchObject({ title: "Edited report" });
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(screen.getByText(noCopy)).toBeVisible();
+    const unsynced = await screen.findByRole("dialog", { name: "Unsynced edit" });
+    fireEvent.click(within(unsynced).getByRole("button", { name: "Later" }));
+    localStorage.removeItem("filler");
+    const input = await screen.findByRole("textbox", { name: "Quick capture" });
+    fireEvent.change(input, { target: { value: "Next task" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(JSON.parse(localStorage.getItem(cacheKey)!)).toMatchObject([{ title: "Read" }, { title: "Next task" }]);
+    expect(localStorage.getItem(marker)).toBeNull();
+    expect(screen.queryByText(noCopy)).toBeNull();
+    await waitFor(() => expect(localStorage.getItem(queueKey)).toBeNull());
   });
 
   it("keeps the task unticked when storage is full", async () => {

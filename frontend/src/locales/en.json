@@ -68,6 +68,8 @@
     "signedOut": "You have been signed out. Your changes are kept on this device.",
     "signInAgain": "Sign in again",
     "loading": "Loading your data...",
+    "noOfflineCopy": "This device's storage is full. TaskTide can't keep your tasks for offline use right now.",
+    "tasksNotLoaded": "Not all of your tasks could be loaded. Check your connection.",
     "storageFull": "This device's storage is full. This change could not be saved.",
     "taskChangesRefused": "Some task changes could not be saved.",
     "offlinePageUnavailable": "This page isn't available offline. Go back online to load it."
@@ -751,7 +753,7 @@
       },
       "offline": {
         "question": "Can I use TaskTide without a connection?",
-        "answer": "Yes, once you have opened it online on this device while signed in. You can see and change tasks and reminders, and everything is saved when you are online again. Imports, settings and pages you have never opened need a connection."
+        "answer": "Yes, once you have opened it online on this device while signed in, as long as the device's storage is not full. You can see and change tasks and reminders, and everything is saved when you are online again. Imports, settings and pages you have never opened need a connection."
       },
       "twoDevices": {
         "question": "I changed something on two devices. Which change stays?",
