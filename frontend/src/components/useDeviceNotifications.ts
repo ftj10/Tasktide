@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAuthGeneration, getUsername } from "../app/storage";
 import {
-  deviceState, disablePushNotifications, enablePushNotifications, notificationsOff, syncPushSubscription,
+  deviceChanged, deviceState, disablePushNotifications, enablePushNotifications, notificationsOff, syncPushSubscription,
   NOTIFICATIONS_OFF, type NotificationState,
 } from "../app/pushNotifications";
-
-const deviceChanged = "tasktide:device-notifications";
 
 export function useDeviceNotifications(owner: string | null, active = true) {
   const { i18n } = useTranslation();
@@ -51,7 +49,7 @@ export function useDeviceNotifications(owner: string | null, active = true) {
         if (retryOff) checkingOff.current = false;
         if (id === sequence.current.id && owner === getUsername() && generation === getAuthGeneration()) {
           setSlowCheck(false);
-          setState(result);
+          if (result !== "checking") setState(result);
         }
       });
   }, [owner, i18n]);
@@ -71,7 +69,14 @@ export function useDeviceNotifications(owner: string | null, active = true) {
 
   useEffect(() => {
     function onChanged(event: Event) {
-      if ((event as CustomEvent<string>).detail === owner) refresh();
+      const { detail } = event as CustomEvent<string | { owner: string; state: NotificationState; retry: boolean }>;
+      if (typeof detail === "string") {
+        if (detail === owner) refresh();
+      } else if (detail.owner === owner && toggling.current === undefined && (state === "checking" || detail.retry)) {
+        sequence.current.id++;
+        setSlowCheck(false);
+        setState(detail.state);
+      }
     }
     function onStorage(event: StorageEvent) {
       if (event.key === NOTIFICATIONS_OFF) refresh();
@@ -82,7 +87,7 @@ export function useDeviceNotifications(owner: string | null, active = true) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener(deviceChanged, onChanged);
     };
-  }, [owner, refresh]);
+  }, [owner, refresh, state]);
 
   useEffect(() => {
     if (!active) return;

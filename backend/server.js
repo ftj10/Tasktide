@@ -70,6 +70,10 @@ function isTrustedRequestOrigin(req, origin) {
   return origin === getRequestOrigin(req) || getConfiguredOrigins().includes(origin);
 }
 
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(cors((req, callback) => callback(null, {
   origin: !req.headers.origin || isTrustedRequestOrigin(req, req.headers.origin),
   credentials: true,

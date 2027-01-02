@@ -39,7 +39,7 @@ import {
 import { findPlace } from "../app/plan";
 import { visuallyHidden } from "@mui/utils";
 import { getPriority, missedTaskOutline } from "../app/priorities";
-import type { ShowToast } from "../app/toast";
+import { reportStorageFull, type ShowToast } from "../app/toast";
 import { keepMissingEdit } from "../app/storage";
 import { useTaskDeletion } from "../components/useTaskDeletion";
 
@@ -179,7 +179,9 @@ export function WeekPage(props: {
         occurrenceDateYmd: editingDay,
       });
     if (next === current) {
-      if (scope === "single" || !keepMissingEdit(task)) showToast?.(t("toast.taskAlreadyDeleted"), "info");
+      const kept = scope === "single" ? undefined : keepMissingEdit(task);
+      if (kept === false) reportStorageFull(t("app.storageFull"), showToast);
+      if (!kept) showToast?.(t("toast.taskAlreadyDeleted"), "info");
       else showToast?.(t("app.taskChangesRefused"), "warning");
       closeTaskEditor();
       return false;

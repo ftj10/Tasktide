@@ -53,7 +53,7 @@ export function useTaskDeletion(getTasks: () => Task[], setTasks: (tasks: Task[]
       return true;
     }
     let refused = false;
-    const deleted = await deleteSyllabusBatch(batchId, () => { refused = true; }).then(() => true, () => false);
+    const deleted = await deleteSyllabusBatch(batchId, removed.map(task => task.id), () => { refused = true; }).then(() => true, () => false);
     const describe = (message: string) => refused ? message + " " + t("app.taskChangesRefused") : message;
     await reloadTasks?.().catch(() => undefined);
     if (getTasks().some(isIncluded)) {

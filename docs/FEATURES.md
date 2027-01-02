@@ -109,13 +109,17 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - Names ignore extra spaces and upper or lower case, so no two look the same. New passwords need at least 8 characters.
 - The app starts in the language of the browser. It can be changed in Settings, on the login page and on the page for a new password.
 - Forgotten passwords are reset by a link in an email, if the server can send emails.
-- A device that was signed out keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
+- Logout in Settings removes this account's tasks, reminders and AI drafts from the browser, and the account from the list for switching. It needs a connection, sends what still waits first, and asks before it removes a change that could not be sent or an unfinished import. The look, the language and the other settings of the device stay, and so do other saved accounts: on a shared computer, sign out of each one.
+- After a sign-out, other open tabs of that account reload to the sign-in page, and a later start removes copies of that account a tab may have written meanwhile. The next start of that account without a connection shows the sign-in page, not its tasks. Signing in and switching accounts wait up to 10 seconds for a sign-out that is still talking to the server.
+- The server sends every answer with `Cache-Control: no-store`, so the browser keeps no answer with account data in its network cache.
+- When a login expires, nothing is removed: the device keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
 
 ## Without a connection
 
 - Plan, Day and Reminders open offline after they were loaded once. Other pages say so if they have not been loaded on the device before.
 - Tasks and reminders can be added, changed, finished and deleted. The changes are sent later. An offline edit brings back an automatically removed task during recovery. If the task is gone, the device offers Save as new task, Later or Discard. Several edits of the same task become one, and a newer version on the server is not overwritten.
-- When the storage of the browser is full, a change to a task is not saved and the app says so; the editor stays open with what was typed. Deleting still works, to make room. A note that cannot be saved is offered for copying.
+- When the storage of the browser is full, a change to a task is still saved and sent: the device gives up its offline copy of the tasks to make room, and a line under the top bar says that it can't keep the tasks for offline use right now. The line goes away by itself when there is room again. Only when even the change itself does not fit is it not saved; the app says so and the editor stays open with what was typed. A note that cannot be saved is offered for copying.
+- Opened without a connection on a device that has no complete copy of the tasks, the app says in a line under the top bar that not all tasks could be loaded, and Plan does not claim that nothing is coming up. Tasks added then are kept and shown, and sent when there is a connection.
 
 ## For admins
 
@@ -141,7 +145,7 @@ The settings of the server are listed in the [README](../README.md#settings).
 - Web Push needs `https`, or `localhost` and `127.0.0.1` during development. On iPhone and iPad the app has to be added to the home screen first.
 - For development the backend makes its own keys in `backend/.push-vapid.json`. In production set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `WEB_PUSH_SUBJECT`.
 - A device belongs to one account: `POST /notifications/subscriptions` removes it from all others.
-- Turning off or logging out ends the subscription in the browser, also offline, and on the server. A removal that could not be sent is repeated at the next start. Other devices stay connected.
+- Turning off ends the subscription in the browser, also offline, and on the server. Logging out does the same, but needs a connection: without one nobody is signed out and the notifications stay. A removal that could not be sent is repeated at the next start. Other devices stay connected.
 - `GET` and `PUT /user/notifications` hold `notifyBefore` (0 to 1440 minutes, -1 for none), `morningTime` and `eveningTime` (`HH:mm` or `off`). A `PUT` may name only some of them. Tasks and changed days of a series have their own `notifyBefore`.
 - The rules for the morning and evening messages are in `backend/dailyNotices.js` and `frontend/src/app/dailyNotices.ts`. Both must pass the same examples.
 - During `npm run dev` there is no service worker, unless `VITE_ENABLE_DEV_SERVICE_WORKER=true` is set.

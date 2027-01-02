@@ -1,7 +1,7 @@
 // INPUT: authenticated session state plus persisted tasks and reminders
 // OUTPUT: Routed planner shell with navigation, release notes, and page-level task/reminder flows
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
-import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
+import { reportStorageFull, type ShowToast, type ToastOptions, type ToastSeverity } from "./app/toast";
 import { copyToClipboard, formatReminderForCopy } from "./app/clipboard";
 import { toPlainText } from "./app/noteMarkup";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -15,6 +15,9 @@ import {
   Box,
   Button,
   Container,
+  CircularProgress,
+  Modal,
+  alpha,
   Dialog,
   DialogActions,
   DialogContent,
@@ -32,6 +35,7 @@ import { lazy, Suspense, type MouseEvent, useCallback, useContext, useEffect, us
 import dayjs from "dayjs";
 import translations from "./i18n";
 import { useTranslation } from "react-i18next";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
@@ -43,9 +47,8 @@ import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 
 import type { Task, Reminder } from "./types";
 import {
-  createTask,
-  deleteTask,
-  newDeletionId,
+  enqueueTaskChanges,
+  sendTaskChanges,
   addSavedAccount,
   getUsername,
   getRecoveryUsername,
@@ -54,17 +57,17 @@ import {
   loadCachedReminders,
   loadReminders,
   loadTasks,
-  logoutUser,
+  beginAccountChange,
+  cancelWaitingSignOut,
+  signOut,
+  type SignOutQuestion,
   onAccountChangedElsewhere,
+  onTaskCacheRefusal,
   rolloverIfNeeded,
   saveCachedTasks,
-  isTaskCachePartial,
   routineReviewKey,
-  hasSavedTaskList,
-  hasRoomForTaskSave,
   saveReminder,
   takeLostReminders,
-  updateTask,
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
 import { clearExpiredDrafts } from "./app/changePrompt";
@@ -80,7 +83,7 @@ import {
   disablePushNotifications,
   notificationsOff,
   supportsPushNotifications,
-  syncPushSubscription,
+  restorePushSubscription,
 } from "./app/pushNotifications";
 import { here, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, travelNotice } from "./app/timeZones";
 import { areTasksEqual } from "./app/tasks";
@@ -353,6 +356,8 @@ export default function App() {
   }, [forgetFailure, saveSettings]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [noOfflineCopy, setNoOfflineCopy] = useState(false);
+  useEffect(() => onTaskCacheRefusal(setNoOfflineCopy), []);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -424,7 +429,7 @@ export default function App() {
   const reviewKey = routineReviewKey(username);
   function reviewIsDue() {
     if (waitingForSetup || releaseNotesOpen || copyFallback !== undefined ||
-      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey) || isTaskCachePartial()) return false;
+      navigator.onLine === false || reviewLoadedGeneration.current !== session || closedReviews.has(reviewKey)) return false;
     if (localStorage.getItem(getReleaseNotesSeenKey(username)) !== LATEST_RELEASE_ID) return false;
     try { return !localStorage.getItem(reviewKey); } catch { return true; }
   }
@@ -475,16 +480,27 @@ export default function App() {
         if (!isCurrent()) continue;
         const reconnectsAtStart = reconnectCount.current;
         let fromCache = false;
-        const serverTasks = rolloverIfNeeded(await loadTasks(() => { if (generation === sessionGeneration.current) hasRefusedChanges.current = true; }, isCurrent, () => { fromCache = true; }).catch(error => {
-          if (isCurrent() && hasSavedTaskList()) markTasksLoaded();
+        let complete = true;
+        let loadedTasks: Task[];
+        try {
+          loadedTasks = await loadTasks(() => {
+            if (generation === sessionGeneration.current) hasRefusedChanges.current = true;
+          }, isCurrent, isComplete => {
+            fromCache = true;
+            complete = isComplete;
+          });
+        } catch (error) {
+          if (generation === sessionGeneration.current && reconnectCount.current !== reconnectsAtStart) continue;
           throw error;
-        }));
+        }
+        const serverTasks = rolloverIfNeeded(loadedTasks);
         if (!isCurrent() || (fromCache && reconnectCount.current !== reconnectsAtStart)) continue;
-        tasksRef.current = serverTasks;
-        const complete = !isTaskCachePartial();
-        if (complete) markTasksLoaded();
-        reviewLoadedGeneration.current = complete && !fromCache ? generation : -1;
-        setTasks(serverTasks);
+        if (complete || loadedGeneration.current !== generation) {
+          tasksRef.current = serverTasks;
+          if (complete) markTasksLoaded();
+          reviewLoadedGeneration.current = fromCache ? -1 : generation;
+          setTasks(serverTasks);
+        }
         if (hasRefusedChanges.current) {
           hasRefusedChanges.current = false;
           showToast(translations.t("app.taskChangesRefused"), "warning");
@@ -610,31 +626,38 @@ export default function App() {
     return stopPreference;
   }, [isAuthenticated, username, refreshPreference, stopPreference]);
 
-  function queueTaskSync(prevTasks: Task[], nextTasks: Task[]) {
-    const prevById = new Map(prevTasks.map((task) => [task.id, task]));
+  function handleSetTasks(nextTasks: Task[]) {
+    if (session !== sessionGeneration.current) return;
+    const previousTasks = tasksRef.current;
+    const old = new Map(previousTasks.map(task => [task.id, task]));
+    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
+      ? { ...task, cleanupAfter: undefined } : task);
     const nextById = new Map(nextTasks.map((task) => [task.id, task]));
 
-    const createdTasks = nextTasks.filter((task) => !prevById.has(task.id));
+    const createdTasks = nextTasks.filter((task) => !old.has(task.id));
     const updatedTasks = nextTasks.filter((task) => {
-      const previousTask = prevById.get(task.id);
+      const previousTask = old.get(task.id);
       return previousTask && !areTasksEqual(previousTask, task);
     });
-    const deletedTaskIds = prevTasks
+    const deletedTaskIds = previousTasks
       .filter((task) => !nextById.has(task.id))
       .map((task) => task.id);
 
-    const deletionId = newDeletionId();
+    const changed = createdTasks.length || updatedTasks.length || deletedTaskIds.length;
+    if (changed && !enqueueTaskChanges(createdTasks, updatedTasks, deletedTaskIds)) {
+      reportStorageFull(t("app.storageFull"), showToast);
+    }
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
+    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
+    if (!changed) return;
     const generation = sessionGeneration.current;
-    const saving = Promise.all([
-      ...createdTasks.map((task) => createTask(task)),
-      ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
-      ...deletedTaskIds.map((taskId) => deleteTask(taskId, deletionId)),
-    ]);
+    const saving = sendTaskChanges();
     taskSyncQueue.current = Promise.all([saving, taskSyncQueue.current])
-      .then(([results]) => {
+      .then(([result]) => {
         if (generation !== sessionGeneration.current) return;
-        if (results.some(result => result !== undefined)) {
-          if (results.some(Boolean)) hasRefusedChanges.current = true;
+        if (result !== undefined) {
+          if (result) hasRefusedChanges.current = true;
           void reloadTasksFromServer().catch(console.error);
         }
       })
@@ -644,23 +667,6 @@ export default function App() {
           console.error(reloadError);
         });
       });
-  }
-
-  function handleSetTasks(nextTasks: Task[]) {
-    if (session !== sessionGeneration.current) return;
-    const previousTasks = tasksRef.current;
-    const old = new Map(previousTasks.map(task => [task.id, task]));
-    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
-      ? { ...task, cleanupAfter: undefined } : task);
-    if (!hasRoomForTaskSave(old, nextTasks)) {
-      const message = t("app.storageFull");
-      showToast(message, "error");
-      throw new DOMException(message, "QuotaExceededError");
-    }
-    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
-    tasksRef.current = nextTasks;
-    setTasks(nextTasks);
-    queueTaskSync(previousTasks, nextTasks);
   }
 
   function handleSetReminders(nextReminders: Reminder[]) {
@@ -744,10 +750,10 @@ export default function App() {
     }
     const reason = notificationOwner.current === username ? "sync" : "start";
     notificationOwner.current = username;
-    void syncPushSubscription(currentLanguage, reason).catch(console.error);
+    restorePushSubscription(currentLanguage, reason);
     function refreshZone() {
       if (document.visibilityState === "visible" && getUsername() === username) {
-        void syncPushSubscription(currentLanguage, "focus").catch(console.error);
+        restorePushSubscription(currentLanguage, "focus");
       }
     }
     window.addEventListener("focus", refreshZone);
@@ -841,15 +847,47 @@ export default function App() {
     return () => clearInterval(intervalId);
   }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, navigate, notifySettings, session, t, username]);
 
-  const handleLogout = () => {
-    void disablePushNotifications("logout").catch((error) => {
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [question, setQuestion] = useState<(SignOutQuestion & { answer: (leave: boolean) => void }) | null>(null);
+  const handleLogout = async () => {
+    if (!navigator.onLine) return setSignOutFailed(true);
+    const finish = beginAccountChange("logout");
+    if (!finish) return;
+    setSignOutFailed(false);
+    let result: "done" | "stay" | "failed" = "failed";
+    try {
+      result = await signOut(username, details => new Promise(resolve => {
+        setQuestion({ ...details, answer: leave => { if (leave) setQuestion(null); resolve(leave); } });
+      }), () => {
+        setSigningOut(true);
+        return disablePushNotifications("logout");
+      }, kind => {
+        if (session !== sessionGeneration.current) return;
+        if (kind === "reminder") void reloadRemindersFromServer().catch(console.error);
+        else {
+          if (kind === "refused") hasRefusedChanges.current = true;
+          void reloadTasksFromServer().catch(console.error);
+        }
+      });
+    } catch (error) {
       console.error(error);
-    });
-    void logoutUser();
-    returnToLogin();
+    } finally {
+      setQuestion(null);
+      setSigningOut(false);
+      finish(result === "done");
+    }
+    if (result === "done") {
+      try { returnToLogin(); } catch (error) { console.error(error); }
+      window.location.reload();
+    } else if (result === "failed") {
+      setSignOutFailed(true);
+      restorePushSubscription(currentLanguage, "sync", undefined, true);
+    }
   };
 
   function returnToLogin() {
+    cancelWaitingSignOut();
     setExpiredOwner(null);
     notifyVersion.current++;
     savingSettings.current = false;
@@ -867,6 +905,7 @@ export default function App() {
     setCopyFallback(undefined);
     setFirstWindow(null);
     setIsAuthenticated(false);
+    setNoOfflineCopy(false);
     setTasks([]);
     setReminders([]);
     setIsLoaded(false);
@@ -924,8 +963,9 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const tasksIncomplete = isLoaded && loadedTaskGeneration !== session;
   const taskStatus = loadedTaskGeneration !== session ? "unknown" : tasks.length > 0 ? "has-tasks"
-    : reviewLoadedGeneration.current === session && !isTaskCachePartial() ? "empty" : "unknown";
+    : reviewLoadedGeneration.current === session ? "empty" : "unknown";
   const releaseNotes = (
     username && <ReleaseNotesCenter key={session} username={username} suppressAutoOpen={waitingForSetup}
       historyRef={releaseHistory} onVisibilityChange={setReleaseNotesOpen} onMissingHistoryOpener={restoreReleaseHistoryFocus}
@@ -995,7 +1035,27 @@ export default function App() {
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
   const planner = (
-    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
+    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}
+      onClickCapture={signingOut ? event => { event.preventDefault(); event.stopPropagation(); } : undefined}>
+      {question && <Dialog open aria-labelledby="sign-out-title" onClose={() => question.answer(false)}>
+        <DialogTitle id="sign-out-title">{t("signOut.title")}</DialogTitle>
+        <DialogContent>
+          {question.count > 0 && <Typography>{t("signOut.unsent", { count: question.count })}</Typography>}
+          {question.hasImport && <Typography>{t("signOut.import")}</Typography>}
+          <Typography>{t("signOut.warning", { count: question.count + Number(question.hasImport) })}</Typography>
+        </DialogContent>
+        <DialogActions disableSpacing sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, p: 2 }}>
+          <Button autoFocus variant="contained" sx={{ minHeight: 44 }} onClick={() => question.answer(false)}>{t("signOut.stay")}</Button>
+          <Button color="error" sx={{ minHeight: 44 }} onClick={() => question.answer(true)}>{t("signOut.leave")}</Button>
+        </DialogActions>
+      </Dialog>}
+      {signingOut && <Modal open hideBackdrop disableEscapeKeyDown>
+        <Stack direction="row" alignItems="center" justifyContent="center" spacing={2} role="status" tabIndex={-1}
+          sx={theme => ({ height: "100%", bgcolor: alpha(theme.palette.backdrop, 0.8), color: "seaText", outline: 0 })}>
+          <CircularProgress size={24} color="inherit" />
+          <Typography>{t("settings.account.signingOut")}</Typography>
+        </Stack>
+      </Modal>}
       <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
         {expiredOwner && (
           <Stack role="alert" direction={{ xs: "column", sm: "row" }} spacing={1}
@@ -1149,6 +1209,12 @@ export default function App() {
 
       <Box sx={{ ml: { md: "260px" }, overflowX: "clip", px: location.pathname === "/" ? 0 : { xs: 0, sm: 2, md: 0 } }}>
           <Box component="main" sx={{ width: "100%", maxWidth: location.pathname === "/" ? "none" : 956, mx: "auto", minWidth: 0, pb: { xs: taskDialogOpen ? 0 : "calc(64px + min(env(safe-area-inset-bottom), 12px))", md: 0 } }}>
+            {(tasksIncomplete || noOfflineCopy) && (
+              <Stack role="status" direction="row" spacing={1} sx={{ px: 2, py: 1, bgcolor: "panel", color: "warning.main", typography: "body2" }}>
+                <InfoOutlinedIcon fontSize="small" />
+                <span>{tasksIncomplete ? t("app.tasksNotLoaded") : t("app.noOfflineCopy")}</span>
+              </Stack>
+            )}
             <Container maxWidth={false} disableGutters>
               <Box sx={{ py: location.pathname === "/" ? 0 : { xs: 2, md: 0 } }}>
                 {(currentView || (desktop && activePath !== "/")) && (
@@ -1211,7 +1277,7 @@ export default function App() {
                     <Route
                       path="/"
                       element={new URLSearchParams(location.search).get("date") ? <Navigate replace to={"/day" + location.search} /> :
-                        <PlanPage ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
+                        <PlanPage tasksIncomplete={tasksIncomplete} ensureTasksLoaded={ensureTasksLoaded} reviewIsDue={reviewIsDue} onReviewClose={closeReview}
                           getTasks={() => tasksRef.current}
                           tasks={pageTasks}
                           setTasks={handleSetTasks}
@@ -1270,6 +1336,7 @@ export default function App() {
                           firstWindowOpen={!!firstWindow}
                           onChooseAgain={() => setFirstWindow("manual")}
                           onLogout={handleLogout}
+                          signOutFailed={signOutFailed}
                           onOpenReleaseHistory={username ? openReleaseHistory : undefined}
                           avatarUrl={avatarUrl}
                           onAvatarChange={setAvatarUrl}

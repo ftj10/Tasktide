@@ -45,7 +45,11 @@ function writeNotificationHistory(entries: NotificationHistoryEntry[]) {
     return;
   }
 
-  localStorage.setItem(NOTIFICATION_HISTORY_KEY, JSON.stringify(entries));
+  try {
+    localStorage.setItem(NOTIFICATION_HISTORY_KEY, JSON.stringify(entries));
+  } catch {
+    return;
+  }
 }
 
 function getNotificationHistoryState(now: Date) {

@@ -173,6 +173,26 @@ _Avoid_: mode, simple view, compact mode
 The colors of the whole app, either day or night. By default the clock of the device decides (day from 7:00 to 18:59); it can also follow the light or dark setting of the device, or stay the same all the time. The choice is kept per device, not per account.
 _Avoid_: Theme (outside code), dark mode, skin
 
+**Waiting Change**:
+A created, changed or deleted Task that is stored on the device and has not reached the server yet. Waiting Changes are stored before anything else in a save, per account, and are sent in order when there is a connection; several for one Task become one.
+_Avoid_: Pending sync, queue entry, unsent edit
+
+**Offline Copy**:
+The task list of one account as the device last saw it, stored so that the tasks can be seen and changed without a connection. It is best effort: when the browser storage is full the device gives it up to keep the Waiting Changes. It is always read with the Waiting Changes over it, and a copy written while the list was not complete is marked partial and never shown as the whole list.
+_Avoid_: Cache, backup, local tasks
+
+**Kept Edit**:
+An edit of a Task that the server no longer has, kept on the device so the person can save it as a new task, keep it for later or discard it. The app calls it "Unsynced edit".
+_Avoid_: Missing edit, lost edit
+
+**Sign-out Mark**:
+A note in the browser that this device signed out of an account. While it is there, no Offline Copy, reminder copy or draft of that account is written; Waiting Changes still are. It goes away when the server accepts a sign-in of that account or a switch to it.
+_Avoid_: Logged-out flag, tombstone
+
+**Request Stamp**:
+A short-lived note that a sign-out is talking to the server right now, fresh for 10 seconds. It permits nothing; it only keeps a second sign-out, a sign-in, an account switch and a registration for notifications from starting meanwhile.
+_Avoid_: Lock, pending sign-out
+
 ## Relationships
 
 - A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one

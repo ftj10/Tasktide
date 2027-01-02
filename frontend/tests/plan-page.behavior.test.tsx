@@ -1,3 +1,4 @@
+import { expectStorageError, limitStorage } from "./limitedStorage";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
@@ -204,7 +205,7 @@ it("reports a failed syllabus deletion and reloads after each try", async () => 
   expect(view.toast.mock.lastCall?.[0]).toBe(i18n.t("toast.syllabusDeleteFailed"));
   expect(view.reload).toHaveBeenCalledOnce();
   await act(async () => { button.click(); });
-  expect(remove).toHaveBeenCalledWith("import", expect.any(Function));
+  expect(remove).toHaveBeenCalledWith("import", ["Class", "Exam"], expect.any(Function));
   expect(view.reload).toHaveBeenCalledTimes(2);
 });
 
@@ -1169,23 +1170,25 @@ it.each(["Entire series", "This day only"])("keeps only whole edits of a missing
   }
 });
 
-it("reports the deletion if storage cannot keep the missing edit", () => {
+it("keeps the plan editor open when storage cannot keep the missing edit", () => {
   storage.setAuth("tom");
   const view = mount([task("Report")]);
   clickButton("Details for Report");
   clickButton("Edit");
   view.replace([]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited report" } });
-  const setItem = Storage.prototype.setItem;
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (key === "tasktide_missing_edits_v1:tom") throw new DOMException("Full", "QuotaExceededError");
-    setItem.call(this, key, value);
-  });
-  clickButton("Save");
-  expect(storage.firstMissingEdit("tom")).toBeUndefined();
-  expect(view.toast).toHaveBeenCalledWith("This task was deleted.", "info");
-  expect(view.visibility).toHaveBeenLastCalledWith(false);
-  expect(view.current()).toEqual([]);
+  const message = "This device's storage is full. This change could not be saved.";
+  const write = limitStorage(0);
+  try {
+    expectStorageError(() => fireEvent.click(screen.getByRole("button", { name: "Save" })), message);
+    expect(screen.getByLabelText("Task name")).toHaveValue("Edited report");
+    expect(view.toast.mock.calls).toEqual([[message, "error"]]);
+    expect(storage.firstMissingEdit("tom")).toBeUndefined();
+    expect(view.visibility).toHaveBeenLastCalledWith(true);
+    expect(view.current()).toEqual([]);
+  } finally {
+    write.mockRestore();
+  }
 });
 
 it.each(["tick", "delete"])("reports a missing task without keeping an edit on %s", action => {

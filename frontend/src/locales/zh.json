@@ -1,4 +1,12 @@
 {
+  "signOut": {
+    "title": "还有内容没有保存",
+    "unsent_other": "有 {{count}} 项更改还没有发送。",
+    "import": "有一个还没有完成的导入。",
+    "warning_other": "如果现在退出登录，它们会从这台设备上永久移除。",
+    "stay": "保持登录",
+    "leave": "仍然退出"
+  },
   "cleanup": {
     "title": "很久前未完成的任务",
     "switch": "90 天后删除",
@@ -60,6 +68,8 @@
     "signedOut": "你已退出登录。你的改动保存在这台设备上。",
     "signInAgain": "重新登录",
     "loading": "正在加载数据...",
+    "noOfflineCopy": "这台设备的存储空间已满，TaskTide 暂时无法保存任务供离线使用。",
+    "tasksNotLoaded": "未能加载全部任务，请检查网络连接。",
     "storageFull": "这台设备的存储空间已满，这次修改无法保存。",
     "taskChangesRefused": "部分任务更改未能保存。",
     "offlinePageUnavailable": "此页面在离线状态下无法访问，请联网后重试。"
@@ -318,6 +328,9 @@
       "disableError": "未能关闭通知。请重试。"
     },
     "account": {
+      "signOutNote": "退出登录会从这个浏览器中移除你的任务。外观和设置会保留。",
+      "signOutNeedsConnection": "退出登录需要网络连接。你仍处于登录状态。",
+      "signingOut": "正在退出登录…",
       "title": "账号",
       "username": "用户名：{{username}}",
       "unknownUser": "当前用户",
@@ -734,7 +747,7 @@
       },
       "offline": {
         "question": "没有网络时可以使用 TaskTide 吗？",
-        "answer": "可以，只要在这台设备上登录并联网打开过一次。你可以查看和修改任务与提醒，联网后会自动保存。导入、设置和从未打开过的页面需要网络。"
+        "answer": "可以，只要在这台设备上登录并联网打开过一次，并且设备的存储空间没有满。你可以查看和修改任务与提醒，联网后会自动保存。导入、设置和从未打开过的页面需要网络。"
       },
       "twoDevices": {
         "question": "在两台设备上改了同一项，会保留哪一个？",

@@ -1,6 +1,7 @@
 // INPUT: today page task fixtures and completion actions
 // OUTPUT: behavior coverage for retained task completion statistics
 // EFFECT: Verifies Today hides completed tasks from active lists, stores recurring completion in task data, and visualizes recent productivity
+import { expectStorageError, limitStorage } from "./limitedStorage";
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
@@ -458,17 +459,18 @@ const dayTask = (id: string, more: Partial<Task> = {}): Task => ({
 function renderDay(initial: Task[], address = "/day?date=" + noteDay) {
   const store = { tasks: initial, saves: 0 };
   const toast = vi.fn();
+  const visibility = vi.fn();
   let redraw!: (tasks: Task[]) => void;
   function Host() {
     const [tasks, setTasks] = useState(initial);
     redraw = setTasks;
-    return <TodayPage tasks={tasks} getTasks={() => store.tasks} showToast={toast}
+    return <TodayPage tasks={tasks} getTasks={() => store.tasks} showToast={toast} onTaskDialogVisibilityChange={visibility}
       setTasks={next => { store.saves++; store.tasks = next; setTasks(next); }} />;
   }
   render(<MemoryRouter initialEntries={[address]}><Host /></MemoryRouter>);
   const find = (id: string) => store.tasks.find(task => task.id === id)!;
   return {
-    store, toast, find,
+    store, toast, visibility, find,
     undo: () => act(() => toast.mock.calls.filter(call => call[2]).pop()![2].onAction()),
     behind: (tasks: Task[]) => { store.tasks = tasks; },
     arrive: (tasks: Task[]) => act(() => { store.tasks = tasks; redraw(tasks); }),
@@ -519,7 +521,7 @@ it.each(["one-time task", "Entire series", "This day only"])("handles a missing 
   }
 });
 
-it("reports the deletion on Day when storage cannot keep the missing edit", () => {
+it("keeps the today editor open when storage cannot keep the missing edit", () => {
   const owner = "student-storage-full";
   localStorage.setItem("tasktide_username", owner);
   const item = dayTask("a");
@@ -528,15 +530,14 @@ it("reports the deletion on Day when storage cannot keep the missing edit", () =
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   day.arrive([]);
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Day" } });
-  const setItem = Storage.prototype.setItem;
-  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
-    setItem.call(this, key, value);
-  });
+  const message = "This device's storage is full. This change could not be saved.";
+  const write = limitStorage(0);
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expectStorageError(() => fireEvent.click(screen.getByRole("button", { name: "Save" })), message);
+    expect(day.visibility).toHaveBeenLastCalledWith(true);
+    expect(screen.getByLabelText("Task name")).toHaveValue("Edited on Day");
+    expect(day.toast.mock.calls).toEqual([[message, "error"]]);
     expect(firstMissingEdit(owner)).toBeUndefined();
-    expect(day.toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
   } finally {
     write.mockRestore();
   }

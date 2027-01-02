@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@mui/material";
 import { lookThemes } from "../src/app/theme";
 import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
-import { logoutUser, saveSwitchedProfile } from "../src/app/storage";
+import { saveSwitchedProfile } from "../src/app/storage";
 import i18n from "../src/i18n";
 import { LookProvider } from "../src/components/LookProvider";
 import { LoginPage } from "../src/pages/LoginPage";
@@ -28,6 +28,7 @@ vi.mock("../src/app/storage", async () => {
 
 describe("LoginPage behavior", () => {
   beforeEach(async () => {
+    localStorage.removeItem("tasktide_signing_out");
     storageMocks.setAuth.mockReset();
     vi.unstubAllGlobals();
     await i18n.changeLanguage("en");
@@ -40,14 +41,14 @@ describe("LoginPage behavior", () => {
   }
 
   function startLogout(register = false) {
-    let finish!: () => void;
-    const pending = new Promise<Response>(resolve => { finish = () => resolve(new Response()); });
-    const request = vi.fn(async (url: string) => {
-      if (url === "/api/logout") return pending;
-      return Response.json({ username: "tom", role: "USER" });
-    });
+    const key = "tasktide_signing_out";
+    localStorage.setItem(key, JSON.stringify({ time: Date.now(), id: "other" }));
+    const finish = () => {
+      localStorage.removeItem(key);
+      fireEvent(window, new StorageEvent("storage", { key }));
+    };
+    const request = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ username: "tom", role: "USER" }));
     vi.stubGlobal("fetch", request);
-    const logout = logoutUser();
     const success = vi.fn();
     renderWithProviders(<LoginPage onLoginSuccess={success} />);
     const toggle = screen.getByRole("button", { name: "New here? Create an account" });
@@ -56,58 +57,90 @@ describe("LoginPage behavior", () => {
     fireEvent.change(name, { target: { value: "tom" } });
     fireEvent.change(screen.getByLabelText(/Password/, { selector: "input" }), { target: { value: "password" } });
     const submit = () => fireEvent.submit(name.closest("form")!);
-    return { finish, logout, request, success, toggle, submit };
+    return { finish, request, success, toggle, submit };
   }
 
   it("waits for sign-out and ignores another submit and mode switch before one login", async () => {
-    const { finish, logout, request, success, toggle, submit } = startLogout();
+    const { finish, request, success, toggle, submit } = startLogout();
     submit();
     expect(screen.getByRole("button", { name: "Please wait..." })).toBeDisabled();
     fireEvent.click(toggle);
     expectFrame("Welcome back");
     submit();
-    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout"]);
-    await act(async () => { finish(); await logout; });
-    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login"]);
+    expect(request.mock.calls.map(([url]) => url)).toEqual([]);
+    await act(async () => { finish(); });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/login"]);
     expect(request).toHaveBeenLastCalledWith("/api/login", expect.objectContaining({ method: "POST", credentials: "include" }));
     expect(success).toHaveBeenCalledTimes(1);
   });
 
   it("returns from forgot password while sign-in waits for sign-out", async () => {
-    const { finish, logout, request, submit } = startLogout();
+    const { finish, request, submit } = startLogout();
     submit();
     fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
     expectFrame("Forgot password?");
     fireEvent.click(screen.getByRole("button", { name: i18n.t("login.actions.switchToLogin") }));
     expectFrame("Welcome back");
-    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout"]);
-    await act(async () => { finish(); await logout; });
-    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login"]);
+    expect(request.mock.calls.map(([url]) => url)).toEqual([]);
+    await act(async () => { finish(); });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/login"]);
   });
 
-  it("waits eight seconds only once for a stalled sign-out", async () => {
+  it("waits ten seconds only once for a stalled sign-out", async () => {
     vi.useFakeTimers();
     try {
       const { request, submit, success } = startLogout();
       submit();
-      await act(async () => { await vi.advanceTimersByTimeAsync(7999); });
-      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(9999); });
+      expect(request).not.toHaveBeenCalled();
       await act(async () => { await vi.advanceTimersByTimeAsync(1); });
       expect(success).toHaveBeenCalledTimes(1);
       await act(async () => { submit(); });
-      expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/login", "/api/login"]);
+      expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/login", "/api/login"]);
       expect(success).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
   });
 
+  it("waits ten seconds from the last stamp writing and leaves it alone", async () => {
+    vi.useFakeTimers();
+    try {
+      const { request, submit } = startLogout();
+      submit();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      const key = "tasktide_signing_out";
+      const next = JSON.stringify({ time: Date.now(), id: "other" });
+      localStorage.setItem(key, next);
+      fireEvent(window, new StorageEvent("storage", { key, newValue: next }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(9999); });
+      expect(request).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(request).toHaveBeenCalledOnce();
+      expect(localStorage.getItem(key)).toBe(next);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["missing", "old"])("posts login synchronously with a %s stamp", async state => {
+    const { request, submit } = startLogout();
+    const key = "tasktide_signing_out";
+    if (state === "missing") localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ time: Date.now() - 10001, id: "other" }));
+    const before = localStorage.getItem(key);
+    await act(async () => {
+      submit();
+      expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/login"]);
+    });
+    expect(localStorage.getItem(key)).toBe(before);
+  });
+
   it("registers immediately during sign-out", async () => {
-    const { request, finish, logout, submit } = startLogout(true);
+    const { request, finish, submit } = startLogout(true);
     await act(async () => { submit(); });
-    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/logout", "/api/register"]);
+    expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/register"]);
     finish();
-    await logout;
   });
 
   it("keeps the full login picture when this device uses Clean on Plan", () => {

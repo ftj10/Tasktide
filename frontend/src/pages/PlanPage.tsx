@@ -18,7 +18,7 @@ import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
 import { keepMissingEdit } from "../app/storage";
 import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
-import type { ShowToast } from "../app/toast";
+import { reportStorageFull, type ShowToast } from "../app/toast";
 import { PlanRow } from "../components/PlanRow";
 import { EditableNote } from "../components/EditableNote";
 import { NoteMarkup } from "../components/NoteMarkup";
@@ -111,10 +111,10 @@ export function PlanDate() {
 type Props = {
   tasks: Task[]; getTasks: () => Task[]; setTasks: (next: Task[]) => void; showToast?: ShowToast;
   reviewIsDue?: () => boolean; onReviewClose?: () => void;
-  ensureTasksLoaded?: () => Promise<boolean>; reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
+  tasksIncomplete?: boolean; ensureTasksLoaded?: () => Promise<boolean>; reloadTasks?: () => Promise<void>; onTaskDialogVisibilityChange?: (open: boolean) => void;
 };
 
-export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
+export function PlanPage({ tasksIncomplete, tasks, getTasks, setTasks, showToast, ensureTasksLoaded, reloadTasks, reviewIsDue, onReviewClose, onTaskDialogVisibilityChange }: Props) {
   const { t, i18n } = useTranslation();
   const clean = useContext(LookContext).planView === "clean";
   const [today, time] = useMinute().split(" ");
@@ -527,7 +527,7 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         <Box component="section">
           {sectionHeading("next")}
           {folds.next && <>
-            {nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>
+            {!tasksIncomplete && nextGroups.every(group => !groups[group].length) && <Typography color="text.secondary" sx={{ py: 1 }}>
               {t(groups.scheduled.length || groups.horizon.length || groups.direction.length ? "plan.empty" : "plan.emptyPlan")}
             </Typography>}
             {nextGroups.map(group => !groups[group].length && !(group === "today" && groups.scheduled.length) ? null : <Box key={group}>
@@ -593,7 +593,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         const current = getTasks();
         const source = current.find(item => item.id === task.id);
         if (!source) {
-          if (scope === "single" || !keepMissingEdit(task)) missing();
+          const kept = scope === "single" ? undefined : keepMissingEdit(task);
+          if (kept === false) reportStorageFull(t("app.storageFull"), showToast);
+          if (!kept) missing();
           else showToast?.(t("app.taskChangesRefused"), "warning");
           return;
         }

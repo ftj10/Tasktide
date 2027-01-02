@@ -1,5 +1,15 @@
 # Release Notes
 
+## Version 2.19.2 – Update Released (2027-01-02)
+
+### Fixes
+- Fixed: Logout in Settings now removes your tasks, reminders and AI drafts from this browser, so nobody else at this device can read them. Your look, language and other settings stay.
+- Fixed: Before you are signed out, TaskTide sends what is not saved yet and asks first if something would be lost. Signing out needs a connection.
+- Fixed: When you sign out in one tab, the other tabs of that account go to the sign-in page too.
+- Fixed: With a full device storage, new and changed tasks are saved again. TaskTide makes room by giving up its offline copy of your tasks, and a line at the top tells you.
+- Fixed: When not all of your tasks could be loaded, a line at the top says so.
+- Fixed: Undo works after you delete an import on a device that has no offline copy of your tasks.
+
 ## Version 2.19.1 – Update Released (2027-01-01)
 
 ### Improvements

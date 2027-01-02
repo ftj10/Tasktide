@@ -7,30 +7,30 @@ import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 
-import { ThemeProvider } from "@mui/material/styles";
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
 import { lookThemes } from "../src/app/theme";
 import i18n from "../src/i18n";
 import { NOTIFICATION_HISTORY_KEY } from "../src/app/notificationHistory";
+import { setAuth } from "../src/app/storage";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
 import { LookProvider } from "../src/components/LookProvider";
+import * as tasks from "../src/app/tasks";
 import App from "../src/App";
 import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 const storageMocks = vi.hoisted(() => ({
+  enqueueTaskChanges: vi.fn(),
+  sendTaskChanges: vi.fn(),
   loadSession: vi.fn(),
   loadTasks: vi.fn(),
   loadReminders: vi.fn(),
-  createTask: vi.fn(),
-  updateTask: vi.fn(),
-  deleteTask: vi.fn(),
   loadCachedReminders: vi.fn().mockReturnValue([]),
   saveReminder: vi.fn(),
   takeLostReminders: vi.fn().mockReturnValue([]),
-  logoutUser: vi.fn(),
   addSavedAccount: vi.fn(),
 }));
 
@@ -38,17 +38,15 @@ vi.mock("../src/app/storage", async () => {
   const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
   return {
     ...actual,
-    getUsername: () => "tom",
+    getUsername: () => actual.getUsername() ?? "tom",
+    enqueueTaskChanges: storageMocks.enqueueTaskChanges,
+    sendTaskChanges: storageMocks.sendTaskChanges,
     loadSession: storageMocks.loadSession,
     loadTasks: storageMocks.loadTasks,
     loadReminders: storageMocks.loadReminders,
-    createTask: storageMocks.createTask,
-    updateTask: storageMocks.updateTask,
-    deleteTask: storageMocks.deleteTask,
     loadCachedReminders: storageMocks.loadCachedReminders,
     saveReminder: storageMocks.saveReminder,
     takeLostReminders: storageMocks.takeLostReminders,
-    logoutUser: storageMocks.logoutUser,
     addSavedAccount: storageMocks.addSavedAccount,
     rolloverIfNeeded: (tasks: unknown) => tasks,
   };
@@ -93,16 +91,15 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
     setScreenWidth(1024);
+    storageMocks.enqueueTaskChanges.mockReset().mockReturnValue(true);
+    storageMocks.sendTaskChanges.mockReset().mockResolvedValue(undefined);
     storageMocks.loadSession.mockReset().mockResolvedValue({ username: "tom", role: "USER" });
     storageMocks.loadTasks.mockReset().mockResolvedValue([]);
     storageMocks.loadReminders.mockReset().mockResolvedValue([]);
-    storageMocks.createTask.mockReset().mockResolvedValue(undefined);
-    storageMocks.updateTask.mockReset().mockResolvedValue(undefined);
-    storageMocks.deleteTask.mockReset().mockResolvedValue(undefined);
     storageMocks.loadCachedReminders.mockReset().mockReturnValue([]);
     storageMocks.saveReminder.mockReset().mockResolvedValue(undefined);
     storageMocks.takeLostReminders.mockReset().mockReturnValue([]);
-    storageMocks.logoutUser.mockReset();
+    vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
     storageMocks.addSavedAccount.mockReset();
     await i18n.changeLanguage("en");
   });
@@ -180,6 +177,16 @@ describe("App behavior", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("TaskTide");
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Reset Password");
     expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it.each(["day", "night"] as const)("keeps the task status readable in the %s look", async look => {
+    const theme = lookThemes[look];
+    storageMocks.loadTasks.mockRejectedValue(new TypeError("offline"));
+    renderWithProviders(<ThemeProvider theme={theme}><App /></ThemeProvider>);
+    const line = (await screen.findByText(i18n.t("app.tasksNotLoaded"))).closest<HTMLElement>('[role="status"]')!;
+    expect(line).toBe(document.querySelector("main")?.firstElementChild);
+    const style = getComputedStyle(line);
+    expect(getContrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(["day", "night"] as const)("keeps the %s desktop menu at the window edge and centers the page", async look => {
@@ -472,6 +479,7 @@ describe("App behavior", () => {
   it("ignores account preferences arriving after logout and a new login", async () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const storage = await import("../src/app/storage");
+    setAuth("tom");
     const owner = vi.spyOn(storage, "getUsername").mockReturnValue("tom");
     let finish!: (response: Response) => void;
     let finishRead!: (response: Response) => void;
@@ -494,6 +502,7 @@ describe("App behavior", () => {
       fireEvent.click(screen.getByRole("link", { name: /^Notifications/ }));
       fireEvent.change(screen.getByLabelText(/Before a start, for tasks/), { target: { value: "0" } });
       fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+      await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
       fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
       fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
       fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
@@ -695,7 +704,7 @@ describe("App behavior", () => {
     expect(title).toHaveValue("Draft");
     expect(screen.getByText(/You are in another time zone now: Eastern Time/)).toBeInTheDocument();
     expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2);
-    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     fireEvent.change(screen.getByDisplayValue("17:00"), { target: { value: "18:00" } });
     zone.mockReturnValue({ ...options, timeZone: "Asia/Shanghai" });
     await act(async () => fireEvent(document, new Event("visibilitychange")));
@@ -705,6 +714,7 @@ describe("App behavior", () => {
   });
 
   it("writes the open editor schedule after another device changes the start", async () => {
+    const compare = vi.spyOn(tasks, "areTasksEqual");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-10T12:00:00"));
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
@@ -724,10 +734,12 @@ describe("App behavior", () => {
       expect(screen.getByDisplayValue("17:00")).toBeVisible();
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(
-        expect.objectContaining({ ...task, title: "Renamed" }), expect.objectContaining({ startTime: "15:00" }),
+      await waitFor(() => expect(storageMocks.enqueueTaskChanges).toHaveBeenCalledWith(
+        [], [expect.objectContaining({ ...task, title: "Renamed" })], [],
       ));
+      expect(compare).toHaveBeenCalledWith(expect.objectContaining({ startTime: "15:00" }), expect.objectContaining({ title: "Renamed" }));
     } finally {
+      compare.mockRestore();
       mockZone.mockRestore();
     }
   });
@@ -835,7 +847,7 @@ describe("App behavior", () => {
       expect(screen.getByLabelText("Task name")).toHaveValue("Draft");
       expect(screen.getByDisplayValue("01:00")).toBeVisible();
       expect(storageMocks.loadTasks).toHaveBeenCalledOnce();
-      expect(storageMocks.updateTask).not.toHaveBeenCalled();
+      expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
     }
@@ -860,7 +872,7 @@ describe("App behavior", () => {
     const dialog = await screen.findByRole("dialog", { name: title });
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(localStorage.getItem("tasktide_routine_review_v1:tom")).toBe("1");
-    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     view.unmount();
     renderWithProviders(<App />);
     await screen.findByRole("heading", { name: "Plan" });
@@ -897,6 +909,7 @@ describe("App behavior", () => {
   });
 
   it.each(["Undo", "Copy my text"])("removes a leftover %s notice when the account logs out", async action => {
+    setAuth("tom");
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const day = dayjs().format("YYYY-MM-DD");
     const task = { id: "ics-1", title: "Shared", description: "Private to A", type: "ONCE", date: day, createdAt: day, updatedAt: day };
@@ -915,6 +928,7 @@ describe("App behavior", () => {
     expect(await screen.findByRole("button", { name: action })).toBeVisible();
     fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
     fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
     fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
@@ -926,7 +940,6 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
     actual.setAuth("tom");
-    storageMocks.logoutUser.mockImplementation(actual.logoutUser);
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
     storageMocks.loadReminders.mockImplementation(actual.loadReminders);
     let finish!: (response: Response) => void;
@@ -943,6 +956,7 @@ describe("App behavior", () => {
     fireEvent(window, new Event("focus"));
     await waitFor(() => expect(finish).toBeDefined());
     fireEvent.click(logout);
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
     fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "bob" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));
@@ -959,13 +973,13 @@ describe("App behavior", () => {
     expect(screen.queryByText("Private reminder")).toBeNull();
   });
 
-  it("keeps an edit waiting behind a slow save when its account logs out", async () => {
+  it.each(["logout", "expiry"])("isolates an edit waiting behind a slow save across %s", async ending => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
     actual.setAuth("tom");
-    storageMocks.logoutUser.mockImplementation(actual.logoutUser);
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
-    storageMocks.createTask.mockImplementation(actual.createTask);
+    storageMocks.enqueueTaskChanges.mockImplementation(actual.enqueueTaskChanges);
+    storageMocks.sendTaskChanges.mockImplementation(actual.sendTaskChanges);
     const posted: { user: string | null; title: string }[] = [];
     let finishFirst!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
@@ -995,15 +1009,38 @@ describe("App behavior", () => {
       expect(await screen.findByText(title)).toBeVisible();
     }
     await waitFor(() => expect(posted).toHaveLength(1));
-    await logOut();
-    await act(async () => finishFirst(Response.json({})));
+    const queue = "tasktide_tasks_sync_queue_v1:tom";
+    if (ending === "expiry") {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
+      await act(async () => { await actual.loadReminders().catch(() => {}); });
+      expect(actual.getUsername()).toBeNull();
+      await act(async () => finishFirst(Response.json({})));
+      expect(posted).toEqual([{ user: "tom", title: "First" }]);
+      expect(localStorage.getItem(queue)).toContain("Second");
+      fireEvent.click(await screen.findByText("Sign in again"));
+    } else {
+      await logOut();
+      expect(actual.getUsername()).toBe("tom");
+      expect(window.location.reload).not.toHaveBeenCalled();
+      await act(async () => finishFirst(Response.json({})));
+      expect(window.location.reload).toHaveBeenCalledOnce();
+      expect(posted).toEqual([{ user: "tom", title: "First" }, { user: "tom", title: "Second" }]);
+    }
     await signIn("bob");
     await screen.findAllByRole("link", { name: "Settings" });
-    await logOut();
-    expect(posted).toHaveLength(1);
+    if (ending === "expiry") {
+      expect(actual.getUsername()).toBe("bob");
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
+      await act(async () => { await actual.loadReminders().catch(() => {}); });
+      fireEvent.click(await screen.findByText("Sign in again"));
+    } else await logOut();
+    expect(posted).toHaveLength(ending === "expiry" ? 1 : 2);
+    if (ending === "expiry") expect(localStorage.getItem(queue)).toContain("Second");
     await signIn("tom");
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted[1]).toEqual({ user: "tom", title: "Second" });
+    await waitFor(() => expect(localStorage.getItem(queue)).toBeNull());
+    expect(posted).toHaveLength(2);
   });
 
   it("shows cached reminders before either read finishes and coalesces refresh events", async () => {
@@ -1309,7 +1346,7 @@ describe("App behavior", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText("Bread")).toBeVisible();
       expect(screen.getByText("Milk")).toBeVisible();
-      expect(storageMocks.deleteTask).not.toHaveBeenCalled();
+      expect(storageMocks.enqueueTaskChanges.mock.calls).toEqual([[[expect.objectContaining({ title: "Bread" })], [], []]]);
     });
 
     it("ticks a chosen phone Month day and carries it into Day", async () => {
@@ -1324,10 +1361,12 @@ describe("App behavior", () => {
       expect(screen.getByText("REPLACE")).toBeInTheDocument();
       expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
       const box = await screen.findByRole("checkbox", { name: "Milk" });
+      const compare = vi.spyOn(tasks, "areTasksEqual");
       box.focus();
       fireEvent.click(box);
       await waitFor(() => expect(document.activeElement).toHaveAccessibleName("Add Task"));
-      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: "milk", completedAt: expect.any(String) }), expect.objectContaining({ id: "milk" })));
+      await waitFor(() => expect(storageMocks.enqueueTaskChanges).toHaveBeenCalledWith([], [expect.objectContaining({ id: "milk", completedAt: expect.any(String) })], []));
+      expect(compare).toHaveBeenCalledWith(expect.objectContaining({ id: "milk" }), expect.objectContaining({ completedAt: expect.any(String) }));
       const day = within(views()).getByRole("link", { name: "Day" });
       expect(day).toHaveAttribute("href", "/day?date=" + date);
       fireEvent.click(day);
@@ -1455,10 +1494,10 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     let finishSave!: () => void;
     let finishRead!: (tasks: unknown[]) => void;
-    storageMocks.createTask.mockImplementationOnce(() => new Promise<void>(resolve => { finishSave = resolve; }));
+    storageMocks.sendTaskChanges.mockImplementationOnce(() => new Promise<void>(resolve => { finishSave = resolve; }));
     storageMocks.loadTasks.mockResolvedValueOnce([])
       .mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }))
-      .mockImplementation(async () => storageMocks.createTask.mock.calls.map(([task]) => task));
+      .mockImplementation(async () => storageMocks.enqueueTaskChanges.mock.calls.flatMap(([created]) => created));
     renderWithProviders(<App />, "/day");
     async function add(title: string) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
@@ -1480,7 +1519,7 @@ describe("App behavior", () => {
 
   it.each(["en", "zh"])("restores saved tasks and shows one refusal in %s", async (language) => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
-    storageMocks.createTask.mockResolvedValue(1);
+    storageMocks.sendTaskChanges.mockResolvedValue(1);
     renderWithProviders(<App />, "/day");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Refused task" } });
@@ -1626,7 +1665,6 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const actual = await vi.importActual<typeof import("../src/app/storage")>("../src/app/storage");
     actual.setAuth("tom");
-    storageMocks.logoutUser.mockImplementation(actual.logoutUser);
     const requests: string[] = [];
     const unsubscribe = vi.fn().mockRejectedValue(new Error("Browser unsubscribe failed"));
     const device = { endpoint: "logout-device", unsubscribe, toJSON: () => ({ keys: {} }) };
@@ -1646,16 +1684,24 @@ describe("App behavior", () => {
       renderWithProviders(<App />, "/settings/notifications");
       await screen.findByText("This device gets notifications.");
       const logout = screen.getByRole("button", { name: "Logout" });
+      vi.useFakeTimers();
       await act(async () => { fireEvent.click(logout); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
+      expect(requests.at(-1)).toBe("DELETE /api/notifications/subscriptions");
+      expect(unsubscribe).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(window.location.reload).toHaveBeenCalledOnce();
       expect(requests.slice(-2)).toEqual(["DELETE /api/notifications/subscriptions", "POST /api/logout"]);
       expect(unsubscribe).toHaveBeenCalledOnce();
     } finally {
+      vi.useRealTimers();
       reportError.mockRestore();
       Reflect.deleteProperty(navigator, "serviceWorker");
     }
   });
 
   it("forgets the page reminder window on logout before signing back in", async () => {
+    setAuth("tom");
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     const notify = vi.fn(function () {});
     vi.stubGlobal("Notification", Object.assign(notify, { permission: "granted" }));
@@ -1666,6 +1712,7 @@ describe("App behavior", () => {
     storageMocks.loadTasks.mockResolvedValue([milk]);
     renderWithProviders(<App />, "/settings");
     fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
     await screen.findByLabelText(/Username/);
     vi.setSystemTime(new Date("2026-04-26T08:30:00"));
     fireEvent.change(screen.getByLabelText(/Username/), { target: { value: "tom" } });
@@ -1939,6 +1986,7 @@ describe("App behavior", () => {
   });
 
   it("shows a failed choice after leaving Settings and sends nothing chosen before a logout", async () => {
+    setAuth("tom");
     const saves: object[] = [];
     const answers: ((response: Response) => void)[] = [];
     const stored = { notifyBefore: 15, morningTime: "08:00", eveningTime: "17:00" };
@@ -1966,6 +2014,7 @@ describe("App behavior", () => {
     const storage = await import("../src/app/storage");
     const generation = storage.getAuthGeneration();
     fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
     fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "tom" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
     fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));

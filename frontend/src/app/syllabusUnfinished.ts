@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Task } from "../types";
 import type { ParentChoice } from "./importParent";
 import { SyllabusTaskDraftSchema, type SyllabusTaskDraft } from "./syllabusSchema";
-import { syllabusDraftKey } from "./storage";
+import { hasSignOutMark, syllabusDraftKey } from "./storage";
 
 export type UnfinishedImport = {
   wizardStep: "upload" | "review";
@@ -132,6 +132,7 @@ export async function whileSaving<T>(savedAt: number | undefined, save: () => Pr
 
 export function saveUnfinished(owner: string, unfinished: UnfinishedImport) {
   try {
+    if (hasSignOutMark(owner)) return;
     localStorage.setItem(syllabusDraftKey(owner), JSON.stringify(unfinished));
   } catch {
     return;

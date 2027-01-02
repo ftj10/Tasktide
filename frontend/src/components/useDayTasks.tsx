@@ -1,4 +1,4 @@
-import type { ShowToast } from "../app/toast";
+import { reportStorageFull, type ShowToast } from "../app/toast";
 import { keepMissingEdit } from "../app/storage";
 import { useTaskDeletion } from "./useTaskDeletion";
 import { useTaskNotes } from "./useTaskNotes";
@@ -188,7 +188,9 @@ export function useDayTasks(selectedDay: string, props: DayTaskProps) {
         occurrenceDateYmd: dialogDay,
       });
     if (next === current) {
-      if (scope === "single" || !keepMissingEdit(task)) missing();
+      const kept = scope === "single" ? undefined : keepMissingEdit(task);
+      if (kept === false) reportStorageFull(t("app.storageFull"), showToast);
+      if (!kept) missing();
       else showToast?.(t("app.taskChangesRefused"), "warning");
       closeTaskEditor();
       return false;

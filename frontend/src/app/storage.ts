@@ -4,7 +4,7 @@
 import type { AuthRole, HelpQuestion, Reminder, Task } from "../types";
 import dayjs from "dayjs";
 import { weekStartMonday } from "./date";
-import { areTasksEqual, normalizeTasks } from "./tasks";
+import { normalizeTasks } from "./tasks";
 
 export type SavedAccount = { username: string; switchToken: string };
 
@@ -89,7 +89,7 @@ export function subscribeToAccountChanges(listener: () => void) {
   return () => { accountListeners.delete(listener); };
 }
 
-export function beginAccountChange(kind: "password" | "switch") {
+export function beginAccountChange(kind: "password" | "switch" | "logout") {
   if (accountBusy) return;
   accountBusy = true;
   let finish: ((generation: number | null) => void) | undefined;
@@ -111,7 +111,7 @@ export function getRecoveryUsername() {
   return username || expiredUsername;
 }
 export function getAuthGeneration() { return authGeneration; }
-let syncPaused: boolean | "reload" = false;
+let syncPaused: boolean | "reload" | "logout" = false;
 let legacyCheckedFor = "";
 
 function normalizeAccount(username: string | null) {
@@ -143,11 +143,16 @@ export function textChangesKey(username: string) {
 }
 
 function showLegacyCache(owner: string) {
+  if (hasSignOutMark(owner)) return;
   const cache = localStorage.getItem(TASK_CACHE_KEY);
   if (cache === null || localStorage.getItem(LEGACY_SEEN_KEY) !== null) return;
-  localStorage.setItem(LEGACY_SEEN_KEY, "1");
-  const key = accountKey(TASK_CACHE_KEY, owner);
-  if (owner && localStorage.getItem(key) === null) localStorage.setItem(key, cache);
+  try {
+    localStorage.setItem(LEGACY_SEEN_KEY, "1");
+    const key = accountKey(TASK_CACHE_KEY, owner);
+    if (owner && localStorage.getItem(key) === null) localStorage.setItem(key, cache);
+  } catch {
+    return;
+  }
 }
 
 function needsLegacyCheck(owner: string) {
@@ -161,19 +166,25 @@ function isSharedId(id: string) {
 async function claimLegacyChanges(owner: string) {
   const serverTasks = await requestJson<Task[]>("/tasks");
   if (account() !== owner) return;
-  legacyCheckedFor = owner;
   const cache = readJsonStorage<Task[]>(TASK_CACHE_KEY, []);
   const has = (createdById: Map<string, number>, task: Task) => createdById.has(task.id)
     && (!isSharedId(task.id) || createdById.get(task.id) === Date.parse(task.createdAt));
   const savedById = new Map(serverTasks.map(task => [task.id, Date.parse(task.createdAt)]));
-  if (!cache.some(task => has(savedById, task))) return;
+  if (!cache.some(task => has(savedById, task))) {
+    legacyCheckedFor = owner;
+    return;
+  }
   const cachedById = new Map(cache.map(task => [task.id, Date.parse(task.createdAt)]));
   const queue = readJsonStorage<PendingTaskSync[]>(TASK_SYNC_QUEUE_KEY, []);
   const isOwn = (entry: PendingTaskSync) => entry.type === "delete"
     ? !isSharedId(entry.taskId) || !cachedById.has(entry.taskId) : has(cachedById, entry.task);
-  setPendingTaskSyncQueue([...queue.filter(isOwn), ...getPendingTaskSyncQueue(owner)], owner);
+  const own = queue.filter(isOwn);
+  if (!setPendingTaskSyncQueue([...own, ...getPendingTaskSyncQueue(owner)], owner)) {
+    return new Set(own.map(getPendingTaskId));
+  }
+  legacyCheckedFor = owner;
   const unproven = queue.filter(entry => !isOwn(entry));
-  if (unproven.length) writeJsonStorage(TASK_SYNC_QUEUE_KEY, unproven);
+  if (unproven.length) writeWithRoom(owner, TASK_SYNC_QUEUE_KEY, unproven);
   else localStorage.removeItem(TASK_SYNC_QUEUE_KEY);
   localStorage.removeItem(TASK_CACHE_KEY);
 }
@@ -181,23 +192,20 @@ async function claimLegacyChanges(owner: string) {
 const MISSING_EDITS = "tasktide_missing_edits_v1";
 
 export function keepMissingEdit(task: Task, owner = account()) {
-  if (!owner) return false;
+  if (!owner) return;
   const key = accountKey(MISSING_EDITS, owner);
   const edits = readJsonStorage<Task[]>(key, []);
   const now = new Date().toISOString();
-  try {
-    writeJsonStorage(key, [...edits, { ...task, id: newDeletionId(), createdAt: now, updatedAt: now,
-      parentId: null, syllabusImportBatchId: undefined }]);
-    window.dispatchEvent(new Event("missing-task-edit"));
-    return true;
-  } catch {
-    return false;
-  }
+  if (!writeWithRoom(owner, key, [...edits, { ...task, id: newDeletionId(), createdAt: now, updatedAt: now,
+    parentId: null, syllabusImportBatchId: undefined }])) return false;
+  window.dispatchEvent(new Event("missing-task-edit"));
+  return true;
 }
 
 export function firstMissingEdit(username: string) {
   if (!canSend() || account() !== normalizeAccount(username)) return undefined;
-  return readJsonStorage<Task[]>(accountKey(MISSING_EDITS, account()), [])[0];
+  const edits = readJsonStorage<Task[]>(accountKey(MISSING_EDITS, account()), []);
+  return Array.isArray(edits) ? edits[0] : undefined;
 }
 
 export async function resolveMissingEdit(username: string, edit: Task, save: boolean) {
@@ -215,21 +223,61 @@ export async function resolveMissingEdit(username: string, edit: Task, save: boo
 }
 
 function getPendingTaskSyncQueue(owner = account()) {
-  return readJsonStorage<PendingTaskSync[]>(accountKey(TASK_SYNC_QUEUE_KEY, owner), []);
+  const queue = readJsonStorage<PendingTaskSync[]>(accountKey(TASK_SYNC_QUEUE_KEY, owner), []);
+  return Array.isArray(queue) ? queue : [];
+}
+
+function removeTaskCache(owner: string) {
+  localStorage.removeItem(accountKey(TASK_CACHE_KEY, owner));
+  localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+}
+
+function writeWithRoom(owner: string, key: string, value: unknown) {
+  const data = JSON.stringify(value);
+  try {
+    localStorage.setItem(key, data);
+  } catch {
+    const hadCopy = localStorage.getItem(accountKey(TASK_CACHE_KEY, owner)) !== null;
+    removeTaskCache(owner);
+    if (hadCopy && owner === account() && !hasSignOutMark(owner)) for (const listener of taskCacheListeners) listener(true);
+    try {
+      localStorage.setItem(key, data);
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function setPendingTaskSyncQueue(queue: PendingTaskSync[], owner: string) {
   const key = accountKey(TASK_SYNC_QUEUE_KEY, owner);
-  if (queue.length) writeJsonStorage(key, queue);
-  else localStorage.removeItem(key);
+  if (queue.length) return writeWithRoom(owner, key, queue);
+  localStorage.removeItem(key);
+  return true;
 }
 
-function enqueueTaskSync(entry: PendingTaskSync, owner: string) {
+export function enqueueTaskChanges(created: Task[], updated: Task[], deleted: string[], deletionId = newDeletionId()) {
+  const owner = account();
+  const entries: PendingTaskSync[] = [
+    ...created.map(task => {
+      const undo = deletions.get(accountKey(task.id, owner));
+      return { type: "create" as const, task, ...(undo && { undo }) };
+    }),
+    ...updated.map(task => ({ type: "update" as const, task })),
+    ...deleted.map(taskId => ({ type: "delete" as const, taskId, deletedAt: new Date().toISOString(), deletionId })),
+  ];
   const queue = getPendingTaskSyncQueue(owner);
   const active = sending.get(owner);
   const isActive = (item: PendingTaskSync) => active !== undefined && sameEntry(item, active);
-  const waiting = mergePendingTaskSyncQueue(queue.filter(item => !isActive(item)));
-  setPendingTaskSyncQueue([...queue.filter(isActive), ...mergePendingTaskSync(waiting, entry)], owner);
+  const waiting = mergePendingTaskSyncQueue([...queue.filter(item => !isActive(item)), ...entries]);
+  if (!setPendingTaskSyncQueue([...queue.filter(isActive), ...waiting], owner)) return false;
+
+  if (canSend()) {
+    const pending = new Set(queue.map(getPendingTaskId));
+    for (const id of entries.map(getPendingTaskId)) if (!pending.has(id)) freshChanges.add(id);
+  }
+  for (const id of deleted) rememberDeletion(id, deletionId, owner);
+  return true;
 }
 
 // INPUT: whether sending must stay paused until the page reloads
@@ -253,9 +301,23 @@ export function resumeTaskSync() {
 // OUTPUT: unsubscribe function
 // EFFECT: Reports when another window signs in to a different account
 export function onAccountChangedElsewhere(onChange: () => void, onSession?: (expired: string | null) => void) {
+  let reloading = false;
+  function checkMark() {
+    if (!account() || !hasSignOutMark(account())) return false;
+    if (!reloading) {
+      reloading = true;
+      cancelWaitingSignOut();
+      onChange();
+    }
+    return true;
+  }
   function handleStorage(event: StorageEvent) {
-    if (event.key !== USERNAME_KEY) return;
-    if (event.newValue && normalizeAccount(event.newValue) !== account()) return onChange();
+    if (event.key !== USERNAME_KEY && event.key !== accountKey("tasktide_signed_out", account())) return;
+    if (checkMark() || event.key !== USERNAME_KEY) return;
+    if (event.newValue && normalizeAccount(event.newValue) !== account()) {
+      cancelWaitingSignOut();
+      return onChange();
+    }
     if (event.newValue !== getUsername()) return;
     profileGeneration = ++authGeneration;
     if (event.newValue) lastSignIn = authGeneration;
@@ -263,7 +325,14 @@ export function onAccountChangedElsewhere(onChange: () => void, onSession?: (exp
     onSession?.(expiredUsername);
   }
   window.addEventListener("storage", handleStorage, true);
-  return () => window.removeEventListener("storage", handleStorage, true);
+  const visible = () => { if (document.visibilityState === "visible") checkMark(); };
+  window.addEventListener("focus", checkMark, true);
+  document.addEventListener("visibilitychange", visible, true);
+  return () => {
+    window.removeEventListener("storage", handleStorage, true);
+    window.removeEventListener("focus", checkMark, true);
+    document.removeEventListener("visibilitychange", visible, true);
+  };
 }
 
 function getPendingTaskId(entry: PendingTaskSync) {
@@ -332,48 +401,19 @@ const flushing = new Map<string, Promise<QueueResult>>();
 
 type QueueResult = { refused: number; skipped: number };
 
-const wideCharacter = /[\u0100-\uffff]/;
+const taskCacheListeners = new Set<(refused: boolean) => void>();
 
-function storageBytes(text: string) {
-  return wideCharacter.test(text) ? 2 * text.length : text.length;
-}
-
-export function hasRoomForTaskSave(previous: ReadonlyMap<string, Task>, next: Task[]) {
-  let deleted = previous.size;
-  let writes = 0;
-  let wideWrite = false;
-  for (const task of next) {
-    const before = previous.get(task.id);
-    if (before) deleted--;
-    if (!before || !areTasksEqual(before, task)) {
-      const serialized = JSON.stringify(task);
-      writes += 2 * serialized.length;
-      wideWrite ||= wideCharacter.test(serialized);
-    }
+export function onTaskCacheRefusal(change: (refused: boolean) => void) {
+  function onStorage(event: StorageEvent) {
+    if ((event.key === accountKey(TASK_CACHE_KEY, account()) || event.key === accountKey(PARTIAL_CACHE_KEY, account())) &&
+      hasSavedTaskList()) change(false);
   }
-  if (!writes) return true;
-
-  const stored = localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) ?? "";
-  const copy = JSON.stringify(normalizeTasks(next));
-  const extra = writes + 200 * deleted + 1024;
-  const characters = copy.length - stored.length + extra;
-  let bytes = storageBytes(copy) - storageBytes(stored) + 2 * extra;
-  if (wideWrite) {
-    const queue = localStorage.getItem(accountKey(TASK_SYNC_QUEUE_KEY, account())) ?? "";
-    if (!wideCharacter.test(queue)) bytes += queue.length;
-  }
-  const needed = Math.max(characters, Math.ceil(bytes / 2));
-  if (needed <= 0) return true;
-
-  const key = "tasktide_save_probe";
-  try {
-    localStorage.setItem(key, "一".repeat(needed));
-    return true;
-  } catch {
-    return false;
-  } finally {
-    localStorage.removeItem(key);
-  }
+  taskCacheListeners.add(change);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    taskCacheListeners.delete(change);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 // INPUT: task list, and whether it is based on a list that really loaded
@@ -381,25 +421,50 @@ export function hasRoomForTaskSave(previous: ReadonlyMap<string, Task>, next: Ta
 // EFFECT: Keeps the most recent planner tasks available when the app is opened without a network connection
 export function saveCachedTasks(tasks: Task[], complete = true) {
   const owner = account();
-  if (!owner) return;
-  if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
-  writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
-  if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+  if (!owner || hasSignOutMark(owner)) return false;
+  try {
+    if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
+    writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
+    if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+  } catch {
+    removeTaskCache(owner);
+    for (const listener of taskCacheListeners) listener(true);
+    return false;
+  }
+  if (complete) for (const listener of taskCacheListeners) listener(false);
+  return true;
+}
+
+function readTaskCopy() {
+  const owner = account();
+  const tasks = readJsonStorage<Task[] | null>(accountKey(TASK_CACHE_KEY, owner), null);
+  if (!Array.isArray(tasks)) return;
+  const complete = localStorage.getItem(accountKey(PARTIAL_CACHE_KEY, owner)) === null;
+  return { tasks: [...withWaitingChanges(normalizeTasks(tasks)).values()], complete };
 }
 
 export function isTaskCachePartial() {
-  return localStorage.getItem(accountKey(PARTIAL_CACHE_KEY, account())) !== null;
+  return readTaskCopy()?.complete === false;
 }
 
 export function hasSavedTaskList() {
-  return localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) !== null && !isTaskCachePartial();
+  return readTaskCopy()?.complete === true;
+}
+
+function withWaitingChanges(tasks: Task[]) {
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  for (const entry of getPendingTaskSyncQueue()) {
+    if (entry.type === "delete") byId.delete(entry.taskId);
+    else byId.set(entry.task.id, entry.task);
+  }
+  return byId;
 }
 
 // INPUT: none
 // OUTPUT: cached task list
 // EFFECT: Restores planner tasks from browser storage when the backend cannot be reached
 export function loadCachedTasks(): Task[] {
-  return normalizeTasks(readJsonStorage<Task[]>(accountKey(TASK_CACHE_KEY, account()), []));
+  return readTaskCopy()?.tasks ?? [];
 }
 
 // INPUT: pending task mutations
@@ -409,26 +474,28 @@ export async function flushPendingTaskSync(): Promise<number> {
   return (await sendTaskQueue()).refused;
 }
 
-function sendTaskQueue(): Promise<QueueResult> {
+function sendTaskQueue(protect = false): Promise<QueueResult> {
   const owner = account();
   if (!canSend()) return Promise.resolve({ refused: 0, skipped: 0 });
   const active = flushing.get(owner);
   if (active) return active;
   if (!getPendingTaskSyncQueue(owner).length && !needsLegacyCheck(owner)) return Promise.resolve({ refused: 0, skipped: 0 });
-  const run = drainTaskQueue(owner);
+  const run = drainTaskQueue(owner, protect).finally(() => {
+    freshChanges.clear();
+    flushing.delete(owner);
+  });
   flushing.set(owner, run);
   return run;
 }
 
-async function drainTaskQueue(owner: string) {
+async function drainTaskQueue(owner: string, protect: boolean) {
   const result: QueueResult = { refused: 0, skipped: 0 };
-  if (needsLegacyCheck(owner)) {
+  let unclaimedIds: Set<string> | undefined;
+  if (!protect && needsLegacyCheck(owner)) {
     try {
-      await claimLegacyChanges(owner);
+      unclaimedIds = await claimLegacyChanges(owner);
     } catch (error) {
       console.error("Failed to check older saved changes", error);
-      freshChanges.clear();
-      flushing.delete(owner);
       return result;
     }
   }
@@ -436,12 +503,20 @@ async function drainTaskQueue(owner: string) {
   const readServerTasks = () => serverTasks ??= requestJson<Task[]>("/tasks").then(tasks => new Map(tasks.map(task => [task.id, task])));
   const isStillOwner = () => canSend() && account() === owner;
   const failed: PendingTaskSync[] = [];
-  const nextEntry = () => getPendingTaskSyncQueue(owner).find(item => !failed.some(entry => sameEntry(item, entry)));
-  setPendingTaskSyncQueue(mergePendingTaskSyncQueue(getPendingTaskSyncQueue(owner)), owner);
+  const nextEntry = () => getPendingTaskSyncQueue(owner).find(item =>
+    !unclaimedIds?.has(getPendingTaskId(item)) && !failed.some(entry => sameEntry(item, entry)));
+  const initial = getPendingTaskSyncQueue(owner);
+  const merged = mergePendingTaskSyncQueue(initial);
+  if ((!protect || initial.length !== merged.length) && JSON.stringify(initial) !== JSON.stringify(merged)
+      && !setPendingTaskSyncQueue(merged, owner)) return result;
   for (let entry = nextEntry(); entry && isStillOwner(); entry = nextEntry()) {
     const id = getPendingTaskId(entry);
     try {
       if (!freshChanges.has(id) && await isOutdated(entry, readServerTasks)) {
+        if (protect) {
+          failed.push(entry);
+          continue;
+        }
         result.skipped++;
       } else {
         const replaced = entry.type === "delete" ? entry.replaced : undefined;
@@ -450,19 +525,35 @@ async function drainTaskQueue(owner: string) {
         if (!sameEntry(nextEntry(), entry)) continue;
         sending.set(owner, entry);
         if (sendsReplaced) {
-          await sendReplacedWrite(replaced);
+          if (protect) {
+            if (!await sendTaskWrite(replaced)) {
+              failed.push(entry);
+              continue;
+            }
+          } else await sendReplacedWrite(replaced);
           if (!isStillOwner()) break;
         }
-        if (!(await sendTaskWrite(entry))) result.skipped++;
+        if (!(await sendTaskWrite(entry, protect))) {
+          if (protect) {
+            failed.push(entry);
+            continue;
+          }
+          result.skipped++;
+        }
         freshChanges.add(id);
       }
     } catch (error) {
       const refused = refusedTaskWrite(entry.type, error);
+      if (protect) {
+        if (!(error instanceof RequestError)) break;
+        failed.push(entry);
+        continue;
+      }
       if (!refused) console.error("Failed to save task change", error);
       if (!refused && !(error instanceof RequestError && error.status === 500)) break;
       const queue = getPendingTaskSyncQueue(owner);
       if (queue.filter(item => getPendingTaskId(item) === id).length > 1) {
-        setPendingTaskSyncQueue(mergePendingTaskSyncQueue(queue), owner);
+        if (!setPendingTaskSyncQueue(mergePendingTaskSyncQueue(queue), owner)) break;
         continue;
       }
       if (!refused) {
@@ -470,16 +561,17 @@ async function drainTaskQueue(owner: string) {
         continue;
       }
       if (entry.type === "update" && error instanceof RequestError && (error.status === 404 || error.apiError === "Invalid deadline")) {
-        if (!keepMissingEdit(entry.task, owner)) break;
+        if (!keepMissingEdit(entry.task, owner)) {
+          failed.push(entry);
+          continue;
+        }
       }
       result.refused++;
     } finally {
       sending.delete(owner);
     }
-    setPendingTaskSyncQueue(getPendingTaskSyncQueue(owner).filter(item => !sameEntry(item, entry)), owner);
+    if (!setPendingTaskSyncQueue(getPendingTaskSyncQueue(owner).filter(item => !sameEntry(item, entry)), owner)) break;
   }
-  freshChanges.clear();
-  flushing.delete(owner);
   return result;
 }
 
@@ -497,12 +589,12 @@ async function sendReplacedWrite(entry: PendingTaskWrite) {
 // INPUT: queued task change
 // OUTPUT: false when the server kept a later deletion instead
 // EFFECT: Sends one task change to the server
-async function sendTaskWrite(entry: PendingTaskSync) {
+async function sendTaskWrite(entry: PendingTaskSync, protect = false) {
   if (entry.type === "delete") {
     try {
       await requestOk(`/tasks/${entry.taskId}${entry.deletionId ? "?deletion=" + entry.deletionId : ""}`, { method: "DELETE" });
     } catch (error) {
-      if (!(error instanceof RequestError && error.status === 404 && error.apiError === "Task not found")) throw error;
+      if (protect || !(error instanceof RequestError && error.status === 404 && error.apiError === "Task not found")) throw error;
     }
     return true;
   }
@@ -651,6 +743,7 @@ export function isAdminUser() { return getUserRole() === "ADMIN"; }
 // EFFECT: Stores the signed-in browser profile alongside the server-managed session cookie
 export function setAuth(username: string, role: AuthRole = "USER") {
   if (syncPaused !== "reload") syncPaused = false;
+  cancelWaitingSignOut();
   activeAccount = normalizeAccount(username);
   legacyCheckedFor = "";
   saveSwitchedProfile(username, role);
@@ -660,6 +753,7 @@ export function setAuth(username: string, role: AuthRole = "USER") {
 // OUTPUT: persisted session profile
 // EFFECT: Signs in the next page load while changes made on the current page still belong to the previous account
 export function saveSwitchedProfile(username: string, role: AuthRole = "USER") {
+  localStorage.removeItem(accountKey("tasktide_signed_out", normalizeAccount(username)));
   expiredUsername = null;
   lastSignIn = profileGeneration = ++authGeneration;
   localStorage.setItem(USERNAME_KEY, username);
@@ -734,17 +828,26 @@ export function clearAuth() {
 // EFFECT: Restores the current browser session from the HttpOnly auth cookie
 export async function loadSession(renewedSession = false): Promise<SessionProfile | null> {
   activeAccount = normalizeAccount(getUsername());
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith("tasktide_signed_out:")) continue;
+    const owner = key.slice("tasktide_signed_out:".length);
+    if (owner && hasSignOutMark(owner)) clearAccountCopies(owner);
+  }
+  const marked = activeAccount && hasSignOutMark(activeAccount);
+  const stillMarked = () => marked && hasSignOutMark(activeAccount);
+  const deadline = Date.now() + 8000;
   showLegacyCache(activeAccount);
   const generation = authGeneration;
   const hasSwitchedElsewhere = () => normalizeAccount(getUsername()) !== activeAccount;
   try {
-    const response = await fetch(`${API_URL}/session`, {
-      credentials: "include",
-    });
+    const request = fetch(`${API_URL}/session`, { credentials: "include" });
+    const response = marked ? await withinLimit(request, 8000) : await request;
+    if (!response) throw new Error("Session timed out");
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
 
     if (response.status === 401 || response.status === 403) {
+      if (marked && !hasSignOutMark(activeAccount)) return loadSession();
       if (passwordChange) {
         const renewed = await passwordChange;
         if (renewed === authGeneration && !hasSwitchedElsewhere()) return loadSession(true);
@@ -759,9 +862,16 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
       throw new Error("Failed to load session");
     }
 
-    const session = (await response.json()) as SessionProfile;
+    const body: Promise<SessionProfile> = response.json();
+    const session = marked ? await withinLimit(body, deadline - Date.now()) : await body;
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
+    if (stillMarked() && (!session || normalizeAccount(session.username) !== activeAccount)) {
+      clearAuth();
+      activeAccount = "";
+      return null;
+    }
+    if (!session) throw new Error("Failed to load session");
     if (!renewedSession || session.username !== getUsername() || session.role !== getUserRole()) {
       setAuth(session.username, session.role);
     }
@@ -770,6 +880,11 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
     if (generation !== authGeneration) return getSavedSessionProfile();
     if (hasSwitchedElsewhere()) return loadSession();
     const savedProfile = getSavedSessionProfile();
+    if (stillMarked()) {
+      clearAuth();
+      activeAccount = "";
+      return null;
+    }
     if (savedProfile) {
       return savedProfile;
     }
@@ -779,46 +894,219 @@ export async function loadSession(renewedSession = false): Promise<SessionProfil
   }
 }
 
-let runningLogout: Promise<void> | undefined;
-
-export function waitForLogout() {
-  const request = runningLogout;
-  if (!request) return;
+async function withinLimit<T>(work: Promise<T>, ms: number, abort?: () => void) {
   let timer: number;
-  const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 8000); });
-  return Promise.race([request, timeout]).finally(() => {
-    window.clearTimeout(timer);
-    if (runningLogout === request) runningLogout = undefined;
+  const timeout = new Promise<false>(resolve => {
+    timer = window.setTimeout(() => { abort?.(); resolve(false); }, ms);
   });
+  return Promise.race([work, timeout]).finally(() => window.clearTimeout(timer));
 }
 
-// INPUT: none
-// OUTPUT: cleared browser session
-// EFFECT: Ends the browser session on the server and clears the local profile used by protected API features
-export async function logoutUser() {
-  clearAuth();
-  activeAccount = "";
-  const request = sendLogout();
-  runningLogout = request;
-  await request;
-  if (runningLogout === request) runningLogout = undefined;
+export function logoutUser() {
+  const controller = new AbortController();
+  return withinLimit(fetch(`${API_URL}/logout`, {
+    method: "POST", credentials: "include", signal: controller.signal,
+  }).then(answer => answer.status === 200, () => false), 8000, () => controller.abort());
 }
 
-async function sendLogout() {
-  try {
-    await fetch(`${API_URL}/logout`, {
-      method: "POST",
-      credentials: "include",
+const SIGNING_OUT = "tasktide_signing_out";
+let signingOut = false;
+let cancelSignOut: (() => void) | undefined;
+
+export function cancelWaitingSignOut() {
+  cancelSignOut?.();
+}
+
+export function isSigningOut() { return signingOut; }
+
+function signOutStamp() {
+  return readJsonStorage<{ time: number; id: string } | null>(SIGNING_OUT, null);
+}
+
+export function stampRemaining() {
+  const time = signOutStamp()?.time;
+  const now = Date.now();
+  return typeof time === "number" && time <= now ? Math.max(0, time + 10000 - now) : 0;
+}
+
+export function hasSignOutMark(username: string) {
+  return localStorage.getItem(accountKey("tasktide_signed_out", normalizeAccount(username))) !== null;
+}
+
+export async function waitForOtherLogout() {
+  const until = Date.now() + 10000;
+  while (stampRemaining()) {
+    const delay = Math.min(stampRemaining(), until - Date.now());
+    if (delay <= 0) return false;
+    await new Promise<void>(resolve => {
+      const finish = () => {
+        window.removeEventListener("storage", changed);
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const changed = (event: StorageEvent) => { if (event.key === SIGNING_OUT) finish(); };
+      const timer = window.setTimeout(finish, delay);
+      window.addEventListener("storage", changed);
     });
-  } catch (error) {
-    console.error("Failed to log out", error);
+    if (localStorage.getItem(SIGNING_OUT) !== null && !stampRemaining()) return false;
+  }
+  return true;
+}
+
+export type SignOutQuestion = { count: number; hasImport: boolean };
+
+function signOutSnapshot(owner: string) {
+  const keys = [TASK_SYNC_QUEUE_KEY, REMINDER_QUEUE, MISSING_EDITS].map(key => accountKey(key, owner));
+  const values = [...keys, syllabusDraftKey(owner)].map(key => [key, localStorage.getItem(key)] as const);
+  const [tasks, reminders, edits, unfinished] = values;
+  const state = reminderState(owner);
+  const parse = (raw: string | null) => {
+    try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+  };
+  const length = (raw: string | null) => {
+    const rows = parse(raw);
+    return Array.isArray(rows) ? rows.length : 0;
+  };
+  const waiting = overlayReminders(readableReminders(parse(reminders[1])), state.temporary);
+  const count = length(tasks[1]) + waiting.length + state.lost.length + length(edits[1]);
+  const hasImport = typeof parse(unfinished[1])?.savedAt === "number";
+  return { values, count, hasImport, memory: JSON.stringify([state.temporary, state.lost]) };
+}
+
+function attemptClear(clear: () => void) {
+  try { clear(); } catch (error) { console.error(error); }
+}
+
+function clearAccountCopies(owner: string) {
+  for (const key of [accountKey(TASK_CACHE_KEY, owner), accountKey(PARTIAL_CACHE_KEY, owner),
+    accountKey(REMINDER_CACHE, owner), textChangesKey(owner)]) {
+    attemptClear(() => localStorage.removeItem(key));
+  }
+}
+
+function clearSignedOutAccount(owner: string, shown: ReturnType<typeof signOutSnapshot>, removeStamp: () => void) {
+  const mark = () => localStorage.setItem(accountKey("tasktide_signed_out", owner), "1");
+  const tryMark = () => {
+    try { mark(); return true; } catch { return false; }
+  };
+  let marked = tryMark();
+  clearAccountCopies(owner);
+  marked = marked || tryMark();
+  for (const [key, value] of shown.values) {
+    attemptClear(() => {
+      if (value !== null && localStorage.getItem(key) === value) localStorage.removeItem(key);
+    });
+  }
+  reminderSync.delete(owner);
+  attemptClear(() => {
+    const saved = readJsonStorage<(SavedAccount | string)[]>(SAVED_ACCOUNTS_KEY, []);
+    if (!Array.isArray(saved)) return;
+    const kept = saved.filter(entry => {
+      const name = typeof entry === "string" ? entry : entry?.username;
+      return typeof name !== "string" || normalizeAccount(name) !== owner;
+    });
+    if (saved.length !== kept.length) writeJsonStorage(SAVED_ACCOUNTS_KEY, kept);
+  });
+  attemptClear(() => {
+    if (normalizeAccount(getUsername()) !== owner) return;
+    for (const key of [USERNAME_KEY, ROLE_KEY]) attemptClear(() => localStorage.removeItem(key));
+  });
+  profileGeneration = ++authGeneration;
+  if (marked) return;
+  try { mark(); } catch {
+    removeStamp();
+    attemptClear(mark);
+  }
+}
+
+export async function signOut(username: string, ask: (question: SignOutQuestion) => Promise<boolean>,
+  removePush: () => Promise<void>, onRetry?: (kind: "refused" | "skipped" | "reminder") => void): Promise<"done" | "stay" | "failed"> {
+  const owner = normalizeAccount(username);
+  let cancelled = false;
+  const cancellation = new Promise<false>(resolve => {
+    cancelSignOut = () => { cancelled = true; resolve(false); };
+  });
+  const current = () => !cancelled && owner === account();
+  const id = newDeletionId();
+  const stamp = () => {
+    try { writeJsonStorage(SIGNING_OUT, { id, time: Date.now() }); } catch { return; }
+  };
+  const removeStamp = () => attemptClear(() => {
+    if (signOutStamp()?.id === id) localStorage.removeItem(SIGNING_OUT);
+  });
+  let accepted = false;
+  try {
+    const ready = !stampRemaining() || await Promise.race([waitForOtherLogout(), cancellation]);
+    if (!current()) return "stay";
+    if (!ready) return "failed";
+    if (canSend()) {
+      let expired = false;
+      const send = async () => {
+        await Promise.allSettled([flushing.get(owner), reminderState(owner).running]);
+        if (expired || !canSend() || !current()) return;
+        await Promise.allSettled([sendTaskQueue(true), flushReminders(owner, true)]);
+      };
+      const sent = await withinLimit(Promise.race([send().catch(console.error), cancellation]), 5000, () => { expired = true; });
+      if (!current()) return "stay";
+      if (sent === false) return "failed";
+    }
+    if (!syncPaused) syncPaused = "logout";
+    let shown = signOutSnapshot(owner);
+    for (;;) {
+      if (shown.count || shown.hasImport) {
+        const leave = await Promise.race([ask(shown), cancellation]);
+        if (!current() || !leave) return "stay";
+      }
+      if (stampRemaining()) {
+        const ready = await Promise.race([waitForOtherLogout(), cancellation]);
+        if (!current()) return "stay";
+        if (!ready) return "failed";
+      }
+      const latest = signOutSnapshot(owner);
+      if (JSON.stringify(latest) === JSON.stringify(shown)) break;
+      shown = latest;
+    }
+    if (!current()) return "stay";
+    cancelSignOut = undefined;
+    signingOut = true;
+    stamp();
+    await removePush().catch(console.error);
+    if (stampRemaining() && signOutStamp()?.id !== id) return "failed";
+    stamp();
+    const loggedOut = await logoutUser();
+    if (!loggedOut) return "failed";
+    accepted = true;
+    clearSignedOutAccount(owner, shown, removeStamp);
+    return "done";
+  } finally {
+    cancelSignOut = undefined;
+    signingOut = false;
+    removeStamp();
+    if (syncPaused === "logout") syncPaused = false;
+    if (!accepted && current() && canSend()) {
+      const state = reminderState(owner);
+      const lost = state.lost.length;
+      void (async () => {
+        const active = flushing.get(owner);
+        if (active) await active.catch(console.error);
+        if (!current() || !canSend()) return;
+        const result = await sendTaskChanges();
+        if (current() && result !== undefined) onRetry?.(result ? "refused" : "skipped");
+      })().catch(console.error);
+      void (async () => {
+        if (state.running) await state.running.catch(console.error);
+        if (!current() || !canSend()) return;
+        await flushReminders(owner);
+        if (current() && state.lost.length > lost) onRetry?.("reminder");
+      })().catch(console.error);
+    }
   }
 }
 
 // INPUT: none
 // OUTPUT: task list from the backend
 // EFFECT: Hydrates the signed-in planner with the user's saved tasks
-export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true, onCacheFallback?: () => void): Promise<Task[]> {
+export async function loadTasks(onRefused?: (count: number) => void, shouldCache = () => true, onCacheFallback?: (complete: boolean) => void): Promise<Task[]> {
   const owner = account();
   const refused = await flushPendingTaskSync();
   if (account() !== owner) throw new Error("Account changed");
@@ -829,24 +1117,19 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
     for (const row of rows) delete row.cleanupToken;
     const serverTasks = normalizeTasks(rows);
     if (account() !== owner) throw new Error("Account changed");
-    const byId = new Map(serverTasks.map(task => [task.id, task]));
-    for (const entry of getPendingTaskSyncQueue()) {
-      if (entry.type === "delete") byId.delete(entry.taskId);
-      else byId.set(entry.task.id, entry.task);
-    }
+    const byId = withWaitingChanges(serverTasks);
     const tasks = [...byId.values()];
-    if (shouldCache()) {
-      saveCachedTasks(tasks);
+    if (shouldCache() && saveCachedTasks(tasks)) {
       if (token && canSend() && serverTasks.every(row => !row.cleanupAfter || byId.get(row.id) === row)) void requestOk("/tasks/cleanup-received", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
       }).catch(() => {});
     }
     return tasks;
   } catch (error) {
-    const cachedTasks = loadCachedTasks();
-    if (account() === owner && cachedTasks.length) {
-      onCacheFallback?.();
-      return cachedTasks;
+    const copy = account() === owner && readTaskCopy();
+    if (copy) {
+      onCacheFallback?.(copy.complete);
+      return copy.tasks;
     }
     console.error("Failed to load from server", error);
     throw error;
@@ -857,8 +1140,7 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
 // OUTPUT: persisted task record
 // EFFECT: Creates a task via the task CRUD API; one that was deleted on this page names those deletions, so it comes back
 export function createTask(task: Task) {
-  const undo = deletions.get(accountKey(task.id, account()));
-  return persistTaskWrite({ type: "create", task, ...(undo && { undo }) });
+  return persistTaskWrite(enqueueTaskChanges([task], [], []));
 }
 
 // INPUT: none
@@ -880,11 +1162,12 @@ export function getUndoneDeletions(tasks: Task[]) {
   return [...new Set(tasks.flatMap(task => deletions.get(accountKey(task.id, account())) ?? []))];
 }
 
-async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> {
-  const owner = account();
-  const id = getPendingTaskId(entry);
-  if (canSend() && !getPendingTaskSyncQueue(owner).some(item => getPendingTaskId(item) === id)) freshChanges.add(id);
-  enqueueTaskSync(entry, owner);
+async function persistTaskWrite(stored: boolean) {
+  if (!stored) throw new DOMException("Storage full", "QuotaExceededError");
+  return sendTaskChanges();
+}
+
+export async function sendTaskChanges(): Promise<number | void> {
   const { refused, skipped } = await sendTaskQueue();
   if (refused || skipped) return refused;
 }
@@ -893,12 +1176,12 @@ async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> 
 // OUTPUT: updated task record
 // EFFECT: Updates a task via the task CRUD API
 export const updateTask: (task: Task, previousTask?: Task) => Promise<number | void> =
-  task => persistTaskWrite({ type: "update", task });
+  task => persistTaskWrite(enqueueTaskChanges([], [task], []));
 
-// INPUT: syllabus import batch id, and what to do when a waiting change was refused
+// INPUT: syllabus import batch id, task ids from the page, and what to do when a waiting change was refused
 // OUTPUT: delete completion
 // EFFECT: Sends the waiting changes, then deletes all tasks of one syllabus import; deletes nothing while such a change cannot be sent
-export async function deleteSyllabusBatch(batchId: string, onRefused?: () => void): Promise<void> {
+export async function deleteSyllabusBatch(batchId: string, taskIds: string[], onRefused?: () => void): Promise<void> {
   const owner = account();
   const isIncluded = (task?: Task) => task?.syllabusImportBatchId === batchId;
   if (await flushPendingTaskSync()) onRefused?.();
@@ -907,17 +1190,18 @@ export async function deleteSyllabusBatch(batchId: string, onRefused?: () => voi
     throw new Error("Unsent changes");
   }
   const deletionId = newDeletionId();
-  for (const task of loadCachedTasks().filter(isIncluded)) rememberDeletion(task.id, deletionId, owner);
+  for (const id of taskIds) rememberDeletion(id, deletionId, owner);
   await requestOk(`/tasks/batch/${encodeURIComponent(batchId)}?deletion=${deletionId}`, { method: 'DELETE' });
-  if (account() === owner) saveCachedTasks(loadCachedTasks().filter(task => !isIncluded(task)), !isTaskCachePartial());
+  if (account() !== owner) return;
+  const copy = readTaskCopy();
+  if (copy) saveCachedTasks(copy.tasks.filter(task => !isIncluded(task)), copy.complete);
 }
 
 // INPUT: task id, and the id shared by all tasks deleted together
 // OUTPUT: delete completion
 // EFFECT: Deletes a task via the task CRUD API
 export function deleteTask(taskId: string, deletionId = newDeletionId()) {
-  rememberDeletion(taskId, deletionId, account());
-  return persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString(), deletionId });
+  return persistTaskWrite(enqueueTaskChanges([], [], [taskId], deletionId));
 }
 
 const REMINDER_CACHE = "tasktide_reminders_cache_v1";
@@ -932,6 +1216,7 @@ function readReminders(key: string, owner: string) {
 }
 
 function writeReminders(key: string, owner: string, rows: Reminder[]) {
+  if (key === REMINDER_CACHE && hasSignOutMark(owner)) return false;
   try {
     if (rows.length) writeJsonStorage(accountKey(key, owner), rows);
     else localStorage.removeItem(accountKey(key, owner));
@@ -1003,13 +1288,13 @@ export function saveReminder(reminder: Reminder) {
 // INPUT: account whose changes wait
 // OUTPUT: completion of the one run for this account
 // EFFECT: Sends one change after the other; without a connection or after an account change they keep waiting
-function flushReminders(owner: string): Promise<void> {
+function flushReminders(owner: string, protect = false): Promise<void> {
   const state = reminderState(owner);
   const generation = profileGeneration;
   const current = () => canSend() && account() === owner && generation === profileGeneration;
   if (state.running) {
     if (state.generation === generation) return state.running;
-    return state.running.then(() => { if (current()) return flushReminders(owner); });
+    return state.running.then(() => { if (current()) return flushReminders(owner, protect); });
   }
   if (!waitingReminders(owner).length) return Promise.resolve();
 
@@ -1027,7 +1312,7 @@ function flushReminders(owner: string): Promise<void> {
         });
       } catch (error) {
         if (!(error instanceof RequestError)) break;
-        if (!refusedTaskWrite("create", error)) continue;
+        if (protect || !refusedTaskWrite("create", error)) continue;
         lost = true;
       }
       if (!current()) break;
@@ -1040,7 +1325,7 @@ function flushReminders(owner: string): Promise<void> {
       const isNewerKnown = known.some(row => row.id === item.id && Date.parse(row.updatedAt) > Date.parse(item.updatedAt));
       if (!lost && !isNewerKnown) rememberReminders(owner, overlayReminders(known, [item]));
     }
-    if (state.temporary.length) {
+    if (!protect && state.temporary.length) {
       state.version++;
       state.lost.push(...state.temporary.splice(0));
     }
@@ -1125,7 +1410,7 @@ export function rolloverIfNeeded(tasks: Task[]): Task[] {
 
   const lastWeekStart = localStorage.getItem(WEEK_KEY);
   if (!lastWeekStart || lastWeekStart !== currentWeekStart) {
-    localStorage.setItem(WEEK_KEY, currentWeekStart);
+    try { localStorage.setItem(WEEK_KEY, currentWeekStart); } catch { return tasks; }
   }
   return tasks;
 }
