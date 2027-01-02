@@ -1,4 +1,12 @@
 {
+  "signOut": {
+    "title": "还有内容没有保存",
+    "unsent_other": "有 {{count}} 项更改还没有发送。",
+    "import": "有一个还没有完成的导入。",
+    "warning_other": "如果现在退出登录，它们会从这台设备上永久移除。",
+    "stay": "保持登录",
+    "leave": "仍然退出"
+  },
   "cleanup": {
     "title": "很久前未完成的任务",
     "switch": "90 天后删除",
@@ -320,6 +328,9 @@
       "disableError": "未能关闭通知。请重试。"
     },
     "account": {
+      "signOutNote": "退出登录会从这个浏览器中移除你的任务。外观和设置会保留。",
+      "signOutNeedsConnection": "退出登录需要网络连接。你仍处于登录状态。",
+      "signingOut": "正在退出登录…",
       "title": "账号",
       "username": "用户名：{{username}}",
       "unknownUser": "当前用户",

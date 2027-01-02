@@ -206,7 +206,9 @@ it("does not apply the previous account's result while the next account is loadi
   renderWithProviders(<App />, "/reminders");
   await waitFor(() => expect(localStorage.getItem(seenKey)).toBe(LATEST_RELEASE_ID));
   fireEvent.click(within(document.querySelector("aside")!).getByRole("link", { name: "Settings" }));
+  vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
   fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+  await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
   fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "Bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));

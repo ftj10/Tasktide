@@ -15,6 +15,9 @@ import {
   Box,
   Button,
   Container,
+  CircularProgress,
+  Modal,
+  alpha,
   Dialog,
   DialogActions,
   DialogContent,
@@ -54,7 +57,10 @@ import {
   loadCachedReminders,
   loadReminders,
   loadTasks,
-  logoutUser,
+  beginAccountChange,
+  cancelWaitingSignOut,
+  signOut,
+  type SignOutQuestion,
   onAccountChangedElsewhere,
   onTaskCacheRefusal,
   rolloverIfNeeded,
@@ -77,7 +83,7 @@ import {
   disablePushNotifications,
   notificationsOff,
   supportsPushNotifications,
-  syncPushSubscription,
+  restorePushSubscription,
 } from "./app/pushNotifications";
 import { here, repeatSettings, setRepeatSettings, type RepeatSettings, refreshTimeZone, travelNotice } from "./app/timeZones";
 import { areTasksEqual } from "./app/tasks";
@@ -744,10 +750,10 @@ export default function App() {
     }
     const reason = notificationOwner.current === username ? "sync" : "start";
     notificationOwner.current = username;
-    void syncPushSubscription(currentLanguage, reason).catch(console.error);
+    restorePushSubscription(currentLanguage, reason);
     function refreshZone() {
       if (document.visibilityState === "visible" && getUsername() === username) {
-        void syncPushSubscription(currentLanguage, "focus").catch(console.error);
+        restorePushSubscription(currentLanguage, "focus");
       }
     }
     window.addEventListener("focus", refreshZone);
@@ -841,15 +847,47 @@ export default function App() {
     return () => clearInterval(intervalId);
   }, [canUseBackgroundPush, currentLanguage, isAuthenticated, isLoaded, navigate, notifySettings, session, t, username]);
 
-  const handleLogout = () => {
-    void disablePushNotifications("logout").catch((error) => {
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [question, setQuestion] = useState<(SignOutQuestion & { answer: (leave: boolean) => void }) | null>(null);
+  const handleLogout = async () => {
+    if (!navigator.onLine) return setSignOutFailed(true);
+    const finish = beginAccountChange("logout");
+    if (!finish) return;
+    setSignOutFailed(false);
+    let result: "done" | "stay" | "failed" = "failed";
+    try {
+      result = await signOut(username, details => new Promise(resolve => {
+        setQuestion({ ...details, answer: leave => { if (leave) setQuestion(null); resolve(leave); } });
+      }), () => {
+        setSigningOut(true);
+        return disablePushNotifications("logout");
+      }, kind => {
+        if (session !== sessionGeneration.current) return;
+        if (kind === "reminder") void reloadRemindersFromServer().catch(console.error);
+        else {
+          if (kind === "refused") hasRefusedChanges.current = true;
+          void reloadTasksFromServer().catch(console.error);
+        }
+      });
+    } catch (error) {
       console.error(error);
-    });
-    void logoutUser();
-    returnToLogin();
+    } finally {
+      setQuestion(null);
+      setSigningOut(false);
+      finish(result === "done");
+    }
+    if (result === "done") {
+      try { returnToLogin(); } catch (error) { console.error(error); }
+      window.location.reload();
+    } else if (result === "failed") {
+      setSignOutFailed(true);
+      restorePushSubscription(currentLanguage, "sync", undefined, true);
+    }
   };
 
   function returnToLogin() {
+    cancelWaitingSignOut();
     setExpiredOwner(null);
     notifyVersion.current++;
     savingSettings.current = false;
@@ -997,7 +1035,27 @@ export default function App() {
   const userInitial = (username || "?").trim().charAt(0).toUpperCase();
 
   const planner = (
-    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}>
+    <Box sx={{ minHeight: "100dvh", overflowX: "clip" }}
+      onClickCapture={signingOut ? event => { event.preventDefault(); event.stopPropagation(); } : undefined}>
+      {question && <Dialog open aria-labelledby="sign-out-title" onClose={() => question.answer(false)}>
+        <DialogTitle id="sign-out-title">{t("signOut.title")}</DialogTitle>
+        <DialogContent>
+          {question.count > 0 && <Typography>{t("signOut.unsent", { count: question.count })}</Typography>}
+          {question.hasImport && <Typography>{t("signOut.import")}</Typography>}
+          <Typography>{t("signOut.warning", { count: question.count + Number(question.hasImport) })}</Typography>
+        </DialogContent>
+        <DialogActions disableSpacing sx={{ flexDirection: { xs: "column", sm: "row" }, gap: 1, p: 2 }}>
+          <Button autoFocus variant="contained" sx={{ minHeight: 44 }} onClick={() => question.answer(false)}>{t("signOut.stay")}</Button>
+          <Button color="error" sx={{ minHeight: 44 }} onClick={() => question.answer(true)}>{t("signOut.leave")}</Button>
+        </DialogActions>
+      </Dialog>}
+      {signingOut && <Modal open hideBackdrop disableEscapeKeyDown>
+        <Stack direction="row" alignItems="center" justifyContent="center" spacing={2} role="status" tabIndex={-1}
+          sx={theme => ({ height: "100%", bgcolor: alpha(theme.palette.backdrop, 0.8), color: "seaText", outline: 0 })}>
+          <CircularProgress size={24} color="inherit" />
+          <Typography>{t("settings.account.signingOut")}</Typography>
+        </Stack>
+      </Modal>}
       <Box sx={{ position: "sticky", top: 0, zIndex: theme => theme.zIndex.appBar }}>
         {expiredOwner && (
           <Stack role="alert" direction={{ xs: "column", sm: "row" }} spacing={1}
@@ -1278,6 +1336,7 @@ export default function App() {
                           firstWindowOpen={!!firstWindow}
                           onChooseAgain={() => setFirstWindow("manual")}
                           onLogout={handleLogout}
+                          signOutFailed={signOutFailed}
                           onOpenReleaseHistory={username ? openReleaseHistory : undefined}
                           avatarUrl={avatarUrl}
                           onAvatarChange={setAvatarUrl}

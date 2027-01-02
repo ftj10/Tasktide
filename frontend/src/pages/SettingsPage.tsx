@@ -97,6 +97,7 @@ type SettingsPageProps = {
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPromptConsumed: () => void;
   onLogout: () => void;
+  signOutFailed?: boolean;
   firstWindowOpen?: boolean;
   onChooseAgain?: () => void;
   onOpenReleaseHistory?: (event: MouseEvent<HTMLElement>) => void;
@@ -136,6 +137,7 @@ function SettingsTopics({
   installPrompt,
   onInstallPromptConsumed,
   onLogout,
+  signOutFailed,
   onOpenReleaseHistory,
   firstWindowOpen = false,
   onChooseAgain,
@@ -149,6 +151,14 @@ function SettingsTopics({
   const [switchOpen, setSwitchOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => getSavedAccounts());
   const accountBusy = useSyncExternalStore(subscribeToAccountChanges, isAccountBusy);
+  const logoutButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!accountBusy) {
+      const button = logoutButton.current;
+      if (button && (document.activeElement === document.body || document.activeElement === button)) button.focus();
+      logoutButton.current = null;
+    }
+  }, [accountBusy]);
   const [switchError, setSwitchError] = useState("");
   const [failedAccount, setFailedAccount] = useState("");
   const [addAccountOpen, setAddAccountOpen] = useState(false);
@@ -601,8 +611,16 @@ function SettingsTopics({
             );
           })}
         </Box>
-        <Button startIcon={<LogoutRoundedIcon />} disabled={accountBusy} onClick={onLogout}
-          sx={{ mt: 1.5, mx: "auto", display: "flex" }}>{t("nav.logout")}</Button>
+        <Stack alignItems="center" sx={{ mt: 1.5, gap: 1 }}>
+          <Button startIcon={<LogoutRoundedIcon />} disabled={accountBusy}
+            onClick={event => {
+              onLogout();
+              logoutButton.current = isAccountBusy() ? event.currentTarget : null;
+            }}
+            sx={{ minHeight: 44 }}>{t("nav.logout")}</Button>
+          {signOutFailed && <Typography role="alert" color="error" align="center">{t("settings.account.signOutNeedsConnection")}</Typography>}
+          <Typography variant="body2" color="text.secondary" align="center">{t("settings.account.signOutNote")}</Typography>
+        </Stack>
       </nav>
       <Box hidden={!topic}>
         {topic && <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>

@@ -1,4 +1,14 @@
 {
+  "signOut": {
+    "title": "Not everything is saved yet",
+    "unsent_one": "{{count}} change has not been sent yet.",
+    "unsent_other": "{{count}} changes have not been sent yet.",
+    "import": "An import you have not finished is waiting.",
+    "warning_one": "If you sign out now, it is removed from this device for good.",
+    "warning_other": "If you sign out now, they are removed from this device for good.",
+    "stay": "Stay signed in",
+    "leave": "Sign out anyway"
+  },
   "cleanup": {
     "title": "Old unfinished tasks",
     "switch": "Delete them after 90 days",
@@ -331,6 +341,9 @@
       "disableError": "Could not turn off notifications. Try again."
     },
     "account": {
+      "signOutNote": "Signing out removes your tasks from this browser. Your look and settings stay.",
+      "signOutNeedsConnection": "Signing out needs a connection. You are still signed in.",
+      "signingOut": "Signing out…",
       "title": "Account",
       "username": "Username: {{username}}",
       "unknownUser": "Current user",

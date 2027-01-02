@@ -109,7 +109,9 @@ A list of topics: Account, Notifications, Look and language, Time zone, Tasks, A
 - Names ignore extra spaces and upper or lower case, so no two look the same. New passwords need at least 8 characters.
 - The app starts in the language of the browser. It can be changed in Settings, on the login page and on the page for a new password.
 - Forgotten passwords are reset by a link in an email, if the server can send emails.
-- A device that was signed out keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
+- Logout in Settings removes this account's tasks, reminders and AI drafts from the browser, and the account from the list for switching. It needs a connection, sends what still waits first, and asks before it removes a change that could not be sent or an unfinished import. The look, the language and the other settings of the device stay, and so do other saved accounts: on a shared computer, sign out of each one.
+- The server sends every answer with `Cache-Control: no-store`, so the browser keeps no answer with account data in its network cache.
+- When a login expires, nothing is removed: the device keeps unsent changes until the same account signs in again. Drafts last as long as usual: 7 days for changes with AI, 24 hours for a syllabus.
 
 ## Without a connection
 
@@ -142,7 +144,7 @@ The settings of the server are listed in the [README](../README.md#settings).
 - Web Push needs `https`, or `localhost` and `127.0.0.1` during development. On iPhone and iPad the app has to be added to the home screen first.
 - For development the backend makes its own keys in `backend/.push-vapid.json`. In production set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `WEB_PUSH_SUBJECT`.
 - A device belongs to one account: `POST /notifications/subscriptions` removes it from all others.
-- Turning off or logging out ends the subscription in the browser, also offline, and on the server. A removal that could not be sent is repeated at the next start. Other devices stay connected.
+- Turning off ends the subscription in the browser, also offline, and on the server. Logging out does the same, but needs a connection: without one nobody is signed out and the notifications stay. A removal that could not be sent is repeated at the next start. Other devices stay connected.
 - `GET` and `PUT /user/notifications` hold `notifyBefore` (0 to 1440 minutes, -1 for none), `morningTime` and `eveningTime` (`HH:mm` or `off`). A `PUT` may name only some of them. Tasks and changed days of a series have their own `notifyBefore`.
 - The rules for the morning and evening messages are in `backend/dailyNotices.js` and `frontend/src/app/dailyNotices.ts`. Both must pass the same examples.
 - During `npm run dev` there is no service worker, unless `VITE_ENABLE_DEV_SERVICE_WORKER=true` is set.

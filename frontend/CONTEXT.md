@@ -185,6 +185,14 @@ _Avoid_: Cache, backup, local tasks
 An edit of a Task that the server no longer has, kept on the device so the person can save it as a new task, keep it for later or discard it. The app calls it "Unsynced edit".
 _Avoid_: Missing edit, lost edit
 
+**Sign-out Mark**:
+A note in the browser that this device signed out of an account. While it is there, no Offline Copy, reminder copy or draft of that account is written; Waiting Changes still are. It goes away when the server accepts a sign-in of that account or a switch to it.
+_Avoid_: Logged-out flag, tombstone
+
+**Request Stamp**:
+A short-lived note that a sign-out is talking to the server right now, fresh for 10 seconds. It permits nothing; it only keeps a second sign-out and a registration for notifications from starting meanwhile.
+_Avoid_: Lock, pending sign-out
+
 ## Relationships
 
 - A **Wizard Draft** contains the syllabus text, its **Study Preferences**, and the **SyllabusImportDraftResult** if there is one

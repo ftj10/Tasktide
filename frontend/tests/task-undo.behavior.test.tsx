@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { saveCalendarBatch } from "../src/app/ics";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-import { createTask, deleteSyllabusBatch, deleteTask, flushPendingTaskSync, loadCachedTasks, loadTasks, logoutUser, saveCachedTasks, setAuth, updateTask } from "../src/app/storage";
+import { createTask, deleteSyllabusBatch, deleteTask, flushPendingTaskSync, loadCachedTasks, loadTasks, saveCachedTasks, setAuth, updateTask } from "../src/app/storage";
 import { putTasksBack } from "../src/app/tasks";
 import type { ShowToast } from "../src/app/toast";
 import i18n from "../src/i18n";
@@ -82,7 +82,6 @@ async function answer(url: string, options: RequestInit = {}) {
 }
 
 beforeEach(async () => {
-  await logoutUser().catch(() => {});
   localStorage.clear();
   localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
   for (const name of ["ann", "bob"]) localStorage.setItem("release-notes-seen:" + name, LATEST_RELEASE_ID);
@@ -502,7 +501,9 @@ describe("the whole app", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Delete all .*syllabus task/ }));
     await waitFor(() => expect(finish).toBeDefined());
     fireEvent.click(screen.getAllByRole("link", { name: "Settings", hidden: true })[0]);
+    vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
     fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
     const own = build("Bob-" + caseNumber);
     server = new Map([[own.id, own]]);
     fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "bob" } });

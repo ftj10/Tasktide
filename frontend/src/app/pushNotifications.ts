@@ -1,7 +1,7 @@
 // INPUT: browser notification APIs plus authenticated backend endpoints
 // OUTPUT: service-worker registration and push-subscription helpers
 // EFFECT: Connects the signed-in planner session to background push notifications on desktop browsers and supported mobile installs
-import { getAuthGeneration, getUsername } from "./storage";
+import { getAuthGeneration, getUsername, hasSignOutMark, isSigningOut, stampRemaining, waitForOtherLogout } from "./storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 const PUSH_SW_PATH = "/push-sw.js";
@@ -35,6 +35,7 @@ let removal: { endpoint: string; controller: AbortController } | undefined;
 let lastZone: string | undefined;
 let lastEndpoint: string | undefined;
 let choice = 0;
+let retryRegistration: (() => void) | undefined;
 let registering: AbortController | undefined;
 
 async function registrationRequest<T>(send: (signal: AbortSignal) => Promise<T>) {
@@ -93,7 +94,7 @@ function removeFromServer(endpoint: string) {
   removal?.controller.abort();
   const controller = new AbortController();
   removal = { endpoint, controller };
-  void requestOk("/notifications/subscriptions", {
+  return requestOk("/notifications/subscriptions", {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint }),
@@ -114,21 +115,20 @@ export async function currentPushEndpoint() {
   return (await registration?.pushManager.getSubscription())?.endpoint;
 }
 
-async function stopDevice(retry = false, sentEndpoint?: string) {
+async function stopDevice(retry = false) {
   lastZone = undefined;
   lastEndpoint = undefined;
   const registration = await currentRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (subscription) {
     const { endpoint } = subscription;
-    const remove = endpoint !== sentEndpoint;
-    if (remove) remember(PENDING, endpoint);
+    remember(PENDING, endpoint);
     try {
       if (!await subscription.unsubscribe() && await registration?.pushManager.getSubscription()) {
         throw new Error("Could not stop notifications");
       }
     } finally {
-      if (remove) removeFromServer(endpoint);
+      void removeFromServer(endpoint);
     }
   } else if (retry) {
     const endpoint = read(PENDING);
@@ -138,15 +138,34 @@ async function stopDevice(retry = false, sentEndpoint?: string) {
 
 export function disablePushNotifications(reason: "off" | "logout" = "off") {
   choice++;
-  if (reason === "off") remember(NOTIFICATIONS_OFF, "1");
-  const endpoint = reason === "logout" ? lastEndpoint : undefined;
-  lastEndpoint = undefined;
-  if (endpoint) {
-    remember(PENDING, endpoint);
-    removeFromServer(endpoint);
-  }
   registering?.abort();
-  return enqueue(() => stopDevice(false, endpoint));
+  const known = lastEndpoint;
+  lastEndpoint = undefined;
+  if (reason === "off") {
+    remember(NOTIFICATIONS_OFF, "1");
+    return enqueue(() => stopDevice());
+  }
+
+  lastZone = undefined;
+  let timer: number;
+  const limit = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 3000); });
+  const remove = (endpoint: string) => {
+    remember(PENDING, endpoint);
+    return Promise.race([removeFromServer(endpoint), limit]);
+  };
+  const sent = known && remove(known);
+  const stop = async () => {
+    const registration = await currentRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (sent) await sent;
+    if (!subscription) return;
+    if (subscription.endpoint !== known) await remove(subscription.endpoint);
+    if (!await subscription.unsubscribe() && await registration?.pushManager.getSubscription()) {
+      throw new Error("Could not stop notifications");
+    }
+  };
+  const stopped = enqueue(stop);
+  return Promise.race([stopped, limit]).finally(() => window.clearTimeout(timer));
 }
 
 export type NotificationState = "checking" | "on" | "off" | "unsupported" | "denied" | "unconfirmed" | "enableError" | "disableError";
@@ -165,6 +184,20 @@ export function enablePushNotifications(locale: string) {
   return syncPushSubscription(locale, "enable", permission);
 }
 
+export const deviceChanged = "tasktide:device-notifications";
+
+export function restorePushSubscription(locale: string, reason: "start" | "sync" | "focus" | "enable" = "sync",
+  permission?: Promise<NotificationPermission>, retry = false) {
+  const owner = getUsername();
+  const generation = getAuthGeneration();
+  const retryOff = notificationsOff();
+  void syncPushSubscription(locale, reason, permission).catch((): NotificationState => retryOff ? "disableError" : "enableError").then(state => {
+    if (owner && owner === getUsername() && generation === getAuthGeneration() && state !== "checking") {
+      window.dispatchEvent(new CustomEvent(deviceChanged, { detail: { owner, state, retry } }));
+    }
+  });
+}
+
 export function syncPushSubscription(locale: string, reason: "start" | "sync" | "focus" | "enable" = "sync",
   permission?: Promise<NotificationPermission>) {
   if (reason !== "start" && !permission && notificationsOff()) return Promise.resolve("off" as const);
@@ -172,13 +205,35 @@ export function syncPushSubscription(locale: string, reason: "start" | "sync" | 
   const generation = getAuthGeneration();
   const intent = reason === "enable" ? ++choice : choice;
   const current = () => !!owner && generation === getAuthGeneration() && owner === getUsername() && intent === choice;
-  const active = () => current() && !notificationsOff();
+  let postponed = false;
+  const interrupted = (): NotificationState => postponed ? "checking" : "off";
+  const allowed = () => {
+    if (!current() || !owner || hasSignOutMark(owner)) return false;
+    if (isSigningOut()) {
+      postponed = true;
+      return false;
+    }
+    if (!stampRemaining()) {
+      retryRegistration = undefined;
+      return true;
+    }
+    const retry = () => {
+      if (retryRegistration !== retry || !current()) return;
+      retryRegistration = undefined;
+      restorePushSubscription(locale, reason === "focus" ? "sync" : reason, permission, true);
+    };
+    postponed = true;
+    retryRegistration = retry;
+    void waitForOtherLogout().then(retry);
+    return false;
+  };
+  const active = () => allowed() && !notificationsOff();
 
   return enqueue(async (): Promise<NotificationState> => {
-    if (!current()) return "off";
+    if (!allowed()) return interrupted();
     if (permission) {
       const granted = Notification.permission === "granted" ? "granted" : await permission;
-      if (!current()) return "off";
+      if (!allowed()) return interrupted();
       if (granted !== "granted") return granted === "denied" ? "denied" : "enableError";
       remember(NOTIFICATIONS_OFF, null);
     }
@@ -197,13 +252,13 @@ export function syncPushSubscription(locale: string, reason: "start" | "sync" | 
     if (reason === "focus" && timezone === lastZone) return "on";
     lastZone = undefined;
     const registration = await navigator.serviceWorker.register(PUSH_SW_PATH);
-    if (!active()) return "off";
+    if (!active()) return interrupted();
     let subscription = await registration.pushManager.getSubscription();
-    if (!active()) return "off";
+    if (!active()) return interrupted();
     if (pending && pending !== subscription?.endpoint) removeFromServer(pending);
     if (!subscription) {
       const key = await registrationRequest(loadPushPublicKey);
-      if (!active()) return "off";
+      if (!active()) return interrupted();
       if (!key) return "unconfirmed";
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -212,7 +267,7 @@ export function syncPushSubscription(locale: string, reason: "start" | "sync" | 
     }
     if (!active()) {
       if (intent === choice && notificationsOff()) await stopDevice();
-      return "off";
+      return interrupted();
     }
     forgetRemoval(subscription.endpoint);
     const { endpoint, expirationTime } = subscription;
@@ -230,7 +285,7 @@ export function syncPushSubscription(locale: string, reason: "start" | "sync" | 
     }));
     if (!active()) {
       if (intent === choice && notificationsOff()) await stopDevice();
-      return "off";
+      return interrupted();
     }
     if (!confirmed) return "unconfirmed";
     lastEndpoint = endpoint;

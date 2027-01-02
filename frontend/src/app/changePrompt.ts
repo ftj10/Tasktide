@@ -5,7 +5,7 @@ import type { Task } from "../types";
 import { isYmd } from "./date";
 import { toPlainText } from "./noteMarkup";
 import { listParents } from "./plan";
-import { textChangesKey } from "./storage";
+import { hasSignOutMark, textChangesKey } from "./storage";
 import { isScheduleOnly, normalizeTask, shownRepetition } from "./tasks";
 
 export type ListSnapshot = { code: string; tasks: { id: string; updatedAt: string }[] };
@@ -191,6 +191,7 @@ export function loadDraft(owner: string): TextDraft | null {
 
 export function saveDraft(owner: string, draft: TextDraft) {
   try {
+    if (hasSignOutMark(owner)) return;
     localStorage.setItem(textChangesKey(owner), JSON.stringify({ ...draft, savedAt: Date.now() }));
   } catch {
     return;

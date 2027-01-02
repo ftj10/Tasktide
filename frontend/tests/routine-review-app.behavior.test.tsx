@@ -88,7 +88,9 @@ it("retries on return to Plan, remembers dismissal if storage fails and asks the
   expect(screen.queryByText(title)).toBeNull();
   expect(attempted).toEqual(["tasktide_routine_review_v1:tom"]);
   act(() => go("/settings"));
+  vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
   fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+  await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
   fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "Bob" } });
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "password" } });
   fireEvent.click(screen.getByRole("button", { name: /^Log ?in$/i }));

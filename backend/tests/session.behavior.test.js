@@ -276,3 +276,19 @@ for (const field of ['password', 'sessionKey', 'passwordResetToken']) {
     assert.deepEqual(tom, { ...before, [field]: 'replaced' });
   });
 }
+
+test('no answer may be kept by the browser, so nothing can be read from its cache after a sign-out', async () => {
+  const user = { _id: '1', username: 'tom', role: 'USER' };
+  const answers = [
+    await call('/session', bearer(sign(user))),
+    await call('/session', {}),
+    await call('/tasks', {}),
+    await call('/ping', {}),
+    await call('/logout', { host: 'api.test', origin: 'http://api.test' }, undefined, 'POST'),
+    await call('/no-such-route', {}),
+    await call('/logout', { host: 'api.test', origin: 'http://evil.test' }, undefined, 'POST'),
+    await call('/tasks', { host: 'api.test', origin: 'http://api.test', 'access-control-request-method': 'GET' }, undefined, 'OPTIONS'),
+  ];
+  assert.deepEqual(answers.map(answer => answer.statusCode), [200, 401, 401, 200, 200, 404, 403, 204]);
+  for (const answer of answers) assert.equal(answer.headers['cache-control'], 'no-store');
+});

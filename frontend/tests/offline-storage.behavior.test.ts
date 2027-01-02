@@ -18,7 +18,7 @@ import {
   isTaskCachePartial,
   loadTasks,
   onAccountChangedElsewhere,
-  logoutUser,
+  signOut,
   rolloverIfNeeded,
   saveCachedTasks,
   setAuth,
@@ -420,19 +420,21 @@ describe("offline storage behavior", () => {
     expect(posted).toEqual(["First", "Second edited"]);
   });
 
-  it("sends the newer edit after logout when the reply to the older one was lost", async () => {
+  it("sends the newer edit before logout when the reply to the older one was lost", async () => {
     const older = buildTask({ title: "Older", updatedAt: "2026-05-01T00:00:00.000Z" });
     const newer = { ...older, title: "Newer", updatedAt: "2026-05-01T00:00:01.000Z" };
     let lose!: (error: Error) => void;
     vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(new Promise((_, reject) => { lose = reject; })).mockResolvedValue(new Response()));
     const saving = [updateTask(older), updateTask(newer, older)];
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    await logoutUser();
+    const leaving = signOut("tom", async () => false, async () => {});
     lose(new TypeError("connection lost"));
-    await Promise.all(saving);
-    setAuth("tom");
     const fetchMock = vi.fn().mockImplementation(async (_url: string, options: RequestInit = {}) => options.method ? new Response() : Response.json([older]));
     vi.stubGlobal("fetch", fetchMock);
+    await Promise.all(saving);
+    expect(await leaving).toBe("done");
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1:tom")).toBeNull();
+    setAuth("tom");
     await flushPendingTaskSync();
     expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "PUT").map(([, options]) => JSON.parse(options.body).title)).toEqual(["Newer"]);
   });
@@ -619,7 +621,7 @@ describe("offline storage behavior", () => {
 
   it("does not hand old data to the next account when the page is opened again", async () => {
     const task = buildTask();
-    await logoutUser();
+    clearAuth();
     localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([task]));
     localStorage.setItem("tasktide_tasks_sync_queue_v1", JSON.stringify([{ type: "create", task }]));
     const fetchMock = vi.fn().mockImplementation(async (url: string) => url.endsWith("/session") ? new Response(null, { status: 401 }) : Response.json([]));
@@ -638,7 +640,7 @@ describe("offline storage behavior", () => {
 
   it.each([["is still signed in", true], ["signs in later", false]] as const)("does not send another person's old changes stored next to the list of the person who %s", async (_name, signedIn) => {
     const own = buildTask({ id: "own" });
-    await logoutUser();
+    clearAuth();
     localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([own]));
     localStorage.setItem("tasktide_tasks_sync_queue_v1", JSON.stringify([
       { type: "update", task: buildTask({ id: "other" }) },
@@ -742,7 +744,7 @@ describe("offline storage behavior", () => {
   });
 
   it("does not show a logged-out user's old list to the next account offline", async () => {
-    await logoutUser();
+    clearAuth();
     localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([buildTask()]));
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     await loadSession();
@@ -789,7 +791,7 @@ describe("offline storage behavior", () => {
   it.each([["someone else", "2026-01-01T00:00:00.000Z", 0], ["the same person", "2026-04-30T12:00:00.000Z", 1]] as const)("handles old data of a logged-out user when %s signs in", async (_name, createdAt, posts) => {
     const shared = buildTask({ id: "ics-shared" });
     const waiting = buildTask({ id: "waiting", title: "Waiting" });
-    await logoutUser();
+    clearAuth();
     localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([shared, waiting]));
     localStorage.setItem("tasktide_tasks_sync_queue_v1", JSON.stringify([{ type: "create", task: waiting }]));
     setAuth("bob");

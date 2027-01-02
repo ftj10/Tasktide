@@ -10,7 +10,7 @@ let TextChangesDialog: typeof import("../src/components/TextChangesDialog").Text
 import { loadDraft } from "../src/app/changePrompt";
 import { loadUnfinished, saveUnfinished } from "../src/app/syllabusUnfinished";
 import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
-let { addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } = await import("../src/app/storage");
+let { addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, resumeTaskSync, setAuth } = await import("../src/app/storage");
 import i18n from "../src/i18n";
 import type { ShowToast } from "../src/app/toast";
 import type { Reminder, Task } from "../src/types";
@@ -40,8 +40,7 @@ beforeEach(async () => {
   vi.resetModules();
   ({ default: App } = await import("../src/App"));
   ({ TextChangesDialog } = await import("../src/components/TextChangesDialog"));
-  ({ addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, logoutUser, resumeTaskSync, setAuth } = await import("../src/app/storage"));
-  await logoutUser().catch(() => {});
+  ({ addSavedAccount, canSend, createTask, saveReminder, passwordChanged, loadCachedReminders, loadReminders, resumeTaskSync, setAuth } = await import("../src/app/storage"));
   localStorage.clear();
   resumeTaskSync();
   localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
@@ -231,24 +230,39 @@ it("does not use another account that signed in from a second window", async () 
   expect(localStorage.getItem(CACHE + ":bob")).toBeNull();
 });
 
-it("does not send a waiting reminder as the next account", async () => {
+it.each(["logout", "expiry"])("does not send a waiting reminder as the next account after %s", async ending => {
   renderWithProviders(<App />, "/reminders");
   await screen.findByText("Reminder page");
   act(() => reminderPage.setReminders([buildReminder("One")]));
   await waitFor(() => expect(finishFirst).toBeDefined());
   act(() => reminderPage.setReminders([buildReminder("One"), buildReminder("Two")]));
-  fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
-  fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+  if (ending === "expiry") {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await act(async () => { await (await import("../src/app/storage")).loadHelpQuestions(); });
+    expect(canSend()).toBe(false);
+    await settle();
+    expect(sent).toEqual(["ann:One"]);
+  } else {
+    fireEvent.click(screen.getAllByRole("link", { name: "Settings" })[0]);
+    vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
+    fireEvent.click(await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 }));
+    expect(sent).toEqual(["ann:One"]);
+    await settle();
+    expect(sent).toEqual(["ann:One", "ann:Two"]);
+    await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
+  }
   cookie = "bob";
   setAuth("bob");
   await settle();
-  expect(sent).toEqual(["ann:One"]);
+  await loadReminders();
+  expect(sent).toEqual(ending === "expiry" ? ["ann:One"] : ["ann:One", "ann:Two"]);
   expect(loadCachedReminders()).toEqual([]);
   cookie = "ann";
   setAuth("ann");
-  expect(loadCachedReminders()).toEqual([buildReminder("One"), buildReminder("Two")]);
+  expect(loadCachedReminders()).toEqual(ending === "expiry" ? [buildReminder("One"), buildReminder("Two")] : []);
   await loadReminders();
-  expect(sent).toEqual(["ann:One", "ann:One", "ann:Two"]);
+  await loadReminders();
+  expect(sent).toEqual(ending === "expiry" ? ["ann:One", "ann:One", "ann:Two"] : ["ann:One", "ann:Two"]);
 });
 
 it("reads the tasks again when they changed during a reload", async () => {
@@ -322,7 +336,10 @@ it("sends no write from Settings when the only event would pass its deadline, an
 });
 
 async function logOutAndSignInAsBob() {
+  vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
   fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
+  await settle();
+  await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
   expect(screen.queryByText("Sign in again")).toBeNull();
   cookie = "bob";
   fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "bob" } });
@@ -447,7 +464,10 @@ it.each(["file", "answer"])("loads no tasks on the sign-in page when the %s of a
   fireEvent.change(await screen.findByLabelText("Import ICS file", undefined, { timeout: 4000 }), { target: { files: [file] } });
   if (late === "answer") fireEvent.click(await screen.findByRole("button", { name: "Import" }));
   await waitFor(() => expect(finish).toBeDefined());
+  vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
   fireEvent.click(await screen.findByRole("button", { name: "Logout", hidden: true }, { timeout: 4000 }));
+  await settle();
+  await waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
   await screen.findByLabelText(/^Username/);
   reads = 0;
   await act(async () => { finish!(); await new Promise(resolve => setTimeout(resolve, 50)); });
@@ -739,4 +759,32 @@ it.each([320, 1200])("pins the sign-out message above the app bar at %i px", asy
   expect(header.firstElementChild).toBe(alert);
   expect(header.querySelector("header")).toBeTruthy();
   expect(getComputedStyle(header.parentElement!).overflowX).not.toBe("hidden");
+});
+
+it("can still switch to a second saved account after signing out of the first", async () => {
+  addSavedAccount("ann", "first");
+  addSavedAccount("bob", "second");
+  const other = { [CACHE + ":bob"]: JSON.stringify([buildTask("Saved by Bob")]),
+    [QUEUE + ":bob"]: JSON.stringify([{ type: "create", task: buildTask("Waiting for Bob") }]),
+    "tasktide_text_changes_v1:bob": JSON.stringify({ savedAt: Date.now(), words: "Private" }) };
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  renderWithProviders(<App />, "/settings");
+  const button = await screen.findByRole("button", { name: "Logout" }, { timeout: 4000 });
+  for (const [key, value] of Object.entries(other)) localStorage.setItem(key, value);
+  fireEvent.click(button);
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(JSON.parse(localStorage.getItem("savedAccounts")!)).toEqual([{ username: "bob", switchToken: "second" }]);
+  cookie = "eve";
+  fireEvent.change(await screen.findByLabelText(/^Username/), { target: { value: "eve" } });
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "synthetic-pass" } });
+  fireEvent.submit(screen.getByLabelText(/^Password/).closest("form")!);
+  fireEvent.click(await screen.findByRole("button", { name: "Switch Account" }));
+  fireEvent.click(await screen.findByRole("button", { name: "bob" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+  expect(fetch).toHaveBeenCalledWith("/api/account-switch", expect.objectContaining({
+    body: JSON.stringify({ username: "bob", switchToken: "second" }),
+  }));
+  expect(localStorage.getItem("tasktide_username")).toBe("bob");
+  for (const [key, value] of Object.entries(other)) expect(localStorage.getItem(key)).toBe(value);
 });
