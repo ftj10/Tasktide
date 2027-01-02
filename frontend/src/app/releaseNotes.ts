@@ -14,6 +14,34 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: "2027-01-02-sign-out-and-full-storage",
+    version: "v2.19.2",
+    releasedAt: "2027-01-02",
+    title: { en: "Signing out clears this browser, and a full storage no longer stops a save", zh: "退出登录会清理这个浏览器，存储已满时也能保存" },
+    summary: {
+      en: "Logout removes your tasks from the browser and keeps your settings, and new or changed tasks are saved again when the storage of your device is full.",
+      zh: "退出登录会从浏览器中移除你的任务并保留设置；设备存储空间已满时，新建和修改的任务又可以保存了。",
+    },
+    changes: {
+      en: [
+        "Fixed: Logout in Settings now removes your tasks, reminders and AI drafts from this browser, so nobody else at this device can read them. Your look, language and other settings stay.",
+        "Fixed: Before you are signed out, TaskTide sends what is not saved yet and asks first if something would be lost. Signing out needs a connection.",
+        "Fixed: When you sign out in one tab, the other tabs of that account go to the sign-in page too.",
+        "Fixed: With a full device storage, new and changed tasks are saved again. TaskTide makes room by giving up its offline copy of your tasks, and a line at the top tells you.",
+        "Fixed: When not all of your tasks could be loaded, a line at the top says so.",
+        "Fixed: Undo works after you delete an import on a device that has no offline copy of your tasks.",
+      ],
+      zh: [
+        "修复：在设置中退出登录后，你的任务、提醒和 AI 草稿会从这个浏览器中移除，使用这台设备的其他人无法再看到。外观、语言和其他设置会保留。",
+        "修复：退出登录前，TaskTide 会先发送还没保存的内容；如果有内容会丢失，会先询问你。退出登录需要网络连接。",
+        "修复：在一个标签页退出登录后，这个账号的其他标签页也会回到登录页面。",
+        "修复：设备存储空间已满时，新建和修改的任务又可以保存了。TaskTide 会放弃任务的离线副本来腾出空间，并在顶部用一行文字告诉你。",
+        "修复：未能加载全部任务时，顶部会有一行文字说明。",
+        "修复：在没有任务离线副本的设备上删除一次导入后，「撤销」可以正常使用。",
+      ],
+    },
+  },
+  {
     id: "2027-01-01-fixes-after-2-19",
     version: "v2.19.1",
     releasedAt: "2027-01-01",

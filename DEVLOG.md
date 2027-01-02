@@ -1,6 +1,12 @@
 # Development Log
 
-## Unreleased: Signing out clears the account's tasks from the browser
+## Version 2.19.2: Release
+Update Date: 2027-01-02
+
+- Both packages, the README, the public notes and the in-app history name 2.19.2. A patch: only fixes, and one is serious, because an account's tasks stayed readable in the browser after Logout.
+- The backend and the frontend can go online in any order: the new `Cache-Control: no-store` header of the server and the sign-out in the browser do not depend on each other. No database migration is required.
+
+## Version 2.19.2: Signing out clears the account's tasks from the browser
 Update Date: 2027-01-02
 
 Built in two steps: the tab where Logout is pressed, then the other tabs and the next start. The decision is in `docs/adr/0015-signing-out-clears-the-browser.md`.
@@ -22,7 +28,7 @@ Built in two steps: the tab where Logout is pressed, then the other tabs and the
 - Signing in and switching accounts wait while a fresh request stamp exists (`LoginPage.tsx`, `SettingsPage.tsx`, with `stampRemaining` and `waitForOtherLogout`), at most 10 seconds from its last writing. This replaces `waitForLogout`, which is gone: it only saw a sign-out of the same tab.
 - Limits: signing out needs a connection. Other saved accounts stay open on the device with their data, so leaving a shared computer means signing out of each one. A page closed while "Signing out…" shows leaves the person signed in with nothing removed. The session stays valid on the server until it expires, as before; the browser no longer has it.
 
-## Unreleased: Saving and reading with a full browser storage
+## Version 2.19.2: Saving and reading with a full browser storage
 Update Date: 2027-01-01
 
 - A save writes its waiting changes first. `handleSetTasks` in `App.tsx` works out the created, changed and deleted tasks of one action and gives them to `enqueueTaskChanges` in `storage.ts`, which merges them into the account's waiting changes with a single write and says whether that worked. Then come the page, the offline copy and the send (`sendTaskChanges`). Before, the whole copy was written first, and since 2.19.1 a full storage refused every new or changed task, even with a connection, although the waiting change itself is a few thousand characters and the copy can be megabytes. ADR 0014 records the decision.

@@ -1,6 +1,6 @@
 # TaskTide
 
-Current version: `v2.19.1`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
+Current version: `v2.19.2`. What changed is in [RELEASENOTES.md](RELEASENOTES.md).
 
 TaskTide is a planner for daily tasks, long-term plans and reminders. It runs in the browser, can be installed on a phone, works without a connection, and speaks English and Simplified Chinese.
 
