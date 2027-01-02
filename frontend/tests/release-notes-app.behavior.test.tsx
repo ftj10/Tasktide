@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { limitStorage } from "./limitedStorage";
 import App from "../src/App";
 import { ONBOARDING_STORAGE_KEY } from "../src/app/helpCenter";
 import { TEXT_SIZE_KEY } from "../src/app/look";
@@ -265,4 +266,32 @@ it("puts the Updates button last in phone Settings and opens history in place at
   await screen.findByRole("heading", { name: "Release History" });
   await user.keyboard("{Escape}");
   expect(desktop).toHaveFocus();
+});
+
+it.each([true, false])("keeps news closed with full storage after more activity, initially empty=%s", async empty => {
+  const username = empty ? "new-reader" : "returning-reader";
+  setAuth(username);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("/session")) return Response.json({ username, role: "USER" });
+    if (url.endsWith("/tasks")) return readTasks();
+    return Response.json([]);
+  }));
+  if (empty) readTasks.mockImplementationOnce(async () => Response.json([]));
+  const write = limitStorage(0);
+  renderWithProviders(<App />, "/reminders");
+  await screen.findByRole("heading", { name: "Reminders" });
+  if (!empty) {
+    const dialog = await screen.findByRole("dialog", { name: "What's New" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(news()).toBeNull());
+  }
+  const key = getReleaseNotesSeenKey(username);
+  await waitFor(() => expect(write).toHaveBeenCalledWith(key, LATEST_RELEASE_ID));
+  expect(localStorage.getItem(key)).toBeNull();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await waitFor(() => expect(readTasks).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("heading", { name: "Reminders" })).toBeVisible();
 });

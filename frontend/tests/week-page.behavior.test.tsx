@@ -1,6 +1,7 @@
 // INPUT: week page, mocked calendar interactions, and task fixtures
 // OUTPUT: behavior coverage for weekly planning actions
 // EFFECT: Verifies week-view navigation, delete confirmation, and prefilled date flows
+import { expectStorageError, limitStorage } from "./limitedStorage";
 import { loadNoteMarkupParser } from "../src/components/loadNoteMarkupParser";
 import dayjs from "dayjs";
 import { useState } from "react";
@@ -739,32 +740,32 @@ it.each(["one-time task", "Entire series", "This day only"])("handles a missing 
   }
 });
 
-it("reports the deletion on Week when storage cannot keep the missing edit", () => {
+it("keeps the week editor open when storage cannot keep the missing edit", () => {
   const owner = "student-storage-full";
   localStorage.setItem("tasktide_username", owner);
   const date = dayjs().format("YYYY-MM-DD");
   const task: Task = { id: "a", title: "Report", type: "ONCE", date, createdAt: date, updatedAt: date };
   const save = vi.fn();
   const toast = vi.fn();
+  const visibility = vi.fn();
   let refresh!: (tasks: Task[]) => void;
   function Host() {
     const [tasks, setTasks] = useState([task]);
     refresh = setTasks;
-    return <WeekPage tasks={tasks} setTasks={save} showToast={toast} />;
+    return <WeekPage tasks={tasks} setTasks={save} showToast={toast} onTaskDialogVisibilityChange={visibility} />;
   }
   renderWithProviders(<Host />);
   fireEvent.click(screen.getByRole("button", { name: "Report" }));
   act(() => refresh([]));
   fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Edited on Week" } });
-  const setItem = Storage.prototype.setItem;
-  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (key.startsWith("tasktide_missing_edits_v1")) throw new DOMException("Full", "QuotaExceededError");
-    setItem.call(this, key, value);
-  });
+  const message = "This device's storage is full. This change could not be saved.";
+  const write = limitStorage(0);
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expectStorageError(() => fireEvent.click(screen.getByRole("button", { name: "Save" })), message);
+    expect(visibility).toHaveBeenLastCalledWith(true);
+    expect(screen.getByLabelText("Task name")).toHaveValue("Edited on Week");
+    expect(toast.mock.calls).toEqual([[message, "error"]]);
     expect(firstMissingEdit(owner)).toBeUndefined();
-    expect(toast.mock.calls).toEqual([["This task was deleted.", "info"]]);
   } finally {
     write.mockRestore();
   }

@@ -1,5 +1,20 @@
 # Development Log
 
+## Unreleased: Saving with a full browser storage
+Update Date: 2027-01-01
+
+- A save writes its waiting changes first. `handleSetTasks` in `App.tsx` works out the created, changed and deleted tasks of one action and gives them to `enqueueTaskChanges` in `storage.ts`, which merges them into the account's waiting changes with a single write and says whether that worked. Then come the page, the offline copy and the send (`sendTaskChanges`). Before, the whole copy was written first, and since 2.19.1 a full storage refused every new or changed task, even with a connection, although the waiting change itself is a few thousand characters and the copy can be megabytes. ADR 0014 records the decision.
+- Making room: when a write of the waiting changes or of a kept edit is refused, `writeWithRoom` removes the offline copy of this account (copy and its "partial" marker) and tries once more. Nothing else is ever removed. Only when that fails does the person see `app.storageFull`; the stored waiting changes, the page and the editor's text stay as they were and nothing is sent. The marks in memory (`freshChanges`, the remembered deletions) are set only after the write worked.
+- An action is stored whole or not at all: a calendar import on Day, an AI change, or a delete together with a create. A save that only deletes is treated like any other; in 2.19.1 it skipped the check and its waiting change could be lost without a word.
+- The offline copy is best effort. `saveCachedTasks` never throws and answers whether it stored the list; when it cannot, it removes the older copy and marker, so a stale list is not shown later. `loadTasks` returns a good answer of the server also when its copy was refused, and confirms the old-task warnings (`/tasks/cleanup-received`, ADR 0012) only when the copy was stored.
+- `hasRoomForTaskSave` and its throwaway key `tasktide_save_probe` are gone. The real write is the check.
+- `keepMissingEdit` has three answers: kept, no account, or no room. With no room the editors of Plan, Week and Day show the storage message and throw (`reportStorageFull` in `toast.ts`), so the editor stays open with its text instead of saying "This task was deleted." In the send loop such a change stays waiting and the changes after it are still sent.
+- Older changes without an account (`claimLegacyChanges`) count as checked only when nothing belonged to this account or what belonged to it was stored; a refused write is tried again at the next send. Until it fits, the send goes on with the account's other waiting changes and holds back only those for a task that still has an older change (`drainTaskQueue` skips these task ids), so the older and the newer change of one task are still merged and the later edit wins. Sending them apart would bring a deleted task back or replace an edit with older text.
+- Writes that could stop a start, a load or a send are guarded: the first look at an older copy (`showLegacyCache`), the week marker, the notification history, the release-notes mark, and every rewrite of the waiting changes. A send always ends as "not running" (`sendTaskQueue` clears its state in `finally`). Release notes that were closed stay closed for the visit when their mark cannot be stored.
+- With a healthy storage nothing changes: the same keys, contents and requests.
+- Limits: while the storage is full there is no offline copy, and until the next step the app does not say so. Two tabs that write the waiting changes at the very same moment can overwrite each other's entry, as before. Storage that is full of other things still refuses a change, with the message. On a phone the storage message covers the button "This day only" of the repeat question for the three seconds it shows; the same press works afterwards.
+- Checked in Chrome with a storage filled to the last character (5.2 million characters, none left), at phone and desktop width, also with older changes that do not fit. Not checked: Safari, a real iPhone, Android.
+
 ## Version 2.19.1: Release
 Update Date: 2027-01-01
 

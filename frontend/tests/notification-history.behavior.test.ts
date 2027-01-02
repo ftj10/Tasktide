@@ -1,6 +1,7 @@
 // INPUT: notification history entries, browser localStorage, and retention windows
 // OUTPUT: behavior coverage for notification-history pruning and deduplication
 // EFFECT: Verifies reminder notification state stays bounded instead of growing forever
+import { limitStorage } from "./limitedStorage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -118,4 +119,17 @@ describe("notificationHistory behavior", () => {
       },
     ]);
   });
+});
+
+it("keeps earlier notifications when another one cannot be recorded", () => {
+  localStorage.clear();
+  recordNotificationFired("first");
+  const write = limitStorage(0);
+  try {
+    recordNotificationFired("second");
+    expect(hasNotificationFired("first")).toBe(true);
+    expect(hasNotificationFired("second")).toBe(false);
+  } finally {
+    write.mockRestore();
+  }
 });

@@ -44,6 +44,16 @@ function groupReleaseChanges(items: string[]) {
   return RELEASE_SECTION_ORDER.map((key) => ({ key, items: grouped[key] })).filter((section) => section.items.length > 0);
 }
 
+const seenThisVisit = new Set<string>();
+
+function markSeen(key: string) {
+  try {
+    localStorage.setItem(key, LATEST_RELEASE_ID);
+  } catch {
+    seenThisVisit.add(key);
+  }
+}
+
 export function ReleaseNotesCenter(props: Props) {
   const { t, i18n } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -71,15 +81,15 @@ export function ReleaseNotesCenter(props: Props) {
     fixes: t("release.sections.fixes"),
   };
 
-  const unseen = Boolean(username && LATEST_RELEASE_ID && localStorage.getItem(seenKey) !== LATEST_RELEASE_ID);
+  const unseen = Boolean(username && LATEST_RELEASE_ID && !seenThisVisit.has(seenKey) && localStorage.getItem(seenKey) !== LATEST_RELEASE_ID);
   useEffect(() => {
-    if (unseen && taskStatus === "empty" && !dialogOpen) localStorage.setItem(seenKey, LATEST_RELEASE_ID);
+    if (unseen && taskStatus === "empty" && !dialogOpen) markSeen(seenKey);
   }, [dialogOpen, seenKey, taskStatus, unseen]);
   const openNews = useCallback(() => setDialogOpen(true), []);
   useAutoOpenWhenIdle(unseen && taskStatus === "has-tasks" && !suppressAutoOpen && !open, openNews);
 
   function handleCloseDialog() {
-    if (LATEST_RELEASE_ID) localStorage.setItem(seenKey, LATEST_RELEASE_ID);
+    if (LATEST_RELEASE_ID) markSeen(seenKey);
     setDialogOpen(false);
   }
 

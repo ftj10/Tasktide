@@ -15,18 +15,18 @@ import { LATEST_RELEASE_ID } from "../src/app/releaseNotes";
 import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { WeekPage } from "../src/pages/WeekPage";
 import { LookProvider } from "../src/components/LookProvider";
+import * as tasks from "../src/app/tasks";
 import App from "../src/App";
 import appSource from "../src/App.tsx?raw";
 import { renderWithProviders } from "./test-utils";
 import { setScreenWidth } from "./setup";
 
 const storageMocks = vi.hoisted(() => ({
+  enqueueTaskChanges: vi.fn(),
+  sendTaskChanges: vi.fn(),
   loadSession: vi.fn(),
   loadTasks: vi.fn(),
   loadReminders: vi.fn(),
-  createTask: vi.fn(),
-  updateTask: vi.fn(),
-  deleteTask: vi.fn(),
   loadCachedReminders: vi.fn().mockReturnValue([]),
   saveReminder: vi.fn(),
   takeLostReminders: vi.fn().mockReturnValue([]),
@@ -39,12 +39,11 @@ vi.mock("../src/app/storage", async () => {
   return {
     ...actual,
     getUsername: () => "tom",
+    enqueueTaskChanges: storageMocks.enqueueTaskChanges,
+    sendTaskChanges: storageMocks.sendTaskChanges,
     loadSession: storageMocks.loadSession,
     loadTasks: storageMocks.loadTasks,
     loadReminders: storageMocks.loadReminders,
-    createTask: storageMocks.createTask,
-    updateTask: storageMocks.updateTask,
-    deleteTask: storageMocks.deleteTask,
     loadCachedReminders: storageMocks.loadCachedReminders,
     saveReminder: storageMocks.saveReminder,
     takeLostReminders: storageMocks.takeLostReminders,
@@ -93,12 +92,11 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     localStorage.setItem("release-notes-seen:tom", LATEST_RELEASE_ID);
     setScreenWidth(1024);
+    storageMocks.enqueueTaskChanges.mockReset().mockReturnValue(true);
+    storageMocks.sendTaskChanges.mockReset().mockResolvedValue(undefined);
     storageMocks.loadSession.mockReset().mockResolvedValue({ username: "tom", role: "USER" });
     storageMocks.loadTasks.mockReset().mockResolvedValue([]);
     storageMocks.loadReminders.mockReset().mockResolvedValue([]);
-    storageMocks.createTask.mockReset().mockResolvedValue(undefined);
-    storageMocks.updateTask.mockReset().mockResolvedValue(undefined);
-    storageMocks.deleteTask.mockReset().mockResolvedValue(undefined);
     storageMocks.loadCachedReminders.mockReset().mockReturnValue([]);
     storageMocks.saveReminder.mockReset().mockResolvedValue(undefined);
     storageMocks.takeLostReminders.mockReset().mockReturnValue([]);
@@ -695,7 +693,7 @@ describe("App behavior", () => {
     expect(title).toHaveValue("Draft");
     expect(screen.getByText(/You are in another time zone now: Eastern Time/)).toBeInTheDocument();
     expect(storageMocks.loadTasks).toHaveBeenCalledTimes(2);
-    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     fireEvent.change(screen.getByDisplayValue("17:00"), { target: { value: "18:00" } });
     zone.mockReturnValue({ ...options, timeZone: "Asia/Shanghai" });
     await act(async () => fireEvent(document, new Event("visibilitychange")));
@@ -705,6 +703,7 @@ describe("App behavior", () => {
   });
 
   it("writes the open editor schedule after another device changes the start", async () => {
+    const compare = vi.spyOn(tasks, "areTasksEqual");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-10T12:00:00"));
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
@@ -724,10 +723,12 @@ describe("App behavior", () => {
       expect(screen.getByDisplayValue("17:00")).toBeVisible();
       fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Renamed" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(
-        expect.objectContaining({ ...task, title: "Renamed" }), expect.objectContaining({ startTime: "15:00" }),
+      await waitFor(() => expect(storageMocks.enqueueTaskChanges).toHaveBeenCalledWith(
+        [], [expect.objectContaining({ ...task, title: "Renamed" })], [],
       ));
+      expect(compare).toHaveBeenCalledWith(expect.objectContaining({ startTime: "15:00" }), expect.objectContaining({ title: "Renamed" }));
     } finally {
+      compare.mockRestore();
       mockZone.mockRestore();
     }
   });
@@ -835,7 +836,7 @@ describe("App behavior", () => {
       expect(screen.getByLabelText("Task name")).toHaveValue("Draft");
       expect(screen.getByDisplayValue("01:00")).toBeVisible();
       expect(storageMocks.loadTasks).toHaveBeenCalledOnce();
-      expect(storageMocks.updateTask).not.toHaveBeenCalled();
+      expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
     }
@@ -860,7 +861,7 @@ describe("App behavior", () => {
     const dialog = await screen.findByRole("dialog", { name: title });
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(localStorage.getItem("tasktide_routine_review_v1:tom")).toBe("1");
-    expect(storageMocks.updateTask).not.toHaveBeenCalled();
+    expect(storageMocks.enqueueTaskChanges).not.toHaveBeenCalled();
     view.unmount();
     renderWithProviders(<App />);
     await screen.findByRole("heading", { name: "Plan" });
@@ -965,7 +966,8 @@ describe("App behavior", () => {
     actual.setAuth("tom");
     storageMocks.logoutUser.mockImplementation(actual.logoutUser);
     storageMocks.loadTasks.mockImplementation(actual.loadTasks);
-    storageMocks.createTask.mockImplementation(actual.createTask);
+    storageMocks.enqueueTaskChanges.mockImplementation(actual.enqueueTaskChanges);
+    storageMocks.sendTaskChanges.mockImplementation(actual.sendTaskChanges);
     const posted: { user: string | null; title: string }[] = [];
     let finishFirst!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
@@ -1309,7 +1311,7 @@ describe("App behavior", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       expect(await screen.findByText("Bread")).toBeVisible();
       expect(screen.getByText("Milk")).toBeVisible();
-      expect(storageMocks.deleteTask).not.toHaveBeenCalled();
+      expect(storageMocks.enqueueTaskChanges.mock.calls).toEqual([[[expect.objectContaining({ title: "Bread" })], [], []]]);
     });
 
     it("ticks a chosen phone Month day and carries it into Day", async () => {
@@ -1324,10 +1326,12 @@ describe("App behavior", () => {
       expect(screen.getByText("REPLACE")).toBeInTheDocument();
       expect(within(views()).getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
       const box = await screen.findByRole("checkbox", { name: "Milk" });
+      const compare = vi.spyOn(tasks, "areTasksEqual");
       box.focus();
       fireEvent.click(box);
       await waitFor(() => expect(document.activeElement).toHaveAccessibleName("Add Task"));
-      await waitFor(() => expect(storageMocks.updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: "milk", completedAt: expect.any(String) }), expect.objectContaining({ id: "milk" })));
+      await waitFor(() => expect(storageMocks.enqueueTaskChanges).toHaveBeenCalledWith([], [expect.objectContaining({ id: "milk", completedAt: expect.any(String) })], []));
+      expect(compare).toHaveBeenCalledWith(expect.objectContaining({ id: "milk" }), expect.objectContaining({ completedAt: expect.any(String) }));
       const day = within(views()).getByRole("link", { name: "Day" });
       expect(day).toHaveAttribute("href", "/day?date=" + date);
       fireEvent.click(day);
@@ -1455,10 +1459,10 @@ describe("App behavior", () => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
     let finishSave!: () => void;
     let finishRead!: (tasks: unknown[]) => void;
-    storageMocks.createTask.mockImplementationOnce(() => new Promise<void>(resolve => { finishSave = resolve; }));
+    storageMocks.sendTaskChanges.mockImplementationOnce(() => new Promise<void>(resolve => { finishSave = resolve; }));
     storageMocks.loadTasks.mockResolvedValueOnce([])
       .mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }))
-      .mockImplementation(async () => storageMocks.createTask.mock.calls.map(([task]) => task));
+      .mockImplementation(async () => storageMocks.enqueueTaskChanges.mock.calls.flatMap(([created]) => created));
     renderWithProviders(<App />, "/day");
     async function add(title: string) {
       fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
@@ -1480,7 +1484,7 @@ describe("App behavior", () => {
 
   it.each(["en", "zh"])("restores saved tasks and shows one refusal in %s", async (language) => {
     localStorage.setItem("tasktide:onboarding:v1.18.4", "done");
-    storageMocks.createTask.mockResolvedValue(1);
+    storageMocks.sendTaskChanges.mockResolvedValue(1);
     renderWithProviders(<App />, "/day");
     fireEvent.click((await screen.findAllByRole("button", { name: "Add Task" }))[0]);
     fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Refused task" } });

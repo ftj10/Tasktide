@@ -1,7 +1,7 @@
 // INPUT: authenticated session state plus persisted tasks and reminders
 // OUTPUT: Routed planner shell with navigation, release notes, and page-level task/reminder flows
 // EFFECT: Coordinates login state, initial data hydration, autosave, localization, and browser notification features
-import type { ShowToast, ToastOptions, ToastSeverity } from "./app/toast";
+import { reportStorageFull, type ShowToast, type ToastOptions, type ToastSeverity } from "./app/toast";
 import { copyToClipboard, formatReminderForCopy } from "./app/clipboard";
 import { toPlainText } from "./app/noteMarkup";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -43,9 +43,8 @@ import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 
 import type { Task, Reminder } from "./types";
 import {
-  createTask,
-  deleteTask,
-  newDeletionId,
+  enqueueTaskChanges,
+  sendTaskChanges,
   addSavedAccount,
   getUsername,
   getRecoveryUsername,
@@ -61,10 +60,8 @@ import {
   isTaskCachePartial,
   routineReviewKey,
   hasSavedTaskList,
-  hasRoomForTaskSave,
   saveReminder,
   takeLostReminders,
-  updateTask,
 } from "./app/storage";
 import { clearExpiredImports } from "./app/syllabusUnfinished";
 import { clearExpiredDrafts } from "./app/changePrompt";
@@ -610,31 +607,38 @@ export default function App() {
     return stopPreference;
   }, [isAuthenticated, username, refreshPreference, stopPreference]);
 
-  function queueTaskSync(prevTasks: Task[], nextTasks: Task[]) {
-    const prevById = new Map(prevTasks.map((task) => [task.id, task]));
+  function handleSetTasks(nextTasks: Task[]) {
+    if (session !== sessionGeneration.current) return;
+    const previousTasks = tasksRef.current;
+    const old = new Map(previousTasks.map(task => [task.id, task]));
+    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
+      ? { ...task, cleanupAfter: undefined } : task);
     const nextById = new Map(nextTasks.map((task) => [task.id, task]));
 
-    const createdTasks = nextTasks.filter((task) => !prevById.has(task.id));
+    const createdTasks = nextTasks.filter((task) => !old.has(task.id));
     const updatedTasks = nextTasks.filter((task) => {
-      const previousTask = prevById.get(task.id);
+      const previousTask = old.get(task.id);
       return previousTask && !areTasksEqual(previousTask, task);
     });
-    const deletedTaskIds = prevTasks
+    const deletedTaskIds = previousTasks
       .filter((task) => !nextById.has(task.id))
       .map((task) => task.id);
 
-    const deletionId = newDeletionId();
+    const changed = createdTasks.length || updatedTasks.length || deletedTaskIds.length;
+    if (changed && !enqueueTaskChanges(createdTasks, updatedTasks, deletedTaskIds)) {
+      reportStorageFull(t("app.storageFull"), showToast);
+    }
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
+    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
+    if (!changed) return;
     const generation = sessionGeneration.current;
-    const saving = Promise.all([
-      ...createdTasks.map((task) => createTask(task)),
-      ...updatedTasks.map((task) => updateTask(task, prevById.get(task.id))),
-      ...deletedTaskIds.map((taskId) => deleteTask(taskId, deletionId)),
-    ]);
+    const saving = sendTaskChanges();
     taskSyncQueue.current = Promise.all([saving, taskSyncQueue.current])
-      .then(([results]) => {
+      .then(([result]) => {
         if (generation !== sessionGeneration.current) return;
-        if (results.some(result => result !== undefined)) {
-          if (results.some(Boolean)) hasRefusedChanges.current = true;
+        if (result !== undefined) {
+          if (result) hasRefusedChanges.current = true;
           void reloadTasksFromServer().catch(console.error);
         }
       })
@@ -644,23 +648,6 @@ export default function App() {
           console.error(reloadError);
         });
       });
-  }
-
-  function handleSetTasks(nextTasks: Task[]) {
-    if (session !== sessionGeneration.current) return;
-    const previousTasks = tasksRef.current;
-    const old = new Map(previousTasks.map(task => [task.id, task]));
-    nextTasks = nextTasks.map(task => task.cleanupAfter && old.get(task.id)?.updatedAt !== task.updatedAt
-      ? { ...task, cleanupAfter: undefined } : task);
-    if (!hasRoomForTaskSave(old, nextTasks)) {
-      const message = t("app.storageFull");
-      showToast(message, "error");
-      throw new DOMException(message, "QuotaExceededError");
-    }
-    saveCachedTasks(nextTasks, loadedGeneration.current === sessionGeneration.current);
-    tasksRef.current = nextTasks;
-    setTasks(nextTasks);
-    queueTaskSync(previousTasks, nextTasks);
   }
 
   function handleSetReminders(nextReminders: Reminder[]) {

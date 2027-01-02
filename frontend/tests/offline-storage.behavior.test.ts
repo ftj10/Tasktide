@@ -1,24 +1,25 @@
 // INPUT: mocked browser storage and network failures
 // OUTPUT: behavior coverage for offline task persistence
 // EFFECT: Verifies cached tasks and queued writes keep the planner usable without API access
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { limitStorage } from "./limitedStorage";
-import { normalizeTasks } from "../src/app/tasks";
 import type { Task } from "../src/types";
 import {
   clearAuth,
   createTask,
   deleteTask,
+  enqueueTaskChanges,
   flushPendingTaskSync,
+  getUndoneDeletions,
   loadCachedTasks,
   loadSession,
-  hasRoomForTaskSave,
   hasSavedTaskList,
   isTaskCachePartial,
   loadTasks,
   onAccountChangedElsewhere,
   logoutUser,
+  rolloverIfNeeded,
   saveCachedTasks,
   setAuth,
   updateTask,
@@ -45,37 +46,246 @@ describe("offline storage behavior", () => {
     clearAuth();
     localStorage.clear();
     setAuth("tom");
-    vi.restoreAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it.each([[0, "same"], [-1, "same"], [0, "书"], [-1, "书"]] as const)(
-    "counts normalized shrinkage, creates, edits and deletes with %i characters spare and title %s", (spare, title) => {
-      const before = [buildTask(), buildTask({ id: "old", description: "x".repeat(600) }), buildTask({ id: "same", title })];
-      saveCachedTasks(before);
-      const next = [{ ...before[0], title: "Changed" }, buildTask({ id: "new" }), { ...before[2], location: "" }];
-      const stored = { ...localStorage };
-      const growth = JSON.stringify(normalizeTasks(next)).length - localStorage.getItem("tasktide_tasks_cache_v1:tom")!.length;
-      const size = (title === "书" ? growth : Math.ceil(growth / 2)) + 2 * (JSON.stringify(next[0]).length + JSON.stringify(next[1]).length) + 200 + 1024;
-      const write = limitStorage("tasktide_save_probe".length + size + spare);
-      try {
-        expect(hasRoomForTaskSave(new Map(before.map(task => [task.id, task])), next)).toBe(spare === 0);
-        expect({ ...localStorage }).toEqual(stored);
-      } finally {
-        write.mockRestore();
-      }
-    });
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  it("skips the probe when a shrinking edit frees more than the queue and margin need", () => {
-    const before = buildTask({ description: "x".repeat(5000) });
-    saveCachedTasks([before]);
+  const queueKey = "tasktide_tasks_sync_queue_v1:tom";
+  const cacheKey = "tasktide_tasks_cache_v1:tom";
+  const marker = "tasktide_tasks_cache_partial_v1:tom";
+
+  it("retries a refused queue normalization on the next send", async () => {
+    const queue = JSON.stringify([{ type: "create", task: { id: "tiny", type: "ONCE", title: "Tiny" } }]);
+    localStorage.setItem(queueKey, queue);
+    localStorage.setItem("filler", "x".repeat(2000));
+    const fetcher = vi.fn(async () => Response.json([]));
+    vi.stubGlobal("fetch", fetcher);
     const write = limitStorage(0);
-    try {
-      expect(hasRoomForTaskSave(new Map([[before.id, before]]), [buildTask()])).toBe(true);
-      expect(write).not.toHaveBeenCalled();
-    } finally {
-      write.mockRestore();
-    }
+    await flushPendingTaskSync();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(localStorage.getItem(queueKey)).toBe(queue);
+    expect(write.mock.calls.filter(([key]) => key === queueKey)).toHaveLength(2);
+    localStorage.removeItem("filler");
+    await flushPendingTaskSync();
+    expect(fetcher).toHaveBeenCalledWith("/api/tasks", expect.objectContaining({ method: "POST" }));
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it("ends a send when even the smaller queue is refused after a request", async () => {
+    const tasks = [buildTask({ id: "one" }), buildTask({ id: "two" })];
+    expect(enqueueTaskChanges(tasks, [], [])).toBe(true);
+    saveCachedTasks(tasks, false);
+    const original = localStorage.getItem(queueKey);
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
+      if (init.body) sent.push(JSON.parse(init.body).id);
+      return Response.json([]);
+    }));
+    const setItem = Storage.prototype.setItem;
+    let refused = 0;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === queueKey && JSON.parse(value).length === 1 && refused < 2) {
+        refused++;
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+    await flushPendingTaskSync();
+    expect(refused).toBe(2);
+    expect(sent).toEqual(["one"]);
+    expect(localStorage.getItem(queueKey)).toBe(original);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(localStorage.getItem(marker)).toBeNull();
+    await flushPendingTaskSync();
+    expect(sent).toEqual(["one", "one", "two"]);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it("returns a good load without acknowledging warnings when the copy is refused", async () => {
+    saveCachedTasks([buildTask()], false);
+    const task = buildTask({ title: "New", description: "x".repeat(5000), cleanupAfter: "2027-03-01" });
+    const fetcher = vi.fn(async () => Response.json([{ ...task, cleanupToken: "receipt" }]));
+    vi.stubGlobal("fetch", fetcher);
+    const fallback = vi.fn();
+    limitStorage(0);
+    expect(await loadTasks(undefined, undefined, fallback)).toMatchObject([{ title: "New" }]);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(localStorage.getItem(marker)).toBeNull();
+  });
+
+  it("sends account changes while a legacy claim cannot fit and retries the claim next time", async () => {
+    const older = buildTask({ description: "x".repeat(1000) });
+    const cache = JSON.stringify([older], null, 2);
+    const queue = JSON.stringify([{ type: "create", task: older }], null, 2);
+    localStorage.setItem("tasktide_tasks_cache_v1", cache);
+    localStorage.setItem("tasktide_tasks_sync_queue_v1", queue);
+    localStorage.setItem("filler", "x".repeat(2000));
+    const edit = buildTask({ id: "current" });
+    expect(enqueueTaskChanges([], [edit], [])).toBe(true);
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
+      if (!options.method) return Response.json([older]);
+      sent.push(JSON.parse(options.body).id);
+      return Response.json({});
+    }));
+    limitStorage(0);
+    await flushPendingTaskSync();
+    expect(sent).toEqual([edit.id]);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+    expect(localStorage.getItem("tasktide_tasks_cache_v1")).toBe(cache);
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBe(queue);
+
+    localStorage.removeItem("filler");
+    await flushPendingTaskSync();
+    expect(sent).toEqual([edit.id, older.id]);
+    expect(localStorage.getItem("tasktide_tasks_cache_v1")).toBeNull();
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBeNull();
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it.each([
+    ["create", "delete", ["POST T", "DELETE T"]],
+    ["create", "update", ["POST T"]],
+    ["delete", "update", ["PUT T"]],
+    ["create", "update during send", ["POST T"]],
+  ] as const)("holds a %s followed by an account %s when the legacy claim cannot fit", async (older, change, writes) => {
+    const known = buildTask({ id: "known", description: "x".repeat(600) });
+    const task = buildTask({ id: "T" });
+    const edited = { ...task, title: "Edited", updatedAt: "2026-05-01T00:00:00.000Z" };
+    const cache = JSON.stringify([known, task], null, 2);
+    const queue = JSON.stringify([older === "create" ? { type: older, task } : { type: older, taskId: task.id }], null, 2);
+    localStorage.setItem("tasktide_tasks_cache_v1", cache);
+    localStorage.setItem("tasktide_tasks_sync_queue_v1", queue);
+    localStorage.setItem("filler", "x".repeat(2000));
+    expect(enqueueTaskChanges([], [known], [])).toBe(true);
+    const first = change === "update during send" ? { ...edited, title: "Before" } : edited;
+    expect(change === "delete" ? enqueueTaskChanges([], [], [task.id]) : enqueueTaskChanges([], [first], [])).toBe(true);
+    const waiting = JSON.parse(localStorage.getItem(queueKey)!)[1];
+    if (change === "update during send") waiting.task.title = edited.title;
+    const server = new Map([[known.id, known]]);
+    if (older === "delete") server.set(task.id, task);
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+      if (!options.method) return Response.json([...server.values()]);
+      const body = options.body && JSON.parse(String(options.body));
+      const id = options.method === "POST" ? body.id : url.split("?")[0].split("/").pop()!;
+      sent.push(options.method + " " + id);
+      if (id === known.id && change === "update during send") enqueueTaskChanges([], [edited], []);
+      if (options.method !== "POST" && !server.has(id)) return Response.json({ error: "Task not found" }, { status: 404 });
+      if (options.method === "DELETE") server.delete(id);
+      else server.set(id, body);
+      return new Response();
+    }));
+    limitStorage(0);
+    const refused = await flushPendingTaskSync();
+    expect(sent).toEqual(["PUT known"]);
+    expect(refused).toBe(0);
+    expect(JSON.parse(localStorage.getItem(queueKey)!)).toEqual([waiting]);
+    expect(localStorage.getItem("tasktide_tasks_cache_v1")).toBe(cache);
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBe(queue);
+
+    localStorage.removeItem("filler");
+    await flushPendingTaskSync();
+    expect(sent).toEqual(["PUT known", ...writes]);
+    expect(server.get(task.id)?.title).toBe(change === "delete" ? undefined : edited.title);
+    expect(localStorage.getItem("tasktide_missing_edits_v1:tom")).toBeNull();
+    expect(localStorage.getItem(queueKey)).toBeNull();
+    expect(localStorage.getItem("tasktide_tasks_cache_v1")).toBeNull();
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBeNull();
+  });
+
+  it.each([true, false])("finishes checking legacy changes only after storing what belongs here, own=%s", async own => {
+    const task = buildTask();
+    const oldQueue = JSON.stringify([{ type: "create", task }]);
+    localStorage.setItem("tasktide_tasks_cache_v1", JSON.stringify([task]));
+    localStorage.setItem("tasktide_tasks_sync_queue_v1", oldQueue);
+    localStorage.setItem("filler", "x".repeat(2000));
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
+      requests.push(options.method ?? "GET");
+      return Response.json(own ? [task] : []);
+    }));
+    limitStorage(0);
+    await flushPendingTaskSync();
+    expect(requests).toEqual(["GET"]);
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBe(oldQueue);
+    localStorage.removeItem("filler");
+    await flushPendingTaskSync();
+    expect(requests).toEqual(own ? ["GET", "GET", "GET", "POST"] : ["GET"]);
+    expect(localStorage.getItem("tasktide_tasks_sync_queue_v1")).toBe(own ? null : oldQueue);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it.each([false, true])("continues past a missing update when full, room from copy=%s", async fits => {
+    const first = buildTask({ title: "Keep this edit" });
+    const second = buildTask({ id: "later" });
+    expect(enqueueTaskChanges([], [first, second], [])).toBe(true);
+    if (fits) saveCachedTasks([buildTask({ description: "x".repeat(5000) })], false);
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (!options.method) return Response.json([]);
+      sent.push(url);
+      return url.endsWith(first.id) ? Response.json({ error: "Task not found" }, { status: 404 }) : Response.json({});
+    }));
+    limitStorage(0);
+    expect(await flushPendingTaskSync()).toBe(fits ? 1 : 0);
+    expect(sent).toEqual(["/api/tasks/" + first.id, "/api/tasks/later"]);
+    expect(JSON.parse(localStorage.getItem(queueKey) ?? "[]")).toMatchObject(fits ? [] : [{ type: "update", task: first }]);
+    expect(JSON.parse(localStorage.getItem("tasktide_missing_edits_v1:tom") ?? "[]")).toMatchObject(fits ? [{ title: first.title }] : []);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(localStorage.getItem(marker)).toBeNull();
+  });
+
+  it.each([0, 30])("starts with %i characters free during legacy migration", async room => {
+    const legacy = JSON.stringify([buildTask()]);
+    localStorage.setItem("tasktide_tasks_cache_v1", legacy);
+    const fetcher = vi.fn(async () => Response.json({ username: "tom", role: "USER" }));
+    vi.stubGlobal("fetch", fetcher);
+    limitStorage(room);
+    expect(await loadSession()).toEqual({ username: "tom", role: "USER" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("tasktide_tasks_cache_v1")).toBe(legacy);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+  });
+
+  it("keeps the loaded list when the week marker does not fit", () => {
+    const tasks = [buildTask()];
+    limitStorage(0);
+    expect(rolloverIfNeeded(tasks)).toBe(tasks);
+    expect(localStorage.getItem("tasktide_lastWeekStart_v1")).toBeNull();
+  });
+
+  it("leaves no freshness or Undo marks for a refused action", async () => {
+    const edit = buildTask({ id: "never-edited" });
+    const deleted = buildTask({ id: "never-deleted" });
+    const created = buildTask({ id: "never-created" });
+    const tasks = [created, edit, deleted];
+    const newer = tasks.map(task => ({ ...task, title: "Server", updatedAt: "2099-01-01" }));
+    const fetcher = vi.fn(async () => Response.json(newer));
+    vi.stubGlobal("fetch", fetcher);
+    localStorage.setItem("filler", "x".repeat(5000));
+    limitStorage(0);
+    expect(enqueueTaskChanges([created], [edit], [deleted.id])).toBe(false);
+    expect(getUndoneDeletions(tasks)).toEqual([]);
+    expect(localStorage.getItem(queueKey)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    localStorage.removeItem("filler");
+    localStorage.setItem(queueKey, JSON.stringify(tasks.map(task => ({ type: "update", task }))));
+    expect((await loadTasks()).map(task => task.title)).toEqual(["Server", "Server", "Server"]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "PUT" }));
+    expect(localStorage.getItem(queueKey)).toBeNull();
+  });
+
+  it.each([0, 60])("drops both parts of a refused partial copy with %i characters free", room => {
+    saveCachedTasks([buildTask()]);
+    limitStorage(room);
+    expect(saveCachedTasks([buildTask({ description: "x".repeat(5000) })], false)).toBe(false);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    expect(localStorage.getItem(marker)).toBeNull();
   });
 
   it.each(["deadline", "once", "series", "single"] as const)("syncs only a reminder edit for %s", async scope => {

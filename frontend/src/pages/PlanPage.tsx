@@ -18,7 +18,7 @@ import { toPlainText } from "../app/noteMarkup";
 import { RoutineReviewDialog } from "../components/RoutineReviewDialog";
 import { keepMissingEdit } from "../app/storage";
 import { isAfterDeadline, isScheduleOnly, listReviewTasks, normalizeTask, newOneTimeTask, getTaskOccurrence, isRecurringTask, completeTaskInCollection, reopenTaskInCollection, saveTaskCollection, type TaskSaveScope } from "../app/tasks";
-import type { ShowToast } from "../app/toast";
+import { reportStorageFull, type ShowToast } from "../app/toast";
 import { PlanRow } from "../components/PlanRow";
 import { EditableNote } from "../components/EditableNote";
 import { NoteMarkup } from "../components/NoteMarkup";
@@ -593,7 +593,9 @@ export function PlanPage({ tasks, getTasks, setTasks, showToast, ensureTasksLoad
         const current = getTasks();
         const source = current.find(item => item.id === task.id);
         if (!source) {
-          if (scope === "single" || !keepMissingEdit(task)) missing();
+          const kept = scope === "single" ? undefined : keepMissingEdit(task);
+          if (kept === false) reportStorageFull(t("app.storageFull"), showToast);
+          if (!kept) missing();
           else showToast?.(t("app.taskChangesRefused"), "warning");
           return;
         }

@@ -4,7 +4,7 @@
 import type { AuthRole, HelpQuestion, Reminder, Task } from "../types";
 import dayjs from "dayjs";
 import { weekStartMonday } from "./date";
-import { areTasksEqual, normalizeTasks } from "./tasks";
+import { normalizeTasks } from "./tasks";
 
 export type SavedAccount = { username: string; switchToken: string };
 
@@ -145,9 +145,13 @@ export function textChangesKey(username: string) {
 function showLegacyCache(owner: string) {
   const cache = localStorage.getItem(TASK_CACHE_KEY);
   if (cache === null || localStorage.getItem(LEGACY_SEEN_KEY) !== null) return;
-  localStorage.setItem(LEGACY_SEEN_KEY, "1");
-  const key = accountKey(TASK_CACHE_KEY, owner);
-  if (owner && localStorage.getItem(key) === null) localStorage.setItem(key, cache);
+  try {
+    localStorage.setItem(LEGACY_SEEN_KEY, "1");
+    const key = accountKey(TASK_CACHE_KEY, owner);
+    if (owner && localStorage.getItem(key) === null) localStorage.setItem(key, cache);
+  } catch {
+    return;
+  }
 }
 
 function needsLegacyCheck(owner: string) {
@@ -161,19 +165,25 @@ function isSharedId(id: string) {
 async function claimLegacyChanges(owner: string) {
   const serverTasks = await requestJson<Task[]>("/tasks");
   if (account() !== owner) return;
-  legacyCheckedFor = owner;
   const cache = readJsonStorage<Task[]>(TASK_CACHE_KEY, []);
   const has = (createdById: Map<string, number>, task: Task) => createdById.has(task.id)
     && (!isSharedId(task.id) || createdById.get(task.id) === Date.parse(task.createdAt));
   const savedById = new Map(serverTasks.map(task => [task.id, Date.parse(task.createdAt)]));
-  if (!cache.some(task => has(savedById, task))) return;
+  if (!cache.some(task => has(savedById, task))) {
+    legacyCheckedFor = owner;
+    return;
+  }
   const cachedById = new Map(cache.map(task => [task.id, Date.parse(task.createdAt)]));
   const queue = readJsonStorage<PendingTaskSync[]>(TASK_SYNC_QUEUE_KEY, []);
   const isOwn = (entry: PendingTaskSync) => entry.type === "delete"
     ? !isSharedId(entry.taskId) || !cachedById.has(entry.taskId) : has(cachedById, entry.task);
-  setPendingTaskSyncQueue([...queue.filter(isOwn), ...getPendingTaskSyncQueue(owner)], owner);
+  const own = queue.filter(isOwn);
+  if (!setPendingTaskSyncQueue([...own, ...getPendingTaskSyncQueue(owner)], owner)) {
+    return new Set(own.map(getPendingTaskId));
+  }
+  legacyCheckedFor = owner;
   const unproven = queue.filter(entry => !isOwn(entry));
-  if (unproven.length) writeJsonStorage(TASK_SYNC_QUEUE_KEY, unproven);
+  if (unproven.length) writeWithRoom(owner, TASK_SYNC_QUEUE_KEY, unproven);
   else localStorage.removeItem(TASK_SYNC_QUEUE_KEY);
   localStorage.removeItem(TASK_CACHE_KEY);
 }
@@ -181,18 +191,14 @@ async function claimLegacyChanges(owner: string) {
 const MISSING_EDITS = "tasktide_missing_edits_v1";
 
 export function keepMissingEdit(task: Task, owner = account()) {
-  if (!owner) return false;
+  if (!owner) return;
   const key = accountKey(MISSING_EDITS, owner);
   const edits = readJsonStorage<Task[]>(key, []);
   const now = new Date().toISOString();
-  try {
-    writeJsonStorage(key, [...edits, { ...task, id: newDeletionId(), createdAt: now, updatedAt: now,
-      parentId: null, syllabusImportBatchId: undefined }]);
-    window.dispatchEvent(new Event("missing-task-edit"));
-    return true;
-  } catch {
-    return false;
-  }
+  if (!writeWithRoom(owner, key, [...edits, { ...task, id: newDeletionId(), createdAt: now, updatedAt: now,
+    parentId: null, syllabusImportBatchId: undefined }])) return false;
+  window.dispatchEvent(new Event("missing-task-edit"));
+  return true;
 }
 
 export function firstMissingEdit(username: string) {
@@ -218,18 +224,55 @@ function getPendingTaskSyncQueue(owner = account()) {
   return readJsonStorage<PendingTaskSync[]>(accountKey(TASK_SYNC_QUEUE_KEY, owner), []);
 }
 
-function setPendingTaskSyncQueue(queue: PendingTaskSync[], owner: string) {
-  const key = accountKey(TASK_SYNC_QUEUE_KEY, owner);
-  if (queue.length) writeJsonStorage(key, queue);
-  else localStorage.removeItem(key);
+function removeTaskCache(owner: string) {
+  localStorage.removeItem(accountKey(TASK_CACHE_KEY, owner));
+  localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
 }
 
-function enqueueTaskSync(entry: PendingTaskSync, owner: string) {
+function writeWithRoom(owner: string, key: string, value: unknown) {
+  const data = JSON.stringify(value);
+  try {
+    localStorage.setItem(key, data);
+  } catch {
+    removeTaskCache(owner);
+    try {
+      localStorage.setItem(key, data);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function setPendingTaskSyncQueue(queue: PendingTaskSync[], owner: string) {
+  const key = accountKey(TASK_SYNC_QUEUE_KEY, owner);
+  if (queue.length) return writeWithRoom(owner, key, queue);
+  localStorage.removeItem(key);
+  return true;
+}
+
+export function enqueueTaskChanges(created: Task[], updated: Task[], deleted: string[], deletionId = newDeletionId()) {
+  const owner = account();
+  const entries: PendingTaskSync[] = [
+    ...created.map(task => {
+      const undo = deletions.get(accountKey(task.id, owner));
+      return { type: "create" as const, task, ...(undo && { undo }) };
+    }),
+    ...updated.map(task => ({ type: "update" as const, task })),
+    ...deleted.map(taskId => ({ type: "delete" as const, taskId, deletedAt: new Date().toISOString(), deletionId })),
+  ];
   const queue = getPendingTaskSyncQueue(owner);
   const active = sending.get(owner);
   const isActive = (item: PendingTaskSync) => active !== undefined && sameEntry(item, active);
-  const waiting = mergePendingTaskSyncQueue(queue.filter(item => !isActive(item)));
-  setPendingTaskSyncQueue([...queue.filter(isActive), ...mergePendingTaskSync(waiting, entry)], owner);
+  const waiting = mergePendingTaskSyncQueue([...queue.filter(item => !isActive(item)), ...entries]);
+  if (!setPendingTaskSyncQueue([...queue.filter(isActive), ...waiting], owner)) return false;
+
+  if (canSend()) {
+    const pending = new Set(queue.map(getPendingTaskId));
+    for (const id of entries.map(getPendingTaskId)) if (!pending.has(id)) freshChanges.add(id);
+  }
+  for (const id of deleted) rememberDeletion(id, deletionId, owner);
+  return true;
 }
 
 // INPUT: whether sending must stay paused until the page reloads
@@ -332,59 +375,21 @@ const flushing = new Map<string, Promise<QueueResult>>();
 
 type QueueResult = { refused: number; skipped: number };
 
-const wideCharacter = /[\u0100-\uffff]/;
-
-function storageBytes(text: string) {
-  return wideCharacter.test(text) ? 2 * text.length : text.length;
-}
-
-export function hasRoomForTaskSave(previous: ReadonlyMap<string, Task>, next: Task[]) {
-  let deleted = previous.size;
-  let writes = 0;
-  let wideWrite = false;
-  for (const task of next) {
-    const before = previous.get(task.id);
-    if (before) deleted--;
-    if (!before || !areTasksEqual(before, task)) {
-      const serialized = JSON.stringify(task);
-      writes += 2 * serialized.length;
-      wideWrite ||= wideCharacter.test(serialized);
-    }
-  }
-  if (!writes) return true;
-
-  const stored = localStorage.getItem(accountKey(TASK_CACHE_KEY, account())) ?? "";
-  const copy = JSON.stringify(normalizeTasks(next));
-  const extra = writes + 200 * deleted + 1024;
-  const characters = copy.length - stored.length + extra;
-  let bytes = storageBytes(copy) - storageBytes(stored) + 2 * extra;
-  if (wideWrite) {
-    const queue = localStorage.getItem(accountKey(TASK_SYNC_QUEUE_KEY, account())) ?? "";
-    if (!wideCharacter.test(queue)) bytes += queue.length;
-  }
-  const needed = Math.max(characters, Math.ceil(bytes / 2));
-  if (needed <= 0) return true;
-
-  const key = "tasktide_save_probe";
-  try {
-    localStorage.setItem(key, "一".repeat(needed));
-    return true;
-  } catch {
-    return false;
-  } finally {
-    localStorage.removeItem(key);
-  }
-}
-
 // INPUT: task list, and whether it is based on a list that really loaded
 // OUTPUT: persisted browser task cache
 // EFFECT: Keeps the most recent planner tasks available when the app is opened without a network connection
 export function saveCachedTasks(tasks: Task[], complete = true) {
   const owner = account();
-  if (!owner) return;
-  if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
-  writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
-  if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+  if (!owner) return false;
+  try {
+    if (!complete) writeJsonStorage(accountKey(PARTIAL_CACHE_KEY, owner), true);
+    writeJsonStorage(accountKey(TASK_CACHE_KEY, owner), normalizeTasks(tasks));
+    if (complete) localStorage.removeItem(accountKey(PARTIAL_CACHE_KEY, owner));
+    return true;
+  } catch {
+    removeTaskCache(owner);
+    return false;
+  }
 }
 
 export function isTaskCachePartial() {
@@ -415,20 +420,22 @@ function sendTaskQueue(): Promise<QueueResult> {
   const active = flushing.get(owner);
   if (active) return active;
   if (!getPendingTaskSyncQueue(owner).length && !needsLegacyCheck(owner)) return Promise.resolve({ refused: 0, skipped: 0 });
-  const run = drainTaskQueue(owner);
+  const run = drainTaskQueue(owner).finally(() => {
+    freshChanges.clear();
+    flushing.delete(owner);
+  });
   flushing.set(owner, run);
   return run;
 }
 
 async function drainTaskQueue(owner: string) {
   const result: QueueResult = { refused: 0, skipped: 0 };
+  let unclaimedIds: Set<string> | undefined;
   if (needsLegacyCheck(owner)) {
     try {
-      await claimLegacyChanges(owner);
+      unclaimedIds = await claimLegacyChanges(owner);
     } catch (error) {
       console.error("Failed to check older saved changes", error);
-      freshChanges.clear();
-      flushing.delete(owner);
       return result;
     }
   }
@@ -436,8 +443,11 @@ async function drainTaskQueue(owner: string) {
   const readServerTasks = () => serverTasks ??= requestJson<Task[]>("/tasks").then(tasks => new Map(tasks.map(task => [task.id, task])));
   const isStillOwner = () => canSend() && account() === owner;
   const failed: PendingTaskSync[] = [];
-  const nextEntry = () => getPendingTaskSyncQueue(owner).find(item => !failed.some(entry => sameEntry(item, entry)));
-  setPendingTaskSyncQueue(mergePendingTaskSyncQueue(getPendingTaskSyncQueue(owner)), owner);
+  const nextEntry = () => getPendingTaskSyncQueue(owner).find(item =>
+    !unclaimedIds?.has(getPendingTaskId(item)) && !failed.some(entry => sameEntry(item, entry)));
+  const initial = getPendingTaskSyncQueue(owner);
+  const merged = mergePendingTaskSyncQueue(initial);
+  if (JSON.stringify(initial) !== JSON.stringify(merged) && !setPendingTaskSyncQueue(merged, owner)) return result;
   for (let entry = nextEntry(); entry && isStillOwner(); entry = nextEntry()) {
     const id = getPendingTaskId(entry);
     try {
@@ -462,7 +472,7 @@ async function drainTaskQueue(owner: string) {
       if (!refused && !(error instanceof RequestError && error.status === 500)) break;
       const queue = getPendingTaskSyncQueue(owner);
       if (queue.filter(item => getPendingTaskId(item) === id).length > 1) {
-        setPendingTaskSyncQueue(mergePendingTaskSyncQueue(queue), owner);
+        if (!setPendingTaskSyncQueue(mergePendingTaskSyncQueue(queue), owner)) break;
         continue;
       }
       if (!refused) {
@@ -470,16 +480,17 @@ async function drainTaskQueue(owner: string) {
         continue;
       }
       if (entry.type === "update" && error instanceof RequestError && (error.status === 404 || error.apiError === "Invalid deadline")) {
-        if (!keepMissingEdit(entry.task, owner)) break;
+        if (!keepMissingEdit(entry.task, owner)) {
+          failed.push(entry);
+          continue;
+        }
       }
       result.refused++;
     } finally {
       sending.delete(owner);
     }
-    setPendingTaskSyncQueue(getPendingTaskSyncQueue(owner).filter(item => !sameEntry(item, entry)), owner);
+    if (!setPendingTaskSyncQueue(getPendingTaskSyncQueue(owner).filter(item => !sameEntry(item, entry)), owner)) break;
   }
-  freshChanges.clear();
-  flushing.delete(owner);
   return result;
 }
 
@@ -835,8 +846,7 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
       else byId.set(entry.task.id, entry.task);
     }
     const tasks = [...byId.values()];
-    if (shouldCache()) {
-      saveCachedTasks(tasks);
+    if (shouldCache() && saveCachedTasks(tasks)) {
       if (token && canSend() && serverTasks.every(row => !row.cleanupAfter || byId.get(row.id) === row)) void requestOk("/tasks/cleanup-received", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
       }).catch(() => {});
@@ -857,8 +867,7 @@ export async function loadTasks(onRefused?: (count: number) => void, shouldCache
 // OUTPUT: persisted task record
 // EFFECT: Creates a task via the task CRUD API; one that was deleted on this page names those deletions, so it comes back
 export function createTask(task: Task) {
-  const undo = deletions.get(accountKey(task.id, account()));
-  return persistTaskWrite({ type: "create", task, ...(undo && { undo }) });
+  return persistTaskWrite(enqueueTaskChanges([task], [], []));
 }
 
 // INPUT: none
@@ -880,11 +889,12 @@ export function getUndoneDeletions(tasks: Task[]) {
   return [...new Set(tasks.flatMap(task => deletions.get(accountKey(task.id, account())) ?? []))];
 }
 
-async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> {
-  const owner = account();
-  const id = getPendingTaskId(entry);
-  if (canSend() && !getPendingTaskSyncQueue(owner).some(item => getPendingTaskId(item) === id)) freshChanges.add(id);
-  enqueueTaskSync(entry, owner);
+async function persistTaskWrite(stored: boolean) {
+  if (!stored) throw new DOMException("Storage full", "QuotaExceededError");
+  return sendTaskChanges();
+}
+
+export async function sendTaskChanges(): Promise<number | void> {
   const { refused, skipped } = await sendTaskQueue();
   if (refused || skipped) return refused;
 }
@@ -893,7 +903,7 @@ async function persistTaskWrite(entry: PendingTaskSync): Promise<number | void> 
 // OUTPUT: updated task record
 // EFFECT: Updates a task via the task CRUD API
 export const updateTask: (task: Task, previousTask?: Task) => Promise<number | void> =
-  task => persistTaskWrite({ type: "update", task });
+  task => persistTaskWrite(enqueueTaskChanges([], [task], []));
 
 // INPUT: syllabus import batch id, and what to do when a waiting change was refused
 // OUTPUT: delete completion
@@ -916,8 +926,7 @@ export async function deleteSyllabusBatch(batchId: string, onRefused?: () => voi
 // OUTPUT: delete completion
 // EFFECT: Deletes a task via the task CRUD API
 export function deleteTask(taskId: string, deletionId = newDeletionId()) {
-  rememberDeletion(taskId, deletionId, account());
-  return persistTaskWrite({ type: "delete", taskId, deletedAt: new Date().toISOString(), deletionId });
+  return persistTaskWrite(enqueueTaskChanges([], [], [taskId], deletionId));
 }
 
 const REMINDER_CACHE = "tasktide_reminders_cache_v1";
@@ -1125,7 +1134,7 @@ export function rolloverIfNeeded(tasks: Task[]): Task[] {
 
   const lastWeekStart = localStorage.getItem(WEEK_KEY);
   if (!lastWeekStart || lastWeekStart !== currentWeekStart) {
-    localStorage.setItem(WEEK_KEY, currentWeekStart);
+    try { localStorage.setItem(WEEK_KEY, currentWeekStart); } catch { return tasks; }
   }
   return tasks;
 }
